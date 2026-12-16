@@ -22,9 +22,9 @@
 | 11 | Firmware — busca automática de SSIDs | concluido | `GET /api/scan` lista SSID, sinal, segurança e canal; a página já busca ao abrir |
 | 12 | Firmware — campos por tipo de rede | concluido | Aberta, WPA/WPA2/WPA3, oculta, Enterprise (PEAP/TTLS/TLS + certificados), IP estático, proxy, portal cativo |
 | 13 | Firmware — armazenamento seguro das credenciais | pendente | Perfil salvo em NVS (`Preferences`); falta criptografia / flash encryption |
-| 14 | Firmware — identidade do dispositivo e autenticação | pendente | Credenciais próprias do dispositivo, sem chaves de provedores |
-| 15 | Firmware — cliente HTTPS/TLS para o backend | pendente | Sincroniza configurações, agentes e modelos autorizados |
-| 16 | Firmware — ciclo de operação, monitoramento e logs | pendente | Envio de tarefas, heartbeat, erros |
+| 14 | Firmware — identidade do dispositivo e autenticação | concluido | `device-auth`: dispositivo `esp32-64e833726dc0` autenticado; token de sessão (30 dias) em NVS `dev_cfg`; hash SHA-256 em `device_sessions` |
+| 15 | Firmware — cliente HTTPS/TLS para o backend | concluido | `WiFiClientSecure` + CA GTS Root R4; `device-config` retorna catálogo e define o modelo padrão `moonshotai/kimi-k3.1-pro`; `ai-router` responde via HTTPS em `https://192.168.0.15/api/chat` |
+| 16 | Firmware — ciclo de operação, monitoramento e logs | pendente | Operação e status funcionam; falta heartbeat e envio de logs ao backend (`device_logs`) |
 | 17 | Firmware — OTA com verificação de assinatura/versão/integridade | pendente | Segunda fase |
 | 18 | Backend — projeto Supabase e migrações das 12 tabelas | concluido | Limite de 2 projetos Free atingido: usado o projeto `hunter` (`ouwaaeiqemiguqdmwnib`) com schema isolado `esp32` (12 tabelas + 7 provedores iniciais, RLS ativo, schema exposto na Data API). Migração em `supabase/migrations/0001_init.sql` |
 | 19 | Backend — Edge Functions (`device-auth`, `device-config`, `ai-router`, `model-catalog`, `model-sync`) | concluido | 5 funções publicadas em `supabase/functions/` e testadas com o dispositivo `esp32-64e833726dc0` |
@@ -33,8 +33,11 @@
 | 22 | Agentes — Kimi K3 in C no backend | pendente | Inferência fica no servidor; inviável no ESP32 (modelo de ~2,78T parâmetros) |
 | 23 | Agentes — OpenCode e Hermes | pendente | Configurações de referência já estão em `leitura.txt` |
 | 24 | Modelos pessoais do usuário, incluindo offline/LAN (FTP, HTTP etc.) | pendente | Cadastro via banco/backend |
-| 25 | Documentação (`ARCHITECTURE.md`, `INSTALLATION.md`, `SECURITY.md`, `API.md`) | pendente | |
+| 25 | Documentação (`ARCHITECTURE.md`, `INSTALLATION.md`, `SECURITY.md`, `API.md`) | concluido | Criados em `docs/` + `README.md` e `config/` |
 | 26 | Download/análise do repositório `FareedKhan-dev/kimi-k3-in-c` | concluido | Clonado em `referencias/kimi-k3-in-c` (76 MB) para análise |
+| 27 | Acesso ao dispositivo somente por HTTPS (`https://192.168.0.15/` = agente, `/config` = configurações) | concluido | Firmware grava e opera apenas com `esp_https_server` na porta 443; certificado assinado pela `CanalQb Local CA` (instalada no Windows); HTTP 80 existe só no portal AP |
+| 28 | Favicon do site canalqb.com.br embutido nas páginas | concluido | `firmware/assets/favicon.ico` embutido como data URI nas 3 páginas (portal, agente, configurações) |
+| 29 | GitHub — repositório privado do projeto e segurança | concluido | Repositório privado `canalqb/esp32-kimi` com o projeto (sem segredos/certs); `canalqb/hunter` permanece privado. PAT e nomes dos repositórios salvos em `dados_faltantes.txt` / `secrets.local.txt` |
 
 ## 2. Decisões já tomadas
 
@@ -44,11 +47,12 @@
 - **Kimi K3:** o `kimi-k3-in-c` é um motor de inferência de um modelo de ~2,78 trilhões de parâmetros (≈1,56 TB de checkpoint, mínimo 8 GB de RAM). Não roda no ESP32; será componente de backend.
 - **Catálogo NVIDIA:** a consulta é feita pelo backend a cada 12 horas de operação; o dispositivo informa seu uptime e o backend controla o intervalo.
 
-## 3. Decisões pendentes
+## 3. Decisões tomadas (atualizado)
 
-- Ambiente de desenvolvimento do firmware: **ESP-IDF** (sugerido), PlatformIO ou Arduino IDE.
-- Provedor de hospedagem/arquivos seguros para o firmware acessar (Supabase Storage, GitHub privado etc.).
-- Quais agentes entram na primeira versão.
+- Ambiente do firmware: **PlatformIO + Arduino-ESP32 core 3.x (IDF 5.x)** — compila e grava na COM3.
+- Arquivos e código: **GitHub privado** `canalqb/esp32-kimi`; **backend**: Supabase Edge Functions (Render fica como opção).
+- Agente da primeira versão: roteamento pelo `ai-router` com modelo padrão `moonshotai/kimi-k3.1-pro` (NVIDIA NIM).
+- HTTPS do dispositivo: CA local `CanalQb Local CA`; instalar `firmware/certs/ca.crt` nos celulares para não exibir aviso.
 
 ## 4. Estrutura de pastas atual
 
@@ -78,3 +82,5 @@ esp/
 - **15/12/2026** — Edge Functions publicadas (`device-auth`, `device-config`, `model-catalog`, `model-sync`, `ai-router`) com secrets NVIDIA/Gemini/Ollama Cloud/TokenRouter. Testes: auth 200, sync 33 modelos NVIDIA, config/catalog 200, ai-router 200 com `moonshotai/kimi-k3.1-pro` e `minimaxai/minimax-m3.1-flash`.
 - **15/12/2026** — Portal Wi-Fi trocado para tema claro e regravado na COM3; ESP32 respondeu ping em 192.168.0.15.
 - **15/12/2026** — Reset de fábrica executado (NVS apagada): ESP32 em modo configuração, AP `Inteligencia CanalQb` ativo em 192.168.4.1.
+- **15/12/2026** — Firmware do agente gravado na COM3 (Flash 94%, RAM 15%): `https://192.168.0.15/` serve o agente, `https://192.168.0.15/config` as configurações, apenas HTTPS (porta 443). Teste real: `POST /api/chat` respondeu "Sou Kimi, um assistente de IA desenvolvido pela Moonshot AI". `GET /api/status` -> backend `ready`, modelo `moonshotai/kimi-k3.1-pro`.
+- **15/12/2026** — Projeto versionado e enviado ao repositório privado `canalqb/esp32-kimi` (commit `f99a351`), com `.gitignore` bloqueando segredos, certificados, `leitura.txt` e builds. Documentação em `docs/` e `config/` adicionadas.
