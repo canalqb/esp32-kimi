@@ -1,0 +1,54 @@
+# API
+
+## Dispositivo (HTTPS, porta 443, modo estacao)
+
+### `GET /`
+Pagina do agente (chat). Retorna HTML.
+
+### `GET /config`
+Pagina de configuracoes do ESP32. Retorna HTML.
+
+### `GET /api/status`
+```json
+{
+  "model": "ESP32-S3",
+  "mac": "64:E8:33:72:6D:C0",
+  "fw": "0.1.0",
+  "uptime": 120,
+  "agent_model": "moonshotai/kimi-k3.1-pro",
+  "backend": "ready",
+  "state": "connected",
+  "ssid": "Vivian",
+  "ip": "192.168.0.15",
+  "rssi": -42
+}
+```
+
+### `POST /api/chat`
+Corpo: `{"message": "sua pergunta"}` (ate 1900 bytes).
+Resposta: `{"ok": true, "reply": "..."}` ou `{"ok": false, "error": "..."}`.
+
+### `POST /api/reset`
+Apaga a rede salva e reinicia no modo de configuracao.
+
+## Portal de configuracao (HTTP, porta 80, somente no AP `192.168.4.1`)
+
+- `GET /` - portal HTML
+- `GET /api/scan` - redes visiveis (SSID, RSSI, seguranca, canal)
+- `POST /api/connect` - `{ssid, pass, security, hidden, eapMethod, identity, username, eapPass, caCert, clientCert, clientKey, staticIp, ip, gateway, netmask, dns1, dns2, useProxy, proxyHost, proxyPort, proxyUser, proxyPass, captive}`
+- `POST /api/reset` - apaga credenciais
+- `GET /api/status` - estado
+
+## Backend Supabase (Edge Functions)
+
+Base: `https://ouwaaeiqemiguqdmwnib.supabase.co/functions/v1`
+
+| Funcao | Metodo | Descricao |
+|---|---|---|
+| `device-auth` | POST | `{device_uid, mac, firmware_version, hardware_info}` -> `{ok, device_id, device_uid, token, expires_at, config_url}` |
+| `device-config` | GET (Bearer token) | Configuracoes, agentes, comandos pendentes, catalogo de modelos e estado da sincronizacao |
+| `model-catalog` | GET | Lista de modelos ativos |
+| `model-sync` | POST | Forca sincronizacao do catalogo NVIDIA NIM |
+| `ai-router` | POST (Bearer token) | `{model?, messages, temperature?, max_tokens?, top_p?}` -> `{ok, provider, model, content, usage, ms}` |
+
+Todas as chamadas exigem o header `apikey` (anon key). As autenticadas exigem `Authorization: Bearer <token do dispositivo>`.

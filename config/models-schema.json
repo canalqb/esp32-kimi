@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Modelo universal (tabela esp32.ai_models)",
+  "type": "object",
+  "required": ["provider_id", "model_id", "display_name"],
+  "properties": {
+    "id": { "type": "string", "format": "uuid" },
+    "provider_id": { "type": "string" },
+    "model_id": { "type": "string", "description": "Identificador enviado ao provedor, ex.: moonshotai/kimi-k3.1-pro" },
+    "display_name": { "type": "string" },
+    "context_window": { "type": "integer", "minimum": 1024 },
+    "max_output_tokens": { "type": "integer", "minimum": 1 },
+    "supports_vision": { "type": "boolean", "default": false },
+    "supports_tools": { "type": "boolean", "default": false },
+    "supports_reasoning": { "type": "boolean", "default": false },
+    "supports_audio": { "type": "boolean", "default": false },
+    "is_free": { "type": "boolean", "default": false },
+    "is_active": { "type": "boolean", "default": true },
+    "source": { "type": "string", "enum": ["manual", "nvidia_sync", "imported"] },
+    "metadata": { "type": "object" }
+  }
+}

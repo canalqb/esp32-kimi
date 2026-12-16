@@ -1,0 +1,11 @@
+{
+  "providers": [
+    { "id": "nvidia_nim", "name": "NVIDIA NIM", "base_url": "https://integrate.api.nvidia.com/v1", "key_env": "NVIDIA_API_KEY", "key_in": "supabase_secret" },
+    { "id": "ollama_cloud", "name": "Ollama Cloud", "base_url": "https://ollama.com/v1", "key_env": "OLLAMA_CLOUD_KEY", "key_in": "supabase_secret" },
+    { "id": "ollama_local", "name": "Ollama Local", "base_url": "http://localhost:11434/v1", "key_env": null, "key_in": "none" },
+    { "id": "gemini", "name": "Google AI Studio (Gemini)", "base_url": "https://generativelanguage.googleapis.com/v1beta/openai", "key_env": "GEMINI_API_KEY", "key_in": "supabase_secret" },
+    { "id": "openrouter", "name": "OpenRouter", "base_url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY", "key_in": "supabase_secret" },
+    { "id": "tokenrouter", "name": "TokenRouter", "base_url": "https://api.tokenrouter.com/v1", "key_env": "TOKENROUTER_API_KEY", "key_in": "supabase_secret" },
+    { "id": "deepinfra", "name": "DeepInfra", "base_url": "https://api.deepinfra.com/v1/openai", "key_env": "DEEPINFRA_API_KEY", "key_in": "supabase_secret" }
+  ]
+}

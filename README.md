@@ -1,0 +1,47 @@
+# Inteligencia CanalQb - ESP32-S3 + Backend de IA
+
+Plataforma composta por:
+
+- **Firmware ESP32-S3** (`firmware/`): portal de configuracao Wi-Fi (AP `Inteligencia CanalQb`), operacao como estacao com **somente HTTPS** (`https://<ip>/` = agente, `https://<ip>/config` = configuracoes), OTA futura, autenticacao do dispositivo e roteamento de mensagens para o backend.
+- **Backend Supabase** (`supabase/`): schema `esp32` com 12 tabelas, RLS, e Edge Functions `device-auth`, `device-config`, `model-catalog`, `model-sync` e `ai-router`. Tokens de provedores de IA ficam **somente** nos secrets do backend.
+- **Documentacao** (`docs/`): arquitetura, instalacao, seguranca e API.
+- **Configuracoes de referencia** (`config/`): defaults do dispositivo, provedores e schema de modelos.
+
+## Acesso ao dispositivo (modo estacao)
+
+| Endereco | Conteudo |
+|---|---|
+| `https://192.168.0.15/` | Pagina do agente (chat) |
+| `https://192.168.0.15/config` | Configuracoes do ESP32 |
+| `https://192.168.0.15/api/status` | Estado em JSON |
+| `https://192.168.0.15/api/chat` | POST `{"message":"..."}` |
+
+O certificado do ESP32 e assinado pela CA local **CanalQb Local CA** (`firmware/certs/ca.crt`, nao versionada). Instale `ca.crt` nos dispositivos que devem confiar no certificado (Windows: `certutil -user -addstore Root ca.crt`; Android: Configuracoes > Seguranca > Criptografia e credenciais > Instalar certificado > CA).
+
+## Primeiro acesso / reset de fabrica
+
+- Sem rede salva (ou apos reset), o ESP32 sobe o AP **`Inteligencia CanalQb`** com senha **`1234567890Qb`** em `http://192.168.4.1/`.
+- O portal lista as redes visiveis (4 por vez, com rolagem), aceita WPA2/WPA3, aberta, oculta, Enterprise (PEAP/TTLS/TLS), IP estatico e proxy.
+- Apos conectar, exibe o IP e um contador de 5 segundos antes de reiniciar como estacao.
+- Reset de fabrica: segurar o botao **BOOT (GPIO0)** por 3 segundos, ou `POST /api/reset` (HTTPS) na pagina `/config`.
+
+## Compilar e gravar
+
+```bash
+platformio run -d firmware
+platformio run -d firmware -t upload   # porta COM3
+```
+
+## Backend
+
+- Projeto Supabase: `ouwaaeiqemiguqdmwnib` (schema `esp32`).
+- Deploy das funcoes (a partir da raiz do projeto):
+  `npx supabase@latest functions deploy <nome> --project-ref ouwaaeiqemiguqdmwnib --no-verify-jwt --yes`
+- Segredos do backend: `NVIDIA_API_KEY`, `GEMINI_API_KEY`, `OLLAMA_CLOUD_KEY`, `TOKENROUTER_API_KEY`.
+- Catalogo NVIDIA NIM sincronizado a cada 12 horas.
+
+## Seguranca
+
+- Nenhum token de provedor no firmware: apenas URL das funcoes, `anon key` publica e a CA do Supabase.
+- Arquivos `secrets.local.txt`, `dados_faltantes.txt`, `firmware/certs/` e `firmware/src/certs.h` sao ignorados pelo Git.
+- Detalhes em [docs/SECURITY.md](docs/SECURITY.md).

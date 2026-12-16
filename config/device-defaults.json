@@ -1,0 +1,26 @@
+{
+  "device": {
+    "ap_ssid": "Inteligencia CanalQb",
+    "ap_password": "1234567890Qb",
+    "ap_ip": "192.168.4.1",
+    "portal_http_port": 80,
+    "station_https_port": 443,
+    "countdown_seconds": 5,
+    "sta_connect_timeout_seconds": 25,
+    "factory_reset_gpio": 0,
+    "factory_reset_hold_ms": 3000,
+    "firmware_version": "0.1.0"
+  },
+  "backend": {
+    "functions_url": "https://ouwaaeiqemiguqdmwnib.supabase.co/functions/v1",
+    "schema": "esp32",
+    "nvidia_sync_interval_hours": 12,
+    "session_days": 30,
+    "chat_max_body_bytes": 1900,
+    "chat_max_tokens": 1500
+  },
+  "tls": {
+    "device_ca_name": "CanalQb Local CA",
+    "device_san": ["IP:192.168.0.15", "IP:192.168.4.1", "DNS:esp32.local"]
+  }
+}

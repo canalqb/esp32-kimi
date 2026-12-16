@@ -1,0 +1,35 @@
+# Segredos e dados locais - nunca versionar
+secrets.local.txt
+dados_faltantes.txt
+.env
+.env.*
+*.pem
+*.key
+*.crt
+*.csr
+*.ext
+
+# Certificados e chave privada do dispositivo (ficam apenas locais)
+firmware/certs/
+firmware/src/certs.h
+
+# Build do firmware
+build/
+.pio/
+sdkconfig
+sdkconfig.old
+*.bin
+*.elf
+*.map
+*.log
+
+# Referencias locais pesadas (nao fazem parte do codigo)
+referencias/
+
+# Temporarios do Supabase CLI
+supabase/.temp/
+supabase/supabase/
+
+# Notas locais e especificacao com tokens
+leitura.txt
+.workbuddy-ai/

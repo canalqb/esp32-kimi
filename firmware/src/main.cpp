@@ -1,0 +1,778 @@
+#include <Arduino.h>
+#include <WiFi.h>
+#include <WebServer.h>
+#include <DNSServer.h>
+#include <ArduinoJson.h>
+#include <HTTPClient.h>
+#include <WiFiClientSecure.h>
+#include <esp_https_server.h>
+#include "wifi_store.h"
+#include "portal_html.h"
+#include "device_html.h"
+#include "agent_html.h"
+#include "certs.h"
+#include "supabase_ca.h"
+#include "backend_config.h"
+
+// ---------------------------------------------------------------------------
+// Inteligencia CanalQb - Firmware ESP32-S3
+// Etapa 1: portal de configuracao Wi-Fi (AP + scan + conexao + NVS)
+// ---------------------------------------------------------------------------
+
+static const char* AP_SSID = "Inteligencia CanalQb";
+static const char* AP_PASS = "1234567890Qb";
+static const uint8_t RESET_PIN = 0;            // botao BOOT (GPIO0)
+static const uint32_t RESET_HOLD_MS = 3000;
+static const uint32_t STA_CONNECT_TIMEOUT_MS = 25000;
+
+WifiStore store;
+WebServer server(80);
+DNSServer dns;
+WifiProfile profile;
+
+bool portalActive = false;
+bool stationWebStarted = false;
+httpd_handle_t httpsServer = NULL;
+String deviceToken;
+String agentModel;
+bool backendReady = false;
+bool backendTried = false;
+bool switchToSta = false;
+uint32_t switchAt = 0;
+uint32_t bootMillis = 0;
+uint32_t resetPressedAt = 0;
+bool resetHandled = false;
+
+String fwVersion() {
+#ifdef FW_VERSION
+  return String(FW_VERSION);
+#else
+  return String("0.1.0");
+#endif
+}
+
+void printBanner() {
+  Serial.println();
+  Serial.println("==============================================");
+  Serial.println(" Inteligencia CanalQb - Firmware ESP32-S3");
+  Serial.printf(" Versao: %s\n", fwVersion().c_str());
+  Serial.println("==============================================");
+}
+
+// ---------------------------------------------------------------------------
+// NVS / perfil
+// ---------------------------------------------------------------------------
+bool loadProfile(WifiProfile& p) { return store.load(p); }
+
+// ---------------------------------------------------------------------------
+// JSON / util
+// ---------------------------------------------------------------------------
+const char* encToString(wifi_auth_mode_t m) {
+  switch (m) {
+    case WIFI_AUTH_OPEN: return "open";
+    case WIFI_AUTH_WEP: return "wep";
+    case WIFI_AUTH_WPA_PSK: return "wpa";
+    case WIFI_AUTH_WPA2_PSK: return "wpa2";
+    case WIFI_AUTH_WPA_WPA2_PSK: return "wpa";
+    case WIFI_AUTH_WPA2_ENTERPRISE: return "enterprise";
+    case WIFI_AUTH_WPA3_PSK: return "wpa3";
+    case WIFI_AUTH_WPA2_WPA3_PSK: return "wpa3";
+    default: return "wpa2";
+  }
+}
+
+void sendJson(int code, const String& body) {
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(code, "application/json; charset=utf-8", body);
+}
+
+String statusJson() {
+  JsonDocument doc;
+  doc["model"] = "ESP32-S3";
+  doc["mac"] = WiFi.macAddress();
+  doc["fw"] = fwVersion();
+  doc["uptime"] = millis() / 1000;
+  doc["agent_model"] = agentModel;
+  doc["backend"] = backendReady ? "ready" : "offline";
+  if (portalActive) {
+    doc["state"] = "configuration";
+    doc["ssid"] = "";
+    doc["ip"] = WiFi.softAPIP().toString();
+  } else if (WiFi.status() == WL_CONNECTED) {
+    doc["state"] = "connected";
+    doc["ssid"] = WiFi.SSID();
+    doc["ip"] = WiFi.localIP().toString();
+    doc["rssi"] = WiFi.RSSI();
+  } else {
+    doc["state"] = "connecting";
+    doc["ssid"] = profile.ssid;
+    doc["ip"] = "";
+  }
+  String out;
+  serializeJson(doc, out);
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Backend Supabase (Edge Functions) via HTTPS com a CA GTS Root R4
+// ---------------------------------------------------------------------------
+String deviceUid() {
+  String mac = WiFi.macAddress();
+  mac.replace(":", "");
+  mac.toLowerCase();
+  return String("esp32-") + mac;
+}
+
+bool sbRequest(const char* method, const String& path, const String& body, String& out, int& code) {
+  WiFiClientSecure client;
+  client.setCACert(SUPABASE_ROOT_CA);
+  HTTPClient http;
+  http.setTimeout(60000);
+  if (!http.begin(client, String(SB_FUNCTIONS_URL) + path)) return false;
+  http.addHeader("Content-Type", "application/json");
+  http.addHeader("apikey", SB_ANON_KEY);
+  if (deviceToken.length()) http.addHeader("Authorization", String("Bearer ") + deviceToken);
+  code = (strcmp(method, "GET") == 0) ? http.GET() : http.POST(body);
+  if (code > 0) out = http.getString();
+  http.end();
+  return code > 0;
+}
+
+void saveDeviceToken(const String& token, const String& model) {
+  Preferences p;
+  if (p.begin("dev_cfg", false)) {
+    p.putString("token", token);
+    if (model.length()) p.putString("model", model);
+    p.end();
+  }
+}
+
+bool loadDeviceToken() {
+  Preferences p;
+  if (!p.begin("dev_cfg", true)) return false;
+  deviceToken = p.getString("token", "");
+  agentModel = p.getString("model", "");
+  p.end();
+  return deviceToken.length() > 0;
+}
+
+bool deviceAuth(bool force = false) {
+  if (!force && deviceToken.length()) return true;
+  JsonDocument req;
+  req["device_uid"] = deviceUid();
+  req["mac"] = WiFi.macAddress();
+  req["firmware_version"] = fwVersion();
+  JsonObject hw = req["hardware_info"].to<JsonObject>();
+  hw["chip"] = "ESP32-S3";
+  hw["flash_mb"] = 4;
+  hw["psram_mb"] = 2;
+  String body, out;
+  serializeJson(req, body);
+  int code = 0;
+  if (!sbRequest("POST", "/device-auth", body, out, code)) {
+    Serial.printf("[API] device-auth sem resposta (code=%d)\n", code);
+    return false;
+  }
+  JsonDocument doc;
+  if (deserializeJson(doc, out)) {
+    Serial.println("[API] device-auth retornou JSON invalido");
+    return false;
+  }
+  if (code != 200 || !doc["ok"].as<bool>()) {
+    Serial.printf("[API] device-auth falhou (HTTP %d): %s\n", code, out.c_str());
+    return false;
+  }
+  deviceToken = doc["token"].as<String>();
+  saveDeviceToken(deviceToken, "");
+  Serial.printf("[API] dispositivo autenticado: %s\n", deviceUid().c_str());
+  return true;
+}
+
+bool fetchDeviceConfig() {
+  String out;
+  int code = 0;
+  if (!sbRequest("GET", "/device-config", "", out, code)) {
+    Serial.printf("[API] device-config sem resposta (%d)\n", code);
+    return false;
+  }
+  if (code == 401) {
+    if (!deviceAuth(true)) return false;
+    if (!sbRequest("GET", "/device-config", "", out, code)) return false;
+  }
+  if (code != 200) {
+    Serial.printf("[API] device-config HTTP %d\n", code);
+    return false;
+  }
+  JsonDocument doc;
+  if (deserializeJson(doc, out)) return false;
+  String m = doc["catalog"]["default_model"]["model_id"] | "";
+  if (m.length()) {
+    agentModel = m;
+    saveDeviceToken(deviceToken, agentModel);
+  }
+  bool ran = doc["sync"]["ran"] | false;
+  Serial.printf("[API] config recebida: %u modelo(s) ativo(s), padrao=%s, sync=%s\n",
+                (unsigned)(doc["catalog"]["active_models"] | 0), agentModel.c_str(), ran ? "executada agora" : "em dia");
+  backendReady = true;
+  return true;
+}
+
+String callAgent(const String& message) {
+  if (!backendReady) {
+    loadDeviceToken();
+    if (!deviceAuth(false) && !deviceAuth(true)) return "ERRO: nao foi possivel autenticar o dispositivo no servidor.";
+    if (!fetchDeviceConfig()) backendReady = true;  // segue mesmo se a config falhar
+  }
+  JsonDocument req;
+  JsonArray msgs = req["messages"].to<JsonArray>();
+  JsonObject m = msgs.add<JsonObject>();
+  m["role"] = "user";
+  m["content"] = message;
+  req["max_tokens"] = 1500;
+  String body, out;
+  serializeJson(req, body);
+  int code = 0;
+  bool ok = sbRequest("POST", "/ai-router", body, out, code);
+  if (ok && code == 401) {
+    if (deviceAuth(true)) ok = sbRequest("POST", "/ai-router", body, out, code);
+  }
+  if (!ok) return "ERRO: sem resposta do servidor.";
+  JsonDocument doc;
+  if (deserializeJson(doc, out)) return String("ERRO: resposta invalida do servidor (HTTP ") + code + ").";
+  if (code == 200 && doc["ok"].as<bool>()) {
+    String content = doc["content"] | "";
+    if (content.length() == 0) content = "(o modelo nao retornou texto; tente novamente)";
+    return content;
+  }
+  String e = doc["error"] | "falha no servidor";
+  return String("ERRO: ") + e;
+}
+
+// ---------------------------------------------------------------------------
+// Portal handlers
+// ---------------------------------------------------------------------------
+void handleRoot() {
+  server.sendHeader("Cache-Control", "no-store");
+  if (portalActive) {
+    server.send_P(200, "text/html; charset=utf-8", PORTAL_HTML);
+  } else {
+    server.send_P(200, "text/html; charset=utf-8", AGENT_HTML);
+  }
+}
+
+void handleConfig() {
+  server.sendHeader("Cache-Control", "no-store");
+  if (portalActive) {
+    server.sendHeader("Location", "/", true);
+    server.send(302, "text/plain", "");
+    return;
+  }
+  server.send_P(200, "text/html; charset=utf-8", DEVICE_HTML);
+}
+
+void handleChat() {
+  if (portalActive) {
+    sendJson(400, "{\"ok\":false,\"error\":\"agente indisponivel no modo de configuracao\"}");
+    return;
+  }
+  if (!server.hasArg("plain")) {
+    sendJson(400, "{\"ok\":false,\"error\":\"corpo vazio\"}");
+    return;
+  }
+  JsonDocument doc;
+  if (deserializeJson(doc, server.arg("plain"))) {
+    sendJson(400, "{\"ok\":false,\"error\":\"JSON invalido\"}");
+    return;
+  }
+  String msg = doc["message"] | "";
+  msg.trim();
+  if (!msg.length()) {
+    sendJson(400, "{\"ok\":false,\"error\":\"mensagem vazia\"}");
+    return;
+  }
+  Serial.printf("[AGENTE] pergunta: %s\n", msg.c_str());
+  String reply = callAgent(msg);
+  bool ok = !reply.startsWith("ERRO:");
+  Serial.printf("[AGENTE] resposta (%s): %s\n", ok ? "ok" : "erro", reply.substring(0, 140).c_str());
+  JsonDocument r;
+  r["ok"] = ok;
+  if (ok) r["reply"] = reply; else r["error"] = reply.substring(6);
+  String out;
+  serializeJson(r, out);
+  sendJson(200, out);
+}
+
+void handleScan() {
+  if (!portalActive) {
+    sendJson(400, "{\"ok\":false,\"error\":\"scan disponivel apenas no modo de configuracao\"}");
+    return;
+  }
+  int n = WiFi.scanNetworks(false, true);
+  JsonDocument doc;
+  JsonArray arr = doc["networks"].to<JsonArray>();
+  for (int i = 0; i < n; i++) {
+    String ssid = WiFi.SSID(i);
+    if (ssid.length() == 0) continue;
+    bool dup = false;
+    for (JsonObject o : arr) {
+      if (o["ssid"].as<String>() == ssid) { dup = true; break; }
+    }
+    if (dup) continue;
+    JsonObject o = arr.add<JsonObject>();
+    o["ssid"] = ssid;
+    o["rssi"] = WiFi.RSSI(i);
+    o["enc"] = encToString(WiFi.encryptionType(i));
+    o["ch"] = WiFi.channel(i);
+  }
+  WiFi.scanDelete();
+  String out;
+  serializeJson(doc, out);
+  sendJson(200, out);
+}
+
+void handleStatus() { sendJson(200, statusJson()); }
+
+void handleReset() {
+  sendJson(200, "{\"ok\":true}");
+  delay(300);
+  store.clear();
+  Serial.println("[WIFI] Credenciais apagadas pelo portal. Reiniciando...");
+  ESP.restart();
+}
+
+bool parseBool(JsonVariant v, bool def = false) {
+  if (v.is<bool>()) return v.as<bool>();
+  if (v.is<int>()) return v.as<int>() != 0;
+  if (v.is<const char*>()) {
+    String s = v.as<String>();
+    s.toLowerCase();
+    return s == "1" || s == "true" || s == "on" || s == "yes";
+  }
+  return def;
+}
+
+String jstr(JsonObject o, const char* key) {
+  if (o[key].is<const char*>()) return String(o[key].as<const char*>());
+  return String("");
+}
+
+void handleConnect() {
+  if (!portalActive) {
+    sendJson(400, "{\"ok\":false,\"error\":\"conexao disponivel apenas no modo de configuracao\"}");
+    return;
+  }
+  if (!server.hasArg("plain")) {
+    sendJson(400, "{\"ok\":false,\"error\":\"corpo da requisicao vazio\"}");
+    return;
+  }
+  JsonDocument doc;
+  DeserializationError err = deserializeJson(doc, server.arg("plain"));
+  if (err) {
+    sendJson(400, "{\"ok\":false,\"error\":\"JSON invalido\"}");
+    return;
+  }
+  JsonObject o = doc.as<JsonObject>();
+  WifiProfile p;
+  p.ssid = jstr(o, "ssid");
+  p.ssid.trim();
+  p.pass = jstr(o, "pass");
+  p.security = jstr(o, "security"); if (!p.security.length()) p.security = "auto";
+  p.hidden = parseBool(o["hidden"]);
+  p.eapMethod = jstr(o, "eapMethod"); if (!p.eapMethod.length()) p.eapMethod = "peap";
+  p.identity = jstr(o, "identity");
+  p.username = jstr(o, "username");
+  p.eapPass = jstr(o, "eapPass");
+  p.caCert = jstr(o, "caCert");
+  p.clientCert = jstr(o, "clientCert");
+  p.clientKey = jstr(o, "clientKey");
+  p.staticIp = parseBool(o["staticIp"]);
+  p.ip = jstr(o, "ip");
+  p.gateway = jstr(o, "gateway");
+  p.netmask = jstr(o, "netmask");
+  p.dns1 = jstr(o, "dns1");
+  p.dns2 = jstr(o, "dns2");
+  p.useProxy = parseBool(o["useProxy"]);
+  p.proxyHost = jstr(o, "proxyHost");
+  p.proxyPort = jstr(o, "proxyPort");
+  p.proxyUser = jstr(o, "proxyUser");
+  p.proxyPass = jstr(o, "proxyPass");
+  p.captive = parseBool(o["captive"]);
+
+  if (p.ssid.length() == 0) {
+    sendJson(400, "{\"ok\":false,\"error\":\"SSID vazio\"}");
+    return;
+  }
+  if (p.security != "open" && p.security != "enterprise" && p.pass.length() < 8) {
+    sendJson(400, "{\"ok\":false,\"error\":\"a senha precisa ter ao menos 8 caracteres\"}");
+    return;
+  }
+
+  Serial.printf("[WIFI] Tentando conectar em '%s' (seguranca=%s)\n", p.ssid.c_str(), p.security.c_str());
+
+  // Desliga tentativa anterior, se houver
+  WiFi.disconnect(false, false);
+  delay(100);
+
+  if (p.staticIp) {
+    IPAddress ip, gw, mask, d1, d2;
+    if (!ip.fromString(p.ip) || !gw.fromString(p.gateway) || !mask.fromString(p.netmask)) {
+      sendJson(400, "{\"ok\":false,\"error\":\"IP estatico invalido (preencha IP, gateway e mascara)\"}");
+      return;
+    }
+    if (p.dns1.length() && !d1.fromString(p.dns1)) d1 = gw;
+    if (p.dns2.length() && !d2.fromString(p.dns2)) d2 = IPAddress(0, 0, 0, 0);
+    if (!p.dns1.length()) d1 = gw;
+    WiFi.config(ip, gw, mask, d1, d2);
+  } else {
+    WiFi.config(IPAddress(0, 0, 0, 0), IPAddress(0, 0, 0, 0), IPAddress(0, 0, 0, 0));
+  }
+
+  if (p.security == "enterprise") {
+    wpa2_auth_method_t method = WPA2_AUTH_PEAP;
+    if (p.eapMethod == "ttls") method = WPA2_AUTH_TTLS;
+    else if (p.eapMethod == "tls") method = WPA2_AUTH_TLS;
+    const char* ca = p.caCert.length() ? p.caCert.c_str() : NULL;
+    const char* cc = p.clientCert.length() ? p.clientCert.c_str() : NULL;
+    const char* ck = p.clientKey.length() ? p.clientKey.c_str() : NULL;
+    WiFi.begin(p.ssid.c_str(), method, p.identity.c_str(), p.username.c_str(), p.eapPass.c_str(), ca, cc, ck, true);
+  } else {
+    WiFi.begin(p.ssid.c_str(), p.pass.length() ? p.pass.c_str() : NULL);
+  }
+
+  uint32_t t0 = millis();
+  wl_status_t st = WiFi.status();
+  while (millis() - t0 < STA_CONNECT_TIMEOUT_MS) {
+    st = WiFi.status();
+    if (st == WL_CONNECTED) break;
+    if (st == WL_CONNECT_FAILED || st == WL_NO_SSID_AVAIL) {
+      // deixa mais alguns instantes para o driver concluir
+      delay(1500);
+      st = WiFi.status();
+      if (st != WL_CONNECTED) break;
+    }
+    delay(200);
+  }
+
+  if (st == WL_CONNECTED) {
+    String ip = WiFi.localIP().toString();
+    store.save(p);
+    profile = p;
+    Serial.printf("[WIFI] Conectado! IP=%s RSSI=%d dBm\n", ip.c_str(), WiFi.RSSI());
+    JsonDocument r;
+    r["ok"] = true;
+    r["ip"] = ip;
+    r["ssid"] = p.ssid;
+    String out; serializeJson(r, out);
+    sendJson(200, out);
+    switchToSta = true;
+    switchAt = millis() + 6500;  // tempo para a pagina exibir o contador de 5 segundos
+    return;
+  }
+
+  String motivo = "falha ao conectar";
+  if (st == WL_NO_SSID_AVAIL) motivo = "rede nao encontrada (SSID incorreto ou fora de alcance)";
+  else if (st == WL_CONNECT_FAILED) motivo = "senha ou configuracao rejeitada pela rede";
+  else if (st == WL_CONNECTION_LOST) motivo = "conexao perdida";
+  Serial.printf("[WIFI] Falha: %s (status=%d)\n", motivo.c_str(), (int)st);
+  WiFi.disconnect(false, false);
+  JsonDocument r;
+  r["ok"] = false;
+  r["error"] = motivo;
+  String out; serializeJson(r, out);
+  sendJson(200, out);
+}
+
+void handleNotFound() {
+  if (!portalActive) {
+    server.send(404, "text/plain; charset=utf-8", "404 - nao encontrado");
+    return;
+  }
+  // Captive portal: qualquer URL desconhecida cai no portal
+  server.sendHeader("Location", String("http://") + WiFi.softAPIP().toString() + "/", true);
+  server.send(302, "text/plain", "");
+}
+
+// ---------------------------------------------------------------------------
+// Servidor HTTPS (modo estacao) - biblioteca esp_https_server do SDK
+// ---------------------------------------------------------------------------
+esp_err_t httpsRootHandler(httpd_req_t* req) {
+  httpd_resp_set_type(req, "text/html; charset=utf-8");
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  return httpd_resp_send(req, AGENT_HTML, HTTPD_RESP_USE_STRLEN);
+}
+
+esp_err_t httpsConfigHandler(httpd_req_t* req) {
+  httpd_resp_set_type(req, "text/html; charset=utf-8");
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  return httpd_resp_send(req, DEVICE_HTML, HTTPD_RESP_USE_STRLEN);
+}
+
+esp_err_t httpsResetHandler(httpd_req_t* req) {
+  httpd_resp_set_type(req, "application/json; charset=utf-8");
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  httpd_resp_sendstr(req, "{\"ok\":true}");
+  vTaskDelay(pdMS_TO_TICKS(300));
+  store.clear();
+  Serial.println("[WIFI] Credenciais apagadas via HTTPS. Reiniciando...");
+  ESP.restart();
+  return ESP_OK;
+}
+
+esp_err_t httpsChatHandler(httpd_req_t* req) {
+  char buf[2048];
+  int total = req->content_len;
+  if (total <= 0 || total > 1900) {
+    httpd_resp_set_type(req, "application/json; charset=utf-8");
+    return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"corpo invalido\"}");
+  }
+  int got = 0;
+  while (got < total) {
+    int ret = httpd_req_recv(req, buf + got, total - got);
+    if (ret == HTTPD_SOCK_ERR_TIMEOUT) continue;
+    if (ret <= 0) {
+      httpd_resp_set_type(req, "application/json; charset=utf-8");
+      return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"falha ao ler corpo\"}");
+    }
+    got += ret;
+  }
+  buf[got] = 0;
+  JsonDocument doc;
+  if (deserializeJson(doc, buf)) {
+    httpd_resp_set_type(req, "application/json; charset=utf-8");
+    return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"JSON invalido\"}");
+  }
+  String msg = doc["message"] | "";
+  msg.trim();
+  if (!msg.length()) {
+    httpd_resp_set_type(req, "application/json; charset=utf-8");
+    return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"mensagem vazia\"}");
+  }
+  Serial.printf("[AGENTE] pergunta (https): %s\n", msg.c_str());
+  String reply = callAgent(msg);
+  bool ok = !reply.startsWith("ERRO:");
+  Serial.printf("[AGENTE] resposta (%s): %s\n", ok ? "ok" : "erro", reply.substring(0, 140).c_str());
+  JsonDocument r;
+  r["ok"] = ok;
+  if (ok) r["reply"] = reply; else r["error"] = reply.substring(6);
+  String out;
+  serializeJson(r, out);
+  httpd_resp_set_type(req, "application/json; charset=utf-8");
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  return httpd_resp_sendstr(req, out.c_str());
+}
+
+esp_err_t httpsStatusHandler(httpd_req_t* req) {
+  String j = statusJson();
+  httpd_resp_set_type(req, "application/json; charset=utf-8");
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  return httpd_resp_send(req, j.c_str(), j.length());
+}
+
+void startStationWeb() {
+  if (stationWebStarted) return;
+  // Modo estacao: somente HTTPS na porta 443 (sem HTTP na porta 80)
+  httpd_ssl_config_t conf = HTTPD_SSL_CONFIG_DEFAULT();
+  conf.servercert = (const uint8_t*)DEVICE_CERT_PEM;
+  conf.servercert_len = strlen(DEVICE_CERT_PEM) + 1;
+  conf.prvtkey_pem = (const uint8_t*)DEVICE_KEY_PEM;
+  conf.prvtkey_len = strlen(DEVICE_KEY_PEM) + 1;
+  conf.httpd.max_uri_handlers = 8;
+  conf.httpd.stack_size = 32768;
+  esp_err_t err = httpd_ssl_start(&httpsServer, &conf);
+  if (err == ESP_OK) {
+    httpd_uri_t root = {};
+    root.uri = "/";
+    root.method = HTTP_GET;
+    root.handler = httpsRootHandler;
+    httpd_register_uri_handler(httpsServer, &root);
+    httpd_uri_t st = {};
+    st.uri = "/api/status";
+    st.method = HTTP_GET;
+    st.handler = httpsStatusHandler;
+    httpd_register_uri_handler(httpsServer, &st);
+    httpd_uri_t cfg = {};
+    cfg.uri = "/config";
+    cfg.method = HTTP_GET;
+    cfg.handler = httpsConfigHandler;
+    httpd_register_uri_handler(httpsServer, &cfg);
+    httpd_uri_t chat = {};
+    chat.uri = "/api/chat";
+    chat.method = HTTP_POST;
+    chat.handler = httpsChatHandler;
+    httpd_register_uri_handler(httpsServer, &chat);
+    httpd_uri_t rst = {};
+    rst.uri = "/api/reset";
+    rst.method = HTTP_POST;
+    rst.handler = httpsResetHandler;
+    httpd_register_uri_handler(httpsServer, &rst);
+    Serial.printf("[WEB] HTTPS ativo na porta 443 (https://%s/)\n", WiFi.localIP().toString().c_str());
+  } else {
+    httpsServer = NULL;
+    Serial.printf("[WEB] Falha ao iniciar HTTPS: %d\n", (int)err);
+  }
+  stationWebStarted = true;
+}
+
+void stopStationWeb() {
+  if (!stationWebStarted) return;
+  if (httpsServer) {
+    httpd_ssl_stop(httpsServer);
+    httpsServer = NULL;
+  }
+  stationWebStarted = false;
+}
+
+void registerRoutes() {
+  server.on("/", HTTP_GET, handleRoot);
+  server.on("/config", HTTP_GET, handleConfig);
+  server.on("/api/chat", HTTP_POST, handleChat);
+  server.on("/api/scan", HTTP_GET, handleScan);
+  server.on("/api/status", HTTP_GET, handleStatus);
+  server.on("/api/connect", HTTP_POST, handleConnect);
+  server.on("/api/reset", HTTP_POST, handleReset);
+  server.onNotFound(handleNotFound);
+}
+
+// ---------------------------------------------------------------------------
+// Modos de operacao
+// ---------------------------------------------------------------------------
+void startPortal() {
+  stopStationWeb();
+  Serial.println("[WIFI] Entrando em modo de configuracao (AP)");
+  portalActive = true;
+  switchToSta = false;
+  WiFi.mode(WIFI_AP_STA);
+  WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0));
+  bool ok = WiFi.softAP(AP_SSID, AP_PASS, 1, 0, 4);
+  Serial.printf("[WIFI] AP '%s' %s - IP %s\n", AP_SSID, ok ? "ativo" : "FALHOU", WiFi.softAPIP().toString().c_str());
+  delay(150);
+  dns.start(53, "*", WiFi.softAPIP());
+  server.begin();
+  Serial.println("[WIFI] Portal HTTP ativo na porta 80");
+}
+
+void stopPortal() {
+  dns.stop();
+  server.stop();
+  WiFi.softAPdisconnect(true);
+  WiFi.mode(WIFI_STA);
+  portalActive = false;
+  switchToSta = false;
+  Serial.println("[WIFI] Portal encerrado; operando como estacao (STA)");
+}
+
+void startStation() {
+  portalActive = false;
+  stationWebStarted = false;
+  backendTried = false;
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
+  WiFi.setSleep(false);
+  Serial.printf("[WIFI] Conectando a rede salva '%s'...\n", profile.ssid.c_str());
+  if (profile.staticIp) {
+    IPAddress ip, gw, mask, d1, d2;
+    if (ip.fromString(profile.ip) && gw.fromString(profile.gateway) && mask.fromString(profile.netmask)) {
+      if (!profile.dns1.length() || !d1.fromString(profile.dns1)) d1 = gw;
+      if (!profile.dns2.length() || !d2.fromString(profile.dns2)) d2 = IPAddress(0, 0, 0, 0);
+      WiFi.config(ip, gw, mask, d1, d2);
+    }
+  }
+  if (profile.security == "enterprise") {
+    wpa2_auth_method_t method = WPA2_AUTH_PEAP;
+    if (profile.eapMethod == "ttls") method = WPA2_AUTH_TTLS;
+    else if (profile.eapMethod == "tls") method = WPA2_AUTH_TLS;
+    const char* ca = profile.caCert.length() ? profile.caCert.c_str() : NULL;
+    const char* cc = profile.clientCert.length() ? profile.clientCert.c_str() : NULL;
+    const char* ck = profile.clientKey.length() ? profile.clientKey.c_str() : NULL;
+    WiFi.begin(profile.ssid.c_str(), method, profile.identity.c_str(), profile.username.c_str(), profile.eapPass.c_str(), ca, cc, ck, true);
+  } else {
+    WiFi.begin(profile.ssid.c_str(), profile.pass.length() ? profile.pass.c_str() : NULL);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Botao de reset de fabrica (GPIO0 / BOOT)
+// ---------------------------------------------------------------------------
+bool factoryResetHeld() {
+  if (digitalRead(RESET_PIN) == LOW) {
+    if (resetPressedAt == 0) {
+      resetPressedAt = millis();
+      Serial.println("[RESET] Botao pressionado...");
+    } else if (!resetHandled && millis() - resetPressedAt >= RESET_HOLD_MS) {
+      resetHandled = true;
+      Serial.println("[RESET] Segure 3s confirmado. Apagando credenciais e reiniciando...");
+      store.clear();
+      delay(150);
+      ESP.restart();
+    }
+    return true;
+  }
+  resetPressedAt = 0;
+  resetHandled = false;
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+void setup() {
+  Serial.begin(115200);
+  delay(300);
+  printBanner();
+  pinMode(RESET_PIN, INPUT_PULLUP);
+  registerRoutes();
+  bootMillis = millis();
+
+  bool hasProfile = loadProfile(profile);
+  if (hasProfile) {
+    Serial.printf("[WIFI] Perfil salvo encontrado: '%s'\n", profile.ssid.c_str());
+    startStation();
+  } else {
+    Serial.println("[WIFI] Nenhuma rede salva (primeiro boot ou apos reset).");
+    startPortal();
+  }
+}
+
+void loop() {
+  factoryResetHeld();
+
+  if (portalActive) {
+    dns.processNextRequest();
+    server.handleClient();
+    if (switchToSta && (int32_t)(millis() - switchAt) >= 0) {
+      Serial.println("[WIFI] Reiniciando para operar como estacao...");
+      stopPortal();
+      delay(100);
+      ESP.restart();
+    }
+    return;
+  }
+
+  // Modo estacao (somente HTTPS na porta 443)
+  static wl_status_t last = WL_IDLE_STATUS;
+  wl_status_t now = WiFi.status();
+  if (now != last) {
+    last = now;
+    if (now == WL_CONNECTED) {
+      Serial.printf("[WIFI] Conectado a '%s' IP=%s RSSI=%d dBm\n", WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(), WiFi.RSSI());
+      startStationWeb();
+      if (!backendTried) {
+        backendTried = true;
+        loadDeviceToken();
+        if (!fetchDeviceConfig()) Serial.println("[API] backend indisponivel no momento; o agente tentara de novo ao receber mensagem");
+      }
+    } else {
+      Serial.printf("[WIFI] Status: %d\n", (int)now);
+      stopStationWeb();
+      backendReady = false;
+    }
+  }
+
+  // Sem conexao apos o tempo limite no boot -> reabre o portal
+  static bool gaveUp = false;
+  if (now != WL_CONNECTED && !gaveUp && millis() - bootMillis > STA_CONNECT_TIMEOUT_MS) {
+    gaveUp = true;
+    Serial.println("[WIFI] Nao foi possivel conectar a rede salva. Reabrindo portal.");
+    WiFi.disconnect(false, false);
+    startPortal();
+  }
+  if (now == WL_CONNECTED) gaveUp = false;
+}
