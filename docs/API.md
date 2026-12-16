@@ -52,3 +52,5 @@ Base: `https://ouwaaeiqemiguqdmwnib.supabase.co/functions/v1`
 | `ai-router` | POST (Bearer token) | `{model?, messages, temperature?, max_tokens?, top_p?}` -> `{ok, provider, model, content, usage, ms}` |
 
 Todas as chamadas exigem o header `apikey` (anon key). As autenticadas exigem `Authorization: Bearer <token do dispositivo>`.
+
+`ai-router` responde com `provider`, `model` e `attempts` quando ha fallback. Se o modelo preferido falhar com 503/429/timeout, o proximo da cadeia e tentado automaticamente; modelos que falharam ficam em cooldown por 3 minutos. A chave DeepSeek direta informada em 16/12/2026 foi registrada como secret `DEEPSEEK_API_KEY`, mas a API oficial respondeu 401 (chave invalida) — o DeepSeek funciona via TokenRouter (`deepseek/deepseek-v4.1-flash-1017-free`).

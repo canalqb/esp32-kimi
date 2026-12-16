@@ -38,6 +38,8 @@
 | 27 | Acesso ao dispositivo somente por HTTPS (`https://192.168.0.15/` = agente, `/config` = configurações) | concluido | Firmware grava e opera apenas com `esp_https_server` na porta 443; certificado assinado pela `CanalQb Local CA` (instalada no Windows); HTTP 80 existe só no portal AP |
 | 28 | Favicon do site canalqb.com.br embutido nas páginas | concluido | `firmware/assets/favicon.ico` embutido como data URI nas 3 páginas (portal, agente, configurações) |
 | 29 | GitHub — repositório privado do projeto e segurança | concluido | Repositório privado `canalqb/esp32-kimi` com o projeto (sem segredos/certs); `canalqb/hunter` permanece privado. PAT e nomes dos repositórios salvos em `dados_faltantes.txt` / `secrets.local.txt` |
+| 30 | `ai-router` com fallback automático de modelos/provedores | concluido | Kimi 503 -> MiniMax timeout -> Qwen4 respondeu; cooldown de 3 min, limite 20 s por tentativa e 50 s no total. Testado no ESP32 com resposta `ok` |
+| 31 | Base de modelos: TokenRouter + WorkBuddy | concluido | 8 modelos DeepSeek do TokenRouter no banco (`ai_models`) e em `C:/Users/Qb/.workbuddy-ai/models.json`; apenas `deepseek/deepseek-v4.1-flash-1017-free` responde (demois 403 `insufficient_user_quota`). Chave DeepSeek direta informada registrada como secret, mas a API respondeu 401 |
 
 ## 2. Decisões já tomadas
 
@@ -84,3 +86,5 @@ esp/
 - **15/12/2026** — Reset de fábrica executado (NVS apagada): ESP32 em modo configuração, AP `Inteligencia CanalQb` ativo em 192.168.4.1.
 - **15/12/2026** — Firmware do agente gravado na COM3 (Flash 94%, RAM 15%): `https://192.168.0.15/` serve o agente, `https://192.168.0.15/config` as configurações, apenas HTTPS (porta 443). Teste real: `POST /api/chat` respondeu "Sou Kimi, um assistente de IA desenvolvido pela Moonshot AI". `GET /api/status` -> backend `ready`, modelo `moonshotai/kimi-k3.1-pro`.
 - **15/12/2026** — Projeto versionado e enviado ao repositório privado `canalqb/esp32-kimi` (commit `f99a351`), com `.gitignore` bloqueando segredos, certificados, `leitura.txt` e builds. Documentação em `docs/` e `config/` adicionadas.
+- **16/12/2026** — Usuário relatou `Erro: provedor retornou HTTP 503`. Log confirmou sobrecarga da NVIDIA NIM no Kimi K3.1 Pro (`queue max_wait_ms limit reached`). `ai-router` reescrito com cadeia de fallback, cooldown e logs de tentativa; publicado e testado no ESP32 (resposta `{"ok":true,"reply":"ok"}`).
+- **16/12/2026** — Usuário informou token DeepSeek `sk-...9UJi`: salvo em `dados_faltantes.txt`/`secrets.local.txt` e registrado como secret `DEEPSEEK_API_KEY`. Teste na API oficial devolveu 401 (chave inválida), então o DeepSeek ativo é o do TokenRouter. Catálogo do TokenRouter consultado (8 modelos), gravado em `esp32.ai_models` e em `C:/Users/Qb/.workbuddy-ai/models.json` (backup `.bak-20261216-063606`); script `ferramentas/atualizar_modelos_tokenrouter.py` criado para repetir a sincronização.

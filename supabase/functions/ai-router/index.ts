@@ -1,4 +1,5 @@
-// ai-router: recebe um pedido do dispositivo e chama o provedor/modelo escolhido.
+// ai-router: recebe um pedido do dispositivo e chama o provedor/modelo escolhido,
+// com cadeia de fallback se o provedor estiver sobrecarregado ou fora do ar.
 // As chaves dos provedores ficam SOMENTE aqui no servidor (secrets das Edge Functions).
 // POST { model?, agent?, messages: [{role, content}], temperature?, max_tokens? }
 import { authDevice, cors, db, json, log } from '../_shared/util.ts';
@@ -7,10 +8,41 @@ const KEY_ENV: Record<string, string> = {
   nvidia_nim: 'NVIDIA_API_KEY',
   gemini: 'GEMINI_API_KEY',
   ollama_cloud: 'OLLAMA_CLOUD_KEY',
+  deepseek: 'DEEPSEEK_API_KEY',
   openrouter: 'OPENROUTER_API_KEY',
   tokenrouter: 'TOKENROUTER_API_KEY',
   deepinfra: 'DEEPINFRA_API_KEY',
 };
+
+// Ordem preferida quando o dispositivo nao escolhe um modelo explicitamente.
+// O Kimi vem primeiro (modelo desejado), mas cai rapido para modelos leves
+// quando a NVIDIA NIM devolve 503/429 ou demora demais.
+const CHAIN = [
+  'moonshotai/kimi-k3.1-pro',
+  'minimaxai/minimax-m3.1-flash',
+  'qwen/qwen4-35b-a3b',
+  'poolside/laguna-xs-2.1',
+  'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
+  'nvidia/nemotron-3.5-lightning-30b-a3b',
+  'nvidia/nemotron-3-ultra-550b-a55b',
+  'nvidia/nemotron-3.5-super-vl-120b-a12b',
+  'stepfun-ai/step-5-preview',
+];
+
+// Fallbacks de outros provedores, mesmo que o modelo nao esteja no catalogo.
+const EXTRA = [
+  { provider: 'gemini', model: 'gemini-2.5-flash' },
+  { provider: 'tokenrouter', model: 'deepseek/deepseek-v4.1-flash-1017-free' },
+  { provider: 'deepseek', model: 'deepseek-chat' },
+];
+
+const ATTEMPT_TIMEOUT_MS = 20000;   // por tentativa
+const TOTAL_BUDGET_MS = 50000;      // limite total (o firmware espera ate 60s)
+const COOLDOWN_MS = 180000;         // 3 min sem tentar um modelo que falhou
+
+const downUntil = new Map<string, number>();
+
+type Candidate = { provider: any; modelId: string; label: string };
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
@@ -28,76 +60,110 @@ Deno.serve(async (req) => {
   const messages = Array.isArray(body.messages) ? body.messages : [];
   if (!messages.length) return json({ ok: false, error: 'messages e obrigatorio' }, 400);
 
-  // Descobre provedor + modelo
-  let provider: any = null;
-  let modelRow: any = null;
   const { data: providers } = await db.from('ai_providers').select('*').eq('is_active', true);
+  const { data: models } = await db.from('ai_models').select('*').eq('status', 'active');
   const provBySlug = new Map<string, any>((providers || []).map((p: any) => [p.slug, p]));
+  const provById = new Map<string, any>((providers || []).map((p: any) => [p.id, p]));
+  const modelsById = new Map<string, any>((models || []).map((m: any) => [m.model_id, m]));
+
+  const hasKey = (p: any) => {
+    if (p.auth_type === 'none') return true;
+    const env = KEY_ENV[p.slug];
+    return !!env && !!Deno.env.get(env);
+  };
+
+  const candidates: Candidate[] = [];
+  const seen = new Set<string>();
+  const add = (modelId: string, providerSlug?: string) => {
+    const row = modelsById.get(modelId);
+    const provider = row ? provById.get(row.provider_id) : provBySlug.get(providerSlug || '');
+    if (!provider || !hasKey(provider)) return;
+    const label = `${provider.slug}/${modelId}`;
+    if (seen.has(label) || (downUntil.get(label) || 0) > Date.now()) return;
+    seen.add(label);
+    candidates.push({ provider, modelId, label });
+  };
 
   const wanted = String(body.model || '').trim();
-  if (wanted) {
-    const { data } = await db.from('ai_models').select('*').eq('model_id', wanted).eq('status', 'active').limit(1).maybeSingle();
-    modelRow = data;
-    if (modelRow) provider = (providers || []).find((p: any) => p.id === modelRow.provider_id);
+  if (wanted) add(wanted);                 // modelo escolhido explicitamente entra primeiro
+  for (const id of CHAIN) add(id);         // depois a cadeia padrao
+  for (const x of EXTRA) add(x.model, x.provider);
+
+  if (!candidates.length) {
+    return json({ ok: false, error: 'nenhum provedor/modelo disponivel no momento; tente em alguns minutos' }, 502);
   }
-  if (!modelRow) {
-    // padrao: Kimi K3 se ativo, senao o primeiro modelo NVIDIA ativo
-    const { data: pref } = await db.from('ai_models').select('*').eq('model_id', 'moonshotai/kimi-k3.1-pro').eq('status', 'active').maybeSingle();
-    modelRow = pref;
-    if (!modelRow) {
-      const { data: any1 } = await db.from('ai_models').select('*').eq('status', 'active').eq('source', 'nvidia_sync').limit(1).maybeSingle();
-      modelRow = any1;
+
+  const payloadBase: Record<string, unknown> = { messages, stream: false };
+  if (body.temperature !== undefined) payloadBase.temperature = Number(body.temperature);
+  if (body.max_tokens !== undefined) payloadBase.max_tokens = Number(body.max_tokens);
+  if (body.top_p !== undefined) payloadBase.top_p = Number(body.top_p);
+
+  const started = Date.now();
+  const attempts: string[] = [];
+  let lastError = 'falha desconhecida';
+
+  for (const c of candidates) {
+    if (Date.now() - started > TOTAL_BUDGET_MS) {
+      lastError = 'orcamento de tempo esgotado';
+      break;
     }
-    if (modelRow) provider = (providers || []).find((p: any) => p.id === modelRow.provider_id);
-  }
-  if (!modelRow || !provider) return json({ ok: false, error: 'nenhum modelo ativo disponivel; rode model-sync' }, 400);
-
-  const envName = KEY_ENV[provider.slug];
-  const apiKey = envName ? Deno.env.get(envName) : undefined;
-  if (provider.auth_type !== 'none' && !apiKey) return json({ ok: false, error: `chave do provedor ${provider.slug} nao configurada` }, 500);
-
-  const url = `${String(provider.base_url).replace(/\/+$/, '')}/chat/completions`;
-  const payload: Record<string, unknown> = {
-    model: modelRow.model_id,
-    messages,
-    stream: false,
-  };
-  if (body.temperature !== undefined) payload.temperature = Number(body.temperature);
-  if (body.max_tokens !== undefined) payload.max_tokens = Number(body.max_tokens);
-  if (body.top_p !== undefined) payload.top_p = Number(body.top_p);
-
-  const t0 = Date.now();
-  try {
-    const r = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(90000),
-    });
-    const text = await r.text();
-    let data: any = null;
+    const url = `${String(c.provider.base_url).replace(/\/+$/, '')}/chat/completions`;
+    const apiKey = c.provider.auth_type === 'none' ? undefined : Deno.env.get(KEY_ENV[c.provider.slug]);
+    const t0 = Date.now();
     try {
-      data = JSON.parse(text);
-    } catch (_) {
-      data = null;
+      const r = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+        },
+        body: JSON.stringify({ ...payloadBase, model: c.modelId }),
+        signal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS),
+      });
+      const text = await r.text();
+      let data: any = null;
+      try { data = JSON.parse(text); } catch (_) { data = null; }
+
+      if (!r.ok) {
+        const detail = typeof data?.error === 'string' ? data.error : (data?.message || text.slice(0, 160));
+        lastError = `${c.label}: HTTP ${r.status} - ${detail}`;
+        attempts.push(`${c.label} -> HTTP ${r.status}`);
+        downUntil.set(c.label, Date.now() + COOLDOWN_MS);
+        await log(device.id, 'warn', 'ai-router fallback', { model: c.label, status: r.status, detail: String(detail).slice(0, 300) });
+        continue;
+      }
+
+      const content = data?.choices?.[0]?.message?.content ?? '';
+      if (!String(content).trim()) {
+        lastError = `${c.label}: resposta sem texto`;
+        attempts.push(`${c.label} -> vazio`);
+        downUntil.set(c.label, Date.now() + COOLDOWN_MS);
+        await log(device.id, 'warn', 'ai-router fallback', { model: c.label, status: r.status, detail: 'resposta sem texto' });
+        continue;
+      }
+
+      await log(device.id, 'info', 'ai-router ok', {
+        provider: c.provider.slug, model: c.modelId, ms: Date.now() - t0,
+        attempts, usage: data?.usage ?? null,
+      });
+      return json({
+        ok: true,
+        provider: c.provider.slug,
+        model: c.modelId,
+        content,
+        usage: data?.usage ?? null,
+        ms: Date.now() - started,
+        attempts,
+      });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      lastError = `${c.label}: ${msg}`;
+      attempts.push(`${c.label} -> ${msg.slice(0, 60)}`);
+      downUntil.set(c.label, Date.now() + COOLDOWN_MS);
+      await log(device.id, 'warn', 'ai-router fallback', { model: c.label, error: msg.slice(0, 300) });
     }
-    if (!r.ok) {
-      await log(device.id, 'error', 'ai-router falhou', { provider: provider.slug, model: modelRow.model_id, status: r.status, body: text.slice(0, 500) });
-      return json({ ok: false, error: `provedor retornou HTTP ${r.status}`, detail: data ?? text.slice(0, 500) }, 502);
-    }
-    const content = data?.choices?.[0]?.message?.content ?? '';
-    await log(device.id, 'info', 'ai-router ok', { provider: provider.slug, model: modelRow.model_id, ms: Date.now() - t0, usage: data?.usage ?? null });
-    return json({
-      ok: true,
-      provider: provider.slug,
-      model: modelRow.model_id,
-      content,
-      usage: data?.usage ?? null,
-      ms: Date.now() - t0,
-    });
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    await log(device.id, 'error', 'ai-router excecao', { provider: provider.slug, model: modelRow.model_id, error: msg });
-    return json({ ok: false, error: msg }, 502);
   }
+
+  await log(device.id, 'error', 'ai-router esgotou todos os modelos', { attempts, error: lastError });
+  return json({ ok: false, error: lastError, attempts }, 502);
 });

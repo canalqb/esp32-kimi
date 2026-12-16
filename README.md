@@ -39,6 +39,9 @@ platformio run -d firmware -t upload   # porta COM3
   `npx supabase@latest functions deploy <nome> --project-ref ouwaaeiqemiguqdmwnib --no-verify-jwt --yes`
 - Segredos do backend: `NVIDIA_API_KEY`, `GEMINI_API_KEY`, `OLLAMA_CLOUD_KEY`, `TOKENROUTER_API_KEY`.
 - Catalogo NVIDIA NIM sincronizado a cada 12 horas.
+- `ai-router` tenta uma cadeia de modelos se o provedor falhar (503/429/timeout/resposta vazia), com cooldown de 3 min por modelo. Ordem: Kimi K3.1 Pro -> MiniMax -> Qwen4 -> Laguna -> Nemotron -> Step-5 -> Gemini -> DeepSeek free via TokenRouter -> DeepSeek direto.
+- Catalogo do TokenRouter (8 modelos DeepSeek) atualizado com `python ferramentas/atualizar_modelos_tokenrouter.py`; o modelo `deepseek/deepseek-v4.1-flash-1017-free` e o unico que responde sem cota extra.
+- Base de modelos do WorkBuddy em `C:/Users/Qb/.workbuddy-ai/models.json` (fora do repositorio) atualizada com os 8 modelos do TokenRouter; backup `.bak-20261216-063606`.
 
 ## Seguranca
 

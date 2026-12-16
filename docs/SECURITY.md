@@ -14,7 +14,7 @@
 
 - Schema dedicado `esp32` com RLS habilitado e acesso restrito a `service_role` (revogado de `anon` e `authenticated`).
 - Edge Functions usam `service_role` apenas no servidor; o cliente recebe somente o token de sessao do dispositivo.
-- Chaves de provedores (`NVIDIA_API_KEY`, `GEMINI_API_KEY`, `OLLAMA_CLOUD_KEY`, `TOKENROUTER_API_KEY`) ficam nos secrets das Edge Functions.
+- Chaves de provedores (`NVIDIA_API_KEY`, `GEMINI_API_KEY`, `OLLAMA_CLOUD_KEY`, `TOKENROUTER_API_KEY`, `DEEPSEEK_API_KEY`) ficam nos secrets das Edge Functions.
 - Credenciais de usuarios de modelos (`user_model_credentials`) previstas para cofre criptografado.
 
 ## Repositorio
