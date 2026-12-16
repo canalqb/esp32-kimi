@@ -61,7 +61,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
 
 <footer>
   <form class="form" onsubmit="send(event)">
-    <select id="model" title="Modelo ativo"></select>
+    <select id="model" title="Modelo ativo" onchange="pickModel(this.value)"></select>
     <input id="q" placeholder="Digite sua mensagem..." autocomplete="off" maxlength="2000">
     <button id="btn" type="submit">Enviar</button>
   </form>
@@ -78,6 +78,18 @@ function add(cls,text){
   const d=document.createElement('div');d.className='msg '+cls;d.textContent=text;
   $('msgs').appendChild(d);$('chat').scrollTop=$('chat').scrollHeight;return d;
 }
+let modelDirty=false;
+async function pickModel(m){
+  if(!m)return;
+  modelDirty=true;
+  try{
+    const r=await fetch('/api/model',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:m})});
+    const j=await r.json();
+    if(j.ok){$('meta').textContent='modelo ativo: '+j.model}
+    else{add('err','Modelo indisponivel: '+(j.error||m))}
+  }catch(e){add('err','Falha ao trocar de modelo: '+e)}
+  modelDirty=false;
+}
 async function loadStatus(){
   try{
     const r=await fetch('/api/status');const j=await r.json();
@@ -86,10 +98,10 @@ async function loadStatus(){
       sel.innerHTML='';
       for(const m of models){const o=document.createElement('option');o.value=m;o.textContent=m;sel.appendChild(o)}
     }
-    if(j.selected_model) sel.value=j.selected_model;
+    if(j.selected_model && !modelDirty) sel.value=j.selected_model;
     if(j.state==='connected'){
       $('st').textContent='Online - '+(j.ssid||'');
-      $('meta').textContent='IP '+j.ip+' | '+(j.rssi||0)+' dBm | modelo: '+(j.selected_model||j.agent_model||'...')+' | contexto: '+(j.turns||0)+'/6';
+      $('meta').textContent='IP '+j.ip+' | '+(j.rssi||0)+' dBm | fw '+(j.fw||'?')+' | modelo: '+(j.selected_model||j.agent_model||'...')+' | contexto: '+(j.turns||0)+'/6';
     }else{$('st').textContent=j.state||'offline'}
   }catch(e){$('st').textContent='Sem conexao'}
 }

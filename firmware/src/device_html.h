@@ -54,7 +54,9 @@ button.danger{background:#dc2626;border:1px solid #b91c1c}
   <div class="kv"><span>Endereco IP</span><b class="big" id="ip">-</b></div>
   <div class="kv"><span>Rede Wi-Fi</span><b id="ssid">-</b></div>
   <div class="kv"><span>Sinal (RSSI)</span><b id="rssi">-</b></div>
-  <div class="kv"><span>Modelo</span><b id="model">-</b></div>
+  <div class="kv"><span>Modelo de IA</span><b id="model">-</b></div>
+  <div class="kv"><span>Hardware</span><b id="hw">-</b></div>
+  <div class="kv"><span>Contexto</span><b id="turns">-</b></div>
   <div class="kv"><span>MAC</span><b id="mac">-</b></div>
   <div class="kv"><span>Firmware</span><b id="fw">-</b></div>
   <div class="kv"><span>Ligado ha</span><b id="up">-</b></div>
@@ -81,7 +83,8 @@ async function load(){
     $('st').textContent = j.state==='connected' ? 'Conectado' : j.state;
     $('ip').textContent=j.ip||'-';$('ssid').textContent=j.ssid||'-';
     $('rssi').textContent=(j.rssi!==undefined&&j.rssi!==null)?j.rssi+' dBm':'-';
-    $('model').textContent=j.model||'-';$('mac').textContent=j.mac||'-';$('fw').textContent=j.fw||'-';
+    $('model').textContent=(j.selected_model||j.agent_model||'-');$('hw').textContent=j.model||'-';
+    $('mac').textContent=j.mac||'-';$('fw').textContent=j.fw||'-';$('turns').textContent=(j.turns||0)+'/6';
     const s=j.uptime||0;$('up').textContent = s<60 ? s+' s' : Math.floor(s/60)+' min '+(s%60)+' s';
     $('uhttp').textContent='https://'+j.ip+'/';$('uhttps').textContent='https://'+j.ip+'/config';
   }catch(e){}

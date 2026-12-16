@@ -28,6 +28,10 @@ Pagina de configuracoes do ESP32. Retorna HTML.
 Corpo: `{"message": "sua pergunta"}` (ate 1900 bytes).
 Resposta: `{"ok": true, "reply": "..."}` ou `{"ok": false, "error": "..."}`.
 
+### `POST /api/model`
+Corpo: `{"model": "provedor/modelo"}`. Define e **persiste na NVS** o modelo ativo (sobrevive a reinicializacao).
+Resposta: `{"ok": true, "model": "..."}` ou `{"ok": false, "error": "modelo nao disponivel"}` quando o modelo nao esta no catalogo recebido do backend.
+
 ### `POST /api/reset`
 Apaga a rede salva e reinicia no modo de configuracao.
 
@@ -57,8 +61,9 @@ Todas as chamadas exigem o header `apikey` (anon key). As autenticadas exigem `A
 
 - `GET /` - página do agente (chat com memória de 6 trocas e seletor de modelo).
 - `GET /config` - configurações do ESP32.
-- `GET /api/status` - estado, modelo selecionado, `models`, `turns` e `cfg_debug`.
-- `POST /api/chat` - `{ "message": "...", "model"?: "..." }` - responde `{ ok, reply, model }`.
+- `GET /api/status` - estado, `selected_model`, `last_model`, `models`, `turns` e `cfg_debug`.
+- `POST /api/chat` - `{ "message": "...", "model"?: "..." }` - responde `{ ok, reply, model }`. Corpo aceito ate ~8 KB (cobre 2000 caracteres com acentos em UTF-8).
+- `POST /api/model` - `{ "model": "..." }` - troca o modelo ativo e grava na NVS.
 - `POST /api/clear` - limpa a memória da conversa.
 - `POST /api/reset` - apaga credenciais Wi-Fi e reinicia no portal AP.
 

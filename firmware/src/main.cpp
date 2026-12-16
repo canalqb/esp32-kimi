@@ -55,6 +55,11 @@ static String availableModels[12];
 static int availableModelCount = 0;
 static bool agentBusy = false;
 static String lastConfigDebug;
+static uint32_t lastCfgTry = 0;      // ultima tentativa de buscar device-config
+static uint32_t lastConfigRefresh = 0;  // ultima atualizacao bem-sucedida do catalogo
+static uint32_t lastWebTry = 0;      // ultima tentativa de subir o HTTPS
+static uint32_t portalOpenedAt = 0;  // quando o portal AP foi aberto
+static bool portalTouched = false;   // usuario ja interagiu com o portal
 
 // Heartbeat e logs pendentes de envio ao backend
 static String pendingLogs[8];
@@ -136,6 +141,7 @@ String statusJson() {
   doc["agent_model"] = agentModel;
   doc["backend"] = backendReady ? "ready" : "offline";
   doc["selected_model"] = selectedModel;
+  doc["last_model"] = lastUsedModel;
   doc["turns"] = histCount;
   doc["cfg_debug"] = lastConfigDebug;
   JsonArray mods = doc["models"].to<JsonArray>();
@@ -198,8 +204,18 @@ bool loadDeviceToken() {
   if (!p.begin("dev_cfg", true)) return false;
   deviceToken = p.getString("token", "");
   agentModel = p.getString("model", "");
+  String sel = p.getString("sel", "");
+  if (sel.length()) selectedModel = sel;
   p.end();
   return deviceToken.length() > 0;
+}
+
+void saveSelectedModel(const String& model) {
+  Preferences p;
+  if (p.begin("dev_cfg", false)) {
+    p.putString("sel", model);
+    p.end();
+  }
 }
 
 bool deviceAuth(bool force = false) {
@@ -264,11 +280,21 @@ bool fetchDeviceConfig() {
     if (id.length()) availableModels[availableModelCount++] = id;
   }
   lastConfigDebug += String(" parsed=") + availableModelCount;
-  if (!selectedModel.length()) selectedModel = agentModel;
+  // mantem a escolha do usuario somente se o modelo ainda estiver no catalogo
+  if (availableModelCount > 0) {
+    bool aindaExiste = false;
+    for (int i = 0; i < availableModelCount; i++) {
+      if (availableModels[i] == selectedModel) { aindaExiste = true; break; }
+    }
+    if (!aindaExiste) selectedModel = agentModel;
+  } else if (!selectedModel.length()) {
+    selectedModel = agentModel;
+  }
   bool ran = doc["sync"]["ran"] | false;
   Serial.printf("[API] config recebida: %u modelo(s) ativo(s), padrao=%s, sync=%s\n",
                 (unsigned)(doc["catalog"]["active_models"] | 0), agentModel.c_str(), ran ? "executada agora" : "em dia");
   backendReady = true;
+  lastConfigRefresh = millis();
   return true;
 }
 
@@ -281,7 +307,11 @@ String callAgent(const String& message) {
       queueLog("error", "falha ao autenticar o dispositivo no backend");
       return "ERRO: nao foi possivel autenticar o dispositivo no servidor.";
     }
-    if (!fetchDeviceConfig()) backendReady = true;  // segue mesmo se a config falhar
+    // tenta a configuracao no maximo 1x por minuto e segue mesmo se falhar
+    if (millis() - lastCfgTry > 60000) {
+      lastCfgTry = millis();
+      if (fetchDeviceConfig()) backendReady = true;
+    }
   }
   JsonDocument req;
   JsonArray msgs = req["messages"].to<JsonArray>();
@@ -332,12 +362,16 @@ String callAgent(const String& message) {
 }
 
 void sendHeartbeat() {
-  if (agentBusy || !backendReady || WiFi.status() != WL_CONNECTED) return;
+  if (agentBusy || WiFi.status() != WL_CONNECTED) return;
+  if (!deviceToken.length()) return;  // a autenticacao acontece no boot ou ao conversar
   JsonDocument req;
   req["uptime"] = (millis() - bootMillis) / 1000;
   req["rssi"] = WiFi.RSSI();
   req["ip"] = WiFi.localIP().toString();
   req["ssid"] = WiFi.SSID();
+  req["firmware_version"] = fwVersion();
+  req["model"] = selectedModel.length() ? selectedModel : agentModel;
+  req["turns"] = histCount;
   JsonArray logs = req["logs"].to<JsonArray>();
   for (int i = 0; i < pendingLogCount; i++) {
     String linha = pendingLogs[i];
@@ -472,6 +506,7 @@ void handleConnect() {
     sendJson(400, "{\"ok\":false,\"error\":\"conexao disponivel apenas no modo de configuracao\"}");
     return;
   }
+  portalTouched = true;
   if (!server.hasArg("plain")) {
     sendJson(400, "{\"ok\":false,\"error\":\"corpo da requisicao vazio\"}");
     return;
@@ -629,10 +664,14 @@ esp_err_t httpsResetHandler(httpd_req_t* req) {
   return ESP_OK;
 }
 
+// Buffer fora da pilha: o handler roda na tarefa do httpd e acentos em UTF-8
+// ocupam mais de um byte por caractere.
+static char chatBuf[8192];
+
 esp_err_t httpsChatHandler(httpd_req_t* req) {
-  char buf[2048];
+  char* buf = chatBuf;
   int total = req->content_len;
-  if (total <= 0 || total > 1900) {
+  if (total <= 0 || total > (int)sizeof(chatBuf) - 1) {
     httpd_resp_set_type(req, "application/json; charset=utf-8");
     return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"corpo invalido\"}");
   }
@@ -661,11 +700,12 @@ esp_err_t httpsChatHandler(httpd_req_t* req) {
   String escolhida = doc["model"] | "";
   escolhida.trim();
   if (escolhida.length()) {
-    bool encontrada = false;
+    bool encontrada = availableModelCount == 0;  // sem catalogo: confia no pedido
     for (int i = 0; i < availableModelCount; i++) {
       if (availableModels[i] == escolhida) { encontrada = true; break; }
     }
     selectedModel = encontrada ? escolhida : agentModel;
+    if (encontrada) saveSelectedModel(selectedModel);
   }
   Serial.printf("[AGENTE] pergunta (https): %s\n", msg.c_str());
   String reply = callAgent(msg);
@@ -687,6 +727,52 @@ esp_err_t httpsClearHandler(httpd_req_t* req) {
   httpd_resp_set_type(req, "application/json; charset=utf-8");
   httpd_resp_set_hdr(req, "Cache-Control", "no-store");
   return httpd_resp_sendstr(req, "{\"ok\":true}");
+}
+
+esp_err_t httpsModelHandler(httpd_req_t* req) {
+  char buf[512];
+  String resp = "{\"ok\":false,\"error\":\"corpo invalido\"}";
+  int total = req->content_len;
+  if (total > 0 && total < (int)sizeof(buf)) {
+    int got = 0;
+    while (got < total) {
+      int ret = httpd_req_recv(req, buf + got, total - got);
+      if (ret == HTTPD_SOCK_ERR_TIMEOUT) continue;
+      if (ret <= 0) { got = -1; break; }
+      got += ret;
+    }
+    if (got > 0) {
+      buf[got] = 0;
+      JsonDocument doc;
+      if (!deserializeJson(doc, buf)) {
+        String m = doc["model"] | "";
+        m.trim();
+        bool ok = m.length() > 0;
+        if (ok && availableModelCount > 0) {
+          ok = false;
+          for (int i = 0; i < availableModelCount; i++) {
+            if (availableModels[i] == m) { ok = true; break; }
+          }
+        }
+        if (ok) {
+          selectedModel = m;
+          saveSelectedModel(selectedModel);
+          JsonDocument r;
+          r["ok"] = true;
+          r["model"] = selectedModel;
+          String out;
+          serializeJson(r, out);
+          resp = out;
+          Serial.printf("[AGENTE] modelo ativo definido: %s\n", selectedModel.c_str());
+        } else {
+          resp = "{\"ok\":false,\"error\":\"modelo nao disponivel\"}";
+        }
+      }
+    }
+  }
+  httpd_resp_set_type(req, "application/json; charset=utf-8");
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  return httpd_resp_sendstr(req, resp.c_str());
 }
 
 esp_err_t httpsStatusHandler(httpd_req_t* req) {
@@ -738,12 +824,18 @@ void startStationWeb() {
     clr.method = HTTP_POST;
     clr.handler = httpsClearHandler;
     httpd_register_uri_handler(httpsServer, &clr);
+    httpd_uri_t mdl = {};
+    mdl.uri = "/api/model";
+    mdl.method = HTTP_POST;
+    mdl.handler = httpsModelHandler;
+    httpd_register_uri_handler(httpsServer, &mdl);
     Serial.printf("[WEB] HTTPS ativo na porta 443 (https://%s/)\n", WiFi.localIP().toString().c_str());
+    stationWebStarted = true;
   } else {
     httpsServer = NULL;
-    Serial.printf("[WEB] Falha ao iniciar HTTPS: %d\n", (int)err);
+    stationWebStarted = false;  // permite nova tentativa no loop
+    Serial.printf("[WEB] Falha ao iniciar HTTPS: %d (vou tentar de novo)\n", (int)err);
   }
-  stationWebStarted = true;
 }
 
 void stopStationWeb() {
@@ -774,6 +866,8 @@ void startPortal() {
   Serial.println("[WIFI] Entrando em modo de configuracao (AP)");
   portalActive = true;
   switchToSta = false;
+  portalOpenedAt = millis();
+  portalTouched = false;
   WiFi.mode(WIFI_AP_STA);
   WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0));
   bool ok = WiFi.softAP(AP_SSID, AP_PASS, 1, 0, 4);
@@ -870,6 +964,16 @@ void loop() {
   if (portalActive) {
     dns.processNextRequest();
     server.handleClient();
+    // Se a rede salva voltou e o usuario nao esta reconfigurando, fecha o portal
+    // (evita ficar preso no AP depois de uma queda breve de Wi-Fi).
+    if (!portalTouched && profile.ssid.length() && WiFi.status() == WL_CONNECTED &&
+        (int32_t)(millis() - portalOpenedAt) >= 30000) {
+      Serial.println("[WIFI] Estacao reconectou; encerrando o portal de configuracao.");
+      stopPortal();
+      backendTried = false;
+      lastHeartbeat = millis();
+      return;
+    }
     if (switchToSta && (int32_t)(millis() - switchAt) >= 0) {
       Serial.println("[WIFI] Reiniciando para operar como estacao...");
       stopPortal();
@@ -900,6 +1004,20 @@ void loop() {
       stopStationWeb();
       backendReady = false;
     }
+  }
+
+  // Atualiza o catalogo a cada SB_SYNC_INTERVAL_H horas de operacao: o backend
+  // sincroniza os "Free Endpoint" da NVIDIA quando a ultima sync esta vencida.
+  if (now == WL_CONNECTED && backendReady &&
+      (millis() - lastConfigRefresh) >= (uint32_t)SB_SYNC_INTERVAL_H * 3600000UL) {
+    Serial.println("[API] atualizando catalogo de modelos (intervalo de sync)");
+    fetchDeviceConfig();
+  }
+
+  // Garante o servidor HTTPS ativo enquanto houver conexao
+  if (now == WL_CONNECTED && !stationWebStarted && (int32_t)(millis() - lastWebTry) >= 5000) {
+    lastWebTry = millis();
+    startStationWeb();
   }
 
   // Reabre o portal apenas se nunca conectou no boot, ou apos 60 s sem rede
