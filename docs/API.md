@@ -3,10 +3,10 @@
 ## Dispositivo (HTTPS, porta 443, modo estacao)
 
 ### `GET /`
-Pagina do agente (chat). Retorna HTML.
+Pagina do agente (chat). Retorna HTML com menu lateral: Nova conversa, pesquisa na conversa, Chat, Modelos, Diagnostico, Configuracoes e itens que dependem do backend (Sessoes, Projetos, Biblioteca, Plugins, MCP, Skills) marcados como indisponiveis.
 
 ### `GET /config`
-Pagina de configuracoes do ESP32. Retorna HTML.
+Pagina de configuracoes com menu por secoes: Dispositivo, Modelos, Rede Wi-Fi, Acesso externo, Provedores, Diagnostico e Sobre. Retorna HTML.
 
 ### `GET /api/status`
 ```json

@@ -792,6 +792,9 @@ void startStationWeb() {
   conf.prvtkey_len = strlen(DEVICE_KEY_PEM) + 1;
   conf.httpd.max_uri_handlers = 8;
   conf.httpd.stack_size = 32768;
+  // Descarta sockets antigos (polls de /api/status) em vez de enfileirar
+  // atras de uma resposta longa do agente.
+  conf.httpd.lru_purge_enable = true;
   esp_err_t err = httpd_ssl_start(&httpsServer, &conf);
   if (err == ESP_OK) {
     httpd_uri_t root = {};
