@@ -109,7 +109,7 @@ button.send:disabled{opacity:.55;cursor:not-allowed}
     <div class="sep"></div>
     <a class="it" href="/config"><span class="ic">&#9776;</span> Configura&ccedil;&otilde;es</a>
   </nav>
-  <div class="sfoot">Modelos e catalogo vem do backend.<br><span id="sfw">fw -</span></div>
+  <div class="sfoot">Sessoes, projetos e arquivos ficam no Google Drive.<br><span id="sfw">fw -</span></div>
 </aside>
 
 <main>
@@ -146,15 +146,6 @@ button.send:disabled{opacity:.55;cursor:not-allowed}
     <div class="pb">
       <div id="mList"></div>
       <p class="hint">A lista vem do catalogo do backend e mostra apenas modelos operacionais. A escolha fica salva no ESP32 e vale para as proximas conversas.</p>
-    </div>
-  </div>
-
-  <div class="panel" id="pDiag">
-    <div class="ph"><b>Diagnostico</b><button class="x" onclick="closePanel()">fechar</button></div>
-    <div class="pb">
-      <div id="dList"></div>
-      <p class="hint">Resposta bruta de /api/status:</p>
-      <pre id="dRaw"></pre>
     </div>
   </div>
 
@@ -212,7 +203,7 @@ button.send:disabled{opacity:.55;cursor:not-allowed}
 <script>
 function $(id){return document.getElementById(id)}
 let st={},busy=false,modelDirty=false;
-function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2800)}
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>{e.classList.remove('on');e._c=setTimeout(()=>{e.textContent=''},300)},2800)}
 function sideToggle(){const s=$('side');if(window.innerWidth<=820)s.classList.toggle('open');else s.classList.toggle('hide')}
 function navOn(p){
   let hit=false;
@@ -268,12 +259,6 @@ async function pickModel(m){
   modelDirty=false;
 }
 function openModels(){renderModels();panel('pModels')}
-function openDiag(){
-  const k=[['Firmware',st.fw],['Hardware',st.model],['IP',st.ip],['Rede',st.ssid],['Sinal',(st.rssi||0)+' dBm'],['Backend',st.backend],['Modelo ativo',st.selected_model],['Padrao do backend',st.agent_model],['Ultimo modelo',st.last_model],['Contexto',(st.turns||0)+'/6'],['Uptime',Math.floor((st.uptime||0)/60)+' min'],['Catalogo',st.cfg_debug]];
-  $('dList').innerHTML=k.map(x=>'<div class="kv"><span>'+x[0]+'</span><b>'+(x[1]||'-')+'</b></div>').join('');
-  $('dRaw').textContent=JSON.stringify(st,null,1);
-  panel('pDiag');
-}
 async function loadStatus(){
   try{
     const r=await fetch('/api/status');const j=await r.json();st=j;

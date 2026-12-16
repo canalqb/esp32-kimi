@@ -220,7 +220,7 @@ pre{max-height:240px}
 <script>
 function $(id){return document.getElementById(id)}
 let st={};
-function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2800)}
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>{e.classList.remove('on');e._c=setTimeout(()=>{e.textContent=''},300)},2800)}
 function sideToggle(){const s=$('side');if(window.innerWidth<=820)s.classList.toggle('open');else s.classList.toggle('hide')}
 function soon(n){toast(n+' depende do backend/Drive e ainda nao esta no firmware')}
 function show(id,btn){
