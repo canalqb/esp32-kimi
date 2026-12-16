@@ -34,3 +34,6 @@ supabase/supabase/
 leitura/
 leitura.txt
 .workbuddy-ai/
+
+# Arquivos temporarios de teste
+scratch_*
