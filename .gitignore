@@ -37,3 +37,6 @@ leitura.txt
 
 # Arquivos temporarios de teste
 scratch_*
+
+# Saida gerada do site institucional (rode site/build_site.py para recriar)
+site/public/

@@ -2,7 +2,7 @@
 #include <Arduino.h>
 
 // Pagina de CONFIGURACOES (servida em /config no modo estacao).
-// Menu: Dispositivo, Modelos, Diagnostico, Plugins, MCP, Skills, Rede, Acesso externo, Google Drive, Provedores, Sobre.
+// Menu: Dispositivo, Modelos, Diagnostico e Sobre, Plugins, MCP, Skills, Rede, Acesso externo, Google Drive, Provedores.
 static const char DEVICE_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -94,7 +94,7 @@ pre{max-height:240px}
   <nav>
     <button class="it on" onclick="show('s-dev',this)"><span class="ic">&#128241;</span> Dispositivo</button>
     <button class="it" onclick="show('s-mod',this)"><span class="ic">&#9881;</span> Modelos</button>
-    <button class="it" onclick="show('s-diag',this)"><span class="ic">&#128200;</span> Diagn&oacute;stico</button>
+    <button class="it" onclick="show('s-diag',this)"><span class="ic">&#128200;</span> Diagn&oacute;stico e Sobre</button>
     <button class="it off" onclick="soon('Plugins')"><span class="ic">&#129513;</span> Plugins</button>
     <button class="it off" onclick="soon('MCP')"><span class="ic">&#128268;</span> MCP</button>
     <button class="it off" onclick="soon('Skills')"><span class="ic">&#9889;</span> Skills</button>
@@ -103,7 +103,6 @@ pre{max-height:240px}
     <button class="it" onclick="show('s-ext',this)"><span class="ic">&#127760;</span> Acesso externo</button>
     <button class="it" onclick="show('s-drive',this)"><span class="ic">&#128193;</span> Google Drive</button>
     <button class="it" onclick="show('s-prov',this)"><span class="ic">&#128273;</span> Provedores</button>
-    <button class="it" onclick="show('s-about',this)"><span class="ic">&#8505;</span> Sobre</button>
     <div class="sep"></div>
     <a class="it" href="/"><span class="ic">&#128172;</span> Agente</a>
   </nav>
@@ -159,6 +158,17 @@ pre{max-height:240px}
         <p class="hint">Resposta bruta de /api/status:</p>
         <pre id="raw"></pre>
       </div>
+      <div class="card">
+        <h2>Sobre</h2>
+        <div class="kv"><span>Projeto</span><b>Intelig&ecirc;ncia CanalQb</b></div>
+        <div class="kv"><span>Hardware</span><b>ESP32-S3 (4 MB flash / 2 MB PSRAM)</b></div>
+        <div class="kv"><span>Firmware</span><b id="fw2">-</b></div>
+        <div class="kv"><span>Site</span><b><a href="https://canalqb.com.br" target="_blank" rel="noopener noreferrer">canalqb.com.br</a></b></div>
+        <div class="kv"><span>Privacidade</span><b><a href="https://canalqb.com.br/privacidade.html" target="_blank" rel="noopener noreferrer">politica de privacidade</a></b></div>
+        <div class="kv"><span>Termos</span><b><a href="https://canalqb.com.br/termos.html" target="_blank" rel="noopener noreferrer">termos de uso</a></b></div>
+        <div class="kv"><span>Contato</span><b><a href="https://canalqb.com.br/contato.html" target="_blank" rel="noopener noreferrer">canalqb.com.br/contato</a></b></div>
+        <p class="hint">Acesso somente por HTTPS. O certificado e assinado pela CA local <b>CanalQb Local CA</b>; instale <b>certs/ca.crt</b> nos aparelhos para nao ver aviso de seguranca.</p>
+      </div>
     </section>
 
     <section class="sec" id="s-net">
@@ -201,17 +211,6 @@ pre{max-height:240px}
         <div class="kv"><span>Onde ficam</span><b>secrets das Edge Functions</b></div>
         <div class="kv"><span>Autenticacao do dispositivo</span><b>token proprio (30 dias)</b></div>
         <p class="hint">NVIDIA, TokenRouter, DeepSeek, Gemini e Ollama Cloud ficam no servidor. O ESP32 guarda apenas o token do dispositivo e configuracoes nao sigilosas. Para trocar uma chave, atualize o secret no Supabase.</p>
-      </div>
-    </section>
-
-    <section class="sec" id="s-about">
-      <div class="card">
-        <h2>Sobre</h2>
-        <div class="kv"><span>Projeto</span><b>Inteligencia CanalQb</b></div>
-        <div class="kv"><span>Hardware</span><b>ESP32-S3 (4 MB flash / 2 MB PSRAM)</b></div>
-        <div class="kv"><span>Firmware</span><b id="fw2">-</b></div>
-        <div class="kv"><span>Site</span><b><a href="https://canalqb.com.br" target="_blank" rel="noopener">canalqb.com.br</a></b></div>
-        <p class="hint">Acesso somente por HTTPS. O certificado e assinado pela CA local <b>CanalQb Local CA</b>; instale <b>certs/ca.crt</b> nos aparelhos para nao ver aviso de seguranca.</p>
       </div>
     </section>
   </div>
