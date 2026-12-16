@@ -53,4 +53,17 @@ Base: `https://ouwaaeiqemiguqdmwnib.supabase.co/functions/v1`
 
 Todas as chamadas exigem o header `apikey` (anon key). As autenticadas exigem `Authorization: Bearer <token do dispositivo>`.
 
+### Endpoints HTTPS no dispositivo
+
+- `GET /` - página do agente (chat com memória de 6 trocas e seletor de modelo).
+- `GET /config` - configurações do ESP32.
+- `GET /api/status` - estado, modelo selecionado, `models`, `turns` e `cfg_debug`.
+- `POST /api/chat` - `{ "message": "...", "model"?: "..." }` - responde `{ ok, reply, model }`.
+- `POST /api/clear` - limpa a memória da conversa.
+- `POST /api/reset` - apaga credenciais Wi-Fi e reinicia no portal AP.
+
+### Edge Function `device-heartbeat`
+
+`POST { uptime?, rssi?, ssid?, ip?, logs?: [{ level, message }] }` - autenticada pelo token do dispositivo. Atualiza `devices.last_seen` e insere até 20 logs em `esp32.device_logs` com metadados de rede. O firmware envia a cada 5 minutos.
+
 `ai-router` responde com `provider`, `model` e `attempts` quando ha fallback. Se o modelo preferido falhar com 503/429/timeout, o proximo da cadeia e tentado automaticamente; modelos que falharam ficam em cooldown por 3 minutos. A chave DeepSeek direta informada em 16/12/2026 foi registrada como secret `DEEPSEEK_API_KEY`, mas a API oficial respondeu 401 (chave invalida) — o DeepSeek funciona via TokenRouter (`deepseek/deepseek-v4.1-flash-1017-free`).

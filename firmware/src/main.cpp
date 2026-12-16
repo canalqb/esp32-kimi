@@ -43,6 +43,26 @@ uint32_t bootMillis = 0;
 uint32_t resetPressedAt = 0;
 bool resetHandled = false;
 
+// Conversa curta mantida no dispositivo (6 ultimas trocas)
+static const int MAX_TURNS = 6;
+static String histQ[MAX_TURNS];
+static String histA[MAX_TURNS];
+static int histCount = 0;
+static int histPos = 0;
+static String selectedModel;
+static String lastUsedModel;
+static String availableModels[12];
+static int availableModelCount = 0;
+static bool agentBusy = false;
+static String lastConfigDebug;
+
+// Heartbeat e logs pendentes de envio ao backend
+static String pendingLogs[8];
+static int pendingLogCount = 0;
+static uint32_t lastHeartbeat = 0;
+static bool everConnected = false;
+static uint32_t disconnectedAt = 0;
+
 String fwVersion() {
 #ifdef FW_VERSION
   return String(FW_VERSION);
@@ -63,6 +83,27 @@ void printBanner() {
 // NVS / perfil
 // ---------------------------------------------------------------------------
 bool loadProfile(WifiProfile& p) { return store.load(p); }
+
+void histAdd(const String& pergunta, const String& resposta) {
+  histQ[histPos] = pergunta;
+  histA[histPos] = resposta;
+  histPos = (histPos + 1) % MAX_TURNS;
+  if (histCount < MAX_TURNS) histCount++;
+}
+
+void histClear() {
+  histCount = 0;
+  histPos = 0;
+  for (int i = 0; i < MAX_TURNS; i++) { histQ[i] = ""; histA[i] = ""; }
+}
+
+void queueLog(const char* level, const String& message) {
+  if (pendingLogCount >= 8) {
+    for (int i = 1; i < 8; i++) pendingLogs[i - 1] = pendingLogs[i];
+    pendingLogCount = 7;
+  }
+  pendingLogs[pendingLogCount++] = String(level) + "|" + message.substring(0, 180);
+}
 
 // ---------------------------------------------------------------------------
 // JSON / util
@@ -94,6 +135,11 @@ String statusJson() {
   doc["uptime"] = millis() / 1000;
   doc["agent_model"] = agentModel;
   doc["backend"] = backendReady ? "ready" : "offline";
+  doc["selected_model"] = selectedModel;
+  doc["turns"] = histCount;
+  doc["cfg_debug"] = lastConfigDebug;
+  JsonArray mods = doc["models"].to<JsonArray>();
+  for (int i = 0; i < availableModelCount; i++) mods.add(availableModels[i]);
   if (portalActive) {
     doc["state"] = "configuration";
     doc["ssid"] = "";
@@ -210,6 +256,15 @@ bool fetchDeviceConfig() {
     agentModel = m;
     saveDeviceToken(deviceToken, agentModel);
   }
+  availableModelCount = 0;
+  size_t nModelos = doc["catalog"]["model_list"].size();
+  lastConfigDebug = String("model_list-size=") + nModelos;
+  for (size_t i = 0; i < nModelos && availableModelCount < 12; i++) {
+    String id = doc["catalog"]["model_list"][i]["model_id"] | "";
+    if (id.length()) availableModels[availableModelCount++] = id;
+  }
+  lastConfigDebug += String(" parsed=") + availableModelCount;
+  if (!selectedModel.length()) selectedModel = agentModel;
   bool ran = doc["sync"]["ran"] | false;
   Serial.printf("[API] config recebida: %u modelo(s) ativo(s), padrao=%s, sync=%s\n",
                 (unsigned)(doc["catalog"]["active_models"] | 0), agentModel.c_str(), ran ? "executada agora" : "em dia");
@@ -218,16 +273,34 @@ bool fetchDeviceConfig() {
 }
 
 String callAgent(const String& message) {
+  agentBusy = true;
   if (!backendReady) {
     loadDeviceToken();
-    if (!deviceAuth(false) && !deviceAuth(true)) return "ERRO: nao foi possivel autenticar o dispositivo no servidor.";
+    if (!deviceAuth(false) && !deviceAuth(true)) {
+      agentBusy = false;
+      queueLog("error", "falha ao autenticar o dispositivo no backend");
+      return "ERRO: nao foi possivel autenticar o dispositivo no servidor.";
+    }
     if (!fetchDeviceConfig()) backendReady = true;  // segue mesmo se a config falhar
   }
   JsonDocument req;
   JsonArray msgs = req["messages"].to<JsonArray>();
+  JsonObject sys = msgs.add<JsonObject>();
+  sys["role"] = "system";
+  sys["content"] = "Voce e o agente da Inteligencia CanalQb. Responda sempre em portugues brasileiro, de forma clara e objetiva.";
+  for (int i = 0; i < histCount; i++) {
+    int idx = (histPos - histCount + i + MAX_TURNS) % MAX_TURNS;
+    JsonObject u = msgs.add<JsonObject>();
+    u["role"] = "user";
+    u["content"] = histQ[idx];
+    JsonObject a = msgs.add<JsonObject>();
+    a["role"] = "assistant";
+    a["content"] = histA[idx];
+  }
   JsonObject m = msgs.add<JsonObject>();
   m["role"] = "user";
   m["content"] = message;
+  if (selectedModel.length()) req["model"] = selectedModel;
   req["max_tokens"] = 1500;
   String body, out;
   serializeJson(req, body);
@@ -236,16 +309,54 @@ String callAgent(const String& message) {
   if (ok && code == 401) {
     if (deviceAuth(true)) ok = sbRequest("POST", "/ai-router", body, out, code);
   }
-  if (!ok) return "ERRO: sem resposta do servidor.";
+  agentBusy = false;
+  if (!ok) {
+    queueLog("error", "ai-router sem resposta");
+    return "ERRO: sem resposta do servidor.";
+  }
   JsonDocument doc;
-  if (deserializeJson(doc, out)) return String("ERRO: resposta invalida do servidor (HTTP ") + code + ").";
+  if (deserializeJson(doc, out)) {
+    queueLog("error", "ai-router retornou JSON invalido");
+    return String("ERRO: resposta invalida do servidor (HTTP ") + code + ").";
+  }
   if (code == 200 && doc["ok"].as<bool>()) {
     String content = doc["content"] | "";
+    lastUsedModel = doc["model"] | selectedModel;
     if (content.length() == 0) content = "(o modelo nao retornou texto; tente novamente)";
+    histAdd(message, content);
     return content;
   }
   String e = doc["error"] | "falha no servidor";
+  queueLog("error", String("ai-router: ") + e.substring(0, 120));
   return String("ERRO: ") + e;
+}
+
+void sendHeartbeat() {
+  if (agentBusy || !backendReady || WiFi.status() != WL_CONNECTED) return;
+  JsonDocument req;
+  req["uptime"] = (millis() - bootMillis) / 1000;
+  req["rssi"] = WiFi.RSSI();
+  req["ip"] = WiFi.localIP().toString();
+  req["ssid"] = WiFi.SSID();
+  JsonArray logs = req["logs"].to<JsonArray>();
+  for (int i = 0; i < pendingLogCount; i++) {
+    String linha = pendingLogs[i];
+    int sep = linha.indexOf('|');
+    JsonObject o = logs.add<JsonObject>();
+    o["level"] = sep > 0 ? linha.substring(0, sep) : "warn";
+    o["message"] = sep > 0 ? linha.substring(sep + 1) : linha;
+  }
+  String body, out;
+  serializeJson(req, body);
+  int code = 0;
+  bool ok = sbRequest("POST", "/device-heartbeat", body, out, code);
+  if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/device-heartbeat", body, out, code);
+  if (ok && code == 200) {
+    pendingLogCount = 0;
+    Serial.println("[API] heartbeat enviado");
+  } else {
+    Serial.printf("[API] heartbeat falhou (HTTP %d)\n", code);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -547,18 +658,35 @@ esp_err_t httpsChatHandler(httpd_req_t* req) {
     httpd_resp_set_type(req, "application/json; charset=utf-8");
     return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"mensagem vazia\"}");
   }
+  String escolhida = doc["model"] | "";
+  escolhida.trim();
+  if (escolhida.length()) {
+    bool encontrada = false;
+    for (int i = 0; i < availableModelCount; i++) {
+      if (availableModels[i] == escolhida) { encontrada = true; break; }
+    }
+    selectedModel = encontrada ? escolhida : agentModel;
+  }
   Serial.printf("[AGENTE] pergunta (https): %s\n", msg.c_str());
   String reply = callAgent(msg);
   bool ok = !reply.startsWith("ERRO:");
   Serial.printf("[AGENTE] resposta (%s): %s\n", ok ? "ok" : "erro", reply.substring(0, 140).c_str());
   JsonDocument r;
   r["ok"] = ok;
+  r["model"] = lastUsedModel;
   if (ok) r["reply"] = reply; else r["error"] = reply.substring(6);
   String out;
   serializeJson(r, out);
   httpd_resp_set_type(req, "application/json; charset=utf-8");
   httpd_resp_set_hdr(req, "Cache-Control", "no-store");
   return httpd_resp_sendstr(req, out.c_str());
+}
+
+esp_err_t httpsClearHandler(httpd_req_t* req) {
+  histClear();
+  httpd_resp_set_type(req, "application/json; charset=utf-8");
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  return httpd_resp_sendstr(req, "{\"ok\":true}");
 }
 
 esp_err_t httpsStatusHandler(httpd_req_t* req) {
@@ -605,6 +733,11 @@ void startStationWeb() {
     rst.method = HTTP_POST;
     rst.handler = httpsResetHandler;
     httpd_register_uri_handler(httpsServer, &rst);
+    httpd_uri_t clr = {};
+    clr.uri = "/api/clear";
+    clr.method = HTTP_POST;
+    clr.handler = httpsClearHandler;
+    httpd_register_uri_handler(httpsServer, &clr);
     Serial.printf("[WEB] HTTPS ativo na porta 443 (https://%s/)\n", WiFi.localIP().toString().c_str());
   } else {
     httpsServer = NULL;
@@ -752,6 +885,8 @@ void loop() {
   if (now != last) {
     last = now;
     if (now == WL_CONNECTED) {
+      everConnected = true;
+      disconnectedAt = 0;
       Serial.printf("[WIFI] Conectado a '%s' IP=%s RSSI=%d dBm\n", WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(), WiFi.RSSI());
       startStationWeb();
       if (!backendTried) {
@@ -760,19 +895,27 @@ void loop() {
         if (!fetchDeviceConfig()) Serial.println("[API] backend indisponivel no momento; o agente tentara de novo ao receber mensagem");
       }
     } else {
+      if (everConnected) disconnectedAt = millis();
       Serial.printf("[WIFI] Status: %d\n", (int)now);
       stopStationWeb();
       backendReady = false;
     }
   }
 
-  // Sem conexao apos o tempo limite no boot -> reabre o portal
-  static bool gaveUp = false;
-  if (now != WL_CONNECTED && !gaveUp && millis() - bootMillis > STA_CONNECT_TIMEOUT_MS) {
-    gaveUp = true;
-    Serial.println("[WIFI] Nao foi possivel conectar a rede salva. Reabrindo portal.");
+  // Reabre o portal apenas se nunca conectou no boot, ou apos 60 s sem rede
+  bool semRede = !everConnected
+      ? (millis() - bootMillis > STA_CONNECT_TIMEOUT_MS)
+      : (disconnectedAt > 0 && (int32_t)(millis() - disconnectedAt) >= 60000);
+  if (now != WL_CONNECTED && semRede) {
+    Serial.println("[WIFI] Sem conexao persistente. Reabrindo portal de configuracao.");
     WiFi.disconnect(false, false);
+    queueLog("warn", "sem rede por 60s; portal reaberto");
     startPortal();
+    return;
   }
-  if (now == WL_CONNECTED) gaveUp = false;
+
+  if (now == WL_CONNECTED && millis() - lastHeartbeat > 300000) {
+    lastHeartbeat = millis();
+    sendHeartbeat();
+  }
 }

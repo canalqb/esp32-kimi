@@ -32,6 +32,8 @@ footer{padding:12px 14px 16px;border-top:1px solid var(--line);background:rgba(2
 .form{max-width:760px;margin:0 auto;display:flex;gap:10px}
 input#q{flex:1;padding:13px 14px;border-radius:12px;border:1px solid var(--line);background:#fff;color:var(--txt);font-size:15px;outline:none}
 input#q:focus{border-color:var(--ac);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+select#model{max-width:230px;padding:13px 10px;border-radius:12px;border:1px solid var(--line);background:#fff;color:var(--txt);font-size:13px;outline:none}
+button.small{padding:8px 12px;font-size:12px;background:#eef3fb;color:#1d2c4e;border:1px solid var(--line)}
 button{cursor:pointer;border:0;border-radius:12px;padding:13px 18px;font-size:14px;font-weight:700;color:#fff;background:var(--ac)}
 button:hover{filter:brightness(1.07)}
 button:disabled{opacity:.55;cursor:not-allowed}
@@ -59,12 +61,14 @@ button:disabled{opacity:.55;cursor:not-allowed}
 
 <footer>
   <form class="form" onsubmit="send(event)">
+    <select id="model" title="Modelo ativo"></select>
     <input id="q" placeholder="Digite sua mensagem..." autocomplete="off" maxlength="2000">
     <button id="btn" type="submit">Enviar</button>
   </form>
   <div class="info">
     <span class="pill"><span class="dot"></span><span id="st">Verificando...</span></span>
     <span id="meta"></span>
+    <button class="small" id="clear" type="button" onclick="clearChat()">Limpar conversa</button>
   </div>
 </footer>
 
@@ -77,11 +81,24 @@ function add(cls,text){
 async function loadStatus(){
   try{
     const r=await fetch('/api/status');const j=await r.json();
+    const sel=$('model');const models=j.models||[];
+    if(models.length && sel.options.length!==models.length){
+      sel.innerHTML='';
+      for(const m of models){const o=document.createElement('option');o.value=m;o.textContent=m;sel.appendChild(o)}
+    }
+    if(j.selected_model) sel.value=j.selected_model;
     if(j.state==='connected'){
       $('st').textContent='Online - '+(j.ssid||'');
-      $('meta').textContent='IP '+j.ip+' | sinal '+(j.rssi||0)+' dBm | agente: '+(j.agent_model||'aguardando...');
+      $('meta').textContent='IP '+j.ip+' | '+(j.rssi||0)+' dBm | modelo: '+(j.selected_model||j.agent_model||'...')+' | contexto: '+(j.turns||0)+'/6';
     }else{$('st').textContent=j.state||'offline'}
   }catch(e){$('st').textContent='Sem conexao'}
+}
+async function clearChat(){
+  try{
+    await fetch('/api/clear',{method:'POST'});
+    $('msgs').innerHTML='<div class="msg bot">Conversa limpa. Envie uma nova mensagem.</div>';
+    loadStatus();
+  }catch(e){add('err','Falha ao limpar: '+e)}
 }
 async function send(ev){
   ev.preventDefault();
@@ -90,10 +107,11 @@ async function send(ev){
   add('user',text);
   const t=add('bot typing','digitando...');
   try{
-    const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text})});
+    const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text,model:$('model').value})});
     const j=await r.json();
     t.remove();
-    if(j.ok){add('bot',j.reply||'(resposta vazia)')}else{add('err','Erro: '+(j.error||'falha desconhecida'))}
+    if(j.ok){add('bot',j.reply||'(resposta vazia)');if(j.model)$('meta').textContent='ultimo modelo: '+j.model}
+    else{add('err','Erro: '+(j.error||'falha desconhecida'))}
   }catch(e){t.remove();add('err','Falha ao falar com o ESP32: '+e)}
   $('btn').disabled=false;q.focus();
 }
