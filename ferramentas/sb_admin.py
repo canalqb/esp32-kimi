@@ -3,7 +3,7 @@
 Uso:
     python ferramentas/sb_admin.py "select * from esp32.devices;"
     python ferramentas/sb_admin.py --file supabase/migrations/0002_xxx.sql
-Le os valores de dados_faltantes.txt (supabase_access_token e supabase_project_ref).
+Le os valores de leitura/dados_faltantes.txt (supabase_access_token e supabase_project_ref).
 """
 import json
 import os
@@ -16,7 +16,7 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def carregar_cfg():
     cfg = {}
-    with open(os.path.join(RAIZ, "dados_faltantes.txt"), encoding="utf-8") as f:
+    with open(os.path.join(RAIZ, "leitura", "dados_faltantes.txt"), encoding="utf-8") as f:
         for linha in f:
             linha = linha.strip()
             if not linha or linha.startswith("#") or "=" not in linha:

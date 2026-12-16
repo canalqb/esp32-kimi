@@ -46,5 +46,5 @@ platformio run -d firmware -t upload   # porta COM3
 ## Seguranca
 
 - Nenhum token de provedor no firmware: apenas URL das funcoes, `anon key` publica e a CA do Supabase.
-- Arquivos `secrets.local.txt`, `dados_faltantes.txt`, `firmware/certs/` e `firmware/src/certs.h` sao ignorados pelo Git.
+- Arquivos `leitura/secrets.local.txt`, `leitura/dados_faltantes.txt`, `firmware/certs/` e `firmware/src/certs.h` sao ignorados pelo Git.
 - Detalhes em [docs/SECURITY.md](docs/SECURITY.md).

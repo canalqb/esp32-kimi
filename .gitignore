@@ -30,6 +30,7 @@ referencias/
 supabase/.temp/
 supabase/supabase/
 
-# Notas locais e especificacao com tokens
+# Notas locais e especificacao com tokens (pasta de consultas)
+leitura/
 leitura.txt
 .workbuddy-ai/

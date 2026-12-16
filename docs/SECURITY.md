@@ -19,5 +19,5 @@
 
 ## Repositorio
 
-- Nunca versionar: `secrets.local.txt`, `dados_faltantes.txt`, `firmware/certs/`, `firmware/src/certs.h`, arquivos `.pem`, `.key`, `.crt`, `.env` e builds.
+- Nunca versionar: `leitura/secrets.local.txt`, `leitura/dados_faltantes.txt`, `firmware/certs/`, `firmware/src/certs.h`, arquivos `.pem`, `.key`, `.crt`, `.env` e builds.
 - Repositorios privados: `canalqb/esp32-kimi` (projeto) e `canalqb/hunter` (Supabase).

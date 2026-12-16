@@ -3,7 +3,7 @@
 Uso:
     python ferramentas/sincronizar_modelos.py
 
-Le a chave tokenrouter_api_key de dados_faltantes.txt e o PAT do Supabase.
+Le a chave tokenrouter_api_key de leitura/dados_faltantes.txt e o PAT do Supabase.
 Modelos com "-free" no id ficam ativos; os demais entram como beta (cota
 insuficiente na conta atual) para nao serem escolhidos por padrao.
 """
@@ -22,7 +22,7 @@ def main():
     cfg = carregar_cfg()
     key = cfg.get("tokenrouter_api_key", "")
     if not key:
-        raise SystemExit("tokenrouter_api_key vazio em dados_faltantes.txt")
+        raise SystemExit("tokenrouter_api_key vazio em leitura/dados_faltantes.txt")
 
     req = urllib.request.Request(
         "https://api.tokenrouter.com/v1/models",
