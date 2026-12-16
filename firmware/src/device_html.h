@@ -2,7 +2,7 @@
 #include <Arduino.h>
 
 // Pagina de CONFIGURACOES (servida em /config no modo estacao).
-// Menu lateral por secoes: Dispositivo, Modelos, Rede, Acesso externo, Provedores, Diagnostico, Sobre.
+// Menu: Dispositivo, Modelos, Diagnostico, Plugins, MCP, Skills, Rede, Acesso externo, Google Drive, Provedores, Sobre.
 static const char DEVICE_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -29,45 +29,60 @@ nav{display:flex;flex-direction:column;gap:2px;overflow-y:auto;flex:1;padding-to
 .it .ic{width:17px;text-align:center;font-size:12px;opacity:.9}
 .sep{height:1px;background:#22314f;margin:6px 4px}
 .sfoot{font-size:10px;color:#7f92b2;padding:6px 4px 0;border-top:1px solid #22314f;line-height:1.5}
-main{flex:1;display:flex;flex-direction:column;min-width:0;overflow-y:auto}
-header{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.9);position:sticky;top:0;z-index:5}
+main{flex:1;display:flex;flex-direction:column;min-width:0}
+header{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.9)}
 .burger{border:1px solid var(--line);background:#eef3fb;color:#1d2c4e;border-radius:9px;padding:8px 10px;cursor:pointer;font-size:14px;line-height:1}
 h1{font-size:15px;margin:0;color:#10203f}
 .sub{color:var(--mut);font-size:11px;margin-top:1px}
 .spacer{flex:1}
-a.tool{text-decoration:none;display:inline-block}
-.tool{border:1px solid var(--line);background:#eef3fb;color:#1d2c4e;border-radius:10px;padding:9px 12px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit}
+.tool{border:1px solid var(--line);background:#eef3fb;color:#1d2c4e;border-radius:11px;padding:11px 12px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tool:hover{filter:brightness(.97)}
-.wrap{max-width:660px;width:100%;margin:0 auto;padding:16px 14px 60px}
-.sec{display:none}
-.sec.on{display:block}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 4px 18px rgba(22,34,61,.05)}
-.card h2{font-size:13px;margin:0 0 10px;letter-spacing:.3px;color:#34466b;text-transform:uppercase}
-.pill{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;padding:5px 11px;border-radius:999px;background:#e6f8f1;color:#0b6b52;border:1px solid #9fe0c8;margin-bottom:12px}
-.dot{width:8px;height:8px;border-radius:50%;background:var(--ac2);display:inline-block}
-.kv{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--mut);padding:7px 0;border-bottom:1px dashed var(--line)}
-.kv:last-child{border-bottom:0}
-.kv b{color:var(--txt);font-weight:600;text-align:right;word-break:break-all}
-.big{font-size:22px;font-weight:800;color:var(--ac2);letter-spacing:.3px}
+a.tool{text-decoration:none;display:inline-block}
 .row{display:flex;align-items:center;gap:10px;padding:11px 12px;border:1px solid var(--line);border-radius:11px;margin-bottom:8px;cursor:pointer;font-size:13px;background:#fff;font-family:inherit;text-align:left;width:100%}
 .row:hover{border-color:#b9cdf0;background:#f7faff}
 .row.on{border-color:var(--ac);background:#eef4ff}
 .row .nm{flex:1;word-break:break-all}
 .row .ck{color:var(--ac);font-weight:800;font-size:11px}
 .row.dis{cursor:not-allowed;opacity:.6}
-.btnrow{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
-button.act{cursor:pointer;border:0;border-radius:10px;padding:11px 14px;font-size:13px;font-weight:600;color:#fff;background:var(--ac);font-family:inherit;flex:1;min-width:150px}
-button.act.ghost{background:#eef3fb;border:1px solid var(--line);color:#1d2c4e}
-button.act.danger{background:#dc2626}
-button.act:hover{filter:brightness(1.06)}
-.hint{font-size:12px;color:var(--mut);line-height:1.5;margin:10px 0 0}
-pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:10px;overflow:auto;max-height:240px;margin:0}
+.kv{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--mut);padding:7px 0;border-bottom:1px dashed var(--line)}
+.kv:last-child{border-bottom:0}
+.kv b{color:var(--txt);font-weight:600;text-align:right;word-break:break-all}
+.hint{font-size:11px;color:var(--mut);line-height:1.5;margin:10px 0 0}
+pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:10px;overflow:auto;max-height:200px;margin:0}
+code{background:#eef3fb;border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:11px;font-family:ui-monospace,Consolas,monospace;word-break:break-all}
+.pcard{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;background:#fbfdff}
+.pcard b{font-size:12px;display:block;margin-bottom:3px;color:#1d2c4e}
+.pcard span{font-size:11px;color:var(--mut);line-height:1.5}
+.st{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;padding:8px 11px;border-radius:10px;background:#fdf3e3;border:1px solid #f2d9a8;color:#8a5a00;margin-bottom:11px}
+.st.ok{background:#e6f8f1;border-color:#9fe0c8;color:#0b6b52}
+.st .dot{background:#d97706}
+.st.ok .dot{background:var(--ac2)}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#16223d;color:#fff;font-size:12px;padding:10px 16px;border-radius:999px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:80;max-width:90vw;text-align:center}
 .toast.on{opacity:1}
 @media(max-width:820px){
  .side{position:fixed;top:0;bottom:0;left:0;margin-left:-250px;box-shadow:0 0 30px rgba(0,0,0,.3)}
  .side.open{margin-left:0}
 }
+
+main{overflow-y:auto}
+header{position:sticky;top:0;z-index:5}
+.wrap{max-width:660px;width:100%;margin:0 auto;padding:16px 14px 60px}
+.sec{display:none}
+.sec.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 4px 18px rgba(22,34,61,.05)}
+.card h2{font-size:13px;margin:0 0 10px;letter-spacing:.3px;color:#34466b;text-transform:uppercase}
+.pill{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;padding:5px 11px;border-radius:999px;background:#e6f8f1;color:#0b6b52;border:1px solid #9fe0c8;margin-bottom:12px}
+.pill.warn{background:#fdf3e3;border-color:#f2d9a8;color:#8a5a00}
+.pill.warn .dot{background:#d97706}
+.big{font-size:22px;font-weight:800;color:var(--ac2);letter-spacing:.3px}
+.kv{font-size:13px}
+button.act{cursor:pointer;border:0;border-radius:10px;padding:11px 14px;font-size:13px;font-weight:600;color:#fff;background:var(--ac);font-family:inherit;flex:1;min-width:150px}
+button.act.ghost{background:#eef3fb;border:1px solid var(--line);color:#1d2c4e}
+button.act.danger{background:#dc2626}
+button.act:hover{filter:brightness(1.06)}
+.hint{font-size:12px}
+pre{max-height:240px}
 </style>
 </head>
 <body>
@@ -79,18 +94,17 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
   <nav>
     <button class="it on" onclick="show('s-dev',this)"><span class="ic">&#128241;</span> Dispositivo</button>
     <button class="it" onclick="show('s-mod',this)"><span class="ic">&#9881;</span> Modelos</button>
-    <button class="it" onclick="show('s-net',this)"><span class="ic">&#128246;</span> Rede Wi-Fi</button>
-    <button class="it" onclick="show('s-ext',this)"><span class="ic">&#127760;</span> Acesso externo</button>
-    <button class="it" onclick="show('s-prov',this)"><span class="ic">&#128273;</span> Provedores</button>
-    <button class="it" onclick="show('s-diag',this)"><span class="ic">&#128200;</span> Diagnostico</button>
-    <button class="it" onclick="show('s-about',this)"><span class="ic">&#8505;</span> Sobre</button>
-    <div class="sep"></div>
-    <button class="it off" onclick="soon('Google Drive')"><span class="ic">&#128193;</span> Google Drive</button>
-    <button class="it off" onclick="soon('Projetos')"><span class="ic">&#128194;</span> Projetos</button>
-    <button class="it off" onclick="soon('Biblioteca')"><span class="ic">&#128218;</span> Biblioteca</button>
+    <button class="it" onclick="show('s-diag',this)"><span class="ic">&#128200;</span> Diagn&oacute;stico</button>
     <button class="it off" onclick="soon('Plugins')"><span class="ic">&#129513;</span> Plugins</button>
     <button class="it off" onclick="soon('MCP')"><span class="ic">&#128268;</span> MCP</button>
     <button class="it off" onclick="soon('Skills')"><span class="ic">&#9889;</span> Skills</button>
+    <div class="sep"></div>
+    <button class="it" onclick="show('s-net',this)"><span class="ic">&#128246;</span> Rede Wi-Fi</button>
+    <button class="it" onclick="show('s-ext',this)"><span class="ic">&#127760;</span> Acesso externo</button>
+    <button class="it" onclick="show('s-drive',this)"><span class="ic">&#128193;</span> Google Drive</button>
+    <button class="it" onclick="show('s-prov',this)"><span class="ic">&#128273;</span> Provedores</button>
+    <button class="it" onclick="show('s-about',this)"><span class="ic">&#8505;</span> Sobre</button>
+    <div class="sep"></div>
     <a class="it" href="/"><span class="ic">&#128172;</span> Agente</a>
   </nav>
   <div class="sfoot">ESP32-S3 &middot; <span id="sfw">fw -</span></div>
@@ -99,7 +113,7 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
 <main>
   <header>
     <button class="burger" onclick="sideToggle()" title="Mostrar/ocultar menu">&#9776;</button>
-    <div><h1>Configuracoes</h1><div class="sub">dispositivo, modelos, rede e diagnostico</div></div>
+    <div><h1>Configura&ccedil;&otilde;es</h1><div class="sub">dispositivo, modelos, rede e diagn&oacute;stico</div></div>
     <div class="spacer"></div>
     <a class="tool" href="/">Agente</a>
   </header>
@@ -132,6 +146,21 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
       </div>
     </section>
 
+    <section class="sec" id="s-diag">
+      <div class="card">
+        <h2>Diagn&oacute;stico</h2>
+        <div class="kv"><span>Firmware</span><b id="fw3">-</b></div>
+        <div class="kv"><span>IP</span><b id="ip3">-</b></div>
+        <div class="kv"><span>Modelo ativo</span><b id="model3">-</b></div>
+        <div class="kv"><span>Catalogo</span><b id="cfgdbg">-</b></div>
+        <div class="kv"><span>Contexto</span><b id="turns2">-</b></div>
+        <div class="kv"><span>Backend</span><b id="backend2">-</b></div>
+        <div class="btnrow"><button class="act ghost" onclick="load()">Atualizar</button></div>
+        <p class="hint">Resposta bruta de /api/status:</p>
+        <pre id="raw"></pre>
+      </div>
+    </section>
+
     <section class="sec" id="s-net">
       <div class="card">
         <h2>Rede Wi-Fi</h2>
@@ -152,6 +181,19 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
       </div>
     </section>
 
+    <section class="sec" id="s-drive">
+      <div class="card">
+        <h2>Google Drive</h2>
+        <div class="pill warn" id="drvPill"><span class="dot"></span><span id="drvSt">nao conectado</span></div>
+        <div class="kv"><span>Conta</span><b id="drvAcc">-</b></div>
+        <div class="kv"><span>Pasta conectada</span><b id="drvFolder">-</b></div>
+        <div class="kv"><span>Escopo OAuth</span><b id="drvScope">drive.file</b></div>
+        <div class="btnrow"><button class="act" onclick="connectDrive()">Conectar Google Drive</button><button class="act ghost" onclick="load()">Atualizar</button></div>
+        <p class="hint">Fluxo: o botao abre a tela de autorizacao do Google no seu navegador; voce escolhe a pasta; o backend guarda o refresh token e o ESP32 passa a ler as configuracoes de la. O token nunca vai para o firmware.</p>
+        <p class="hint">Estrutura criada na pasta escolhida: <b>CanalQb_AI/</b> com <b>config/</b>, <b>sessoes/</b>, <b>projetos/</b> e <b>biblioteca/</b>.</p>
+      </div>
+    </section>
+
     <section class="sec" id="s-prov">
       <div class="card">
         <h2>Provedores e tokens</h2>
@@ -159,21 +201,6 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
         <div class="kv"><span>Onde ficam</span><b>secrets das Edge Functions</b></div>
         <div class="kv"><span>Autenticacao do dispositivo</span><b>token proprio (30 dias)</b></div>
         <p class="hint">NVIDIA, TokenRouter, DeepSeek, Gemini e Ollama Cloud ficam no servidor. O ESP32 guarda apenas o token do dispositivo e configuracoes nao sigilosas. Para trocar uma chave, atualize o secret no Supabase.</p>
-      </div>
-    </section>
-
-    <section class="sec" id="s-diag">
-      <div class="card">
-        <h2>Diagnostico</h2>
-        <div class="kv"><span>Firmware</span><b id="fw3">-</b></div>
-        <div class="kv"><span>IP</span><b id="ip3">-</b></div>
-        <div class="kv"><span>Modelo ativo</span><b id="model3">-</b></div>
-        <div class="kv"><span>Catalogo</span><b id="cfgdbg">-</b></div>
-        <div class="kv"><span>Contexto</span><b id="turns2">-</b></div>
-        <div class="kv"><span>Backend</span><b id="backend2">-</b></div>
-        <div class="btnrow"><button class="act ghost" onclick="load()">Atualizar</button></div>
-        <p class="hint">Resposta bruta de /api/status:</p>
-        <pre id="raw"></pre>
       </div>
     </section>
 
@@ -201,6 +228,7 @@ function show(id,btn){
   document.querySelectorAll('nav .it').forEach(b=>b.classList.remove('on'));if(btn)btn.classList.add('on');
   if(window.innerWidth<=820)$('side').classList.remove('open');
   if(id==='s-mod')renderModels();
+  if(id==='s-drive')renderDrive();
 }
 function renderModels(){
   const el=$('mList');const ms=st.models||[];
@@ -220,19 +248,39 @@ async function pickModel(m){
     else toast('Modelo indisponivel: '+(j.error||m));
   }catch(e){toast('Falha ao trocar de modelo')}
 }
+function renderDrive(){
+  const d=st.drive||{};
+  const on=!!d.connected;
+  $('drvPill').className='pill'+(on?'':' warn');
+  $('drvSt').textContent=on?'conectado':'nao conectado';
+  $('drvAcc').textContent=d.account||'-';
+  $('drvFolder').textContent=d.folder||'-';
+  $('drvScope').textContent=d.scope||'drive.file';
+}
+function connectDrive(){
+  const d=st.drive||{};
+  if(d.auth_url){window.open(d.auth_url,'_blank');toast('Autorize no navegador e volte para esta tela');return}
+  toast('OAuth do Drive ainda nao publicado no backend (drive-oauth-start)');
+}
 async function load(){
   try{
     const r=await fetch('/api/status');const j=await r.json();st=j;
     $('st').textContent=j.state==='connected'?'Conectado':(j.state||'-');
-    $('ip').textContent=j.ip||'-';$('ssid').textContent=j.ssid||'-';$('ssid2').textContent=j.ssid||'-';$('ip2').textContent=j.ip||'-';$('rssi2').textContent=(j.rssi!==undefined&&j.rssi!==null)?j.rssi+' dBm':'-';$('turns2').textContent=(j.turns||0)+'/6';$('backend2').textContent=j.backend||'-';$('fw2').textContent=j.fw||'-';
+    $('ip').textContent=j.ip||'-';$('ssid').textContent=j.ssid||'-';
     $('rssi').textContent=(j.rssi!==undefined&&j.rssi!==null)?j.rssi+' dBm':'-';
     $('model').textContent=j.selected_model||j.agent_model||'-';
     $('hw').textContent=j.model||'-';$('mac').textContent=j.mac||'-';$('fw').textContent=j.fw||'-';
     $('turns').textContent=(j.turns||0)+'/6';$('backend').textContent=j.backend||'-';
     const s=j.uptime||0;$('up').textContent=s<60?s+' s':Math.floor(s/60)+' min '+(s%60)+' s';
-    $('cfgdbg').textContent=j.cfg_debug||'-';$('fw3').textContent=j.fw||'-';$('ip3').textContent=j.ip||'-';$('model3').textContent=j.selected_model||j.agent_model||'-';$('last').textContent=j.last_model||'-';
+    $('cfgdbg').textContent=j.cfg_debug||'-';$('last').textContent=j.last_model||'-';
     $('raw').textContent=JSON.stringify(j,null,1);
     $('sfw').textContent='fw '+(j.fw||'?');
+    $('ssid2').textContent=j.ssid||'-';$('ip2').textContent=j.ip||'-';
+    $('rssi2').textContent=(j.rssi!==undefined&&j.rssi!==null)?j.rssi+' dBm':'-';
+    $('turns2').textContent=(j.turns||0)+'/6';$('backend2').textContent=j.backend||'-';
+    $('fw2').textContent=j.fw||'-';$('fw3').textContent=j.fw||'-';
+    $('ip3').textContent=j.ip||'-';$('model3').textContent=j.selected_model||j.agent_model||'-';
+    renderDrive();
   }catch(e){$('st').textContent='sem conexao'}
 }
 async function resetCfg(){

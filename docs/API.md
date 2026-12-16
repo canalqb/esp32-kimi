@@ -13,9 +13,14 @@ Pagina de configuracoes com menu por secoes: Dispositivo, Modelos, Rede Wi-Fi, A
 {
   "model": "ESP32-S3",
   "mac": "64:E8:33:72:6D:C0",
-  "fw": "0.1.0",
+  "fw": "0.1.5",
   "uptime": 120,
   "agent_model": "moonshotai/kimi-k3.1-pro",
+  "selected_model": "deepseek/deepseek-v4.1-flash-1017-free",
+  "last_model": "deepseek/deepseek-v4.1-flash-1017-free",
+  "turns": 2,
+  "cfg_debug": "model_list-size=25 parsed=25",
+  "models": ["..."],
   "backend": "ready",
   "state": "connected",
   "ssid": "Vivian",
@@ -24,8 +29,20 @@ Pagina de configuracoes com menu por secoes: Dispositivo, Modelos, Rede Wi-Fi, A
 }
 ```
 
+Campo opcional `drive` (contrato com o backend, ainda nao implementado):
+```json
+"drive": {
+  "connected": true,
+  "account": "usuario@gmail.com",
+  "folder": "CanalQb_AI",
+  "scope": "drive.file",
+  "auth_url": "https://.../drive-oauth-start"
+}
+```
+Quando `drive` nao vem, as telas de Sessoes, Projetos, Biblioteca e Google Drive mostram **nao conectado** — nada e simulado.
+
 ### `POST /api/chat`
-Corpo: `{"message": "sua pergunta"}` (ate 1900 bytes).
+Corpo: `{"message": "sua pergunta"}` (ate 8192 bytes; a interface limita a 2000 caracteres).
 Resposta: `{"ok": true, "reply": "..."}` ou `{"ok": false, "error": "..."}`.
 
 ### `POST /api/model`
