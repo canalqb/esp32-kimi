@@ -39,7 +39,7 @@
 | 28 | Favicon do site canalqb.com.br embutido nas páginas | concluido | `firmware/assets/favicon.ico` embutido como data URI nas 3 páginas (portal, agente, configurações) |
 | 29 | GitHub — repositório privado do projeto e segurança | concluido | Repositório privado `canalqb/esp32-kimi` com o projeto (sem segredos/certs); `canalqb/hunter` permanece privado. PAT e nomes dos repositórios salvos em `dados_faltantes.txt` / `secrets.local.txt` |
 | 30 | `ai-router` com fallback automático de modelos/provedores | concluido | Kimi 503 -> MiniMax timeout -> Qwen4 respondeu; cooldown de 3 min, limite 20 s por tentativa e 50 s no total. Testado no ESP32 com resposta `ok` |
-| 31 | Base de modelos: TokenRouter + WorkBuddy | concluido | 8 modelos DeepSeek do TokenRouter no banco (`ai_models`) e em `C:/Users/Qb/.workbuddy-ai/models.json`; apenas `deepseek/deepseek-v4.1-flash-1017-free` responde (demois 403 `insufficient_user_quota`). Chave DeepSeek direta informada registrada como secret, mas a API respondeu 401 |
+| 31 | Base de modelos: TokenRouter + WorkBuddy | concluido | 8 modelos DeepSeek do TokenRouter no banco (`ai_models`) e em `C:/Users/Qb/.workbuddy-ai/models.json`; apenas `deepseek/deepseek-v4.1-flash-1017-free` responde (os demais retornam 403 `insufficient_user_quota`). Chave DeepSeek direta informada registrada como secret, mas a API respondeu 401 |
 
 ## 2. Decisões já tomadas
 
