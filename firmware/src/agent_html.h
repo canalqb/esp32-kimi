@@ -205,7 +205,7 @@ async function pickModel(m){
 }
 function openModels(){renderModels();panel('pModels')}
 function openDiag(){
-  const k=[['Firmware',st.fw],['Hardware',st.model],['IP',st.ip],['Rede',st.ssid],['Sinal',(st.rssi||0)+' dBm'],['Backend',st.backend],['Modelo ativo',st.selected_model],['Ultimo modelo',st.last_model],['Contexto',(st.turns||0)+'/6'],['Uptime',Math.floor((st.uptime||0)/60)+' min'],['Catalogo',st.cfg_debug]];
+  const k=[['Firmware',st.fw],['Hardware',st.model],['IP',st.ip],['Rede',st.ssid],['Sinal',(st.rssi||0)+' dBm'],['Backend',st.backend],['Modelo ativo',st.selected_model],['Padrao do backend',st.agent_model],['Ultimo modelo',st.last_model],['Contexto',(st.turns||0)+'/6'],['Uptime',Math.floor((st.uptime||0)/60)+' min'],['Catalogo',st.cfg_debug]];
   $('dList').innerHTML=k.map(x=>'<div class="kv"><span>'+x[0]+'</span><b>'+(x[1]||'-')+'</b></div>').join('');
   $('dRaw').textContent=JSON.stringify(st,null,1);
   panel('pDiag');

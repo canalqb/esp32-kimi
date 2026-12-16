@@ -165,6 +165,9 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
     <section class="sec" id="s-diag">
       <div class="card">
         <h2>Diagnostico</h2>
+        <div class="kv"><span>Firmware</span><b id="fw3">-</b></div>
+        <div class="kv"><span>IP</span><b id="ip3">-</b></div>
+        <div class="kv"><span>Modelo ativo</span><b id="model3">-</b></div>
         <div class="kv"><span>Catalogo</span><b id="cfgdbg">-</b></div>
         <div class="kv"><span>Contexto</span><b id="turns2">-</b></div>
         <div class="kv"><span>Backend</span><b id="backend2">-</b></div>
@@ -227,7 +230,7 @@ async function load(){
     $('hw').textContent=j.model||'-';$('mac').textContent=j.mac||'-';$('fw').textContent=j.fw||'-';
     $('turns').textContent=(j.turns||0)+'/6';$('backend').textContent=j.backend||'-';
     const s=j.uptime||0;$('up').textContent=s<60?s+' s':Math.floor(s/60)+' min '+(s%60)+' s';
-    $('cfgdbg').textContent=j.cfg_debug||'-';$('last').textContent=j.last_model||'-';
+    $('cfgdbg').textContent=j.cfg_debug||'-';$('fw3').textContent=j.fw||'-';$('ip3').textContent=j.ip||'-';$('model3').textContent=j.selected_model||j.agent_model||'-';$('last').textContent=j.last_model||'-';
     $('raw').textContent=JSON.stringify(j,null,1);
     $('sfw').textContent='fw '+(j.fw||'?');
   }catch(e){$('st').textContent='sem conexao'}

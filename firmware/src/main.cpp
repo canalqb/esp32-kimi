@@ -51,7 +51,7 @@ static int histCount = 0;
 static int histPos = 0;
 static String selectedModel;
 static String lastUsedModel;
-static String availableModels[12];
+static String availableModels[25];   // catalogo operacional do backend (25 hoje)
 static int availableModelCount = 0;
 static bool agentBusy = false;
 static String lastConfigDebug;
@@ -275,7 +275,7 @@ bool fetchDeviceConfig() {
   availableModelCount = 0;
   size_t nModelos = doc["catalog"]["model_list"].size();
   lastConfigDebug = String("model_list-size=") + nModelos;
-  for (size_t i = 0; i < nModelos && availableModelCount < 12; i++) {
+  for (size_t i = 0; i < nModelos && availableModelCount < 25; i++) {
     String id = doc["catalog"]["model_list"][i]["model_id"] | "";
     if (id.length()) availableModels[availableModelCount++] = id;
   }
