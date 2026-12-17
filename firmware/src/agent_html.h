@@ -424,29 +424,37 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
           <p class="hint">As chaves dos modelos ficam no servidor (nunca na flash do ESP32) e s&atilde;o exibidas apenas mascaradas. Os 3 campos abaixo ficam na NVS local (mascarados).</p>
         </section>
 
-        <!-- 10. ACESSO EXTERNO -->
+        <!-- 10. CLOUDFLARE / ACESSO EXTERNO -->
         <section class="csec" id="cs-ext">
-          <h2>Acesso externo</h2>
-          <p class="lead">Dados internos do ESP32 e dados externos para configurar o acesso por dom&iacute;nio pr&oacute;prio (ex.: <code>https://esp.meusite.com.br</code>).</p>
+          <h2>Cloudflare / Acesso externo</h2>
+          <p class="lead">Dados internos do ESP32 e configura&ccedil;&atilde;o completa do <b>Cloudflare Tunnel</b> para publicar em dom&iacute;nio pr&oacute;prio (ex.: <code>https://esp.meusite.com.br</code>). Salvo em <code>CanalQb_AI/config/config_cloudflare.json</code> no Google Drive.</p>
           <div class="grp">
             <div class="frow"><div class="fl"><b>IP interno na rede local</b><span>Endere&ccedil;o atual do ESP32</span></div><div class="fc"><b id="eIp">-</b></div></div>
             <div class="frow"><div class="fl"><b>Rede Wi-Fi interna</b><span>SSID e sinal</span></div><div class="fc"><b id="eSsid">-</b></div></div>
             <div class="frow"><div class="fl"><b>Porta HTTPS interna</b><span>Servidor embarcado (TLS)</span></div><div class="fc"><b>443 (https://<span id="eHost">-</span>/)</b></div></div>
-            <div class="frow"><div class="fl"><b>MAC do dispositivo</b><span>Para fixar IP no roteador (DHCP est&aacute;tico)</span></div><div class="fc"><b id="eMac">-</b></div></div>
+            <div class="frow"><div class="fl"><b>MAC do dispositivo</b><span>Use no roteador para fixar IP (DHCP est&aacute;tico)</span></div><div class="fc"><b id="eMac">-</b></div></div>
+            <div class="frow"><div class="fl"><b>Origem alvo do t&uacute;nel</b><span>Servi&ccedil;o local apontado pelo cloudflared</span></div><div class="fc"><code id="eTarget">https://192.168.0.15:443</code></div></div>
           </div>
           <div class="grp">
-            <div class="frow"><div class="fl"><b>Dom&iacute;nio externo</b><span>Endere&ccedil;o p&uacute;blico desejado</span></div><div class="fc" style="min-width:250px"><input class="fi" id="pExtUrl" placeholder="https://esp.meusite.com.br"></div></div>
-            <div class="frow"><div class="fl"><b>Provedor de t&uacute;nel / proxy</b><span>Como o tr&aacute;fego chega da internet at&eacute; a sua rede</span></div><div class="fc">
-              <select id="pExtMode">
-                <option value="local">Somente rede local</option>
+            <div class="frow"><div class="fl"><b>Dom&iacute;nio / Hostname externo</b><span>URL p&uacute;blica no Cloudflare DNS</span></div><div class="fc" style="min-width:250px"><input class="fi" id="pExtUrl" placeholder="https://esp.meusite.com.br" oninput="renderCfYaml()"></div></div>
+            <div class="frow"><div class="fl"><b>Modo de acesso externo</b><span>Como o tr&aacute;fego chega da internet</span></div><div class="fc">
+              <select id="pExtMode" onchange="renderCfYaml()">
                 <option value="cloudflare">Cloudflare Tunnel (cloudflared)</option>
                 <option value="reverse">Proxy reverso (Nginx / Caddy)</option>
+                <option value="local">Somente rede local</option>
               </select>
             </div></div>
-            <div class="frow"><div class="fl"><b>Origem alvo do t&uacute;nel</b><span>Servi&ccedil;o local apontado pelo cloudflared / proxy</span></div><div class="fc"><code id="eTarget">https://192.168.0.15:443</code></div></div>
+            <div class="frow"><div class="fl"><b>Nome do t&uacute;nel (Tunnel Name)</b><span>Nome criado no Cloudflare Zero Trust</span></div><div class="fc" style="min-width:250px"><input class="fi" id="pCfName" placeholder="esp32-canalqb" oninput="renderCfYaml()"></div></div>
+            <div class="frow"><div class="fl"><b>ID do t&uacute;nel (Tunnel ID)</b><span>UUID do t&uacute;nel no painel Cloudflare</span></div><div class="fc" style="min-width:250px"><input class="fi" id="pCfId" placeholder="00000000-0000-0000-0000-000000000000" oninput="renderCfYaml()"></div></div>
+            <div class="frow"><div class="fl"><b>Account ID / Zone ID (opcional)</b><span>Refer&ecirc;ncia da conta/zona Cloudflare</span></div><div class="fc" style="min-width:250px"><input class="fi" id="pCfAcc" placeholder="opcional"></div></div>
+            <div class="frow"><div class="fl"><b>Token do Cloudflare Tunnel</b><span>Gravado somente no Google Drive (<code>config_cloudflare.json</code>), nunca na flash do ESP32</span></div><div class="fc" style="min-width:250px"><input class="fi" id="pCfTok" type="password" placeholder="eyJhIjoi... (token do cloudflared)"></div></div>
           </div>
-          <div class="btnrow"><button class="act" onclick="savePrefs()">Salvar Acesso Externo</button></div>
-          <p class="hint">O t&uacute;nel roda no servidor/PC da rede (<code>cloudflared</code> ou proxy reverso) com <code>noTLSVerify: true</code> apontando para o IP fixo interno acima. Nenhum token de t&uacute;nel vai para o firmware.</p>
+          <div class="btnrow">
+            <button class="act" onclick="saveCloudflare()">Salvar Cloudflare no Drive</button>
+            <button class="act ghost" onclick="copyCfYaml()">Copiar config.yml</button>
+          </div>
+          <p class="hint">Configura&ccedil;&atilde;o pronta para o <code>cloudflared</code> no servidor/PC da sua rede:</p>
+          <pre id="cfYaml"></pre>
         </section>
 
         <!-- 11. MODELOS / PLUGINS / MCP / SKILLS -->
@@ -489,7 +497,7 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
         <button class="cmi" data-s="chats" onclick="showSec('chats')">Chats / Sess&otilde;es</button>
         <button class="cmi" data-s="dados" onclick="showSec('dados')">Controlar dados</button>
         <button class="cmi" data-s="tokens" onclick="showSec('tokens')">Tokens e APIs</button>
-        <button class="cmi" data-s="ext" onclick="showSec('ext')">Acesso externo</button>
+        <button class="cmi" data-s="ext" onclick="showSec('ext')">Cloudflare / Acesso externo</button>
         <button class="cmi" data-s="extensoes" onclick="showSec('extensoes')">Modelos / Extens&otilde;es</button>
         <button class="cmi" data-s="sobre" onclick="showSec('sobre')">Rede e Sobre</button>
       </aside>
@@ -510,7 +518,7 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
         <div id="mkList"><p class="hint" style="margin:4px 0 0">Carregando provedores...</p></div>
       </div>
       <div id="mList"></div>
-      <p class="hint">Lista vinda do cat&aacute;logo do backend. A escolha fica salva no ESP32 e suas chaves de API ficam no servidor.</p>
+      <p class="hint">Lista vinda do cat&aacute;logo do backend. As chaves e modelos ficam salvos em <code>CanalQb_AI/config/config_modelos.json</code> no seu Google Drive.</p>
     </div>
   </div>
 
@@ -669,10 +677,14 @@ function fillPrefs(p){
   $('pEmoji').value=p.emoji||'pouco';
   $('pInstr').value=p.instr||'';
   $('pExtUrl').value=p.ext_url||'';
-  $('pExtMode').value=p.ext_mode||'local';
+  $('pExtMode').value=p.ext_mode||'cloudflare';
+  $('pCfName').value=p.cf_name||'';
+  $('pCfId').value=p.cf_id||'';
+  $('pCfAcc').value=p.cf_acc||'';
   toks=Array.isArray(p.tokens)?p.tokens:[];
   renderTokens();
   applyTheme();
+  renderCfYaml();
 }
 function collectPrefs(){
   return{
@@ -684,7 +696,8 @@ function collectPrefs(){
     bg:$('pBg').value.trim(),fg:$('pFg').value.trim(),
     font:parseInt($('pFont').value||'14',10),rm:!!$('pRedMot').checked,
     notif:!!$('pNotif').checked,tone:$('pTone').value,emoji:$('pEmoji').value,
-    instr:$('pInstr').value.trim(),ext_url:$('pExtUrl').value.trim(),ext_mode:$('pExtMode').value
+    instr:$('pInstr').value.trim(),ext_url:$('pExtUrl').value.trim(),ext_mode:$('pExtMode').value,
+    cf_name:$('pCfName').value.trim(),cf_id:$('pCfId').value.trim(),cf_acc:$('pCfAcc').value.trim()
   };
 }
 async function loadPrefs(){
@@ -766,7 +779,7 @@ async function saveProvKey(pf){
   try{
     const r=await fetch('/api/keys',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'set',provider:slug,api_key:key})});
     const j=await r.json();
-    if(j.ok){provs=j.providers||[];$(pf+'Key').value='';renderProvKeys();toast('Chave de API salva no servidor')}
+    if(j.ok){provs=j.providers||[];$(pf+'Key').value='';renderProvKeys();toast('Salvo no Google Drive ('+(j.drive_file||'config_modelos.json')+')')}
     else toast('Erro: '+(j.error||'falha ao salvar'));
   }catch(e){toast('Falha: '+e)}
 }
@@ -782,6 +795,48 @@ function reqNotif(){
   if(!('Notification'in window)){toast('Este navegador n\u00e3o suporta notifica\u00e7\u00f5es');return}
   Notification.requestPermission().then(p=>toast('Permiss\u00e3o: '+p));
 }
+function renderCfYaml(){
+  const host=($('pExtUrl').value.trim()||'https://esp.meusite.com.br').replace(/^https?:\/\//,'').replace(/\/.*$/,'');
+  const tid=$('pCfId').value.trim()||'<SEU-TUNNEL-ID>';
+  const tname=$('pCfName').value.trim()||'esp32-canalqb';
+  const target='https://'+(st.ip||'192.168.0.15')+':443';
+  const y='# Arquivo config.yml do cloudflared ('+tname+')\n'
+    +'tunnel: '+tid+'\n'
+    +'credentials-file: ~/.cloudflared/'+tid+'.json\n\n'
+    +'ingress:\n'
+    +'  - hostname: '+host+'\n'
+    +'    service: '+target+'\n'
+    +'    originRequest:\n'
+    +'      noTLSVerify: true\n'
+    +'  - service: http_status:404\n\n'
+    +'# Ou usando token direto do Zero Trust:\n'
+    +'# cloudflared tunnel run --token <SEU_TOKEN>';
+  const el=$('cfYaml');if(el)el.textContent=y;
+}
+function copyCfYaml(){
+  const t=$('cfYaml').textContent||'';
+  if(navigator.clipboard)navigator.clipboard.writeText(t).then(()=>toast('config.yml copiado'));
+  else toast('Copie o bloco acima');
+}
+async function saveCloudflare(){
+  await savePrefs();
+  const payload={
+    action:'save_cloudflare',
+    hostname:$('pExtUrl').value.trim(),
+    mode:$('pExtMode').value,
+    tunnel_name:$('pCfName').value.trim(),
+    tunnel_id:$('pCfId').value.trim(),
+    account_id:$('pCfAcc').value.trim(),
+    local_target:'https://'+(st.ip||'192.168.0.15')+':443',
+    tunnel_token:$('pCfTok').value.trim()
+  };
+  try{
+    const r=await fetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const j=await r.json();
+    if(j.ok){$('pCfTok').value='';toast('Cloudflare salvo no Google Drive (config_cloudflare.json)')}
+    else toast('Erro ao salvar no Drive: '+(j.error||'falha'));
+  }catch(e){toast('Falha ao salvar Cloudflare: '+e)}
+}
 function fillCfgStatus(){
   setDrvEl('cDrvSt');
   const d=st.drive||{};
@@ -794,6 +849,7 @@ function fillCfgStatus(){
   $('eHost').textContent=st.ip||'192.168.0.15';
   $('eMac').textContent=st.mac||'-';
   $('eTarget').textContent='https://'+(st.ip||'192.168.0.15')+':443';
+  renderCfYaml();
   $('cMod').textContent=st.selected_model||st.agent_model||'-';
   $('sFw').textContent=st.fw||'-';
   $('sBack').textContent=st.backend||'-';

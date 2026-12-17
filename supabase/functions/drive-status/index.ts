@@ -1,4 +1,5 @@
-import { authDevice, cors, db, json } from '../_shared/util.ts';
+import { authDevice, cors, json, log } from '../_shared/util.ts';
+import { ensureDriveStructure, getDriveAuth, upsertDriveJsonFile } from '../_shared/drive.ts';
 
 function fmtBytes(n: number) {
   if (!Number.isFinite(n) || n < 0) return '';
@@ -9,72 +10,85 @@ function fmtBytes(n: number) {
   return `${v.toFixed(v >= 10 || i === 0 ? 0 : 1)} ${u[i]}`;
 }
 
-async function refreshAccessToken(refreshToken: string) {
-  const res = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      client_id: Deno.env.get('GOOGLE_CLIENT_ID') || '',
-      client_secret: Deno.env.get('GOOGLE_CLIENT_SECRET') || '',
-      refresh_token: refreshToken,
-      grant_type: 'refresh_token',
-    }),
-  });
-  if (!res.ok) return null;
-  return await res.json();
-}
-
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
-  if (req.method !== 'GET') return json({ ok: false, error: 'metodo nao suportado' }, 405);
 
   const auth = await authDevice(req);
   if ('error' in auth) return json({ ok: false, error: auth.error }, auth.status);
+  const deviceId = auth.device.id;
 
-  const { data: conn } = await db
-    .from('drive_connections')
-    .select('*')
-    .eq('device_id', auth.device.id)
-    .maybeSingle();
+  if (req.method === 'POST') {
+    let body: Record<string, any> = {};
+    try { body = await req.json(); } catch (_) { return json({ ok: false, error: 'JSON invalido' }, 400); }
+    const action = String(body.action || '').trim();
 
-  if (!conn || (!conn.refresh_token && !conn.access_token)) {
+    if (action === 'setup_folder') {
+      const folderId = String(body.folder_id || '').trim();
+      const res = await ensureDriveStructure(deviceId, folderId);
+      if (!res.ok) return json({ ok: false, error: res.error }, 400);
+      await log(deviceId, 'info', 'Estrutura CanalQb_AI criada/validada no Drive', { root: res.folder_id });
+      return json({
+        ok: true,
+        connected: true,
+        account: res.account,
+        folder: res.folder_id,
+        folder_url: res.folder_url,
+        note: res.note,
+      });
+    }
+
+    if (action === 'save_cloudflare') {
+      const st = await ensureDriveStructure(deviceId);
+      if (!st.ok) return json({ ok: false, error: `Google Drive obrigatorio: ${st.error}` }, 400);
+      const drv = await getDriveAuth(deviceId);
+      if (!drv) return json({ ok: false, error: 'Google Drive nao conectado' }, 400);
+      const payload = {
+        atualizado_em: new Date().toISOString(),
+        hostname: String(body.hostname || '').trim(),
+        mode: String(body.mode || 'cloudflare').trim(),
+        tunnel_name: String(body.tunnel_name || '').trim(),
+        tunnel_id: String(body.tunnel_id || '').trim(),
+        account_id: String(body.account_id || '').trim(),
+        local_target: String(body.local_target || '').trim(),
+        tunnel_token: String(body.tunnel_token || '').trim(),
+      };
+      const up = await upsertDriveJsonFile(drv.access, st.config_folder_id, 'config_cloudflare.json', payload);
+      if (!up.ok) return json({ ok: false, error: up.error }, 502);
+      await log(deviceId, 'info', 'config_cloudflare.json salvo no Drive');
+      return json({ ok: true, drive_file: 'CanalQb_AI/config/config_cloudflare.json', file_id: up.id });
+    }
+
+    return json({ ok: false, error: 'acao invalida' }, 400);
+  }
+
+  if (req.method !== 'GET') return json({ ok: false, error: 'metodo nao suportado' }, 405);
+
+  const drv = await getDriveAuth(deviceId);
+  if (!drv) {
     return json({ ok: true, connected: false, account: '', folder: '', quota: '' });
   }
 
-  let access = conn.access_token || '';
-  if ((!access || new Date(conn.access_expires_at || 0).getTime() < Date.now() + 60_000) && conn.refresh_token) {
-    const t = await refreshAccessToken(conn.refresh_token);
-    if (t?.access_token) {
-      access = t.access_token;
-      await db.from('drive_connections').update({
-        access_token: access,
-        access_expires_at: new Date(Date.now() + Number(t.expires_in || 3600) * 1000).toISOString(),
-        updated_at: new Date().toISOString(),
-      }).eq('device_id', auth.device.id);
-    }
-  }
-
   let quota = '';
-  if (access) {
-    try {
-      const r = await fetch('https://www.googleapis.com/drive/v3/about?fields=storageQuota', {
-        headers: { Authorization: `Bearer ${access}` },
-      });
-      if (r.ok) {
-        const j = await r.json();
-        const used = Number(j?.storageQuota?.usageInDrive || j?.storageQuota?.usage || 0);
-        const lim = Number(j?.storageQuota?.limit || 0);
-        quota = lim > 0 ? `${fmtBytes(used)} de ${fmtBytes(lim)}` : fmtBytes(used);
-      }
-    } catch (_) { /* opcional */ }
-  }
+  try {
+    const r = await fetch('https://www.googleapis.com/drive/v3/about?fields=storageQuota', {
+      headers: { Authorization: `Bearer ${drv.access}` },
+    });
+    if (r.ok) {
+      const j = await r.json();
+      const used = Number(j?.storageQuota?.usageInDrive || j?.storageQuota?.usage || 0);
+      const lim = Number(j?.storageQuota?.limit || 0);
+      quota = lim > 0 ? `${fmtBytes(used)} de ${fmtBytes(lim)}` : fmtBytes(used);
+    }
+  } catch (_) { /* opcional */ }
 
+  const folder = drv.conn.root_folder_id || drv.conn.folder_id || '';
   return json({
     ok: true,
     connected: true,
-    account: conn.account_email || '',
-    folder: conn.folder_id || '',
-    scope: conn.scope || 'drive.file',
+    account: drv.conn.account_email || '',
+    folder,
+    folder_url: folder ? `https://drive.google.com/drive/folders/${folder}` : '',
+    scope: drv.conn.scope || 'drive.file',
     quota,
   });
 });

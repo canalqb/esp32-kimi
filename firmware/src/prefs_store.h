@@ -26,7 +26,10 @@ struct UserPrefs {
   String emoji = "pouco";
   String instr = "";
   String extUrl = "";
-  String extMode = "local";
+  String extMode = "cloudflare";
+  String cfName = "";
+  String cfId = "";
+  String cfAcc = "";
 };
 
 struct DriveState {
@@ -91,7 +94,10 @@ inline void loadUserPrefs() {
     userPrefs.emoji   = p.getString("emoji", "pouco");
     userPrefs.instr   = p.getString("instr", "");
     userPrefs.extUrl  = p.getString("ext_url", "");
-    userPrefs.extMode = p.getString("ext_mode", "local");
+    userPrefs.extMode = p.getString("ext_mode", "cloudflare");
+    userPrefs.cfName  = p.getString("cf_name", "");
+    userPrefs.cfId    = p.getString("cf_id", "");
+    userPrefs.cfAcc   = p.getString("cf_acc", "");
     p.end();
   }
   if (p.begin("dev_cfg", true)) {
@@ -140,6 +146,9 @@ inline void saveUserPrefs() {
   p.putString("instr", userPrefs.instr);
   p.putString("ext_url", userPrefs.extUrl);
   p.putString("ext_mode", userPrefs.extMode);
+  p.putString("cf_name", userPrefs.cfName);
+  p.putString("cf_id", userPrefs.cfId);
+  p.putString("cf_acc", userPrefs.cfAcc);
   p.end();
 }
 
@@ -201,6 +210,9 @@ inline String prefsJson() {
   p["instr"]    = userPrefs.instr;
   p["ext_url"]  = userPrefs.extUrl;
   p["ext_mode"] = userPrefs.extMode;
+  p["cf_name"]  = userPrefs.cfName;
+  p["cf_id"]    = userPrefs.cfId;
+  p["cf_acc"]   = userPrefs.cfAcc;
   appendTokensJson(p["tokens"].to<JsonArray>());
   String out;
   serializeJson(doc, out);

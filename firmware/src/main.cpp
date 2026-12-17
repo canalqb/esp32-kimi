@@ -702,7 +702,7 @@ bool refreshDriveFromBackend() {
 esp_err_t httpsRootHandler(httpd_req_t* req) {
   httpd_resp_set_type(req, "text/html; charset=utf-8");
   httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-  bool unlocked = (driveState.connected && driveState.folder.length() > 0) || driveState.skip;
+  bool unlocked = (driveState.connected && driveState.folder.length() > 0);
   return httpd_resp_send(req, unlocked ? AGENT_HTML : SETUP_HTML, HTTPD_RESP_USE_STRLEN);
 }
 
@@ -757,6 +757,9 @@ esp_err_t httpsPrefsPostHandler(httpd_req_t* req) {
   if (doc["instr"].is<const char*>())    userPrefs.instr   = doc["instr"].as<String>().substring(0, 600);
   if (doc["ext_url"].is<const char*>())  userPrefs.extUrl  = doc["ext_url"].as<String>().substring(0, 160);
   if (doc["ext_mode"].is<const char*>()) userPrefs.extMode = doc["ext_mode"].as<String>().substring(0, 32);
+  if (doc["cf_name"].is<const char*>())  userPrefs.cfName  = doc["cf_name"].as<String>().substring(0, 80);
+  if (doc["cf_id"].is<const char*>())    userPrefs.cfId    = doc["cf_id"].as<String>().substring(0, 80);
+  if (doc["cf_acc"].is<const char*>())   userPrefs.cfAcc   = doc["cf_acc"].as<String>().substring(0, 80);
   saveUserPrefs();
   return sendHttpsJson(req, prefsJson());
 }
@@ -838,15 +841,34 @@ esp_err_t httpsDrivePostHandler(httpd_req_t* req) {
     return sendHttpsJson(req, driveState.skip ? "{\"ok\":true,\"skip\":true}" : "{\"ok\":true,\"skip\":false}");
   }
   if (doc["folder"].is<const char*>()) {
-    String fol = extractFolderId(doc["folder"].as<String>());
-    if (!fol.length()) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"pasta invalida\"}");
-    driveState.folder = fol.substring(0, 120);
+    String raw = doc["folder"].as<String>();
+    String fol = (raw == "root") ? "" : extractFolderId(raw);
+    if (!deviceToken.length() && !deviceAuth(false)) {
+      return sendHttpsJson(req, "{\"ok\":false,\"error\":\"dispositivo nao autenticado\"}");
+    }
+    JsonDocument sreq;
+    sreq["action"] = "setup_folder";
+    sreq["folder_id"] = fol;
+    String sbody, sout; serializeJson(sreq, sbody);
+    int code = 0;
+    bool ok = sbRequest("POST", "/drive-status", sbody, sout, code);
+    if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/drive-status", sbody, sout, code);
+    if (!ok) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor ao criar pastas no Drive\"}");
+    JsonDocument sres;
+    if (deserializeJson(sres, sout) || code != 200 || !(sres["ok"] | false)) {
+      String err = sres["error"].is<const char*>() ? sres["error"].as<String>() : (String("HTTP ") + code);
+      JsonDocument r; r["ok"] = false; r["error"] = err;
+      String resp; serializeJson(r, resp);
+      return sendHttpsJson(req, resp);
+    }
+    driveState.connected = true;
+    String realFol = sres["folder"] | fol;
+    if (realFol.length()) driveState.folder = realFol.substring(0, 120);
+    String acc = sres["account"] | "";
+    if (acc.length()) driveState.account = acc;
+    driveState.lastError = "";
     saveDriveState();
-    JsonDocument r;
-    r["ok"] = true;
-    r["folder"] = driveState.folder;
-    String out; serializeJson(r, out);
-    return sendHttpsJson(req, out);
+    return sendHttpsJson(req, sout);
   }
   String act = doc["action"] | "";
   if (act == "start") {
@@ -889,6 +911,16 @@ esp_err_t httpsDrivePostHandler(httpd_req_t* req) {
     if (!ok) r["error"] = driveState.lastError;
     String resp; serializeJson(r, resp);
     return sendHttpsJson(req, resp);
+  }
+  if (act == "save_cloudflare") {
+    if (!deviceToken.length() && !deviceAuth(false)) {
+      return sendHttpsJson(req, "{\"ok\":false,\"error\":\"dispositivo nao autenticado\"}");
+    }
+    String sout; int code = 0;
+    bool ok = sbRequest("POST", "/drive-status", String(dbuf), sout, code);
+    if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/drive-status", String(dbuf), sout, code);
+    if (!ok) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
+    return sendHttpsJson(req, sout.length() ? sout : "{\"ok\":false,\"error\":\"resposta vazia\"}");
   }
   return sendHttpsJson(req, "{\"ok\":false,\"error\":\"acao invalida\"}");
 }

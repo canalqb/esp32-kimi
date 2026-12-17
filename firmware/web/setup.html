@@ -103,9 +103,8 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
   </div>
 
   <div class="card warn">
-    <b>N&atilde;o quer conectar agora?</b>
-    <p>Sem o Drive o agente conversa normalmente, mas sess&otilde;es, projetos, biblioteca e configura&ccedil;&otilde;es n&atilde;o s&atilde;o salvos: s&oacute; o que est&aacute; dentro do ESP32 funciona, e a p&aacute;gina mostra um aviso permanente.</p>
-    <div class="row"><button class="btn ghost" onclick="skipDrive()">Continuar sem Drive (modo limitado)</button></div>
+    <b>Google Drive obrigat&oacute;rio</b>
+    <p>Todas as configura&ccedil;&otilde;es (modelos, chaves de API, Cloudflare, sess&otilde;es, projetos e biblioteca) s&atilde;o salvas na pasta <code>CanalQb_AI/</code> do seu Google Drive. A p&aacute;gina do agente s&oacute; &eacute; liberada ap&oacute;s concluir os passos 1 e 2.</p>
   </div>
 
   <details>
@@ -218,18 +217,16 @@ async function checkNow(){
 }
 async function saveFolder(){
   const v=$('folder').value.trim();
-  if(!v){show('folderMsg','Informe o link ou o ID da pasta.',false);return}
+  show('folderMsg','Validando e criando estrutura CanalQb_AI/ no Google Drive...',true);
   try{
-    const j=await post({folder:v});
-    if(j.ok){show('folderMsg','Pasta salva: '+(j.folder||v),true);load()}
-    else show('folderMsg','N\u00e3o salvou: '+(j.error||'erro desconhecido'),false);
+    const j=await post({folder:v||'root'});
+    if(j.ok){
+      let txt='Pasta CanalQb_AI configurada: '+(j.folder||v);
+      if(j.note)txt+=' - '+j.note;
+      show('folderMsg',txt,true);
+      await load();
+    }else show('folderMsg','N\u00e3o salvou: '+(j.error||'erro desconhecido'),false);
   }catch(e){show('folderMsg','Falha ao falar com o ESP32: '+e,false)}
-}
-async function skipDrive(){
-  try{
-    const j=await post({skip:true});
-    if(j.ok)location.href='/';else alert('N\u00e3o foi poss\u00edvel continuar: '+(j.error||'erro'));
-  }catch(e){alert('Falha ao falar com o ESP32: '+e)}
 }
 window.addEventListener('message',function(ev){
   if(ev.origin!==location.origin)return;

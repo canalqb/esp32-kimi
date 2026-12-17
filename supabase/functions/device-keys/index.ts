@@ -1,4 +1,5 @@
 import { authDevice, cors, db, json, log } from '../_shared/util.ts';
+import { ensureDriveStructure, getDriveAuth, upsertDriveJsonFile } from '../_shared/drive.ts';
 
 const KEY_ENV: Record<string, string> = {
   nvidia_nim: 'NVIDIA_API_KEY',
@@ -44,6 +45,58 @@ async function listProviders(deviceId: string) {
   });
 }
 
+async function syncModelsFileToDrive(deviceId: string) {
+  const st = await ensureDriveStructure(deviceId);
+  if (!st.ok) return { ok: false as const, error: `Google Drive obrigatorio: ${st.error}` };
+  const drv = await getDriveAuth(deviceId);
+  if (!drv) return { ok: false as const, error: 'Google Drive nao conectado' };
+
+  const { data: providers } = await db
+    .from('ai_providers')
+    .select('id, slug, name, base_url, auth_type')
+    .eq('is_active', true)
+    .order('name');
+  const { data: models } = await db
+    .from('ai_models')
+    .select('provider_id, model_id, display_name, status')
+    .eq('status', 'active');
+  const { data: creds } = await db
+    .from('user_model_credentials')
+    .select('provider_id, encrypted_key, key_hint, updated_at')
+    .eq('user_id', deviceId)
+    .eq('is_active', true);
+
+  const credByProv = new Map<string, any>((creds || []).map((c: any) => [c.provider_id, c]));
+  const modsByProv = new Map<string, string[]>();
+  for (const m of models || []) {
+    const arr = modsByProv.get(m.provider_id) || [];
+    arr.push(m.model_id);
+    modsByProv.set(m.provider_id, arr);
+  }
+
+  const doc = {
+    atualizado_em: new Date().toISOString(),
+    conta: st.account,
+    pasta_canalqb_id: st.folder_id,
+    provedores: (providers || []).map((p: any) => {
+      const c = credByProv.get(p.id);
+      return {
+        slug: p.slug,
+        nome: p.name,
+        base_url: p.base_url,
+        auth_type: p.auth_type,
+        api_key: c?.encrypted_key || '',
+        key_hint: c?.key_hint || '',
+        modelos: modsByProv.get(p.id) || [],
+      };
+    }),
+  };
+
+  const up = await upsertDriveJsonFile(drv.access, st.config_folder_id, 'config_modelos.json', doc);
+  if (!up.ok) return { ok: false as const, error: up.error };
+  return { ok: true as const, file_id: up.id, path: 'CanalQb_AI/config/config_modelos.json' };
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   const auth = await authDevice(req);
@@ -51,7 +104,13 @@ Deno.serve(async (req) => {
   const deviceId = auth.device.id;
 
   if (req.method === 'GET') {
-    return json({ ok: true, providers: await listProviders(deviceId) });
+    const drv = await getDriveAuth(deviceId);
+    return json({
+      ok: true,
+      drive_connected: !!drv,
+      drive_file: 'CanalQb_AI/config/config_modelos.json',
+      providers: await listProviders(deviceId),
+    });
   }
   if (req.method !== 'POST') return json({ ok: false, error: 'use GET ou POST' }, 405);
 
@@ -61,6 +120,13 @@ Deno.serve(async (req) => {
   } catch (_) {
     return json({ ok: false, error: 'JSON invalido' }, 400);
   }
+
+  // Obrigatorio ter Google Drive conectado
+  const drvCheck = await getDriveAuth(deviceId);
+  if (!drvCheck) {
+    return json({ ok: false, error: 'Google Drive obrigatorio: conecte o Drive antes de salvar chaves de modelos' }, 400);
+  }
+
   const action = String(body.action || 'set').trim();
   const slug = String(body.provider || '').trim();
   if (!slug) return json({ ok: false, error: 'provedor obrigatorio' }, 400);
@@ -78,8 +144,15 @@ Deno.serve(async (req) => {
       .delete()
       .eq('user_id', deviceId)
       .eq('provider_id', prov.id);
-    await log(deviceId, 'info', `chave do usuario removida: ${slug}`);
-    return json({ ok: true, providers: await listProviders(deviceId) });
+    const sync = await syncModelsFileToDrive(deviceId);
+    await log(deviceId, 'info', `chave removida e sincronizada no Drive: ${slug}`);
+    return json({
+      ok: true,
+      drive_synced: sync.ok,
+      drive_file: 'CanalQb_AI/config/config_modelos.json',
+      drive_error: sync.ok ? '' : sync.error,
+      providers: await listProviders(deviceId),
+    });
   }
 
   const apiKey = String(body.api_key || '').trim();
@@ -99,6 +172,16 @@ Deno.serve(async (req) => {
   );
   if (error) return json({ ok: false, error: 'falha ao salvar chave no servidor' }, 500);
 
-  await log(deviceId, 'info', `chave do usuario atualizada: ${slug} (${hint})`);
-  return json({ ok: true, providers: await listProviders(deviceId) });
+  const sync = await syncModelsFileToDrive(deviceId);
+  if (!sync.ok) {
+    return json({ ok: false, error: sync.error }, 502);
+  }
+  await log(deviceId, 'info', `chave salva no Drive (config_modelos.json): ${slug} (${hint})`);
+  return json({
+    ok: true,
+    drive_synced: true,
+    drive_file: sync.path,
+    file_id: sync.file_id,
+    providers: await listProviders(deviceId),
+  });
 });

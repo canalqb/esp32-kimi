@@ -1,0 +1,203 @@
+import { db } from './util.ts';
+
+const SUBFOLDERS = ['config', 'sessoes', 'projetos', 'biblioteca', 'plugins', 'mcp', 'skill'];
+
+async function refreshAccessToken(refreshToken: string) {
+  const res = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      client_id: Deno.env.get('GOOGLE_CLIENT_ID') || '',
+      client_secret: Deno.env.get('GOOGLE_CLIENT_SECRET') || '',
+      refresh_token: refreshToken,
+      grant_type: 'refresh_token',
+    }),
+  });
+  if (!res.ok) return null;
+  return await res.json();
+}
+
+export async function getDriveAuth(deviceId: string) {
+  const { data: conn } = await db
+    .from('drive_connections')
+    .select('*')
+    .eq('device_id', deviceId)
+    .maybeSingle();
+
+  if (!conn || (!conn.refresh_token && !conn.access_token)) {
+    return null;
+  }
+
+  let access = conn.access_token || '';
+  if ((!access || new Date(conn.access_expires_at || 0).getTime() < Date.now() + 60_000) && conn.refresh_token) {
+    const t = await refreshAccessToken(conn.refresh_token);
+    if (t?.access_token) {
+      access = t.access_token;
+      await db.from('drive_connections').update({
+        access_token: access,
+        access_expires_at: new Date(Date.now() + Number(t.expires_in || 3600) * 1000).toISOString(),
+        updated_at: new Date().toISOString(),
+      }).eq('device_id', deviceId);
+    }
+  }
+  if (!access) return null;
+  return { conn, access };
+}
+
+async function findChild(access: string, name: string, parentId?: string, mimeType?: string) {
+  const parts = [`name = '${name.replace(/'/g, "\\'")}'`, 'trashed = false'];
+  if (parentId) parts.push(`'${parentId}' in parents`);
+  if (mimeType) parts.push(`mimeType = '${mimeType}'`);
+  const q = encodeURIComponent(parts.join(' and '));
+  const r = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&pageSize=5`, {
+    headers: { Authorization: `Bearer ${access}` },
+  });
+  if (!r.ok) return null;
+  const j = await r.json();
+  return j?.files?.[0]?.id || null;
+}
+
+async function createFolder(access: string, name: string, parentId?: string): Promise<{ id?: string; status: number }> {
+  const meta: Record<string, unknown> = {
+    name,
+    mimeType: 'application/vnd.google-apps.folder',
+  };
+  if (parentId) meta.parents = [parentId];
+  const r = await fetch('https://www.googleapis.com/drive/v3/files?fields=id,name', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${access}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(meta),
+  });
+  if (!r.ok) return { status: r.status };
+  const j = await r.json();
+  return { id: j.id, status: r.status };
+}
+
+async function ensureFolder(access: string, name: string, parentId?: string) {
+  const existing = await findChild(access, name, parentId, 'application/vnd.google-apps.folder');
+  if (existing) return existing;
+  const created = await createFolder(access, name, parentId);
+  return created.id || null;
+}
+
+export async function upsertDriveJsonFile(
+  access: string,
+  parentFolderId: string,
+  filename: string,
+  data: unknown,
+) {
+  const content = JSON.stringify(data, null, 2);
+  const existingId = await findChild(access, filename, parentFolderId);
+  const boundary = 'canalqb_boundary_7f9a2c';
+
+  if (existingId) {
+    const r = await fetch(
+      `https://www.googleapis.com/upload/drive/v3/files/${existingId}?uploadType=media&fields=id,name`,
+      {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${access}`,
+          'Content-Type': 'application/json; charset=utf-8',
+        },
+        body: content,
+      },
+    );
+    if (!r.ok) return { ok: false, error: `Drive PATCH HTTP ${r.status}` };
+    const j = await r.json();
+    return { ok: true, id: j.id, name: j.name };
+  }
+
+  const meta = JSON.stringify({
+    name: filename,
+    parents: [parentFolderId],
+    mimeType: 'application/json',
+  });
+  const multipart =
+    `--${boundary}\r\n` +
+    `Content-Type: application/json; charset=UTF-8\r\n\r\n` +
+    `${meta}\r\n` +
+    `--${boundary}\r\n` +
+    `Content-Type: application/json; charset=UTF-8\r\n\r\n` +
+    `${content}\r\n` +
+    `--${boundary}--`;
+
+  const r = await fetch(
+    'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name',
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${access}`,
+        'Content-Type': `multipart/related; boundary=${boundary}`,
+      },
+      body: multipart,
+    },
+  );
+  if (!r.ok) return { ok: false, error: `Drive POST HTTP ${r.status}` };
+  const j = await r.json();
+  return { ok: true, id: j.id, name: j.name };
+}
+
+export async function ensureDriveStructure(deviceId: string, requestedFolderId?: string) {
+  const auth = await getDriveAuth(deviceId);
+  if (!auth) return { ok: false as const, error: 'Google Drive nao conectado' };
+  const { conn, access } = auth;
+
+  const target = (requestedFolderId || conn.folder_id || '').trim();
+  let rootId: string | null = null;
+  let note = '';
+
+  if (target) {
+    // Tenta criar/encontrar CanalQb_AI dentro da pasta informada pelo usuario
+    rootId = await ensureFolder(access, 'CanalQb_AI', target);
+    if (!rootId) {
+      // Com escopo drive.file, pastas pre-existentes nao criadas pelo app podem retornar 404/403;
+      // nesse caso cria CanalQb_AI na raiz do Meu Drive (sempre permitido pelo drive.file).
+      rootId = await ensureFolder(access, 'CanalQb_AI');
+      note = 'Escopo drive.file nao permite escrever em pasta criada fora do app; pasta CanalQb_AI criada na raiz do seu Google Drive.';
+    }
+  } else {
+    rootId = await ensureFolder(access, 'CanalQb_AI');
+  }
+
+  if (!rootId) {
+    return { ok: false as const, error: 'Falha ao criar a pasta CanalQb_AI no Google Drive' };
+  }
+
+  let configId: string | null = null;
+  for (const sub of SUBFOLDERS) {
+    const id = await ensureFolder(access, sub, rootId);
+    if (sub === 'config') configId = id;
+  }
+  if (!configId) {
+    return { ok: false as const, error: 'Falha ao criar subpasta CanalQb_AI/config no Google Drive' };
+  }
+
+  await db.from('drive_connections').update({
+    folder_id: target || rootId,
+    root_folder_id: rootId,
+    config_folder_id: configId,
+    updated_at: new Date().toISOString(),
+  }).eq('device_id', deviceId);
+
+  await upsertDriveJsonFile(access, configId, 'config_drive.json', {
+    atualizado_em: new Date().toISOString(),
+    conta: conn.account_email || '',
+    escopo: conn.scope || 'drive.file',
+    pasta_informada: target || rootId,
+    pasta_canalqb_id: rootId,
+    pasta_config_id: configId,
+    subpastas: SUBFOLDERS,
+  });
+
+  return {
+    ok: true as const,
+    account: conn.account_email || '',
+    folder_id: rootId,
+    config_folder_id: configId,
+    folder_url: `https://drive.google.com/drive/folders/${rootId}`,
+    note,
+  };
+}
