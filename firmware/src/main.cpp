@@ -145,13 +145,6 @@ String statusJson() {
   doc["last_model"] = lastUsedModel;
   doc["turns"] = histCount;
   doc["cfg_debug"] = lastConfigDebug;
-  JsonObject drv = doc["drive"].to<JsonObject>();
-  drv["connected"] = driveState.connected;
-  drv["skip"] = driveState.skip;
-  drv["account"] = driveState.account;
-  drv["folder"] = driveState.folder;
-  drv["quota"] = driveState.quota;
-  drv["error"] = driveState.lastError;
   JsonArray mods = doc["models"].to<JsonArray>();
   for (int i = 0; i < availableModelCount; i++) mods.add(availableModels[i]);
   if (portalActive) {

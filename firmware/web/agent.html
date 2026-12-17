@@ -1257,7 +1257,16 @@ function fillCfgStatus(){
   $('sBack').textContent=st.backend||'-';
   $('sUp').textContent=(st.uptime||0)+' s';
   $('sDrv').textContent=drv.connected?(drv.account||'conectado'):'n\u00e3o conectado';
-  $('rawSt').textContent=JSON.stringify({client_id:CID,drive:drv,esp:st},null,2);
+  $('rawSt').textContent=JSON.stringify({
+    hardware:st.model||'ESP32-S3',
+    flash_mb:4,
+    psram_mb:2,
+    firmware:st.fw||'-',
+    uptime_s:st.uptime||0,
+    heap_livre_bytes:st.heap||0,
+    wifi_rssi_dbm:st.rssi||0,
+    backend:st.backend||'-'
+  },null,2);
 }
 async function resetWifi(){
   if(!confirm('Apagar o Wi-Fi salvo e reabrir o portal de configura\u00e7\u00e3o?'))return;
