@@ -58,6 +58,9 @@ h1{font-size:15px;margin:0}
 .msg.err{align-self:flex-start;background:#fdecee;border:1px solid #f5b5bd;color:#9b1c2c}
 .msg.typing{color:var(--mut);font-style:italic}
 .msg.hit{outline:2px solid #f59e0b;outline-offset:2px}
+.adbar{display:none;border-top:1px solid var(--line);background:var(--bg);padding:6px 12px;text-align:center}
+.adbar.on{display:block}
+.adlbl{font-size:9px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin-bottom:3px}
 footer{padding:10px 14px 14px;border-top:1px solid var(--line);background:var(--card)}
 .form{max-width:760px;margin:0 auto;display:flex;gap:8px;align-items:flex-end}
 textarea#q{flex:1;padding:11px 13px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font-size:var(--fs);font-family:inherit;outline:none;resize:none;min-height:44px;max-height:140px;line-height:1.4}
@@ -270,6 +273,11 @@ body:not(.is-admin) .admin-only{display:none!important}
     </div>
   </div>
 
+  <div class="adbar" id="adBar" aria-label="Publicidade">
+    <div class="adlbl">Publicidade</div>
+    <div id="adSlot"></div>
+  </div>
+
   <footer>
     <form class="form" onsubmit="send(event)">
       <button class="tool" type="button" onclick="openPanel('pAdd')" title="Adicionar anexo" style="max-width:46px;padding:11px">+</button>
@@ -407,17 +415,22 @@ body:not(.is-admin) .admin-only{display:none!important}
           <div class="st ok" id="vozSt"><span class="dot"></span>Verificando suporte de voz do navegador...</div>
           <div class="grp">
             <div class="frow">
-              <div class="fl"><b>Voz de leitura</b><span>Escolha a voz usada na leitura em voz alta das respostas</span></div>
-              <div class="fc"><select id="pVoice" style="max-width:260px"><option value="">Padr&atilde;o do navegador</option></select></div>
+              <div class="fl"><b>Voz de leitura (prioriza vozes Neurais)</b><span>Vozes mais humanas (Natural/Neural/Google pt-BR) aparecem primeiro</span></div>
+              <div class="fc"><select id="pVoice" style="max-width:280px"><option value="">Autom&aacute;tica (melhor voz neural)</option></select></div>
             </div>
             <div class="frow">
-              <div class="fl"><b>Velocidade da fala</b><span>Ritmo da leitura em voz alta</span></div>
+              <div class="fl"><b>Velocidade e tom da fala</b><span>Ajuste fino para soar mais natural</span></div>
               <div class="fc">
                 <select id="pVoiceRate">
-                  <option value="0.85">Mais devagar (0.85x)</option>
+                  <option value="0.9">Mais devagar (0.9x)</option>
                   <option value="1">Normal (1.0x)</option>
-                  <option value="1.15">R&aacute;pida (1.15x)</option>
-                  <option value="1.3">Bem r&aacute;pida (1.3x)</option>
+                  <option value="1.08">Fluida (1.08x)</option>
+                  <option value="1.2">R&aacute;pida (1.2x)</option>
+                </select>
+                <select id="pVoicePitch" title="Tom da voz">
+                  <option value="0.95">Tom mais grave</option>
+                  <option value="1">Tom normal</option>
+                  <option value="1.05">Tom suave</option>
                 </select>
               </div>
             </div>
@@ -594,6 +607,11 @@ body:not(.is-admin) .admin-only{display:none!important}
             <div class="frow"><div class="fl"><b>No TLS Verify (<code>noTLSVerify</code>)</b><span>Obrigat&oacute;rio porque o ESP32 usa certificado local (<code>CanalQb Local CA</code>)</span></div><div class="fc"><label class="sw"><input type="checkbox" id="pCfNoTls" checked onchange="renderCfYaml()"> Ativado (recomendado)</label></div></div>
             <div class="frow"><div class="fl"><b>Token do T&uacute;nel (<code>TUNNEL_TOKEN</code>)</b><span>Gravado somente no Google Drive (<code>config_cloudflare.json</code>), nunca no ESP32</span></div><div class="fc" style="min-width:250px"><input class="fi" id="pCfTok" type="password" placeholder="eyJhIjoi... (token do cloudflared)"></div></div>
             <div class="frow"><div class="fl"><b>Cloudflare API Token (opcional)</b><span>Para automa&ccedil;&atilde;o de DNS/Tunnel; salvo somente no Google Drive</span></div><div class="fc" style="min-width:250px"><input class="fi" id="pCfApi" type="password" placeholder="opcional (Tunnel:Edit + DNS:Edit)"></div></div>
+          </div>
+          <div class="grp">
+            <div class="frow"><div class="fl"><b>Google AdSense (somente pela internet)</b><span>Exibe an&uacute;ncios acima do rodap&eacute; apenas em dom&iacute;nio p&uacute;blico HTTPS (nunca em IP local)</span></div><div class="fc"><label class="sw"><input type="checkbox" id="pAdsOn" checked onchange="initAdSense()"> Ativar</label></div></div>
+            <div class="frow"><div class="fl"><b>Publisher ID (<code>ca-pub-...</code>)</b><span>Seu c&oacute;digo de editor do Google AdSense (tamb&eacute;m servido em <code>/ads.txt</code>)</span></div><div class="fc" style="min-width:250px"><input class="fi" id="pAdsPub" value="ca-pub-3614622181047762" placeholder="ca-pub-3614622181047762"></div></div>
+            <div class="frow"><div class="fl"><b>Ad Slot ID (bloco acima do rodap&eacute;)</b><span>Opcional: ID num&eacute;rico do bloco display (se vazio, usa Auto Ads do seu pub)</span></div><div class="fc" style="min-width:250px"><input class="fi" id="pAdsSlot" placeholder="ex.: 1234567890 (opcional)"></div></div>
           </div>
           <div class="btnrow">
             <button class="act" type="button" onclick="saveCloudflare()">Salvar Cloudflare no Drive</button>
@@ -999,6 +1017,7 @@ function fillPrefs(p){
   $('pRedMot').checked=!!prefs.rm;
   $('pNotif').checked=!!prefs.notif;
   $('pVoiceRate').value=String(prefs.voice_rate||'1');
+  if($('pVoicePitch'))$('pVoicePitch').value=String(prefs.voice_pitch||'1');
   $('pAutoSpeak').checked=!!prefs.voice_auto;
   $('pVoiceAutoSend').checked=(prefs.voice_autosend!==false);
   $('pDictLang').value=prefs.dict_lang||'pt-BR';
@@ -1015,6 +1034,10 @@ function fillPrefs(p){
   $('pCfAcc').value=prefs.cf_acc||'';
   $('pCfZone').value=prefs.cf_zone||'';
   $('pCfNoTls').checked=(prefs.cf_notls!==false);
+  if($('pAdsOn'))$('pAdsOn').checked=(prefs.ads_on!==false);
+  if($('pAdsPub'))$('pAdsPub').value=prefs.ads_pub||'ca-pub-3614622181047762';
+  if($('pAdsSlot'))$('pAdsSlot').value=prefs.ads_slot||'';
+  initAdSense();
   if(prefs.selected_model)$('mBtn').textContent='Modelo: '+prefs.selected_model;
   toks=Array.isArray(prefs.tokens)?prefs.tokens:[];
   renderTokens();
@@ -1032,12 +1055,16 @@ function collectPrefs(){
     font:parseInt($('pFont').value||'14',10),rm:!!$('pRedMot').checked,
     notif:!!$('pNotif').checked,
     voice_name:$('pVoice').value||'',voice_rate:$('pVoiceRate').value||'1',
+    voice_pitch:$('pVoicePitch')?$('pVoicePitch').value:'1',
     voice_auto:!!$('pAutoSpeak').checked,voice_autosend:!!$('pVoiceAutoSend').checked,
     dict_lang:$('pDictLang').value||'pt-BR',dict_on:!!$('pDictOn').checked,
     tone:$('pTone').value,emoji:$('pEmoji').value,
     instr:$('pInstr').value.trim(),ext_url:$('pExtUrl').value.trim(),ext_mode:$('pExtMode').value,
     cf_name:$('pCfName').value.trim(),cf_id:$('pCfId').value.trim(),cf_acc:$('pCfAcc').value.trim(),
     cf_zone:$('pCfZone').value.trim(),cf_notls:!!$('pCfNoTls').checked,
+    ads_on:$('pAdsOn')?!!$('pAdsOn').checked:true,
+    ads_pub:$('pAdsPub')?$('pAdsPub').value.trim():'ca-pub-3614622181047762',
+    ads_slot:$('pAdsSlot')?$('pAdsSlot').value.trim():'',
     selected_model:prefs.selected_model||st.selected_model||'',
     tokens:toks
   };
@@ -1183,31 +1210,108 @@ function syncVoiceUi(){
   }
   const pw=$('pWakeOn');if(pw)pw.checked=wakeActive;
 }
+function scoreVoice(v){
+  const n=(v.name||'').toLowerCase(),l=(v.lang||'').toLowerCase();
+  let s=0;
+  if(l.startsWith('pt-br'))s+=100;
+  else if(l.startsWith('pt'))s+=60;
+  if(/natural|neural|online/.test(n))s+=50;
+  if(/francisca|antonio|thalita|brenda|donato|elza|fabio|giovanna|humberto|julio|leila|leticia|manuela|nicolau|valerio|yara/.test(n))s+=35;
+  if(/google/.test(n))s+=30;
+  if(/luciana|felipe|joana/.test(n))s+=20;
+  if(/maria|daniel/.test(n)&&!/natural|online/.test(n))s-=20;
+  return s;
+}
+function pickBestVoice(){
+  const vs=(speechSynthesis.getVoices()||[]).slice().sort((a,b)=>scoreVoice(b)-scoreVoice(a));
+  const vn=$('pVoice')?$('pVoice').value:'';
+  if(vn){const f=vs.find(v=>v.name===vn);if(f)return f;}
+  return vs[0]||null;
+}
 function loadVoices(){
   if(!('speechSynthesis'in window))return;
   const sel=$('pVoice');if(!sel)return;
-  const vs=speechSynthesis.getVoices()||[];
+  const vs=(speechSynthesis.getVoices()||[]).slice().sort((a,b)=>scoreVoice(b)-scoreVoice(a));
   const want=prefs.voice_name||sel.value||'';
-  sel.innerHTML='<option value="">Padr\u00e3o do navegador</option>'+vs.map(v=>'<option value="'+esc(v.name)+'">'+esc(v.name)+' ('+esc(v.lang)+')</option>').join('');
-  if(want)sel.value=want;
+  sel.innerHTML='<option value="">Autom\u00e1tica (melhor voz neural)</option>'+vs.map(v=>{
+    const tag=/natural|neural|online|google/i.test(v.name||'')?' [Neural]':'';
+    return '<option value="'+esc(v.name)+'">'+esc(v.name)+tag+' ('+esc(v.lang)+')</option>';
+  }).join('');
+  if(want&&vs.some(v=>v.name===want))sel.value=want;
   syncVoiceUi();
+}
+function cleanForSpeech(raw){
+  return String(raw||'')
+    .replace(/```[\s\S]*?```/g,' c\u00f3digo omitido. ')
+    .replace(/`([^`]+)`/g,'$1')
+    .replace(/https?:\/\/\S+/g,' link ')
+    .replace(/[*_#~>|]+/g,' ')
+    .replace(/\s+/g,' ')
+    .trim();
 }
 function stopSpeak(){
   if('speechSynthesis'in window)try{speechSynthesis.cancel()}catch(e){}
 }
 function speakText(txt){
   if(!('speechSynthesis'in window)){toast('Navegador sem suporte a leitura em voz alta');return}
-  const clean=String(txt||'').trim();if(!clean)return;
+  const clean=cleanForSpeech(txt);if(!clean)return;
   stopSpeak();
   if(wakeObj&&wakeActive){try{wakeObj.stop()}catch(e){}}
-  const u=new SpeechSynthesisUtterance(clean.slice(0,1500));
-  u.lang=$('pDictLang').value||'pt-BR';
-  u.rate=parseFloat($('pVoiceRate').value||'1')||1;
-  const vn=$('pVoice').value||'';
-  if(vn){const found=(speechSynthesis.getVoices()||[]).find(v=>v.name===vn);if(found)u.voice=found;}
-  u.onend=()=>{if(wakeActive&&!recOn)startWakeLoop()};
-  u.onerror=()=>{if(wakeActive&&!recOn)startWakeLoop()};
-  speechSynthesis.speak(u);
+  const parts=clean.slice(0,2000).match(/[^.!?]+[.!?]*/g)||[clean.slice(0,1500)];
+  const best=pickBestVoice();
+  const rate=parseFloat($('pVoiceRate').value||'1')||1;
+  const pitch=parseFloat($('pVoicePitch')?$('pVoicePitch').value:'1')||1;
+  let idx=0;
+  function nextChunk(){
+    if(idx>=parts.length){if(wakeActive&&!recOn)startWakeLoop();return}
+    const piece=parts[idx++].trim();
+    if(!piece){nextChunk();return}
+    const u=new SpeechSynthesisUtterance(piece);
+    u.lang=(best&&best.lang)||$('pDictLang').value||'pt-BR';
+    u.rate=rate;u.pitch=pitch;
+    if(best)u.voice=best;
+    u.onend=nextChunk;
+    u.onerror=()=>{if(wakeActive&&!recOn)startWakeLoop()};
+    speechSynthesis.speak(u);
+  }
+  nextChunk();
+}
+let adsLoaded=false;
+function isPublicInternet(){
+  const h=(location.hostname||'').toLowerCase();
+  if(location.protocol!=='https:')return false;
+  if(!h||h==='localhost'||h.endsWith('.local'))return false;
+  if(/^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.0\.0\.0)/.test(h))return false;
+  if(/^\d+\.\d+\.\d+\.\d+$/.test(h))return false;
+  return h.includes('.');
+}
+function initAdSense(){
+  const bar=$('adBar'),slotBox=$('adSlot');
+  if(!bar||!slotBox)return;
+  const enabled=$('pAdsOn')?$('pAdsOn').checked:true;
+  const pub=(($('pAdsPub')?$('pAdsPub').value:'')||'ca-pub-3614622181047762').trim();
+  const slot=($('pAdsSlot')?$('pAdsSlot').value:'').trim();
+  if(!enabled||!isPublicInternet()||!/^ca-pub-\d{10,20}$/.test(pub)){
+    bar.classList.remove('on');
+    return;
+  }
+  if(!adsLoaded){
+    adsLoaded=true;
+    const sc=document.createElement('script');
+    sc.async=true;
+    sc.crossOrigin='anonymous';
+    sc.src='https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client='+encodeURIComponent(pub);
+    document.head.appendChild(sc);
+  }
+  if(slot){
+    bar.classList.add('on');
+    if(!slotBox.querySelector('ins')){
+      slotBox.innerHTML='<ins class="adsbygoogle" style="display:block;min-height:60px" data-ad-client="'+esc(pub)+'" data-ad-slot="'+esc(slot)+'" data-ad-format="horizontal" data-full-width-responsive="true"></ins>';
+      try{(window.adsbygoogle=window.adsbygoogle||[]).push({});}catch(e){}
+    }
+  }else{
+    bar.classList.remove('on');
+  }
 }
 function toggleVoiceReply(){
   if('speechSynthesis'in window&&speechSynthesis.speaking){stopSpeak();toast('Leitura interrompida');return}
@@ -1587,6 +1691,7 @@ window.addEventListener('message',function(ev){
 async function boot(){
   const cachedPrefs=loadLocalPrefs();
   if(cachedPrefs)fillPrefs(cachedPrefs);
+  initAdSense();
   const cachedDrv=loadLocalDrive();
   if(cachedDrv){drv=cachedDrv;enterAgent();}
   await loadStatus();

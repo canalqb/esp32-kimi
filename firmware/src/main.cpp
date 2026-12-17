@@ -708,6 +708,13 @@ esp_err_t httpsOAuthDoneHandler(httpd_req_t* req) {
   return httpd_resp_send(req, OAUTH_DONE_HTML, HTTPD_RESP_USE_STRLEN);
 }
 
+esp_err_t httpsAdsTxtHandler(httpd_req_t* req) {
+  static const char ADS_TXT[] = "google.com, pub-3614622181047762, DIRECT, f08c47fec0942fa0\n";
+  httpd_resp_set_type(req, "text/plain; charset=utf-8");
+  httpd_resp_set_hdr(req, "Cache-Control", "public, max-age=3600");
+  return httpd_resp_send(req, ADS_TXT, sizeof(ADS_TXT) - 1);
+}
+
 esp_err_t httpsConfigHandler(httpd_req_t* req) {
   httpd_resp_set_status(req, "302 Found");
   httpd_resp_set_hdr(req, "Location", "/?cfg=1");
@@ -1119,6 +1126,8 @@ void startStationWeb() {
     httpd_register_uri_handler(httpsServer, &kpost);
     httpd_uri_t spost = {}; spost.uri = "/api/sessions"; spost.method = HTTP_POST; spost.handler = httpsSessionsPostHandler;
     httpd_register_uri_handler(httpsServer, &spost);
+    httpd_uri_t adstxt = {}; adstxt.uri = "/ads.txt"; adstxt.method = HTTP_GET; adstxt.handler = httpsAdsTxtHandler;
+    httpd_register_uri_handler(httpsServer, &adstxt);
     Serial.printf("[WEB] HTTPS ativo na porta 443 (https://%s/)\n", WiFi.localIP().toString().c_str());
     stationWebStarted = true;
   } else {
