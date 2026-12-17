@@ -1,8 +1,8 @@
 #pragma once
 #include <Arduino.h>
 
-// Pagina do AGENTE (servida em / no modo estacao, via HTTPS).
-// Menu lateral: Chat, Sessoes, Projetos, Biblioteca e Configuracoes.
+// Pagina do AGENTE com modal de configuracoes (menu a direita).
+// Gerado por firmware/scripts/build_web.py a partir de firmware/web/agent.html.
 static const char AGENT_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -11,105 +11,152 @@ static const char AGENT_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
 <link rel="icon" type="image/x-icon" href="data:image/x-icon;base64,AAABAAEAEBAAAAEAIABoBAAAFgAAACgAAAAQAAAAIAAAAAEAIAAAAAAAQAQAAAAAAAAAAAAAAAAAAAAAAAD/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////8/r0//L59P/y+fP/8Pjx//L58//y+fT/8vn0//L59P/y+fT/8/r0////////////////////////////yOfP/2bGff9sx4P/csqH/77lxv+Fz5b/bsiD/2zIg/9tyIT/bciE/2TFfP/H6M3//////////////////////67duP+h2Kz/4PPk/9/y5P/v+fL/kdKf/6PZr//m9en/2e/e/9vw4P/K6dD/rt24//////////////////////+y37z/3vLj/3TKiP9mxXv/h9CX/9Pt2f+137//s+C8/3TKiP9+zZH/3/Lj/7LevP//////////////////////tuG//9bu3P9jxHr/bceB/3LJhv/O7NX/tN69/8rp0P/V7dv/7Pfu/7riw/+t3Lb//////////////////////63duP/Y7t3/q9y2/47Rnf+64sP/yejQ/7Tevv/I6M//ktOg/7jhwf/D5sv/q9u1///////////////////////H587/dcuK/8joz//P69X/w+bK/3HJhf+P053/yunR/8jpz//I6M7/gs6T/8bnzf////////////////////////////L59P/u9/D/7vfw/+/38f/x+fP/8Pjy/+738P/u9/D/7vfw//H58///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==">
 <title>Inteligencia CanalQb - Agente</title>
 <style>
-:root{--bg:#f2f6fc;--card:#fff;--line:#dde5f1;--txt:#16223d;--mut:#5d6e8e;--ac:#2563eb;--ac2:#0f9d76;--side:#101c34;--side2:#1b2947}
+:root{--bg:#f2f6fc;--card:#fff;--line:#dde5f1;--txt:#16223d;--mut:#5d6e8e;--ac:#2563eb;--ac2:#0f9d76;--side:#101c34;--side2:#1b2947;--fs:14px}
+:root.dark{--bg:#0f172a;--card:#1e293b;--line:#334155;--txt:#f1f5f9;--mut:#94a3b8}
 *{box-sizing:border-box}
 html,body{height:100%}
-body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--txt);display:flex;overflow:hidden}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:var(--fs);background:var(--bg);color:var(--txt);display:flex;overflow:hidden}
+body.rm *{transition:none!important;animation:none!important}
 .side{width:250px;flex:0 0 250px;background:var(--side);color:#e6edf9;display:flex;flex-direction:column;padding:12px 10px;gap:8px;transition:margin-left .18s;z-index:20}
 .side.hide{margin-left:-250px}
-.brand{display:flex;align-items:center;gap:9px;padding:2px 4px 8px}
+.brand{display:flex;align-items:center;gap:9px;padding:2px 4px 6px}
 .logo{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,var(--ac),var(--ac2));display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;color:#fff;flex:0 0 34px}
 .brand b{font-size:14px;display:block;line-height:1.2}
 .brand span{font-size:10px;color:#9fb0cc}
+.new{border:1px solid #2b3f68;background:#1a2b4c;color:#fff;border-radius:10px;padding:9px 11px;font-size:12px;font-weight:600;cursor:pointer;text-align:left;display:flex;align-items:center;gap:8px;font-family:inherit}
+.new:hover{background:#23375e}
+.srch{border:1px solid #26385c;background:#16233f;color:#e6edf9;border-radius:9px;padding:8px 10px;font-size:12px;outline:none;width:100%}
+.srch::placeholder{color:#7f92b2}
 nav{display:flex;flex-direction:column;gap:2px;overflow-y:auto;flex:1;padding-top:2px}
 .it{display:flex;align-items:center;gap:9px;padding:9px 11px;border-radius:9px;font-size:13px;color:#c9d6ea;cursor:pointer;text-decoration:none;border:0;background:none;text-align:left;width:100%;font-family:inherit}
 .it:hover{background:var(--side2);color:#fff}
 .it.on{background:#24365c;color:#fff;font-weight:600}
-.it.off{opacity:.42;cursor:not-allowed}
 .it .ic{width:17px;text-align:center;font-size:12px;opacity:.9}
-.sep{height:1px;background:#22314f;margin:6px 4px}
-.sfoot{font-size:10px;color:#7f92b2;padding:6px 4px 0;border-top:1px solid #22314f;line-height:1.5}
+.sfoot{padding:8px 2px 0;border-top:1px solid #22314f;display:flex;flex-direction:column;gap:6px}
+.cfgbtn{display:flex;align-items:center;gap:9px;padding:10px 11px;border-radius:10px;border:1px solid #2b3f68;background:#1a2b4c;color:#fff;font-size:13px;font-weight:600;cursor:pointer;width:100%;text-align:left;font-family:inherit}
+.cfgbtn:hover{background:#243860}
+.smeta{font-size:10px;color:#7f92b2;padding:0 4px;line-height:1.45}
 main{flex:1;display:flex;flex-direction:column;min-width:0}
-header{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.9)}
-.burger{border:1px solid var(--line);background:#eef3fb;color:#1d2c4e;border-radius:9px;padding:8px 10px;cursor:pointer;font-size:14px;line-height:1}
-h1{font-size:15px;margin:0;color:#10203f}
+header{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--card)}
+.burger{border:1px solid var(--line);background:var(--bg);color:var(--txt);border-radius:9px;padding:8px 10px;cursor:pointer;font-size:14px;line-height:1}
+h1{font-size:15px;margin:0}
 .sub{color:var(--mut);font-size:11px;margin-top:1px}
 .spacer{flex:1}
-.tool{border:1px solid var(--line);background:#eef3fb;color:#1d2c4e;border-radius:11px;padding:11px 12px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tool:hover{filter:brightness(.97)}
-a.tool{text-decoration:none;display:inline-block}
-.row{display:flex;align-items:center;gap:10px;padding:11px 12px;border:1px solid var(--line);border-radius:11px;margin-bottom:8px;cursor:pointer;font-size:13px;background:#fff;font-family:inherit;text-align:left;width:100%}
-.row:hover{border-color:#b9cdf0;background:#f7faff}
-.row.on{border-color:var(--ac);background:#eef4ff}
-.row .nm{flex:1;word-break:break-all}
-.row .ck{color:var(--ac);font-weight:800;font-size:11px}
-.row.dis{cursor:not-allowed;opacity:.6}
-.kv{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--mut);padding:7px 0;border-bottom:1px dashed var(--line)}
-.kv:last-child{border-bottom:0}
-.kv b{color:var(--txt);font-weight:600;text-align:right;word-break:break-all}
-.hint{font-size:11px;color:var(--mut);line-height:1.5;margin:10px 0 0}
-pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:10px;overflow:auto;max-height:200px;margin:0}
-code{background:#eef3fb;border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:11px;font-family:ui-monospace,Consolas,monospace;word-break:break-all}
-.pcard{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;background:#fbfdff}
-.pcard b{font-size:12px;display:block;margin-bottom:3px;color:#1d2c4e}
-.pcard span{font-size:11px;color:var(--mut);line-height:1.5}
-.st{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;padding:8px 11px;border-radius:10px;background:#fdf3e3;border:1px solid #f2d9a8;color:#8a5a00;margin-bottom:11px}
-.st.ok{background:#e6f8f1;border-color:#9fe0c8;color:#0b6b52}
-.st .dot{background:#d97706}
-.st.ok .dot{background:var(--ac2)}
-.btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#16223d;color:#fff;font-size:12px;padding:10px 16px;border-radius:999px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:80;max-width:90vw;text-align:center}
-.toast.on{opacity:1}
-@media(max-width:820px){
- .side{position:fixed;top:0;bottom:0;left:0;margin-left:-250px;box-shadow:0 0 30px rgba(0,0,0,.3)}
- .side.open{margin-left:0}
-}
-
+.tool{border:1px solid var(--line);background:var(--bg);color:var(--txt);border-radius:11px;padding:9px 12px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tool:hover{filter:brightness(.96)}
+.banner{display:none;align-items:center;gap:10px;padding:8px 14px;background:#fdf3e3;border-bottom:1px solid #f2d9a8;color:#7c4f00;font-size:12px;flex-wrap:wrap}
+.banner.on{display:flex}
+.banner button{margin-left:auto;border:1px solid #d9a441;background:#fff;color:#7c4f00;border-radius:8px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer}
 .chat{flex:1;overflow-y:auto;padding:18px 14px 10px}
 .msgs{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
-.msg{max-width:82%;padding:11px 14px;border-radius:16px;font-size:14px;line-height:1.5;white-space:pre-wrap;word-wrap:break-word}
+.msg{max-width:82%;padding:11px 14px;border-radius:16px;font-size:var(--fs);line-height:1.5;white-space:pre-wrap;word-wrap:break-word}
 .msg.user{align-self:flex-end;background:var(--ac);color:#fff;border-bottom-right-radius:5px}
-.msg.bot{align-self:flex-start;background:#fff;border:1px solid var(--line);border-bottom-left-radius:5px;box-shadow:0 2px 8px rgba(22,34,61,.05)}
+.msg.bot{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:5px}
 .msg.err{align-self:flex-start;background:#fdecee;border:1px solid #f5b5bd;color:#9b1c2c}
 .msg.typing{color:var(--mut);font-style:italic}
 .msg.hit{outline:2px solid #f59e0b;outline-offset:2px}
-footer{padding:10px 14px 14px;border-top:1px solid var(--line);background:rgba(255,255,255,.92)}
+footer{padding:10px 14px 14px;border-top:1px solid var(--line);background:var(--card)}
 .form{max-width:760px;margin:0 auto;display:flex;gap:8px;align-items:flex-end}
-input#q{flex:1;padding:13px 14px;border-radius:12px;border:1px solid var(--line);background:#fff;color:var(--txt);font-size:15px;outline:none}
-input#q:focus{border-color:var(--ac);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
-button.send{cursor:pointer;border:0;border-radius:12px;padding:13px 18px;font-size:14px;font-weight:700;color:#fff;background:var(--ac)}
-button.send:hover{filter:brightness(1.07)}
+textarea#q{flex:1;padding:11px 13px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font-size:var(--fs);font-family:inherit;outline:none;resize:none;min-height:44px;max-height:140px;line-height:1.4}
+textarea#q:focus{border-color:var(--ac)}
+button.send{cursor:pointer;border:0;border-radius:12px;padding:12px 18px;font-size:13px;font-weight:700;color:#fff;background:var(--ac)}
 button.send:disabled{opacity:.55;cursor:not-allowed}
 .info{max-width:760px;margin:8px auto 0;font-size:11px;color:var(--mut);display:flex;gap:12px;flex-wrap:wrap;align-items:center}
 .pill{display:inline-flex;align-items:center;gap:6px;font-weight:600;color:#0b6b52}
 .dot{width:7px;height:7px;border-radius:50%;background:var(--ac2);display:inline-block}
-.mask{position:fixed;inset:0;background:rgba(12,22,40,.45);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}
+.mask{position:fixed;inset:0;background:rgba(12,22,40,.52);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}
 .mask.on{display:flex}
-.panel{background:#fff;border-radius:16px;width:100%;max-width:560px;max-height:82vh;display:none;flex-direction:column;box-shadow:0 18px 50px rgba(10,20,40,.28)}
+.panel{background:var(--card);color:var(--txt);border-radius:16px;width:100%;max-width:560px;max-height:84vh;display:none;flex-direction:column;box-shadow:0 18px 50px rgba(10,20,40,.32);border:1px solid var(--line)}
 .panel.on{display:flex}
-.ph{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.ph{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--line)}
 .ph b{font-size:14px}
-.ph .x{margin-left:auto;border:0;background:#eef3fb;color:#1d2c4e;border-radius:9px;padding:6px 10px;cursor:pointer;font-size:13px}
-.pb{padding:12px 14px;overflow-y:auto}
+.ph .x{margin-left:auto;border:1px solid var(--line);background:var(--bg);color:var(--txt);border-radius:9px;padding:6px 10px;cursor:pointer;font-size:12px}
+.pb{padding:14px 16px;overflow-y:auto;flex:1}
+/* Modal de configuracoes com menu a direita */
+.cmodal{background:var(--card);color:var(--txt);border-radius:18px;width:100%;max-width:940px;height:86vh;display:none;flex-direction:column;box-shadow:0 22px 60px rgba(10,20,40,.38);border:1px solid var(--line);overflow:hidden}
+.cmodal.on{display:flex}
+.cbody{display:flex;flex:1;min-height:0}
+.ccontent{flex:1;overflow-y:auto;padding:18px 20px;min-width:0}
+.cmenu{width:215px;flex:0 0 215px;border-left:1px solid var(--line);background:var(--bg);padding:10px 8px;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
+.cmi{border:0;background:none;color:var(--txt);text-align:left;padding:9px 11px;border-radius:9px;font-size:12.5px;cursor:pointer;font-family:inherit;display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%}
+.cmi:hover{background:rgba(37,99,235,.09)}
+.cmi.on{background:var(--ac);color:#fff;font-weight:600}
+.csec{display:none}
+.csec.on{display:block}
+.csec h2{font-size:17px;margin:0 0 4px}
+.csec .lead{font-size:12px;color:var(--mut);margin:0 0 14px;line-height:1.5}
+.grp{border:1px solid var(--line);border-radius:13px;overflow:hidden;margin-bottom:14px;background:var(--card)}
+.frow{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.frow:last-child{border-bottom:0}
+.frow .fl{flex:1;min-width:190px}
+.frow .fl b{font-size:13px;display:block}
+.frow .fl span{font-size:11px;color:var(--mut);display:block;margin-top:2px;line-height:1.4}
+.frow .fc{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.frow.col{flex-direction:column;align-items:stretch}
+.frow.col .fc{width:100%}
+select,input.fi,textarea.fi{border:1px solid var(--line);background:var(--bg);color:var(--txt);border-radius:9px;padding:8px 10px;font-size:12.5px;font-family:inherit;outline:none}
+input.fi,textarea.fi{width:100%}
+textarea.fi{min-height:84px;resize:vertical}
+input[type=color]{width:34px;height:30px;padding:0;border:1px solid var(--line);border-radius:7px;background:none;cursor:pointer}
+.sw{display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer}
+.sw input{width:16px;height:16px;accent-color:var(--ac)}
+.act{border:0;border-radius:10px;padding:9px 14px;font-size:12.5px;font-weight:700;color:#fff;background:var(--ac);cursor:pointer;font-family:inherit}
+.act:hover{filter:brightness(1.06)}
+.act:disabled{opacity:.45;cursor:not-allowed}
+.act.ghost{background:var(--bg);color:var(--txt);border:1px solid var(--line)}
+.act.danger{background:#dc2626}
+.row{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:11px;margin-bottom:8px;cursor:pointer;font-size:13px;background:var(--card);color:var(--txt);font-family:inherit;text-align:left;width:100%}
+.row:hover{border-color:var(--ac)}
+.row.on{border-color:var(--ac);background:rgba(37,99,235,.08)}
+.row .nm{flex:1;word-break:break-all}
+.row .ck{color:var(--ac);font-weight:800;font-size:11px}
+.row.dis{cursor:not-allowed;opacity:.55}
+.kv{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--mut);padding:7px 0;border-bottom:1px dashed var(--line)}
+.kv:last-child{border-bottom:0}
+.kv b{color:var(--txt);font-weight:600;text-align:right;word-break:break-all}
+.hint{font-size:11px;color:var(--mut);line-height:1.5;margin:8px 0 0}
+.st{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;padding:8px 11px;border-radius:10px;background:#fdf3e3;border:1px solid #f2d9a8;color:#8a5a00;margin-bottom:11px}
+.st.ok{background:#e6f8f1;border-color:#9fe0c8;color:#0b6b52}
+.st .dot{background:#d97706}
+.st.ok .dot{background:var(--ac2)}
+.pcard{border:1px solid var(--line);border-radius:11px;padding:10px 12px;margin-bottom:8px;background:var(--bg)}
+.pcard b{font-size:12px;display:block;margin-bottom:3px}
+.pcard span{font-size:11px;color:var(--mut);line-height:1.45}
+code{background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:11px;font-family:ui-monospace,Consolas,monospace;word-break:break-all}
+pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:10px;overflow:auto;max-height:190px;margin:8px 0 0}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.kbd{display:inline-block;padding:2px 7px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-family:ui-monospace,Consolas,monospace;font-size:11px}
+.tok{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:6px;margin-bottom:8px;align-items:center}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#16223d;color:#fff;font-size:12px;padding:10px 16px;border-radius:999px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:90;max-width:90vw;text-align:center}
+.toast.on{opacity:1}
+@media(max-width:820px){
+ .side{position:fixed;top:0;bottom:0;left:0;margin-left:-250px;box-shadow:0 0 30px rgba(0,0,0,.35)}
+ .side.open{margin-left:0}
+ .cbody{flex-direction:column-reverse}
+ .cmenu{width:100%;flex:0 0 auto;border-left:0;border-bottom:1px solid var(--line);flex-direction:row;overflow-x:auto}
+ .cmi{white-space:nowrap;width:auto}
+ .tok{grid-template-columns:1fr}
+}
 </style>
 </head>
 <body>
 <aside class="side" id="side">
   <div class="brand">
     <div class="logo">Qb</div>
-    <div><b>Inteligencia CanalQb</b><span>Agente no ESP32-S3</span></div>
+    <div><b>Intelig&ecirc;ncia CanalQb</b><span>Agente no ESP32-S3</span></div>
   </div>
   <button class="new" onclick="newChat()"><span>+</span> Nova conversa</button>
   <input class="srch" id="search" placeholder="Pesquisar na conversa" oninput="filterMsgs()">
   <nav>
-    <button class="it on" data-p="chat" onclick="closePanel()"><span class="ic">&#128172;</span> Chat</button>
-    <button class="it" data-p="pSessoes" onclick="openSessoes()"><span class="ic">&#128220;</span> Sess&otilde;es</button>
-    <button class="it" data-p="pProjetos" onclick="openProjetos()"><span class="ic">&#128193;</span> Projetos</button>
-    <button class="it" data-p="pBiblioteca" onclick="openBiblioteca()"><span class="ic">&#128218;</span> Biblioteca</button>
-    <div class="sep"></div>
-    <a class="it" href="/config"><span class="ic">&#9776;</span> Configura&ccedil;&otilde;es</a>
+    <button class="it on" data-p="chat" onclick="closeModal()"><span class="ic">&#128172;</span> Chat</button>
+    <button class="it" data-p="pSessoes" onclick="openPanel('pSessoes')"><span class="ic">&#128220;</span> Sess&otilde;es</button>
+    <button class="it" data-p="pProjetos" onclick="openPanel('pProjetos')"><span class="ic">&#128193;</span> Projetos</button>
+    <button class="it" data-p="pBiblioteca" onclick="openPanel('pBiblioteca')"><span class="ic">&#128218;</span> Biblioteca</button>
   </nav>
-  <div class="sfoot">Sessoes, projetos e arquivos ficam no Google Drive.<br><span id="sfw">fw -</span></div>
+  <div class="sfoot">
+    <button class="cfgbtn" id="openCfgBtn" onclick="openCfg('geral')"><span>&#9881;</span> Configura&ccedil;&otilde;es</button>
+    <div class="smeta" id="sfw">fw -</div>
+  </div>
 </aside>
 
 <main>
@@ -117,20 +164,24 @@ button.send:disabled{opacity:.55;cursor:not-allowed}
     <button class="burger" onclick="sideToggle()" title="Mostrar/ocultar menu">&#9776;</button>
     <div><h1>Agente</h1><div class="sub">conversa com a IA configurada no servidor</div></div>
     <div class="spacer"></div>
-    <a class="tool" href="/config">Configura&ccedil;&otilde;es</a>
+    <button class="tool" type="button" id="mBtn" onclick="openPanel('pModels')" title="Modelo ativo">Modelo: ...</button>
   </header>
+
+  <div class="banner" id="drvBanner">
+    <span><b>Modo limitado:</b> Google Drive n&atilde;o conectado. Sess&otilde;es, projetos e biblioteca n&atilde;o est&atilde;o sincronizados.</span>
+    <button onclick="openGate()">Conectar Google Drive</button>
+  </div>
 
   <div class="chat" id="chat">
     <div class="msgs" id="msgs">
-      <div class="msg bot">Ola! Sou o agente da Inteligencia CanalQb. Envie uma mensagem que eu respondo usando a IA configurada no servidor.</div>
+      <div class="msg bot">Ol&aacute;! Sou o agente da Intelig&ecirc;ncia CanalQb. Envie uma mensagem que eu respondo usando a IA configurada no servidor.</div>
     </div>
   </div>
 
   <footer>
     <form class="form" onsubmit="send(event)">
-      <button class="tool" type="button" onclick="panel('pAdd')" title="Adicionar anexo" style="max-width:46px;padding:12px">+</button>
-      <button class="tool" type="button" id="mBtn" onclick="openModels()" title="Modelo ativo">Modelo: ...</button>
-      <input id="q" placeholder="Digite sua mensagem..." autocomplete="off" maxlength="2000">
+      <button class="tool" type="button" onclick="openPanel('pAdd')" title="Adicionar anexo" style="max-width:46px;padding:11px">+</button>
+      <textarea id="q" rows="1" placeholder="Digite sua mensagem..." maxlength="2000"></textarea>
       <button class="send" id="btn" type="submit">Enviar</button>
     </form>
     <div class="info">
@@ -140,82 +191,389 @@ button.send:disabled{opacity:.55;cursor:not-allowed}
   </footer>
 </main>
 
-<div class="mask" id="mask" onclick="if(event.target===this)closePanel()">
-  <div class="panel" id="pModels">
-    <div class="ph"><b>Modelos ativos</b><button class="x" onclick="closePanel()">fechar</button></div>
-    <div class="pb">
-      <div id="mList"></div>
-      <p class="hint">A lista vem do catalogo do backend e mostra apenas modelos operacionais. A escolha fica salva no ESP32 e vale para as proximas conversas.</p>
+<div class="mask" id="mask" onclick="if(event.target===this)closeModal()">
+  <!-- Modal de Configuracoes (menu a direita) -->
+  <div class="cmodal" id="cfgModal" role="dialog" aria-modal="true" aria-label="Configuracoes">
+    <div class="ph"><b>Configura&ccedil;&otilde;es</b><span class="sub" id="cfgDriveTag"></span><button class="x" onclick="closeModal()">fechar</button></div>
+    <div class="cbody">
+      <div class="ccontent" id="cContent">
+
+        <!-- 1. GERAL -->
+        <section class="csec on" id="cs-geral">
+          <h2>Geral</h2>
+          <p class="lead">Idioma do agente, comportamento da tecla Enter e vari&aacute;veis globais do prompt mestre.</p>
+          <div class="grp">
+            <div class="frow">
+              <div class="fl"><b>Idioma do agente</b><span>Em qual idioma o agente deve conversar com voc&ecirc;</span></div>
+              <div class="fc">
+                <select id="pLang">
+                  <option value="pt-BR">Portugu&ecirc;s (Brasil)</option>
+                  <option value="en">English</option>
+                  <option value="es">Espa&ntilde;ol</option>
+                  <option value="auto">Detectar automaticamente</option>
+                </select>
+              </div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Enviar mensagem</b><span>Escolha quando Enter envia um prompt ou insere uma nova linha</span></div>
+              <div class="fc">
+                <select id="pEnter">
+                  <option value="send">Enter envia (Shift+Enter quebra linha)</option>
+                  <option value="newline">Enter quebra linha (Ctrl+Enter envia)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <div class="grp">
+            <div class="frow"><div class="fl"><b>NOME_CANAL</b><span>Persona, H1, author do schema e CTA</span></div><div class="fc" style="min-width:240px"><input class="fi" id="vNomeCanal" placeholder="@CanalQb"></div></div>
+            <div class="frow"><div class="fl"><b>NOME_PAGINA</b><span>Nome curto sem @ (aria-labels, alt de logos)</span></div><div class="fc" style="min-width:240px"><input class="fi" id="vNomePag" placeholder="CanalQb"></div></div>
+            <div class="frow"><div class="fl"><b>DOMINIO</b><span>Origem do canonical, schema e links absolutos</span></div><div class="fc" style="min-width:240px"><input class="fi" id="vDominio" placeholder="https://canalqb.com.br"></div></div>
+            <div class="frow"><div class="fl"><b>NICHO</b><span>Assuntos principais do canal</span></div><div class="fc" style="min-width:240px"><input class="fi" id="vNicho" placeholder="tecnologia, automacao, scripting..."></div></div>
+            <div class="frow"><div class="fl"><b>URL_YOUTUBE</b><span>Link oficial do canal no YouTube</span></div><div class="fc" style="min-width:240px"><input class="fi" id="vYoutube" placeholder="https://www.youtube.com/channel/..."></div></div>
+            <div class="frow col"><div class="fl"><b>Outras vari&aacute;veis do prompt (chave = valor)</b><span>Uma por linha: URL_BUSCA_INTERNA, URL_BANNER, LOGO_SCHEMA, SOCIAL_*, etc.</span></div><div class="fc"><textarea class="fi" id="vExtra" placeholder="SOCIAL_INSTAGRAM = canalqb&#10;SOCIAL_TELEGRAM = canalqb"></textarea></div></div>
+          </div>
+          <div class="btnrow"><button class="act" onclick="savePrefs()">Salvar Geral</button></div>
+          <p class="hint">Salvo na NVS do ESP32 e enviado como contexto do sistema no <code>/api/chat</code>. Quando o Google Drive estiver conectado, sincroniza com <code>CanalQb_AI/config/</code>.</p>
+        </section>
+
+        <!-- 2. APARENCIA -->
+        <section class="csec" id="cs-aparencia">
+          <h2>Apar&ecirc;ncia</h2>
+          <p class="lead">Escolha o modo de cor, cores personalizadas, tamanho da fonte e movimento.</p>
+          <div class="grp">
+            <div class="frow">
+              <div class="fl"><b>Modo de cor</b><span>Use cores claras ou escuras ou siga o sistema</span></div>
+              <div class="fc">
+                <select id="pTheme" onchange="applyTheme()">
+                  <option value="system">Sistema</option>
+                  <option value="light">Claro</option>
+                  <option value="dark">Escuro</option>
+                </select>
+              </div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Destaque</b><span>Cor dos bot&otilde;es principais e controles selecionados</span></div>
+              <div class="fc"><input type="color" id="pAccent" value="#2563eb" oninput="applyTheme()"></div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Fundo</b><span>Cor de fundo do conte&uacute;do (deixe vazio para usar o tema)</span></div>
+              <div class="fc"><input type="color" id="pBgC" value="#f2f6fc" oninput="$('pBg').value=this.value;applyTheme()"><input class="fi" id="pBg" style="width:96px" placeholder="padrao" oninput="applyTheme()"></div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Primeiro plano</b><span>Cor principal do texto (vazio usa o tema)</span></div>
+              <div class="fc"><input type="color" id="pFgC" value="#16223d" oninput="$('pFg').value=this.value;applyTheme()"><input class="fi" id="pFg" style="width:96px" placeholder="padrao" oninput="applyTheme()"></div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Tamanho da fonte da IU</b><span>Tamanho base do texto nas conversas</span></div>
+              <div class="fc">
+                <select id="pFont" onchange="applyTheme()">
+                  <option value="13">Compacto (13 px)</option>
+                  <option value="14">Padr&atilde;o (14 px)</option>
+                  <option value="16">Grande (16 px)</option>
+                </select>
+              </div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Reduzir movimento</b><span>Desativa anima&ccedil;&otilde;es da interface</span></div>
+              <div class="fc"><label class="sw"><input type="checkbox" id="pRedMot" onchange="applyTheme()"> Ativar</label></div>
+            </div>
+          </div>
+          <div class="btnrow">
+            <button class="act" onclick="savePrefs()">Salvar Apar&ecirc;ncia</button>
+            <button class="act ghost" onclick="resetTheme()">Restaurar cores padr&atilde;o</button>
+          </div>
+        </section>
+
+        <!-- 3. NOTIFICACOES -->
+        <section class="csec" id="cs-notif">
+          <h2>Notifica&ccedil;&otilde;es</h2>
+          <p class="lead">Alertas do navegador quando o agente terminar uma resposta longa.</p>
+          <div class="grp">
+            <div class="frow">
+              <div class="fl"><b>Notifica&ccedil;&atilde;o ao concluir resposta</b><span>Usa a API de notifica&ccedil;&otilde;es do navegador quando a aba est&aacute; em segundo plano</span></div>
+              <div class="fc"><label class="sw"><input type="checkbox" id="pNotif"> Ativar</label></div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Som discreto</b><span>Emite aviso sonoro ao receber resposta</span></div>
+              <div class="fc"><label class="sw"><input type="checkbox" id="pSound" disabled> Em breve</label></div>
+            </div>
+          </div>
+          <div class="btnrow">
+            <button class="act" onclick="savePrefs()">Salvar</button>
+            <button class="act ghost" onclick="reqNotif()">Pedir permiss&atilde;o no navegador</button>
+          </div>
+        </section>
+
+        <!-- 4. VOZ -->
+        <section class="csec" id="cs-voz">
+          <h2>Voz</h2>
+          <p class="lead">Leitura em voz alta e ditado no campo de mensagem.</p>
+          <div class="st"><span class="dot"></span>Recurso de voz no navegador/servidor ainda n&atilde;o habilitado neste firmware</div>
+          <div class="grp">
+            <div class="frow"><div class="fl"><b>Voz de leitura</b><span>Leitura das respostas escritas em voz alta</span></div><div class="fc"><select disabled><option>Indispon&iacute;vel nesta vers&atilde;o</option></select></div></div>
+            <div class="frow"><div class="fl"><b>Idioma do ditado</b><span>Reconhecimento de fala no campo de mensagem</span></div><div class="fc"><select disabled><option>Indispon&iacute;vel nesta vers&atilde;o</option></select></div></div>
+            <div class="frow"><div class="fl"><b>Ativar ditado</b><span>Depende de Web Speech / endpoint de transcri&ccedil;&atilde;o</span></div><div class="fc"><label class="sw"><input type="checkbox" disabled> Indispon&iacute;vel</label></div></div>
+          </div>
+          <p class="hint">Nada &eacute; simulado aqui: os controles ser&atilde;o habilitados quando o m&oacute;dulo de voz estiver ligado.</p>
+        </section>
+
+        <!-- 5. PERSONALIZACAO -->
+        <section class="csec" id="cs-pers">
+          <h2>Personaliza&ccedil;&atilde;o</h2>
+          <p class="lead">Estilo, tom e instru&ccedil;&otilde;es extras que moldam todas as respostas do agente.</p>
+          <div class="grp">
+            <div class="frow">
+              <div class="fl"><b>Estilo e tom b&aacute;sicos</b><span>Tom geral das respostas do agente</span></div>
+              <div class="fc">
+                <select id="pTone">
+                  <option value="direto">Direto e objetivo</option>
+                  <option value="didatico">Did&aacute;tico (passo a passo)</option>
+                  <option value="tecnico">T&eacute;cnico aprofundado</option>
+                  <option value="amigavel">Amig&aacute;vel</option>
+                </select>
+              </div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Uso de emojis</b><span>Com que frequ&ecirc;ncia o agente usa emojis</span></div>
+              <div class="fc">
+                <select id="pEmoji">
+                  <option value="nenhum">Nenhum</option>
+                  <option value="pouco">Pouco</option>
+                  <option value="normal">Normal</option>
+                </select>
+              </div>
+            </div>
+            <div class="frow col">
+              <div class="fl"><b>Instru&ccedil;&otilde;es adicionais</b><span>Regras pessoais enviadas no prompt do sistema (m&aacute;x. 600 caracteres)</span></div>
+              <div class="fc"><textarea class="fi" id="pInstr" maxlength="600" placeholder="Ex.: responda com exemplos pr&aacute;ticos e comandos prontos para PowerShell."></textarea></div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Mem&oacute;ria persistente entre sess&otilde;es</b><span>Depende do Google Drive conectado</span></div>
+              <div class="fc"><label class="sw"><input type="checkbox" disabled> Requer Drive</label></div>
+            </div>
+          </div>
+          <div class="btnrow"><button class="act" onclick="savePrefs()">Salvar Personaliza&ccedil;&atilde;o</button></div>
+        </section>
+
+        <!-- 6. TECLADO -->
+        <section class="csec" id="cs-teclado">
+          <h2>Teclado</h2>
+          <p class="lead">Atalhos ativos nesta interface. O comportamento do Enter tamb&eacute;m pode ser trocado em Geral.</p>
+          <div class="grp">
+            <div class="frow"><div class="fl"><b>Enviar mensagem</b><span>Conforme op&ccedil;&atilde;o escolhida em Geral</span></div><div class="fc"><span class="kbd" id="kbdSend">Enter</span></div></div>
+            <div class="frow"><div class="fl"><b>Nova linha no campo de mensagem</b><span>Insere quebra de linha sem enviar</span></div><div class="fc"><span class="kbd" id="kbdNl">Shift + Enter</span></div></div>
+            <div class="frow"><div class="fl"><b>Fechar modal ou painel</b><span>Volta para a conversa</span></div><div class="fc"><span class="kbd">Esc</span></div></div>
+            <div class="frow"><div class="fl"><b>Abrir configura&ccedil;&otilde;es</b><span>Atalho r&aacute;pido de teclado</span></div><div class="fc"><span class="kbd">Ctrl + ,</span></div></div>
+          </div>
+        </section>
+
+        <!-- 7. CHATS / SESSOES -->
+        <section class="csec" id="cs-chats">
+          <h2>Chats (Sess&otilde;es)</h2>
+          <p class="lead">Chat &eacute; o mesmo que sess&atilde;o. Sess&otilde;es arquivadas e o c&aacute;lculo de espa&ccedil;o usam a cota do seu Google Drive.</p>
+          <div class="st" id="cDrvSt"><span class="dot"></span>Google Drive n&atilde;o conectado</div>
+          <div class="grp">
+            <div class="frow"><div class="fl"><b>Conversa atual na RAM do ESP32</b><span>Contexto curto enviado ao servidor</span></div><div class="fc"><b id="cTurns">0/6 turnos</b></div></div>
+            <div class="frow"><div class="fl"><b>Pasta de sess&otilde;es no Drive</b><span><code>CanalQb_AI/sessoes/</code></span></div><div class="fc"><b id="cDrvFolder">-</b></div></div>
+            <div class="frow"><div class="fl"><b>Espa&ccedil;o usado no Google Drive</b><span>Calculado via API <code>about?fields=storageQuota</code></span></div><div class="fc"><b id="cQuota">conecte o Drive para consultar</b></div></div>
+            <div class="frow"><div class="fl"><b>Chats arquivados</b><span>Consulte ou restaure sess&otilde;es arquivadas no Drive</span></div><div class="fc"><button class="act ghost" disabled>Requer Drive</button></div></div>
+          </div>
+          <div class="btnrow">
+            <button class="act ghost" onclick="newChat()">Limpar conversa atual</button>
+            <button class="act" onclick="openGate()">Gerenciar Google Drive</button>
+          </div>
+        </section>
+
+        <!-- 8. CONTROLAR DADOS -->
+        <section class="csec" id="cs-dados">
+          <h2>Controlar dados</h2>
+          <p class="lead">Privacidade, reten&ccedil;&atilde;o e controle sobre o que fica no ESP32 e no Google Drive.</p>
+          <div class="grp">
+            <div class="frow"><div class="fl"><b>Hist&oacute;rico em mem&oacute;ria</b><span>Apaga imediatamente as 6 trocas mantidas na RAM do ESP32</span></div><div class="fc"><button class="act ghost" onclick="newChat()">Limpar agora</button></div></div>
+            <div class="frow"><div class="fl"><b>Arquivar todos os chats</b><span>Move as sess&otilde;es do Drive para <code>sessoes/arquivados/</code></span></div><div class="fc"><button class="act ghost" disabled>Requer Drive</button></div></div>
+            <div class="frow"><div class="fl"><b>Exportar dados</b><span>Gera c&oacute;pia das sess&otilde;es e configura&ccedil;&otilde;es salvas no Drive</span></div><div class="fc"><button class="act ghost" disabled>Requer Drive</button></div></div>
+            <div class="frow"><div class="fl"><b>Excluir todos os chats</b><span>Remove permanentemente os arquivos em <code>CanalQb_AI/sessoes/</code></span></div><div class="fc"><button class="act danger" disabled>Requer Drive</button></div></div>
+            <div class="frow"><div class="fl"><b>Links compartilhados</b><span>Nenhum link compartilhado gerado pelo ESP32</span></div><div class="fc"><span class="hint" style="margin:0">0 links</span></div></div>
+          </div>
+          <p class="hint">Pol&iacute;ticas p&uacute;blicas: <a href="https://canalqb.com.br/privacidade.html" target="_blank" rel="noopener">Privacidade</a> &middot; <a href="https://canalqb.com.br/termos.html" target="_blank" rel="noopener">Termos</a>.</p>
+        </section>
+
+        <!-- 9. TOKENS E APIS -->
+        <section class="csec" id="cs-tokens">
+          <h2>Tokens, APIs e senhas</h2>
+          <p class="lead">Cadastre refer&ecirc;ncias com 3 campos: <b>nome</b>, <b>link (se dispon&iacute;vel)</b> e <b>valor</b>. As chaves de IA usadas pelo servidor ficam nos secrets do Supabase.</p>
+          <div class="grp" style="padding:12px">
+            <div class="tok">
+              <input class="fi" id="tName" placeholder="Nome (ex.: GitHub Token)">
+              <input class="fi" id="tLink" placeholder="Link (opcional)">
+              <input class="fi" id="tVal" type="password" placeholder="Valor / chave">
+              <button class="act" onclick="addToken()">Adicionar</button>
+            </div>
+            <div id="tokList"><p class="hint">Nenhum item cadastrado neste dispositivo.</p></div>
+          </div>
+          <p class="hint">Os valores salvos aqui ficam na NVS local (e n&atilde;o s&atilde;o reexibidos em texto aberto, apenas mascarados). Com o Drive conectado, o cofre sincronizado fica no servidor.</p>
+        </section>
+
+        <!-- 10. ACESSO EXTERNO -->
+        <section class="csec" id="cs-ext">
+          <h2>Acesso externo</h2>
+          <p class="lead">Dados internos do ESP32 e dados externos para configurar o acesso por dom&iacute;nio pr&oacute;prio (ex.: <code>https://esp.meusite.com.br</code>).</p>
+          <div class="grp">
+            <div class="frow"><div class="fl"><b>IP interno na rede local</b><span>Endere&ccedil;o atual do ESP32</span></div><div class="fc"><b id="eIp">-</b></div></div>
+            <div class="frow"><div class="fl"><b>Rede Wi-Fi interna</b><span>SSID e sinal</span></div><div class="fc"><b id="eSsid">-</b></div></div>
+            <div class="frow"><div class="fl"><b>Porta HTTPS interna</b><span>Servidor embarcado (TLS)</span></div><div class="fc"><b>443 (https://<span id="eHost">-</span>/)</b></div></div>
+            <div class="frow"><div class="fl"><b>MAC do dispositivo</b><span>Para fixar IP no roteador (DHCP est&aacute;tico)</span></div><div class="fc"><b id="eMac">-</b></div></div>
+          </div>
+          <div class="grp">
+            <div class="frow"><div class="fl"><b>Dom&iacute;nio externo</b><span>Endere&ccedil;o p&uacute;blico desejado</span></div><div class="fc" style="min-width:250px"><input class="fi" id="pExtUrl" placeholder="https://esp.meusite.com.br"></div></div>
+            <div class="frow"><div class="fl"><b>Provedor de t&uacute;nel / proxy</b><span>Como o tr&aacute;fego chega da internet at&eacute; a sua rede</span></div><div class="fc">
+              <select id="pExtMode">
+                <option value="local">Somente rede local</option>
+                <option value="cloudflare">Cloudflare Tunnel (cloudflared)</option>
+                <option value="reverse">Proxy reverso (Nginx / Caddy)</option>
+              </select>
+            </div></div>
+            <div class="frow"><div class="fl"><b>Origem alvo do t&uacute;nel</b><span>Servi&ccedil;o local apontado pelo cloudflared / proxy</span></div><div class="fc"><code id="eTarget">https://192.168.0.15:443</code></div></div>
+          </div>
+          <div class="btnrow"><button class="act" onclick="savePrefs()">Salvar Acesso Externo</button></div>
+          <p class="hint">O t&uacute;nel roda no servidor/PC da rede (<code>cloudflared</code> ou proxy reverso) com <code>noTLSVerify: true</code> apontando para o IP fixo interno acima. Nenhum token de t&uacute;nel vai para o firmware.</p>
+        </section>
+
+        <!-- 11. MODELOS / PLUGINS / MCP / SKILLS -->
+        <section class="csec" id="cs-extensoes">
+          <h2>Modelos e extens&otilde;es</h2>
+          <p class="lead">Catalogo de modelos do servidor, al&eacute;m de Plugins, MCP e Skills (carregados do GitHub + Drive).</p>
+          <div class="grp">
+            <div class="frow"><div class="fl"><b>Modelo ativo</b><span>Escolhido entre os modelos operacionais do servidor</span></div><div class="fc"><b id="cMod">-</b><button class="act ghost" onclick="openPanel('pModels')">Trocar</button></div></div>
+            <div class="frow"><div class="fl"><b>Plugins</b><span>Pacotes instalados no backend/Drive</span></div><div class="fc"><span class="hint" style="margin:0">Requer Drive + GitHub</span></div></div>
+            <div class="frow"><div class="fl"><b>MCP</b><span>Servidores de ferramentas conectados</span></div><div class="fc"><span class="hint" style="margin:0">Requer Drive + GitHub</span></div></div>
+            <div class="frow"><div class="fl"><b>Skills</b><span>Rotinas e scripts de automa&ccedil;&atilde;o</span></div><div class="fc"><span class="hint" style="margin:0">Requer Drive + GitHub</span></div></div>
+          </div>
+        </section>
+
+        <!-- 12. REDE E SOBRE -->
+        <section class="csec" id="cs-sobre">
+          <h2>Rede, diagn&oacute;stico e sobre</h2>
+          <p class="lead">Estado real do ESP32-S3, reconfigura&ccedil;&atilde;o de Wi-Fi e informa&ccedil;&otilde;es institucionais.</p>
+          <div class="grp">
+            <div class="frow"><div class="fl"><b>Firmware</b><span>Vers&atilde;o gravada</span></div><div class="fc"><b id="sFw">-</b></div></div>
+            <div class="frow"><div class="fl"><b>Backend</b><span>Conex&atilde;o com Edge Functions</span></div><div class="fc"><b id="sBack">-</b></div></div>
+            <div class="frow"><div class="fl"><b>Tempo ligado</b><span>Uptime</span></div><div class="fc"><b id="sUp">-</b></div></div>
+            <div class="frow"><div class="fl"><b>Google Drive</b><span>Estado do v&iacute;nculo</span></div><div class="fc"><b id="sDrv">-</b></div></div>
+            <div class="frow"><div class="fl"><b>Reconfigurar Wi-Fi</b><span>Apaga a rede salva e reabre o AP Intelig&ecirc;ncia CanalQb</span></div><div class="fc"><button class="act danger" onclick="resetWifi()">Reconfigurar Wi-Fi</button></div></div>
+          </div>
+          <p class="hint">Site: <a href="https://canalqb.com.br" target="_blank" rel="noopener">canalqb.com.br</a> &middot; <a href="https://canalqb.com.br/privacidade.html" target="_blank" rel="noopener">Privacidade</a> &middot; <a href="https://canalqb.com.br/termos.html" target="_blank" rel="noopener">Termos</a> &middot; <a href="https://canalqb.com.br/contato.html" target="_blank" rel="noopener">Contato</a></p>
+          <pre id="rawSt">{}</pre>
+        </section>
+
+      </div>
+
+      <!-- Menu a direita conforme refazer.txt -->
+      <aside class="cmenu" id="cMenu" aria-label="Secoes de configuracao">
+        <button class="cmi on" data-s="geral" onclick="showSec('geral')">Geral</button>
+        <button class="cmi" data-s="aparencia" onclick="showSec('aparencia')">Apar&ecirc;ncia</button>
+        <button class="cmi" data-s="notif" onclick="showSec('notif')">Notifica&ccedil;&otilde;es</button>
+        <button class="cmi" data-s="voz" onclick="showSec('voz')">Voz</button>
+        <button class="cmi" data-s="pers" onclick="showSec('pers')">Personaliza&ccedil;&atilde;o</button>
+        <button class="cmi" data-s="teclado" onclick="showSec('teclado')">Teclado</button>
+        <button class="cmi" data-s="chats" onclick="showSec('chats')">Chats / Sess&otilde;es</button>
+        <button class="cmi" data-s="dados" onclick="showSec('dados')">Controlar dados</button>
+        <button class="cmi" data-s="tokens" onclick="showSec('tokens')">Tokens e APIs</button>
+        <button class="cmi" data-s="ext" onclick="showSec('ext')">Acesso externo</button>
+        <button class="cmi" data-s="extensoes" onclick="showSec('extensoes')">Modelos / Extens&otilde;es</button>
+        <button class="cmi" data-s="sobre" onclick="showSec('sobre')">Rede e Sobre</button>
+      </aside>
     </div>
   </div>
 
+  <!-- Paineis rapidos do menu esquerdo -->
+  <div class="panel" id="pModels">
+    <div class="ph"><b>Modelos ativos</b><button class="x" onclick="closeModal()">fechar</button></div>
+    <div class="pb"><div id="mList"></div><p class="hint">Lista vinda do cat&aacute;logo do backend. A escolha fica salva no ESP32.</p></div>
+  </div>
+
   <div class="panel" id="pSessoes">
-    <div class="ph"><b>Sess&otilde;es</b><button class="x" onclick="closePanel()">fechar</button></div>
+    <div class="ph"><b>Sess&otilde;es</b><button class="x" onclick="closeModal()">fechar</button></div>
     <div class="pb">
-      <div class="st" id="sesSt"><span class="dot"></span>Google Drive nao conectado</div>
-      <div class="pcard"><b>Onde ficam</b><span><code>CanalQb_AI/sessoes/</code> na pasta do Drive que voc&ecirc; conectar.</span></div>
-      <div class="pcard"><b>Formato</b><span>uma conversa por arquivo <code>AAAA-MM-DD_HHMM.jsonl</code>, uma mensagem JSON por linha (papel, texto, modelo, data).</span></div>
-      <div class="pcard"><b>Nesta vers&atilde;o</b><span>o ESP32 guarda s&oacute; a conversa atual em mem&oacute;ria (6 turnos). Gravar e listar o hist&oacute;rico no Drive depende do backend, que ainda n&atilde;o tem esse endpoint.</span></div>
-      <div class="btnrow"><a class="tool" href="/config" style="flex:1;text-align:center">Conectar Google Drive</a></div>
-      <p class="hint">Sem Drive conectado n&atilde;o existe hist&oacute;rico: nada &eacute; simulado aqui.</p>
+      <div class="st" id="sesSt"><span class="dot"></span>Google Drive n&atilde;o conectado</div>
+      <div class="pcard"><b>Onde ficam</b><span><code>CanalQb_AI/sessoes/</code> na pasta do Drive conectada.</span></div>
+      <div class="pcard"><b>Formato</b><span>uma conversa por arquivo <code>AAAA-MM-DD_HHMM.jsonl</code>.</span></div>
+      <div class="pcard"><b>Mem&oacute;ria local</b><span>o ESP32 mant&eacute;m apenas os 6 turnos da conversa atual em RAM.</span></div>
+      <div class="btnrow"><button class="act" onclick="openGate()">Conectar Google Drive</button></div>
     </div>
   </div>
 
   <div class="panel" id="pProjetos">
-    <div class="ph"><b>Projetos</b><button class="x" onclick="closePanel()">fechar</button></div>
+    <div class="ph"><b>Projetos</b><button class="x" onclick="closeModal()">fechar</button></div>
     <div class="pb">
-      <div class="st" id="prjSt"><span class="dot"></span>Google Drive nao conectado</div>
-      <p class="hint" style="margin:0 0 10px">Um projeto &eacute; uma pasta com instru&ccedil;&otilde;es fixas, base de conhecimento e hist&oacute;rico pr&oacute;prio. O agente responde usando s&oacute; o que est&aacute; naquele projeto.</p>
+      <div class="st" id="prjSt"><span class="dot"></span>Google Drive n&atilde;o conectado</div>
       <div class="pcard"><b>project.json</b><span>provedor, modelo, contexto_tokens, trechos_por_pergunta, mensagens_de_historico</span></div>
-      <div class="pcard"><b>instrucoes.md</b><span>regras fixas do projeto, enviadas antes de cada pergunta</span></div>
-      <div class="pcard"><b>conhecimento/</b><span>arquivos .md .txt .py .html .csv .json usados na busca por trechos</span></div>
-      <div class="pcard"><b>historico.jsonl</b><span>mensagens do projeto, uma por linha</span></div>
-      <div class="pcard"><b>Pasta no Drive</b><span><code>CanalQb_AI/projetos/&lt;id&gt;/</code></span></div>
-      <button class="row dis" onclick="soon('Criar projeto')"><span class="nm">Novo projeto</span><span class="ck">em breve</span></button>
-      <button class="row dis" onclick="soon('Abrir projeto')"><span class="nm">Abrir projeto existente</span><span class="ck">em breve</span></button>
-      <p class="hint">A estrutura acima j&aacute; &eacute; a definitiva; criar e carregar projetos depende do backend + Drive.</p>
+      <div class="pcard"><b>instrucoes.md</b><span>regras fixas do projeto enviadas antes de cada pergunta</span></div>
+      <div class="pcard"><b>conhecimento/</b><span>arquivos .md .txt .py .html .csv .json</span></div>
+      <div class="pcard"><b>historico.jsonl</b><span>mensagens do projeto em <code>CanalQb_AI/projetos/&lt;id&gt;/</code></span></div>
+      <button class="row dis" onclick="soon('Novo projeto')"><span class="nm">Novo projeto</span><span class="ck">requer Drive</span></button>
     </div>
   </div>
 
   <div class="panel" id="pBiblioteca">
-    <div class="ph"><b>Biblioteca</b><button class="x" onclick="closePanel()">fechar</button></div>
+    <div class="ph"><b>Biblioteca</b><button class="x" onclick="closeModal()">fechar</button></div>
     <div class="pb">
-      <div class="st" id="bibSt"><span class="dot"></span>Google Drive nao conectado</div>
+      <div class="st" id="bibSt"><span class="dot"></span>Google Drive n&atilde;o conectado</div>
       <div class="pcard"><b>Onde ficam</b><span>todos os arquivos enviados ficam em <code>CanalQb_AI/biblioteca/</code></span></div>
-      <div class="pcard"><b>Uso</b><span>o mesmo arquivo pode ser anexado a uma conversa ou a um projeto, sem reenviar</span></div>
-      <button class="row dis" onclick="soon('Enviar arquivo')"><span class="nm">Enviar arquivo</span><span class="ck">em breve</span></button>
-      <button class="row dis" onclick="soon('Listar biblioteca')"><span class="nm">Listar arquivos do Drive</span><span class="ck">em breve</span></button>
-      <p class="hint">O ESP32 n&atilde;o recebe nem lista arquivos nesta vers&atilde;o: upload e listagem ficam no backend.</p>
+      <button class="row dis" onclick="soon('Enviar arquivo')"><span class="nm">Enviar arquivo</span><span class="ck">requer Drive</span></button>
     </div>
   </div>
 
   <div class="panel" id="pAdd">
-    <div class="ph"><b>Adicionar</b><button class="x" onclick="closePanel()">fechar</button></div>
+    <div class="ph"><b>Adicionar</b><button class="x" onclick="closeModal()">fechar</button></div>
     <div class="pb">
-      <button class="row dis" onclick="soon('Envio de arquivos')"><span class="nm">Enviar arquivo, imagem ou PDF</span><span class="ck">em breve</span></button>
-      <button class="row dis" onclick="soon('Google Drive')"><span class="nm">Adicionar do Google Drive</span><span class="ck">em breve</span></button>
-      <button class="row dis" onclick="soon('Biblioteca')"><span class="nm">Selecionar da Biblioteca</span><span class="ck">em breve</span></button>
-      <p class="hint">O ESP32 nao recebe arquivos nesta versao: upload e processamento de anexos ficam no backend (front.txt, secao 7.3).</p>
+      <button class="row dis" onclick="soon('Envio de arquivos')"><span class="nm">Enviar arquivo, imagem ou PDF</span><span class="ck">requer Drive</span></button>
+      <button class="row dis" onclick="soon('Google Drive')"><span class="nm">Adicionar do Google Drive</span><span class="ck">requer Drive</span></button>
+      <p class="hint">Upload e processamento de anexos ficam no backend + Drive.</p>
     </div>
   </div>
 </div>
+
 <div class="toast" id="toast"></div>
 <script>
 function $(id){return document.getElementById(id)}
-let st={},busy=false,modelDirty=false;
-function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>{e.classList.remove('on');e._c=setTimeout(()=>{e.textContent=''},300)},2800)}
+let st={},prefs={},toks=[],busy=false,modelDirty=false;
+function esc(s){return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>{e.classList.remove('on');setTimeout(()=>{e.textContent=''},250)},2800)}
 function sideToggle(){const s=$('side');if(window.innerWidth<=820)s.classList.toggle('open');else s.classList.toggle('hide')}
-function navOn(p){
-  let hit=false;
-  document.querySelectorAll('nav .it').forEach(b=>{const m=b.getAttribute('data-p')===p;if(m)hit=true;b.classList.toggle('on',m)});
-  if(!hit)document.querySelectorAll('nav .it').forEach(b=>b.classList.toggle('on',b.getAttribute('data-p')==='chat'));
-}
-function panel(id){
-  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));
+function navOn(p){document.querySelectorAll('nav .it').forEach(b=>b.classList.toggle('on',b.getAttribute('data-p')===p))}
+function hideAllModals(){$('cfgModal').classList.remove('on');document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'))}
+function openPanel(id){
+  hideAllModals();
+  if(id==='pModels')renderModels();
+  if(id==='pSessoes')setDrvEl('sesSt');
+  if(id==='pProjetos')setDrvEl('prjSt');
+  if(id==='pBiblioteca')setDrvEl('bibSt');
   $(id).classList.add('on');$('mask').classList.add('on');navOn(id);
 }
-function closePanel(){$('mask').classList.remove('on');navOn('chat')}
-function soon(n){toast(n+' depende do backend/Drive e ainda nao esta no firmware')}
+function openCfg(sec){
+  hideAllModals();
+  $('cfgModal').classList.add('on');$('mask').classList.add('on');
+  showSec(sec||'geral');
+  fillCfgStatus();
+}
+function closeModal(){$('mask').classList.remove('on');hideAllModals();navOn('chat')}
+function showSec(id){
+  document.querySelectorAll('.csec').forEach(s=>s.classList.toggle('on',s.id==='cs-'+id));
+  document.querySelectorAll('.cmi').forEach(b=>b.classList.toggle('on',b.getAttribute('data-s')===id));
+  $('cContent').scrollTop=0;
+}
+function soon(n){toast(n+' depende do Google Drive conectado')}
+function openGate(){
+  fetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({skip:false})})
+    .finally(()=>{location.href='/'});
+}
+function setDrvEl(id){
+  const el=$(id);if(!el)return;
+  const d=st.drive||{};const ok=!!d.connected;
+  el.className='st'+(ok?' ok':'');
+  el.innerHTML='<span class="dot"></span>'+(ok?'Google Drive conectado'+(d.folder?' - '+esc(d.folder):''):'Google Drive n\u00e3o conectado');
+}
 function add(cls,text){const d=document.createElement('div');d.className='msg '+cls;d.textContent=text;$('msgs').appendChild(d);$('chat').scrollTop=$('chat').scrollHeight;return d}
 function filterMsgs(){
   const q=$('search').value.trim().toLowerCase();let n=0;
@@ -223,28 +581,15 @@ function filterMsgs(){
     const hit=!!q&&m.textContent.toLowerCase().includes(q);
     m.classList.toggle('hit',hit);if(hit){n++;m.scrollIntoView({block:'center'})}
   });
-  if(q)toast(n?n+' mensagem(ns) com "'+q+'"':'nada encontrado na conversa atual');
+  if(q)toast(n?n+' mensagem(ns) com "'+q+'"':'nada encontrado');
 }
-function driveState(){
-  const d=st.drive||{};
-  if(d.connected)return{ok:true,txt:'Google Drive conectado'+(d.folder?' - '+d.folder:'')};
-  return{ok:false,txt:'Google Drive nao conectado'};
-}
-function setDrive(id){
-  const el=$(id);if(!el)return;const d=driveState();
-  el.className='st'+(d.ok?' ok':'');
-  el.innerHTML='<span class="dot"></span>'+d.txt;
-}
-function openSessoes(){setDrive('sesSt');panel('pSessoes')}
-function openProjetos(){setDrive('prjSt');panel('pProjetos')}
-function openBiblioteca(){setDrive('bibSt');panel('pBiblioteca')}
 function renderModels(){
   const el=$('mList');const ms=st.models||[];
-  if(!ms.length){el.innerHTML='<p class="hint">Nenhum modelo recebido do backend ainda. Abra esta tela quando o dispositivo estiver conectado.</p>';return}
+  if(!ms.length){el.innerHTML='<p class="hint">Nenhum modelo recebido do backend ainda.</p>';return}
   el.innerHTML='';
   ms.forEach(m=>{
     const b=document.createElement('button');b.className='row'+(m===st.selected_model?' on':'');
-    b.innerHTML='<span class="nm">'+m.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))+'</span>'+(m===st.selected_model?'<span class="ck">ativo</span>':'');
+    b.innerHTML='<span class="nm">'+esc(m)+'</span>'+(m===st.selected_model?'<span class="ck">ativo</span>':'');
     b.onclick=()=>pickModel(m);el.appendChild(b);
   });
 }
@@ -253,22 +598,149 @@ async function pickModel(m){
   try{
     const r=await fetch('/api/model',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:m})});
     const j=await r.json();
-    if(j.ok){st.selected_model=j.model;$('mBtn').textContent='Modelo: '+j.model;toast('Modelo ativo: '+j.model);renderModels();closePanel()}
-    else toast('Modelo indisponivel: '+(j.error||m));
-  }catch(e){toast('Falha ao trocar de modelo')}
+    if(j.ok){st.selected_model=j.model;$('mBtn').textContent='Modelo: '+j.model;toast('Modelo ativo: '+j.model);renderModels();closeModal()}
+    else toast('Modelo indispon\u00edvel: '+(j.error||m));
+  }catch(e){toast('Falha ao trocar modelo')}
   modelDirty=false;
 }
-function openModels(){renderModels();panel('pModels')}
+function applyTheme(){
+  const th=$('pTheme').value||'system';
+  const dark=th==='dark'||(th==='system'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme:dark)').matches);
+  document.documentElement.classList.toggle('dark',dark);
+  const ac=$('pAccent').value||'#2563eb';
+  document.documentElement.style.setProperty('--ac',ac);
+  const bg=$('pBg').value.trim();
+  if(/^#[0-9a-fA-F]{6}$/.test(bg))document.documentElement.style.setProperty('--bg',bg);else document.documentElement.style.removeProperty('--bg');
+  const fg=$('pFg').value.trim();
+  if(/^#[0-9a-fA-F]{6}$/.test(fg))document.documentElement.style.setProperty('--txt',fg);else document.documentElement.style.removeProperty('--txt');
+  const fs=parseInt($('pFont').value||'14',10);
+  document.documentElement.style.setProperty('--fs',fs+'px');
+  document.body.classList.toggle('rm',!!$('pRedMot').checked);
+  const sendEnter=($('pEnter').value||'send')==='send';
+  $('kbdSend').textContent=sendEnter?'Enter':'Ctrl + Enter';
+  $('kbdNl').textContent=sendEnter?'Shift + Enter':'Enter';
+}
+function resetTheme(){
+  $('pTheme').value='system';$('pAccent').value='#2563eb';$('pBg').value='';$('pFg').value='';$('pFont').value='14';$('pRedMot').checked=false;
+  applyTheme();toast('Cores restauradas (clique em Salvar para gravar)');
+}
+function fillPrefs(p){
+  prefs=p||{};
+  $('pLang').value=p.lang||'pt-BR';
+  $('pEnter').value=p.enter||'send';
+  $('vNomeCanal').value=p.v_canal||'@CanalQb';
+  $('vNomePag').value=p.v_pag||'CanalQb';
+  $('vDominio').value=p.v_dom||'https://canalqb.com.br';
+  $('vNicho').value=p.v_nicho||'';
+  $('vYoutube').value=p.v_yt||'';
+  $('vExtra').value=p.v_extra||'';
+  $('pTheme').value=p.theme||'system';
+  $('pAccent').value=p.accent||'#2563eb';
+  $('pBg').value=p.bg||'';
+  $('pFg').value=p.fg||'';
+  $('pFont').value=String(p.font||14);
+  $('pRedMot').checked=!!p.rm;
+  $('pNotif').checked=!!p.notif;
+  $('pTone').value=p.tone||'direto';
+  $('pEmoji').value=p.emoji||'pouco';
+  $('pInstr').value=p.instr||'';
+  $('pExtUrl').value=p.ext_url||'';
+  $('pExtMode').value=p.ext_mode||'local';
+  toks=Array.isArray(p.tokens)?p.tokens:[];
+  renderTokens();
+  applyTheme();
+}
+function collectPrefs(){
+  return{
+    lang:$('pLang').value,enter:$('pEnter').value,
+    v_canal:$('vNomeCanal').value.trim(),v_pag:$('vNomePag').value.trim(),
+    v_dom:$('vDominio').value.trim(),v_nicho:$('vNicho').value.trim(),
+    v_yt:$('vYoutube').value.trim(),v_extra:$('vExtra').value.trim(),
+    theme:$('pTheme').value,accent:$('pAccent').value,
+    bg:$('pBg').value.trim(),fg:$('pFg').value.trim(),
+    font:parseInt($('pFont').value||'14',10),rm:!!$('pRedMot').checked,
+    notif:!!$('pNotif').checked,tone:$('pTone').value,emoji:$('pEmoji').value,
+    instr:$('pInstr').value.trim(),ext_url:$('pExtUrl').value.trim(),ext_mode:$('pExtMode').value
+  };
+}
+async function loadPrefs(){
+  try{const r=await fetch('/api/prefs',{cache:'no-store'});const j=await r.json();if(j.ok)fillPrefs(j.prefs||{})}catch(e){}
+}
+async function savePrefs(){
+  try{
+    const r=await fetch('/api/prefs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(collectPrefs())});
+    const j=await r.json();
+    if(j.ok){applyTheme();toast('Configura\u00e7\u00f5es salvas no ESP32')}
+    else toast('Erro ao salvar: '+(j.error||'desconhecido'));
+  }catch(e){toast('Falha ao salvar: '+e)}
+}
+function renderTokens(){
+  const el=$('tokList');
+  if(!toks.length){el.innerHTML='<p class="hint">Nenhum item cadastrado neste dispositivo.</p>';return}
+  el.innerHTML='';
+  toks.forEach((t,i)=>{
+    const d=document.createElement('div');d.className='frow';
+    const lk=t.link?' <a href="'+esc(t.link)+'" target="_blank" rel="noopener">abrir</a>':'';
+    d.innerHTML='<div class="fl"><b>'+esc(t.name)+'</b><span>'+esc(t.mask||'****')+lk+'</span></div><div class="fc"><button class="act ghost" onclick="delToken('+i+')">Remover</button></div>';
+    el.appendChild(d);
+  });
+}
+async function addToken(){
+  const name=$('tName').value.trim(),link=$('tLink').value.trim(),val=$('tVal').value.trim();
+  if(!name||!val){toast('Informe ao menos nome e valor');return}
+  try{
+    const r=await fetch('/api/token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'add',name,link,value:val})});
+    const j=await r.json();
+    if(j.ok){toks=j.tokens||[];$('tName').value='';$('tLink').value='';$('tVal').value='';renderTokens();toast('Salvo')}
+    else toast('Erro: '+(j.error||'falha'));
+  }catch(e){toast('Falha: '+e)}
+}
+async function delToken(idx){
+  try{
+    const r=await fetch('/api/token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'del',index:idx})});
+    const j=await r.json();
+    if(j.ok){toks=j.tokens||[];renderTokens();toast('Removido')}
+  }catch(e){toast('Falha: '+e)}
+}
+function reqNotif(){
+  if(!('Notification'in window)){toast('Este navegador n\u00e3o suporta notifica\u00e7\u00f5es');return}
+  Notification.requestPermission().then(p=>toast('Permiss\u00e3o: '+p));
+}
+function fillCfgStatus(){
+  setDrvEl('cDrvSt');
+  const d=st.drive||{};
+  $('cfgDriveTag').textContent=d.connected?'Drive conectado':'Drive desconectado';
+  $('cTurns').textContent=(st.turns||0)+'/6 turnos';
+  $('cDrvFolder').textContent=d.folder||'-';
+  $('cQuota').textContent=d.quota||'conecte o Drive para consultar';
+  $('eIp').textContent=st.ip||'-';
+  $('eSsid').textContent=(st.ssid||'-')+(st.rssi?' ('+st.rssi+' dBm)':'');
+  $('eHost').textContent=st.ip||'192.168.0.15';
+  $('eMac').textContent=st.mac||'-';
+  $('eTarget').textContent='https://'+(st.ip||'192.168.0.15')+':443';
+  $('cMod').textContent=st.selected_model||st.agent_model||'-';
+  $('sFw').textContent=st.fw||'-';
+  $('sBack').textContent=st.backend||'-';
+  $('sUp').textContent=(st.uptime||0)+' s';
+  $('sDrv').textContent=d.connected?(d.account||'conectado'):'n\u00e3o conectado';
+  $('rawSt').textContent=JSON.stringify(st,null,2);
+}
+async function resetWifi(){
+  if(!confirm('Apagar o Wi-Fi salvo e reabrir o portal de configura\u00e7\u00e3o?'))return;
+  try{await fetch('/api/reset',{method:'POST'});toast('Reiniciando no modo AP...')}catch(e){toast('Falha: '+e)}
+}
 async function loadStatus(){
   try{
-    const r=await fetch('/api/status');const j=await r.json();st=j;
+    const r=await fetch('/api/status',{cache:'no-store'});const j=await r.json();st=j;
     if(j.selected_model&&!modelDirty)$('mBtn').textContent='Modelo: '+j.selected_model;
     if(j.state==='connected'){
       $('st').textContent='Online - '+(j.ssid||'');
       $('meta').textContent='IP '+j.ip+' | '+(j.rssi||0)+' dBm | fw '+(j.fw||'?')+' | contexto: '+(j.turns||0)+'/6';
     }else{$('st').textContent=j.state||'offline'}
     $('sfw').textContent='fw '+(j.fw||'?')+' | '+(j.backend||'-');
-  }catch(e){$('st').textContent='Sem conexao'}
+    $('drvBanner').classList.toggle('on',!(j.drive&&j.drive.connected));
+    if($('cfgModal').classList.contains('on'))fillCfgStatus();
+  }catch(e){$('st').textContent='Sem conex\u00e3o'}
 }
 async function newChat(){
   try{await fetch('/api/clear',{method:'POST'})}catch(e){}
@@ -278,20 +750,38 @@ async function newChat(){
 async function send(ev){
   ev.preventDefault();
   const q=$('q');const text=q.value.trim();if(!text||busy)return;
-  q.value='';$('btn').disabled=true;busy=true;
+  q.value='';q.style.height='auto';$('btn').disabled=true;busy=true;
   add('user',text);
   const t=add('bot typing','digitando...');
   try{
     const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text})});
-    const j=await r.json();
-    t.remove();
-    if(j.ok){add('bot',j.reply||'(resposta vazia)');if(j.model)$('meta').textContent='ultimo modelo: '+j.model}
-    else add('err','Erro: '+(j.error||'falha desconhecida'));
+    const j=await r.json();t.remove();
+    if(j.ok){
+      add('bot',j.reply||'(resposta vazia)');
+      if(j.model)$('meta').textContent='\u00faltimo modelo: '+j.model;
+      if($('pNotif').checked&&document.hidden&&'Notification'in window&&Notification.permission==='granted'){
+        new Notification('Intelig\u00eancia CanalQb',{body:(j.reply||'').slice(0,120)});
+      }
+    }else add('err','Erro: '+(j.error||'falha desconhecida'));
   }catch(e){t.remove();add('err','Falha ao falar com o ESP32: '+e)}
   busy=false;$('btn').disabled=false;q.focus();loadStatus();
 }
-$('q').addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send(e)}});
-loadStatus();setInterval(()=>{if(!busy)loadStatus()},6000);
+$('q').addEventListener('keydown',function(e){
+  const sendEnter=($('pEnter').value||'send')==='send';
+  if(e.key==='Enter'){
+    if(sendEnter&&!e.shiftKey){e.preventDefault();send(e)}
+    else if(!sendEnter&&(e.ctrlKey||e.metaKey)){e.preventDefault();send(e)}
+  }
+});
+$('q').addEventListener('input',function(){this.style.height='auto';this.style.height=Math.min(this.scrollHeight,140)+'px'});
+document.addEventListener('keydown',function(e){
+  if(e.key==='Escape'&&$('mask').classList.contains('on'))closeModal();
+  if((e.ctrlKey||e.metaKey)&&e.key===','){e.preventDefault();openCfg('geral')}
+});
+loadPrefs();loadStatus();
+if(location.search.includes('cfg=1'))openCfg('geral');
+setInterval(()=>{if(!busy)loadStatus()},6000);
 </script>
 </body>
-</html>)HTML";
+</html>
+)HTML";

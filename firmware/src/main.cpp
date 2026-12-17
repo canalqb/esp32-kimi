@@ -8,8 +8,9 @@
 #include <esp_https_server.h>
 #include "wifi_store.h"
 #include "portal_html.h"
-#include "device_html.h"
+#include "setup_html.h"
 #include "agent_html.h"
+#include "prefs_store.h"
 #include "certs.h"
 #include "supabase_ca.h"
 #include "backend_config.h"
@@ -144,6 +145,13 @@ String statusJson() {
   doc["last_model"] = lastUsedModel;
   doc["turns"] = histCount;
   doc["cfg_debug"] = lastConfigDebug;
+  JsonObject drv = doc["drive"].to<JsonObject>();
+  drv["connected"] = driveState.connected;
+  drv["skip"] = driveState.skip;
+  drv["account"] = driveState.account;
+  drv["folder"] = driveState.folder;
+  drv["quota"] = driveState.quota;
+  drv["error"] = driveState.lastError;
   JsonArray mods = doc["models"].to<JsonArray>();
   for (int i = 0; i < availableModelCount; i++) mods.add(availableModels[i]);
   if (portalActive) {
@@ -317,7 +325,7 @@ String callAgent(const String& message) {
   JsonArray msgs = req["messages"].to<JsonArray>();
   JsonObject sys = msgs.add<JsonObject>();
   sys["role"] = "system";
-  sys["content"] = "Voce e o agente da Inteligencia CanalQb. Responda sempre em portugues brasileiro, de forma clara e objetiva.";
+  sys["content"] = buildSystemPrompt();
   for (int i = 0; i < histCount; i++) {
     int idx = (histPos - histCount + i + MAX_TURNS) % MAX_TURNS;
     JsonObject u = msgs.add<JsonObject>();
@@ -407,12 +415,8 @@ void handleRoot() {
 
 void handleConfig() {
   server.sendHeader("Cache-Control", "no-store");
-  if (portalActive) {
-    server.sendHeader("Location", "/", true);
-    server.send(302, "text/plain", "");
-    return;
-  }
-  server.send_P(200, "text/html; charset=utf-8", DEVICE_HTML);
+  server.sendHeader("Location", portalActive ? "/" : "/?cfg=1", true);
+  server.send(302, "text/plain", "");
 }
 
 void handleChat() {
@@ -641,16 +645,241 @@ void handleNotFound() {
 // ---------------------------------------------------------------------------
 // Servidor HTTPS (modo estacao) - biblioteca esp_https_server do SDK
 // ---------------------------------------------------------------------------
+bool readHttpsBody(httpd_req_t* req, char* buf, size_t maxLen) {
+  int total = req->content_len;
+  if (total <= 0 || total >= (int)maxLen) return false;
+  int got = 0;
+  while (got < total) {
+    int ret = httpd_req_recv(req, buf + got, total - got);
+    if (ret == HTTPD_SOCK_ERR_TIMEOUT) continue;
+    if (ret <= 0) return false;
+    got += ret;
+  }
+  buf[got] = 0;
+  return true;
+}
+
+esp_err_t sendHttpsJson(httpd_req_t* req, const String& s) {
+  httpd_resp_set_type(req, "application/json; charset=utf-8");
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  return httpd_resp_send(req, s.c_str(), s.length());
+}
+
+bool refreshDriveFromBackend() {
+  if (!deviceToken.length() && !deviceAuth(false)) {
+    driveState.lastError = "dispositivo nao autenticado no servidor";
+    return false;
+  }
+  String out;
+  int code = 0;
+  bool ok = sbRequest("GET", "/drive-status", "", out, code);
+  if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("GET", "/drive-status", "", out, code);
+  if (!ok) {
+    driveState.lastError = "sem resposta do servidor ao consultar o Drive";
+    return false;
+  }
+  if (code == 404) {
+    driveState.lastError = "endpoint drive-status ainda nao publicado no servidor (HTTP 404)";
+    return false;
+  }
+  JsonDocument doc;
+  if (deserializeJson(doc, out) || code != 200) {
+    driveState.lastError = String("erro do servidor ao consultar Drive (HTTP ") + code + ")";
+    return false;
+  }
+  driveState.connected = doc["connected"] | false;
+  driveState.account   = doc["account"] | "";
+  String fol = doc["folder"] | "";
+  if (fol.length()) driveState.folder = fol;
+  driveState.quota     = doc["quota"] | "";
+  driveState.lastError = "";
+  saveDriveState();
+  return true;
+}
+
 esp_err_t httpsRootHandler(httpd_req_t* req) {
   httpd_resp_set_type(req, "text/html; charset=utf-8");
   httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-  return httpd_resp_send(req, AGENT_HTML, HTTPD_RESP_USE_STRLEN);
+  bool unlocked = (driveState.connected && driveState.folder.length() > 0) || driveState.skip;
+  return httpd_resp_send(req, unlocked ? AGENT_HTML : SETUP_HTML, HTTPD_RESP_USE_STRLEN);
 }
 
 esp_err_t httpsConfigHandler(httpd_req_t* req) {
-  httpd_resp_set_type(req, "text/html; charset=utf-8");
+  httpd_resp_set_status(req, "302 Found");
+  httpd_resp_set_hdr(req, "Location", "/?cfg=1");
   httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-  return httpd_resp_send(req, DEVICE_HTML, HTTPD_RESP_USE_STRLEN);
+  return httpd_resp_send(req, "", 0);
+}
+
+esp_err_t httpsPrefsGetHandler(httpd_req_t* req) {
+  return sendHttpsJson(req, prefsJson());
+}
+
+esp_err_t httpsPrefsPostHandler(httpd_req_t* req) {
+  static char pbuf[4096];
+  if (!readHttpsBody(req, pbuf, sizeof(pbuf))) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido\"}");
+  }
+  JsonDocument doc;
+  if (deserializeJson(doc, pbuf)) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"JSON invalido\"}");
+  }
+  if (doc["lang"].is<const char*>())     userPrefs.lang    = doc["lang"].as<String>();
+  if (doc["enter"].is<const char*>())    userPrefs.enter   = doc["enter"].as<String>();
+  if (doc["v_canal"].is<const char*>())  userPrefs.vCanal  = doc["v_canal"].as<String>().substring(0, 80);
+  if (doc["v_pag"].is<const char*>())    userPrefs.vPag    = doc["v_pag"].as<String>().substring(0, 80);
+  if (doc["v_dom"].is<const char*>())    userPrefs.vDom    = doc["v_dom"].as<String>().substring(0, 140);
+  if (doc["v_nicho"].is<const char*>())  userPrefs.vNicho  = doc["v_nicho"].as<String>().substring(0, 200);
+  if (doc["v_yt"].is<const char*>())     userPrefs.vYt     = doc["v_yt"].as<String>().substring(0, 160);
+  if (doc["v_extra"].is<const char*>())  userPrefs.vExtra  = doc["v_extra"].as<String>().substring(0, 600);
+  if (doc["theme"].is<const char*>())    userPrefs.theme   = doc["theme"].as<String>();
+  if (doc["accent"].is<const char*>())   userPrefs.accent  = doc["accent"].as<String>().substring(0, 16);
+  if (doc["bg"].is<const char*>())       userPrefs.bg      = doc["bg"].as<String>().substring(0, 16);
+  if (doc["fg"].is<const char*>())       userPrefs.fg      = doc["fg"].as<String>().substring(0, 16);
+  if (doc["font"].is<int>()) {
+    int f = doc["font"].as<int>();
+    if (f >= 12 && f <= 20) userPrefs.font = f;
+  }
+  if (doc["rm"].is<bool>())              userPrefs.rm      = doc["rm"].as<bool>();
+  if (doc["notif"].is<bool>())           userPrefs.notif   = doc["notif"].as<bool>();
+  if (doc["tone"].is<const char*>())     userPrefs.tone    = doc["tone"].as<String>();
+  if (doc["emoji"].is<const char*>())    userPrefs.emoji   = doc["emoji"].as<String>();
+  if (doc["instr"].is<const char*>())    userPrefs.instr   = doc["instr"].as<String>().substring(0, 600);
+  if (doc["ext_url"].is<const char*>())  userPrefs.extUrl  = doc["ext_url"].as<String>().substring(0, 160);
+  if (doc["ext_mode"].is<const char*>()) userPrefs.extMode = doc["ext_mode"].as<String>().substring(0, 32);
+  saveUserPrefs();
+  return sendHttpsJson(req, prefsJson());
+}
+
+esp_err_t httpsTokenPostHandler(httpd_req_t* req) {
+  static char tbuf[1024];
+  if (!readHttpsBody(req, tbuf, sizeof(tbuf))) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido\"}");
+  }
+  JsonDocument doc;
+  if (deserializeJson(doc, tbuf)) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"JSON invalido\"}");
+  }
+  String act = doc["action"] | "";
+  if (act == "add") {
+    if (tokenCount >= MAX_TOKENS) {
+      return sendHttpsJson(req, "{\"ok\":false,\"error\":\"limite de 8 itens na NVS local\"}");
+    }
+    String nm = doc["name"] | ""; nm.trim();
+    String lk = doc["link"] | ""; lk.trim();
+    String vl = doc["value"] | ""; vl.trim();
+    if (!nm.length() || !vl.length()) {
+      return sendHttpsJson(req, "{\"ok\":false,\"error\":\"nome e valor sao obrigatorios\"}");
+    }
+    tokenItems[tokenCount].name  = nm.substring(0, 60);
+    tokenItems[tokenCount].link  = lk.substring(0, 160);
+    tokenItems[tokenCount].value = vl.substring(0, 200);
+    tokenCount++;
+    saveTokens();
+  } else if (act == "del") {
+    int idx = doc["index"] | -1;
+    if (idx >= 0 && idx < tokenCount) {
+      for (int i = idx; i < tokenCount - 1; i++) tokenItems[i] = tokenItems[i + 1];
+      tokenCount--;
+      saveTokens();
+    }
+  } else {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"acao invalida\"}");
+  }
+  JsonDocument r;
+  r["ok"] = true;
+  appendTokensJson(r["tokens"].to<JsonArray>());
+  String out;
+  serializeJson(r, out);
+  return sendHttpsJson(req, out);
+}
+
+esp_err_t httpsDriveGetHandler(httpd_req_t* req) {
+  JsonDocument doc;
+  JsonObject d = doc["drive"].to<JsonObject>();
+  d["connected"] = driveState.connected;
+  d["skip"]      = driveState.skip;
+  d["account"]   = driveState.account;
+  d["folder"]    = driveState.folder;
+  d["quota"]     = driveState.quota;
+  d["error"]     = driveState.lastError;
+  JsonObject s = doc["status"].to<JsonObject>();
+  s["ssid"] = WiFi.SSID();
+  s["ip"]   = WiFi.localIP().toString();
+  s["fw"]   = fwVersion();
+  s["backend"] = backendReady ? "ready" : "offline";
+  String out;
+  serializeJson(doc, out);
+  return sendHttpsJson(req, out);
+}
+
+esp_err_t httpsDrivePostHandler(httpd_req_t* req) {
+  static char dbuf[1024];
+  if (!readHttpsBody(req, dbuf, sizeof(dbuf))) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido\"}");
+  }
+  JsonDocument doc;
+  if (deserializeJson(doc, dbuf)) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"JSON invalido\"}");
+  }
+  if (doc["skip"].is<bool>()) {
+    driveState.skip = doc["skip"].as<bool>();
+    saveDriveState();
+    return sendHttpsJson(req, driveState.skip ? "{\"ok\":true,\"skip\":true}" : "{\"ok\":true,\"skip\":false}");
+  }
+  if (doc["folder"].is<const char*>()) {
+    String fol = extractFolderId(doc["folder"].as<String>());
+    if (!fol.length()) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"pasta invalida\"}");
+    driveState.folder = fol.substring(0, 120);
+    saveDriveState();
+    JsonDocument r;
+    r["ok"] = true;
+    r["folder"] = driveState.folder;
+    String out; serializeJson(r, out);
+    return sendHttpsJson(req, out);
+  }
+  String act = doc["action"] | "";
+  if (act == "start") {
+    if (!deviceToken.length() && !deviceAuth(false)) {
+      driveState.lastError = "dispositivo nao autenticado no servidor";
+      return sendHttpsJson(req, "{\"ok\":false,\"error\":\"dispositivo nao autenticado no servidor\"}");
+    }
+    String out; int code = 0;
+    bool ok = sbRequest("POST", "/drive-oauth-start", "{}", out, code);
+    if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/drive-oauth-start", "{}", out, code);
+    if (!ok) {
+      driveState.lastError = "sem resposta do servidor ao iniciar OAuth";
+      return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
+    }
+    if (code == 404) {
+      driveState.lastError = "Edge Function drive-oauth-start ainda nao publicada no servidor (HTTP 404)";
+      return sendHttpsJson(req, "{\"ok\":false,\"error\":\"Edge Function drive-oauth-start ainda nao publicada no servidor (HTTP 404)\"}");
+    }
+    JsonDocument sr;
+    if (deserializeJson(sr, out) || code != 200 || !(sr["auth_url"].is<const char*>())) {
+      String err = sr["error"].is<const char*>() ? sr["error"].as<String>() : (String("HTTP ") + code);
+      driveState.lastError = err;
+      JsonDocument r; r["ok"] = false; r["error"] = err;
+      String resp; serializeJson(r, resp);
+      return sendHttpsJson(req, resp);
+    }
+    driveState.lastError = "";
+    JsonDocument r; r["ok"] = true; r["auth_url"] = sr["auth_url"].as<String>();
+    String resp; serializeJson(r, resp);
+    return sendHttpsJson(req, resp);
+  }
+  if (act == "check") {
+    bool ok = refreshDriveFromBackend();
+    JsonDocument r;
+    r["ok"] = ok;
+    r["connected"] = driveState.connected;
+    r["account"] = driveState.account;
+    r["folder"] = driveState.folder;
+    if (!ok) r["error"] = driveState.lastError;
+    String resp; serializeJson(r, resp);
+    return sendHttpsJson(req, resp);
+  }
+  return sendHttpsJson(req, "{\"ok\":false,\"error\":\"acao invalida\"}");
 }
 
 esp_err_t httpsResetHandler(httpd_req_t* req) {
@@ -790,7 +1019,7 @@ void startStationWeb() {
   conf.servercert_len = strlen(DEVICE_CERT_PEM) + 1;
   conf.prvtkey_pem = (const uint8_t*)DEVICE_KEY_PEM;
   conf.prvtkey_len = strlen(DEVICE_KEY_PEM) + 1;
-  conf.httpd.max_uri_handlers = 8;
+  conf.httpd.max_uri_handlers = 16;
   conf.httpd.stack_size = 32768;
   // Descarta sockets antigos (polls de /api/status) em vez de enfileirar
   // atras de uma resposta longa do agente.
@@ -832,6 +1061,16 @@ void startStationWeb() {
     mdl.method = HTTP_POST;
     mdl.handler = httpsModelHandler;
     httpd_register_uri_handler(httpsServer, &mdl);
+    httpd_uri_t pget = {}; pget.uri = "/api/prefs"; pget.method = HTTP_GET; pget.handler = httpsPrefsGetHandler;
+    httpd_register_uri_handler(httpsServer, &pget);
+    httpd_uri_t ppost = {}; ppost.uri = "/api/prefs"; ppost.method = HTTP_POST; ppost.handler = httpsPrefsPostHandler;
+    httpd_register_uri_handler(httpsServer, &ppost);
+    httpd_uri_t dget = {}; dget.uri = "/api/drive"; dget.method = HTTP_GET; dget.handler = httpsDriveGetHandler;
+    httpd_register_uri_handler(httpsServer, &dget);
+    httpd_uri_t dpost = {}; dpost.uri = "/api/drive"; dpost.method = HTTP_POST; dpost.handler = httpsDrivePostHandler;
+    httpd_register_uri_handler(httpsServer, &dpost);
+    httpd_uri_t tpost = {}; tpost.uri = "/api/token"; tpost.method = HTTP_POST; tpost.handler = httpsTokenPostHandler;
+    httpd_register_uri_handler(httpsServer, &tpost);
     Serial.printf("[WEB] HTTPS ativo na porta 443 (https://%s/)\n", WiFi.localIP().toString().c_str());
     stationWebStarted = true;
   } else {
@@ -950,6 +1189,7 @@ void setup() {
   pinMode(RESET_PIN, INPUT_PULLUP);
   registerRoutes();
   bootMillis = millis();
+  loadUserPrefs();
 
   bool hasProfile = loadProfile(profile);
   if (hasProfile) {

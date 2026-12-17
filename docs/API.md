@@ -89,3 +89,21 @@ Todas as chamadas exigem o header `apikey` (anon key). As autenticadas exigem `A
 `POST { uptime?, rssi?, ssid?, ip?, logs?: [{ level, message }] }` - autenticada pelo token do dispositivo. Atualiza `devices.last_seen` e insere até 20 logs em `esp32.device_logs` com metadados de rede. O firmware envia a cada 5 minutos.
 
 `ai-router` responde com `provider`, `model` e `attempts` quando ha fallback. Se o modelo preferido falhar com 503/429/timeout, o proximo da cadeia e tentado automaticamente; modelos que falharam ficam em cooldown por 3 minutos. A chave DeepSeek direta informada em 16/12/2026 foi registrada como secret `DEEPSEEK_API_KEY`, mas a API oficial respondeu 401 (chave invalida) — o DeepSeek funciona via TokenRouter (`deepseek/deepseek-v4.1-flash-1017-free`).
+
+### Novos endpoints no firmware 0.2.0 (HTTPS na porta 443)
+
+- `GET /` — serve o **gate do Google Drive** (`setup_html.h`) enquanto Drive nao estiver conectado (e `skip=false`); apos conectar ou ativar modo limitado, serve a pagina do agente (`agent_html.h`) com modal de configuracoes.
+- `GET /config` — redireciona `302` para `/?cfg=1` (abre o modal de configuracoes).
+- `GET /api/prefs` — retorna preferencias salvas na NVS (`lang`, `enter`, variaveis do prompt mestre, tema/cores/fonte, notificacoes, tom, emoji, instrucoes, acesso externo e lista de tokens mascarados).
+- `POST /api/prefs` — grava preferencias na NVS (`prefs`) e devolve o objeto atualizado.
+- `GET /api/drive` — retorna estado do Google Drive (`connected`, `skip`, `account`, `folder`, `quota`, `error`) + resumo de rede/firmware.
+- `POST /api/drive` — aceita `{"skip": true|false}`, `{"folder": "<url ou id>"}`, `{"action": "start"}` (chama `drive-oauth-start` no Supabase) ou `{"action": "check"}` (chama `drive-status`).
+- `POST /api/token` — `{"action": "add", "name", "link", "value"}` ou `{"action": "del", "index"}`; grava na NVS (`toks`) e retorna apenas os valores mascarados.
+
+### Edge Functions do Google Drive (codigo pronto em `supabase/functions/`, pendente deploy)
+
+| Funcao | Metodo | Descricao |
+|---|---|---|
+| `drive-oauth-start` | POST (Bearer token) | Gera `state` em `esp32.drive_oauth_states` e retorna `auth_url` do Google OAuth (`drive.file`, `openid`, `email`, `profile`, `access_type=offline`, `prompt=consent`). |
+| `drive-oauth-callback` | GET (Google redirect) | Troca `code` por tokens, grava em `esp32.drive_connections` e exibe pagina de confirmacao. |
+| `drive-status` | GET (Bearer token) | Atualiza `access_token` via `refresh_token` se necessario, consulta `storageQuota` no Drive e retorna `{ok, connected, account, folder, scope, quota}`. |
