@@ -95,6 +95,13 @@ Deno.serve(async (req) => {
   if (tok.refresh_token) payload.refresh_token = tok.refresh_token;
 
   await db.from('drive_connections').upsert(payload, { onConflict: 'device_id,client_id' });
+  // Primeiro e-mail Google conectado neste ESP32 torna-se o administrador
+  if (email) {
+    const { data: dev } = await db.from('devices').select('admin_email').eq('id', st.device_id).maybeSingle();
+    if (dev && !dev.admin_email) {
+      await db.from('devices').update({ admin_email: email }).eq('id', st.device_id);
+    }
+  }
   const found = await discoverExistingDriveFolder(st.device_id, cid);
   await log(st.device_id, 'info', 'Google Drive autorizado', {
     email,

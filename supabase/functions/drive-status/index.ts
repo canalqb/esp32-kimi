@@ -10,10 +10,10 @@ function fmtBytes(n: number) {
   return `${v.toFixed(v >= 10 || i === 0 ? 0 : 1)} ${u[i]}`;
 }
 
-async function buildStatus(deviceId: string, clientId: string, withConfig = false) {
+async function buildStatus(deviceId: string, adminEmail: string, clientId: string, withConfig = false) {
   const drv = await getDriveAuth(deviceId, clientId);
   if (!drv) {
-    return { ok: true, client_id: clientId, connected: false, account: '', folder: '', quota: '' };
+    return { ok: true, client_id: clientId, connected: false, is_admin: false, account: '', folder: '', quota: '' };
   }
 
   let quota = '';
@@ -43,10 +43,15 @@ async function buildStatus(deviceId: string, clientId: string, withConfig = fals
     config = await readDriveJsonFile(drv.access, cfgFolderId, 'config_geral.json');
   }
 
+  const acc = String(drv.conn.account_email || '').toLowerCase();
+  const adm = String(adminEmail || '').toLowerCase();
+  const isAdmin = !!acc && !!adm && acc === adm;
+
   return {
     ok: true,
     client_id: clientId,
     connected: true,
+    is_admin: isAdmin,
     account: drv.conn.account_email || '',
     folder,
     folder_url: folder ? `https://drive.google.com/drive/folders/${folder}` : '',
@@ -62,12 +67,13 @@ Deno.serve(async (req) => {
   const auth = await authDevice(req);
   if ('error' in auth) return json({ ok: false, error: auth.error }, auth.status);
   const deviceId = auth.device.id;
+  const adminEmail = String(auth.device.admin_email || '');
 
   if (req.method === 'GET') {
     const u = new URL(req.url);
     const cid = cleanClientId(u.searchParams.get('cid') || req.headers.get('x-client-id'));
     const withCfg = u.searchParams.get('config') === '1';
-    return json(await buildStatus(deviceId, cid, withCfg));
+    return json(await buildStatus(deviceId, adminEmail, cid, withCfg));
   }
 
   if (req.method !== 'POST') return json({ ok: false, error: 'metodo nao suportado' }, 405);
@@ -78,13 +84,21 @@ Deno.serve(async (req) => {
   const cid = cleanClientId(body.client_id || req.headers.get('x-client-id'));
 
   if (action === 'check') {
-    return json(await buildStatus(deviceId, cid, body.with_config !== false));
+    return json(await buildStatus(deviceId, adminEmail, cid, body.with_config !== false));
+  }
+
+  if (action === 'verify_admin') {
+    const drv = await getDriveAuth(deviceId, cid);
+    const acc = String(drv?.conn?.account_email || '').toLowerCase();
+    const adm = adminEmail.toLowerCase();
+    const isAdmin = !!acc && !!adm && acc === adm;
+    return json({ ok: true, is_admin: isAdmin });
   }
 
   if (action === 'disconnect') {
     await db.from('drive_connections').delete().eq('device_id', deviceId).eq('client_id', cid);
     await log(deviceId, 'info', 'Google Drive desconectado neste computador', { client_id: cid });
-    return json({ ok: true, connected: false, client_id: cid });
+    return json({ ok: true, connected: false, is_admin: false, client_id: cid });
   }
 
   if (action === 'setup_folder') {
@@ -92,7 +106,7 @@ Deno.serve(async (req) => {
     const res = await ensureDriveStructure(deviceId, cid, folderId);
     if (!res.ok) return json({ ok: false, error: res.error }, 400);
     await log(deviceId, 'info', 'Estrutura CanalQb_AI criada/validada no Drive', { client_id: cid, root: res.folder_id });
-    const st = await buildStatus(deviceId, cid, true);
+    const st = await buildStatus(deviceId, adminEmail, cid, true);
     return json({ ...st, note: res.note });
   }
 
@@ -114,10 +128,14 @@ Deno.serve(async (req) => {
   }
 
   if (action === 'save_cloudflare') {
-    const st = await ensureDriveStructure(deviceId, cid);
-    if (!st.ok) return json({ ok: false, error: `Google Drive obrigatorio: ${st.error}` }, 400);
     const drv = await getDriveAuth(deviceId, cid);
     if (!drv) return json({ ok: false, error: 'Google Drive nao conectado' }, 400);
+    const acc = String(drv.conn.account_email || '').toLowerCase();
+    if (!adminEmail || acc !== adminEmail.toLowerCase()) {
+      return json({ ok: false, error: 'Acesso restrito ao administrador do dispositivo' }, 403);
+    }
+    const st = await ensureDriveStructure(deviceId, cid);
+    if (!st.ok) return json({ ok: false, error: `Google Drive obrigatorio: ${st.error}` }, 400);
     const tid = String(body.tunnel_id || '').trim();
     const payload = {
       atualizado_em: new Date().toISOString(),

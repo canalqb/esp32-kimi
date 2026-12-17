@@ -900,12 +900,34 @@ esp_err_t httpsSessionsPostHandler(httpd_req_t* req) {
 }
 
 esp_err_t httpsResetHandler(httpd_req_t* req) {
-  httpd_resp_set_type(req, "application/json; charset=utf-8");
-  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-  httpd_resp_sendstr(req, "{\"ok\":true}");
+  static char rbuf[512];
+  String cid = "";
+  if (readHttpsBody(req, rbuf, sizeof(rbuf))) {
+    JsonDocument doc;
+    if (!deserializeJson(doc, rbuf)) cid = doc["client_id"] | "";
+  }
+  if (!cid.length()) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"Acesso restrito ao administrador do dispositivo\"}");
+  }
+  if (!deviceToken.length() && !deviceAuth(false)) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"dispositivo nao autenticado\"}");
+  }
+  JsonDocument vreq;
+  vreq["action"] = "verify_admin";
+  vreq["client_id"] = cid;
+  String vbody, vout; serializeJson(vreq, vbody);
+  int code = 0;
+  bool ok = sbRequest("POST", "/drive-status", vbody, vout, code);
+  if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/drive-status", vbody, vout, code);
+  JsonDocument vres;
+  bool isAdmin = ok && code == 200 && !deserializeJson(vres, vout) && (vres["is_admin"] | false);
+  if (!isAdmin) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"Acesso restrito ao administrador do dispositivo\"}");
+  }
+  sendHttpsJson(req, "{\"ok\":true}");
   vTaskDelay(pdMS_TO_TICKS(300));
   store.clear();
-  Serial.println("[WIFI] Credenciais apagadas via HTTPS. Reiniciando...");
+  Serial.println("[WIFI] Credenciais apagadas pelo administrador via HTTPS. Reiniciando...");
   ESP.restart();
   return ESP_OK;
 }
