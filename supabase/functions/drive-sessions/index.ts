@@ -67,6 +67,38 @@ async function listProjects(access: string, projectsFolderId: string) {
   }));
 }
 
+async function listLibrary(access: string, libFolderId: string) {
+  const q = encodeURIComponent(`'${libFolderId}' in parents and trashed = false`);
+  const url = `https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime%20desc&pageSize=40&fields=files(id,name,mimeType,modifiedTime,size,webViewLink)`;
+  const r = await fetch(url, { headers: { Authorization: `Bearer ${access}` } });
+  if (!r.ok) return [];
+  const j = await r.json();
+  return (j.files || []).map((f: any) => ({
+    id: f.id,
+    name: String(f.name || 'arquivo'),
+    mime: String(f.mimeType || 'application/octet-stream'),
+    size: Number(f.size || 0),
+    updated_at: f.modifiedTime || '',
+    url: f.webViewLink || `https://drive.google.com/file/d/${f.id}/view`,
+  }));
+}
+
+async function uploadLibraryFile(access: string, parentId: string, filename: string, content: string, mimeType = 'text/plain') {
+  const boundary = 'canalqb_lib_7c2f9a';
+  const meta = JSON.stringify({ name: filename, parents: [parentId], mimeType });
+  const body =
+    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n` +
+    `--${boundary}\r\nContent-Type: ${mimeType}; charset=UTF-8\r\n\r\n${content}\r\n` +
+    `--${boundary}--`;
+  const r = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,modifiedTime,size,webViewLink', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${access}`, 'Content-Type': `multipart/related; boundary=${boundary}` },
+    body,
+  });
+  if (!r.ok) return null;
+  return await r.json();
+}
+
 async function readTextFile(access: string, fileId: string) {
   const r = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
     headers: { Authorization: `Bearer ${access}` },
@@ -119,6 +151,69 @@ Deno.serve(async (req) => {
   if (!st.ok) return json({ ok: false, error: `Google Drive obrigatorio: ${st.error}` }, 400);
   const drv = await getDriveAuth(deviceId, cid);
   if (!drv) return json({ ok: false, error: 'Google Drive nao conectado' }, 400);
+
+  if (action === 'list_library') {
+    const libFolder = await ensureSubfolder(drv.access, st.folder_id, 'biblioteca');
+    if (!libFolder) return json({ ok: false, error: 'falha ao acessar CanalQb_AI/biblioteca' }, 502);
+    const files = await listLibrary(drv.access, libFolder);
+    return json({ ok: true, folder_id: libFolder, folder_url: `https://drive.google.com/drive/folders/${libFolder}`, files });
+  }
+
+  if (action === 'upload_library') {
+    const fname = String(body.name || '').trim().slice(0, 120);
+    const content = String(body.content || '');
+    const mime = String(body.mime || 'text/plain').slice(0, 80);
+    if (!fname) return json({ ok: false, error: 'nome do arquivo obrigatorio' }, 400);
+    const libFolder = await ensureSubfolder(drv.access, st.folder_id, 'biblioteca');
+    if (!libFolder) return json({ ok: false, error: 'falha ao acessar CanalQb_AI/biblioteca' }, 502);
+    const up = await uploadLibraryFile(drv.access, libFolder, fname, content, mime);
+    if (!up?.id) return json({ ok: false, error: 'falha ao enviar arquivo para o Drive' }, 502);
+    const files = await listLibrary(drv.access, libFolder);
+    return json({ ok: true, file: up, files, folder_url: `https://drive.google.com/drive/folders/${libFolder}` });
+  }
+
+  if (action === 'delete_library') {
+    const fid = String(body.file_id || '').trim();
+    if (!fid) return json({ ok: false, error: 'file_id obrigatorio' }, 400);
+    await fetch(`https://www.googleapis.com/drive/v3/files/${fid}`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${drv.access}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ trashed: true }),
+    });
+    const libFolder = await ensureSubfolder(drv.access, st.folder_id, 'biblioteca');
+    const files = libFolder ? await listLibrary(drv.access, libFolder) : [];
+    return json({ ok: true, files });
+  }
+
+  if (action === 'archive_all') {
+    const sessFolder = await ensureSubfolder(drv.access, st.folder_id, 'sessoes');
+    if (!sessFolder) return json({ ok: false, error: 'falha ao acessar sessoes' }, 502);
+    const archFolder = await ensureSubfolder(drv.access, sessFolder, 'arquivados');
+    if (!archFolder) return json({ ok: false, error: 'falha ao criar pasta arquivados' }, 502);
+    const cur = await listSessions(drv.access, sessFolder);
+    await Promise.all(cur.map((s: any) =>
+      fetch(`https://www.googleapis.com/drive/v3/files/${s.id}?addParents=${archFolder}&removeParents=${sessFolder}`, {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${drv.access}`, 'Content-Type': 'application/json' },
+        body: '{}',
+      })
+    ));
+    return json({ ok: true, moved: cur.length, sessions: [] });
+  }
+
+  if (action === 'delete_all') {
+    const sessFolder = await ensureSubfolder(drv.access, st.folder_id, 'sessoes');
+    if (!sessFolder) return json({ ok: false, error: 'falha ao acessar sessoes' }, 502);
+    const cur = await listSessions(drv.access, sessFolder);
+    await Promise.all(cur.map((s: any) =>
+      fetch(`https://www.googleapis.com/drive/v3/files/${s.id}`, {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${drv.access}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ trashed: true }),
+      })
+    ));
+    return json({ ok: true, deleted: cur.length, sessions: [] });
+  }
 
   if (action === 'list_all') {
     const [sessFolder, projFolder] = await Promise.all([

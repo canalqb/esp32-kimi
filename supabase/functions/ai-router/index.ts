@@ -16,9 +16,9 @@ const KEY_ENV: Record<string, string> = {
 
 // Fallbacks rapidos e confiaveis (tentados logo apos o modelo escolhido pelo usuario).
 const FAST_FALLBACKS = [
-  { provider: 'tokenrouter', model: 'deepseek/deepseek-v4.1-flash-1017-free' },
   { provider: 'gemini', model: 'gemini-2.5-flash' },
   { provider: 'deepseek', model: 'deepseek-chat' },
+  { provider: 'tokenrouter', model: 'deepseek/deepseek-v4.1-flash-1017-free' },
 ];
 
 // Cadeia secundaria (NVIDIA NIM e demais modelos do catalogo).
@@ -34,10 +34,10 @@ const CHAIN = [
   'stepfun-ai/step-5-preview',
 ];
 
-const PRIMARY_TIMEOUT_MS = 24000;   // modelo escolhido pelo usuario (gera scripts longos)
-const FALLBACK_TIMEOUT_MS = 14000;  // cada fallback subsequente
-const TOTAL_BUDGET_MS = 46000;      // limite total garantido abaixo dos 65s do ESP32
-const COOLDOWN_MS = 180000;         // 3 min sem tentar um modelo que falhou
+const PRIMARY_TIMEOUT_MS = 12000;   // modelo escolhido pelo usuario (cai rapido se travar)
+const FALLBACK_TIMEOUT_MS = 10000;  // cada fallback subsequente
+const TOTAL_BUDGET_MS = 34000;      // limite total bem abaixo dos 65s do ESP32/Caddy
+const COOLDOWN_MS = 300000;         // 5 min sem tentar um modelo que falhou
 
 const downUntil = new Map<string, number>();
 

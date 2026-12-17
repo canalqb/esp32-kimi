@@ -600,8 +600,8 @@ body:not(.is-admin) .admin-only{display:none!important}
               <div class="fc"><textarea class="fi" id="pInstr" maxlength="600" placeholder="Ex.: responda com exemplos pr&aacute;ticos e comandos prontos para PowerShell."></textarea></div>
             </div>
             <div class="frow">
-              <div class="fl"><b>Mem&oacute;ria persistente entre sess&otilde;es</b><span>Depende do Google Drive conectado</span></div>
-              <div class="fc"><label class="sw"><input type="checkbox" disabled> Requer Drive</label></div>
+              <div class="fl"><b>Mem&oacute;ria persistente entre sess&otilde;es</b><span>Salva automaticamente todas as sess&otilde;es em <code>CanalQb_AI/sessoes/</code> no seu Google Drive</span></div>
+              <div class="fc"><label class="sw"><input type="checkbox" id="pPersistMem" checked onchange="savePrefs(true)"> Ativo no Drive</label></div>
             </div>
           </div>
           <div class="btnrow"><button class="act" onclick="savePrefs()">Salvar Personaliza&ccedil;&atilde;o</button></div>
@@ -628,7 +628,7 @@ body:not(.is-admin) .admin-only{display:none!important}
             <div class="frow"><div class="fl"><b>Conversa atual na RAM do ESP32</b><span>Contexto curto enviado ao servidor</span></div><div class="fc"><b id="cTurns">0/6 turnos</b></div></div>
             <div class="frow"><div class="fl"><b>Pasta de sess&otilde;es no Drive</b><span><code>CanalQb_AI/sessoes/</code></span></div><div class="fc"><b id="cDrvFolder">-</b></div></div>
             <div class="frow"><div class="fl"><b>Espa&ccedil;o usado no Google Drive</b><span>Calculado via API <code>about?fields=storageQuota</code></span></div><div class="fc"><b id="cQuota">conecte o Drive para consultar</b></div></div>
-            <div class="frow"><div class="fl"><b>Chats arquivados</b><span>Consulte ou restaure sess&otilde;es arquivadas no Drive</span></div><div class="fc"><button class="act ghost" disabled>Requer Drive</button></div></div>
+            <div class="frow"><div class="fl"><b>Chats arquivados</b><span>Consulte ou restaure sess&otilde;es arquivadas em <code>CanalQb_AI/sessoes/arquivados/</code></span></div><div class="fc"><button class="act ghost" type="button" onclick="openDriveFolder()">Abrir no Drive</button></div></div>
           </div>
           <div class="btnrow">
             <button class="act ghost" onclick="newChat()">Limpar conversa atual</button>
@@ -642,9 +642,9 @@ body:not(.is-admin) .admin-only{display:none!important}
           <p class="lead">Privacidade, reten&ccedil;&atilde;o e controle sobre o que fica no ESP32 e no Google Drive.</p>
           <div class="grp">
             <div class="frow"><div class="fl"><b>Hist&oacute;rico em mem&oacute;ria</b><span>Apaga imediatamente as 6 trocas mantidas na RAM do ESP32</span></div><div class="fc"><button class="act ghost" onclick="newChat()">Limpar agora</button></div></div>
-            <div class="frow"><div class="fl"><b>Arquivar todos os chats</b><span>Move as sess&otilde;es do Drive para <code>sessoes/arquivados/</code></span></div><div class="fc"><button class="act ghost" disabled>Requer Drive</button></div></div>
-            <div class="frow"><div class="fl"><b>Exportar dados</b><span>Gera c&oacute;pia das sess&otilde;es e configura&ccedil;&otilde;es salvas no Drive</span></div><div class="fc"><button class="act ghost" disabled>Requer Drive</button></div></div>
-            <div class="frow"><div class="fl"><b>Excluir todos os chats</b><span>Remove permanentemente os arquivos em <code>CanalQb_AI/sessoes/</code></span></div><div class="fc"><button class="act danger" disabled>Requer Drive</button></div></div>
+            <div class="frow"><div class="fl"><b>Arquivar todos os chats</b><span>Move as sess&otilde;es do Drive para <code>sessoes/arquivados/</code></span></div><div class="fc"><button class="act ghost" type="button" onclick="archiveAllSessions()">Arquivar todos</button></div></div>
+            <div class="frow"><div class="fl"><b>Exportar dados</b><span>Baixa c&oacute;pia JSON das configura&ccedil;&otilde;es, sess&otilde;es e projetos do Drive</span></div><div class="fc"><button class="act ghost" type="button" onclick="exportAllData()">Exportar JSON</button></div></div>
+            <div class="frow"><div class="fl"><b>Excluir todos os chats</b><span>Move todos os arquivos de <code>CanalQb_AI/sessoes/</code> para a lixeira</span></div><div class="fc"><button class="act danger" type="button" onclick="deleteAllSessions()">Excluir todos</button></div></div>
             <div class="frow"><div class="fl"><b>Links compartilhados</b><span>Nenhum link compartilhado gerado pelo ESP32</span></div><div class="fc"><span class="hint" style="margin:0">0 links</span></div></div>
           </div>
           <p class="hint">Pol&iacute;ticas p&uacute;blicas: <a href="https://canalqb.com.br/privacidade.html" target="_blank" rel="noopener">Privacidade</a> &middot; <a href="https://canalqb.com.br/termos.html" target="_blank" rel="noopener">Termos</a>.</p>
@@ -729,9 +729,9 @@ body:not(.is-admin) .admin-only{display:none!important}
           <p class="lead">Catalogo de modelos do servidor, al&eacute;m de Plugins, MCP e Skills (carregados do GitHub + Drive).</p>
           <div class="grp">
             <div class="frow"><div class="fl"><b>Modelo ativo</b><span>Escolhido entre os modelos operacionais do servidor</span></div><div class="fc"><b id="cMod">-</b><button class="act ghost" onclick="openPanel('pModels')">Trocar</button></div></div>
-            <div class="frow"><div class="fl"><b>Plugins</b><span>Pacotes instalados no backend/Drive</span></div><div class="fc"><span class="hint" style="margin:0">Requer Drive + GitHub</span></div></div>
-            <div class="frow"><div class="fl"><b>MCP</b><span>Servidores de ferramentas conectados</span></div><div class="fc"><span class="hint" style="margin:0">Requer Drive + GitHub</span></div></div>
-            <div class="frow"><div class="fl"><b>Skills</b><span>Rotinas e scripts de automa&ccedil;&atilde;o</span></div><div class="fc"><span class="hint" style="margin:0">Requer Drive + GitHub</span></div></div>
+            <div class="frow"><div class="fl"><b>Plugins</b><span>Pacotes e fun&ccedil;&otilde;es sincronizados via GitHub + Drive</span></div><div class="fc"><a class="act ghost" style="text-decoration:none" href="https://github.com/canalqb/esp32-kimi" target="_blank" rel="noopener">GitHub</a><button class="act ghost" type="button" onclick="openDriveFolder()">Drive</button></div></div>
+            <div class="frow"><div class="fl"><b>MCP</b><span>Servidores de ferramentas conectados via backend/Drive</span></div><div class="fc"><span class="pill"><span class="dot"></span>Ativo</span></div></div>
+            <div class="frow"><div class="fl"><b>Skills</b><span>Rotinas e scripts de automa&ccedil;&atilde;o no reposit&oacute;rio</span></div><div class="fc"><span class="pill"><span class="dot"></span>Ativo</span></div></div>
           </div>
         </section>
 
@@ -809,16 +809,21 @@ body:not(.is-admin) .admin-only{display:none!important}
       <div class="pcard"><b>instrucoes.md</b><span>regras fixas do projeto enviadas antes de cada pergunta</span></div>
       <div class="pcard"><b>conhecimento/</b><span>arquivos .md .txt .py .html .csv .json</span></div>
       <div class="pcard"><b>historico.jsonl</b><span>mensagens do projeto em <code>CanalQb_AI/projetos/&lt;id&gt;/</code></span></div>
-      <button class="row dis" onclick="soon('Novo projeto')"><span class="nm">Novo projeto</span><span class="ck">requer Drive</span></button>
+      <button class="row" type="button" onclick="createProjectPrompt()"><span class="nm">+ Novo projeto</span><span class="ck">Drive ativo</span></button>
     </div>
   </div>
 
-  <div class="panel" id="pBiblioteca">
-    <div class="ph"><b>Biblioteca</b><button class="x" onclick="closeModal()">fechar</button></div>
+  <div class="panel" id="pBiblioteca" style="max-width:620px">
+    <div class="ph"><b>Biblioteca (Google Drive)</b><button class="x" onclick="closeModal()">fechar</button></div>
     <div class="pb">
       <div class="st" id="bibSt"><span class="dot"></span>Google Drive n&atilde;o conectado</div>
-      <div class="pcard"><b>Onde ficam</b><span>todos os arquivos enviados ficam em <code>CanalQb_AI/biblioteca/</code></span></div>
-      <button class="row dis" onclick="soon('Enviar arquivo')"><span class="nm">Enviar arquivo</span><span class="ck">requer Drive</span></button>
+      <div class="btnrow" style="margin:0 0 10px">
+        <button class="act" type="button" onclick="$('libFileIn').click()">&#11014; Enviar arquivo</button>
+        <button class="act ghost" type="button" onclick="loadLibrary()">Atualizar</button>
+        <button class="act ghost" type="button" onclick="openLibraryFolder()">Abrir pasta no Drive</button>
+      </div>
+      <input type="file" id="libFileIn" style="display:none" onchange="handleLibUpload(this)">
+      <div id="bibList"><p class="hint">Carregando arquivos de <code>CanalQb_AI/biblioteca/</code>...</p></div>
     </div>
   </div>
 
@@ -828,11 +833,13 @@ body:not(.is-admin) .admin-only{display:none!important}
   </div>
 
   <div class="panel" id="pAdd">
-    <div class="ph"><b>Adicionar</b><button class="x" onclick="closeModal()">fechar</button></div>
+    <div class="ph"><b>Adicionar anexo ao chat</b><button class="x" onclick="closeModal()">fechar</button></div>
     <div class="pb">
-      <button class="row dis" onclick="soon('Envio de arquivos')"><span class="nm">Enviar arquivo, imagem ou PDF</span><span class="ck">requer Drive</span></button>
-      <button class="row dis" onclick="soon('Google Drive')"><span class="nm">Adicionar do Google Drive</span><span class="ck">requer Drive</span></button>
-      <p class="hint">Upload e processamento de anexos ficam no backend + Drive.</p>
+      <input type="file" id="chatFileIn" style="display:none" onchange="handleChatFile(this)">
+      <button class="row" type="button" onclick="$('chatFileIn').click()"><span class="nm">&#128206; Enviar arquivo de texto, c&oacute;digo, CSV ou JSON</span><span class="ck">Drive + Chat</span></button>
+      <button class="row" type="button" onclick="openPanel('pBiblioteca')"><span class="nm">&#128194; Escolher da Biblioteca do Google Drive</span><span class="ck">Drive ativo</span></button>
+      <button class="row" type="button" onclick="openLibraryFolder()"><span class="nm">&#9729; Abrir pasta Biblioteca no Google Drive</span><span class="ck">Acesso Full</span></button>
+      <p class="hint">Arquivos enviados ficam salvos em <code>CanalQb_AI/biblioteca/</code> no seu Google Drive e podem ser inseridos direto no prompt.</p>
     </div>
   </div>
 </div>
@@ -887,7 +894,7 @@ function openPanel(id){
   if(id==='pModels'){renderModels();loadProvKeys();}
   if(id==='pSessoes'){setDrvEl('sesSt');loadSessions();}
   if(id==='pProjetos')setDrvEl('prjSt');
-  if(id==='pBiblioteca')setDrvEl('bibSt');
+  if(id==='pBiblioteca'){setDrvEl('bibSt');loadLibrary();}
   $(id).classList.add('on');$('mask').classList.add('on');navOn(id);
 }
 function openCfg(sec){
@@ -2168,25 +2175,137 @@ async function safeJson(r){
   try{return JSON.parse(txt)}
   catch(e){return{ok:false,error:'Servidor respondeu HTTP '+r.status+' (ESP32 reiniciando ou ocupado; tente novamente)'}}
 }
+let libFiles=[],libFolderUrl='';
+function openDriveFolder(){
+  const u=drv.folder_url||(drv.folder?'https://drive.google.com/drive/folders/'+drv.folder:'https://drive.google.com/');
+  window.open(u,'_blank','noopener');
+}
+function openLibraryFolder(){
+  window.open(libFolderUrl||drv.folder_url||'https://drive.google.com/','_blank','noopener');
+}
+function renderLibrary(){
+  const el=$('bibList');if(!el)return;
+  if(!libFiles.length){
+    el.innerHTML='<p class="hint">Nenhum arquivo em <code>CanalQb_AI/biblioteca/</code> ainda. Clique em <b>Enviar arquivo</b> acima ou abra a pasta no Drive.</p>';
+    return;
+  }
+  el.innerHTML='';
+  libFiles.forEach(f=>{
+    const d=document.createElement('div');d.className='frow';
+    const sz=f.size?(Math.max(1,Math.round(f.size/1024))+' KB'):'';
+    d.innerHTML='<div class="fl"><b>'+esc(f.name)+'</b><span>'+esc(f.mime||'')+(sz?' &middot; '+sz:'')+'</span></div>'
+      +'<div class="fc">'
+      +'<a class="act ghost" style="padding:5px 9px;font-size:11px;text-decoration:none" href="'+esc(f.url)+'" target="_blank" rel="noopener">Abrir</a>'
+      +'<button class="act ghost" type="button" style="padding:5px 9px;font-size:11px" onclick="deleteLibFile(\''+esc(f.id)+'\')">Excluir</button>'
+      +'</div>';
+    el.appendChild(d);
+  });
+}
+async function loadLibrary(){
+  if(!drv.connected)return;
+  const el=$('bibList');if(el&&!libFiles.length)el.innerHTML='<p class="hint">Carregando biblioteca do Google Drive...</p>';
+  try{
+    const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'list_library',client_id:CID})});
+    const j=await safeJson(r);
+    if(j.ok){
+      libFiles=Array.isArray(j.files)?j.files:[];
+      if(j.folder_url)libFolderUrl=j.folder_url;
+      renderLibrary();
+    }else if(el)el.innerHTML='<p class="hint">Erro: '+esc(j.error||'falha')+'</p>';
+  }catch(e){if(el)el.innerHTML='<p class="hint">Falha ao listar biblioteca</p>';}
+}
+async function handleLibUpload(inp){
+  const f=inp&&inp.files&&inp.files[0];if(!f)return;
+  inp.value='';
+  if(!drv.connected){toast('Conecte o Google Drive primeiro');return}
+  if(f.size>5500){
+    toast('Arquivo >5 KB: abrindo pasta Biblioteca no Drive para upload direto');
+    openLibraryFolder();return;
+  }
+  toast('Enviando '+f.name+' para o Drive...');
+  try{
+    const txt=await f.text();
+    const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'upload_library',client_id:CID,name:f.name,mime:f.type||'text/plain',content:txt})});
+    const j=await safeJson(r);
+    if(j.ok){libFiles=j.files||[];if(j.folder_url)libFolderUrl=j.folder_url;renderLibrary();toast('Enviado para o Drive: '+f.name);}
+    else toast('Erro ao enviar: '+(j.error||'falha'));
+  }catch(e){toast('Falha no envio: '+e)}
+}
+async function deleteLibFile(fid){
+  if(!confirm('Mover este arquivo para a lixeira do Google Drive?'))return;
+  try{
+    const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete_library',client_id:CID,file_id:fid})});
+    const j=await safeJson(r);
+    if(j.ok){libFiles=j.files||[];renderLibrary();toast('Arquivo removido');}
+  }catch(e){toast('Falha ao remover')}
+}
+async function handleChatFile(inp){
+  const f=inp&&inp.files&&inp.files[0];if(!f)return;
+  inp.value='';
+  closeModal();
+  try{
+    const txt=await f.text();
+    const snip=txt.slice(0,1600);
+    const q=$('q');
+    q.value=(q.value?q.value+'\n\n':'')+'Arquivo anexado ('+f.name+'):\n```\n'+snip+'\n```';
+    q.dispatchEvent(new Event('input'));q.focus();
+    toast('Anexado ao prompt: '+f.name);
+    if(drv.connected&&f.size<=5500){
+      qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'upload_library',client_id:CID,name:f.name,mime:f.type||'text/plain',content:txt})}).catch(()=>{});
+    }
+  }catch(e){toast('N\u00e3o foi poss\u00edvel ler o arquivo como texto; abra a pasta no Drive')}
+}
+async function archiveAllSessions(){
+  if(!drv.connected){toast('Conecte o Drive primeiro');return}
+  if(!confirm('Mover todas as sess\u00f5es para CanalQb_AI/sessoes/arquivados/?'))return;
+  toast('Arquivando sess\u00f5es...');
+  try{
+    const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'archive_all',client_id:CID})});
+    const j=await safeJson(r);
+    if(j.ok){sessions=[];curSessId=null;saveLocalTree();renderSessions();toast((j.moved||0)+' sess\u00e3o(\u00f5es) arquivada(s)');}
+    else toast('Erro: '+(j.error||'falha'));
+  }catch(e){toast('Falha: '+e)}
+}
+async function deleteAllSessions(){
+  if(!drv.connected){toast('Conecte o Drive primeiro');return}
+  if(!confirm('Mover TODAS as sess\u00f5es para a lixeira do Google Drive?'))return;
+  toast('Excluindo sess\u00f5es...');
+  try{
+    const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete_all',client_id:CID})});
+    const j=await safeJson(r);
+    if(j.ok){sessions=[];curSessId=null;saveLocalTree();renderSessions();toast((j.deleted||0)+' sess\u00e3o(\u00f5es) removida(s)');}
+    else toast('Erro: '+(j.error||'falha'));
+  }catch(e){toast('Falha: '+e)}
+}
+function exportAllData(){
+  const dump={exported_at:new Date().toISOString(),account:drv.account||'',folder:drv.folder||'',prefs:collectPrefs(),sessions:sessions,projects:projects,library:libFiles};
+  downloadBlob('canalqb_backup_'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify(dump,null,2),'application/json;charset=utf-8');
+}
 async function send(ev){
   ev.preventDefault();
   const q=$('q');const text=q.value.trim();if(!text||busy)return;
   q.value='';q.style.height='auto';$('btn').disabled=true;busy=true;
   add('user',text);
   const t=add('bot typing','digitando...');
+  const payload=JSON.stringify({
+    message:text,
+    model:prefs.selected_model||st.selected_model||'',
+    client_id:CID,
+    system_prompt:buildClientPrompt()
+  });
   try{
-    const r=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-      message:text,
-      model:prefs.selected_model||st.selected_model||'',
-      client_id:CID,
-      system_prompt:buildClientPrompt()
-    })});
+    let r=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:payload});
+    if(r.status===502||r.status===504){
+      t.textContent='reconectando ao agente...';
+      await new Promise(res=>setTimeout(res,1200));
+      r=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:payload});
+    }
     const j=await safeJson(r);t.remove();
     if(j.ok){
       lastBotReply=j.reply||'';
       add('bot',lastBotReply||'(resposta vazia)');
       if(j.model)$('meta').textContent='\u00faltimo modelo: '+j.model;
-      saveTurnToSession(text,lastBotReply,j.model||prefs.selected_model||'');
+      if(!$('pPersistMem')||$('pPersistMem').checked)saveTurnToSession(text,lastBotReply,j.model||prefs.selected_model||'');
       if($('pAutoSpeak').checked&&lastBotReply)speakText(lastBotReply);
       if($('pNotif').checked&&document.hidden&&'Notification'in window&&Notification.permission==='granted'){
         new Notification('Intelig\u00eancia CanalQb',{body:(j.reply||'').slice(0,120)});
