@@ -22,3 +22,7 @@ create table if not exists esp32.drive_connections (
 
 alter table esp32.drive_oauth_states enable row level security;
 alter table esp32.drive_connections enable row level security;
+
+grant all on esp32.drive_oauth_states to service_role;
+grant all on esp32.drive_connections to service_role;
+notify pgrst, 'reload schema';
