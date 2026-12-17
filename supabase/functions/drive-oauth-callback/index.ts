@@ -81,10 +81,10 @@ Deno.serve(async (req) => {
   } catch (_) { /* opcional */ }
 
   const expiresAt = new Date(Date.now() + Number(tok.expires_in || 3600) * 1000).toISOString();
-  const clientId = st.client_id || 'default';
+  const cid = st.client_id || 'default';
   const payload: Record<string, unknown> = {
     device_id: st.device_id,
-    client_id: clientId,
+    client_id: cid,
     account_email: email,
     scope: tok.scope || 'https://www.googleapis.com/auth/drive.file',
     access_token: tok.access_token,
@@ -94,7 +94,7 @@ Deno.serve(async (req) => {
   if (tok.refresh_token) payload.refresh_token = tok.refresh_token;
 
   await db.from('drive_connections').upsert(payload, { onConflict: 'device_id,client_id' });
-  await log(st.device_id, 'info', 'Google Drive autorizado', { email, client_id: clientId });
+  await log(st.device_id, 'info', 'Google Drive autorizado', { email, client_id: cid });
 
   const redir = redirectBack(st.return_url, { ok: '1', account: email });
   if (redir) return redir;
