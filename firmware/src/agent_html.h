@@ -720,6 +720,28 @@ function setDrvEl(id){
   el.innerHTML='<span class="dot"></span>'+(ok?'Google Drive conectado'+(drv.account?' ('+esc(drv.account)+')':''):'Google Drive n\u00e3o conectado');
 }
 function gMsg(id,txt,ok){const e=$(id);if(!e)return;if(!txt){e.className='gmsg';e.textContent='';return}e.textContent=txt;e.className='gmsg on'+(ok?' ok':'')}
+function saveLocalDrive(d){
+  try{
+    if(d&&d.connected&&d.folder){
+      localStorage.setItem('qb_drive',JSON.stringify({
+        connected:true,account:d.account||'',folder:d.folder||'',folder_url:d.folder_url||'',quota:d.quota||'',client_id:CID,ts:Date.now()
+      }));
+    }else if(d&&d.connected===false){
+      localStorage.removeItem('qb_drive');
+    }
+  }catch(e){}
+}
+function loadLocalDrive(){
+  try{
+    const raw=localStorage.getItem('qb_drive');
+    if(!raw)return null;
+    const d=JSON.parse(raw);
+    if(d&&d.connected&&d.folder&&(!d.client_id||d.client_id===CID))return d;
+  }catch(e){}
+  return null;
+}
+function saveLocalPrefs(p){try{if(p&&typeof p==='object')localStorage.setItem('qb_prefs',JSON.stringify(p))}catch(e){}}
+function loadLocalPrefs(){try{const r=localStorage.getItem('qb_prefs');return r?JSON.parse(r):null}catch(e){return null}}
 function renderGate(){
   const ok=!!drv.connected,hasFol=!!(drv.folder&&String(drv.folder).length);
   $('gPillTxt').textContent=ok?('Drive conectado'+(drv.account?' ('+drv.account+')':'')):'Drive n\u00e3o conectado';
@@ -783,11 +805,13 @@ async function checkGate(){
     const j=await r.json();
     if(j.ok){
       drv=j;
-      if(j.config&&typeof j.config==='object')fillPrefs(j.config);
+      saveLocalDrive(drv);
+      if(j.config&&typeof j.config==='object'){fillPrefs(j.config);saveLocalPrefs(j.config);}
       renderGate();
-      if(drv.connected&&drv.folder)enterAgent();
-    }else{drv={connected:false,error:j.error||'falha ao consultar Drive'};renderGate()}
-  }catch(e){drv={connected:false,error:'Falha ao verificar Drive: '+e};renderGate()}
+      if(drv.connected&&drv.folder){enterAgent();}
+      else{gateOpen=true;$('gate').classList.remove('hide');}
+    }else if(!drv.connected){drv={connected:false,error:j.error||'falha ao consultar Drive'};renderGate()}
+  }catch(e){if(!drv.connected){drv={connected:false,error:'Falha ao verificar Drive: '+e};renderGate()}}
 }
 async function saveGateFolder(){
   const v=$('gFolder').value.trim();
@@ -797,7 +821,8 @@ async function saveGateFolder(){
     const j=await r.json();
     if(j.ok){
       drv=j;
-      if(j.config&&typeof j.config==='object')fillPrefs(j.config);
+      saveLocalDrive(drv);
+      if(j.config&&typeof j.config==='object'){fillPrefs(j.config);saveLocalPrefs(j.config);}
       let txt='Pasta CanalQb_AI pronta: '+(j.folder||v);
       if(j.note)txt+=' - '+j.note;
       gMsg('gFolMsg',txt,true);
@@ -809,6 +834,7 @@ async function saveGateFolder(){
 async function disconnectDrive(){
   if(!confirm('Desconectar a conta Google Drive deste computador?'))return;
   try{await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'disconnect',client_id:CID})})}catch(e){}
+  try{localStorage.removeItem('qb_drive');localStorage.removeItem('qb_prefs');}catch(e){}
   drv={connected:false,account:'',folder:'',quota:''};
   closeModal();openGate();
 }
@@ -953,7 +979,7 @@ function buildClientPrompt(){
 }
 async function savePrefs(silent){
   const cfg=collectPrefs();
-  prefs=cfg;applyTheme();
+  prefs=cfg;applyTheme();saveLocalPrefs(cfg);
   try{
     const r=await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save_config',client_id:CID,config:cfg})});
     const j=await r.json();
@@ -1281,6 +1307,10 @@ window.addEventListener('message',function(ev){
   else gMsg('gAuthMsg','Autoriza\u00e7\u00e3o n\u00e3o conclu\u00edda: '+(d.err||'cancelado'),false);
 });
 async function boot(){
+  const cachedPrefs=loadLocalPrefs();
+  if(cachedPrefs)fillPrefs(cachedPrefs);
+  const cachedDrv=loadLocalDrive();
+  if(cachedDrv){drv=cachedDrv;enterAgent();}
   await loadStatus();
   await checkGate();
 }
