@@ -13,6 +13,7 @@
 #include "certs.h"
 #include "supabase_ca.h"
 #include "backend_config.h"
+#include "net_scanner.h"
 
 // ---------------------------------------------------------------------------
 // Inteligencia CanalQb - Firmware ESP32-S3
@@ -1000,6 +1001,39 @@ esp_err_t httpsChatHandler(httpd_req_t* req) {
   return httpd_resp_sendstr(req, out.c_str());
 }
 
+esp_err_t httpsNetDiscoverHandler(httpd_req_t* req) {
+  static char nbuf[512];
+  if (!readHttpsBody(req, nbuf, sizeof(nbuf))) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido\"}");
+  }
+  JsonDocument doc;
+  if (deserializeJson(doc, nbuf)) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"JSON invalido\"}");
+  }
+  if (!(doc["consent"] | false)) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"permissao explicita do usuario obrigatoria\"}");
+  }
+  int st = doc["start"] | 1;
+  int en = doc["end"] | 24;
+  return sendHttpsJson(req, netDiscoverChunkJson(st, en));
+}
+
+esp_err_t httpsNetInspectHandler(httpd_req_t* req) {
+  static char ibuf[1024];
+  if (!readHttpsBody(req, ibuf, sizeof(ibuf))) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido\"}");
+  }
+  JsonDocument doc;
+  if (deserializeJson(doc, ibuf)) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"JSON invalido\"}");
+  }
+  String ip = doc["ip"] | ""; ip.trim();
+  String comm = doc["snmp_community"] | "public";
+  String user = doc["user"] | "";
+  String pass = doc["pass"] | "";
+  return sendHttpsJson(req, netInspectHostJson(ip, comm, user, pass));
+}
+
 esp_err_t httpsClearHandler(httpd_req_t* req) {
   histClear();
   httpd_resp_set_type(req, "application/json; charset=utf-8");
@@ -1131,6 +1165,10 @@ void startStationWeb() {
     httpd_register_uri_handler(httpsServer, &spost);
     httpd_uri_t adstxt = {}; adstxt.uri = "/ads.txt"; adstxt.method = HTTP_GET; adstxt.handler = httpsAdsTxtHandler;
     httpd_register_uri_handler(httpsServer, &adstxt);
+    httpd_uri_t ndisc = {}; ndisc.uri = "/api/net/discover"; ndisc.method = HTTP_POST; ndisc.handler = httpsNetDiscoverHandler;
+    httpd_register_uri_handler(httpsServer, &ndisc);
+    httpd_uri_t ninsp = {}; ninsp.uri = "/api/net/inspect"; ninsp.method = HTTP_POST; ninsp.handler = httpsNetInspectHandler;
+    httpd_register_uri_handler(httpsServer, &ninsp);
     Serial.printf("[WEB] HTTPS ativo na porta 443 (https://%s/)\n", WiFi.localIP().toString().c_str());
     stationWebStarted = true;
   } else {

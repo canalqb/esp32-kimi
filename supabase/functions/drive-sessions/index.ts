@@ -1,5 +1,5 @@
 import { authDevice, cors, json, log } from '../_shared/util.ts';
-import { cleanClientId, ensureDriveStructure, ensureSubfolder, getDriveAuth } from '../_shared/drive.ts';
+import { cleanClientId, ensureDriveStructure, ensureSubfolder, getDriveAuth, readDriveJson, writeDriveJson } from '../_shared/drive.ts';
 
 function slugifyTitle(text: string) {
   const clean = text
@@ -152,6 +152,23 @@ Deno.serve(async (req) => {
   const drv = await getDriveAuth(deviceId, cid);
   if (!drv) return json({ ok: false, error: 'Google Drive nao conectado' }, 400);
 
+  if (action === 'get_network') {
+    const cfgFolder = await ensureSubfolder(drv.access, st.folder_id, 'config');
+    if (!cfgFolder) return json({ ok: false, error: 'falha ao acessar CanalQb_AI/config' }, 502);
+    const net = await readDriveJson(drv.access, cfgFolder, 'config_rede.json');
+    return json({ ok: true, network: net || { consent: false, devices: [] } });
+  }
+
+  if (action === 'save_network') {
+    const cfgFolder = await ensureSubfolder(drv.access, st.folder_id, 'config');
+    if (!cfgFolder) return json({ ok: false, error: 'falha ao acessar CanalQb_AI/config' }, 502);
+    const netObj = (body.network && typeof body.network === 'object') ? body.network : { consent: false, devices: [] };
+    netObj.updated_at = new Date().toISOString();
+    const ok = await writeDriveJson(drv.access, cfgFolder, 'config_rede.json', netObj);
+    if (!ok) return json({ ok: false, error: 'falha ao salvar config_rede.json no Drive' }, 502);
+    return json({ ok: true, network: netObj });
+  }
+
   if (action === 'list_library') {
     const libFolder = await ensureSubfolder(drv.access, st.folder_id, 'biblioteca');
     if (!libFolder) return json({ ok: false, error: 'falha ao acessar CanalQb_AI/biblioteca' }, 502);
@@ -216,15 +233,17 @@ Deno.serve(async (req) => {
   }
 
   if (action === 'list_all') {
-    const [sessFolder, projFolder] = await Promise.all([
+    const [sessFolder, projFolder, cfgFolder] = await Promise.all([
       ensureSubfolder(drv.access, st.folder_id, 'sessoes'),
       ensureSubfolder(drv.access, st.folder_id, 'projetos'),
+      ensureSubfolder(drv.access, st.folder_id, 'config'),
     ]);
-    const [sessions, projects] = await Promise.all([
+    const [sessions, projects, net] = await Promise.all([
       sessFolder ? listSessions(drv.access, sessFolder) : Promise.resolve([]),
       projFolder ? listProjects(drv.access, projFolder) : Promise.resolve([]),
+      cfgFolder ? readDriveJson(drv.access, cfgFolder, 'config_rede.json') : Promise.resolve(null),
     ]);
-    return json({ ok: true, sessions, projects });
+    return json({ ok: true, sessions, projects, network: net || { consent: false, devices: [] } });
   }
 
   if (action === 'create_project') {

@@ -139,7 +139,14 @@ h1{font-size:15px;margin:0}
 .adbar.on{display:block}
 .adlbl{font-size:9px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin-bottom:3px}
 footer{padding:10px 14px 14px;border-top:1px solid var(--line);background:var(--card)}
-.form{max-width:760px;margin:0 auto;display:flex;gap:8px;align-items:flex-end}
+.form{max-width:760px;margin:0 auto;display:flex;gap:8px;align-items:flex-end;position:relative}
+.atmenu{position:absolute;left:0;right:0;bottom:calc(100% + 6px);background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(10,20,40,.22);max-height:190px;overflow-y:auto;display:none;z-index:40;padding:4px}
+.atmenu.on{display:block}
+.atitem{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;border:0;background:none;color:var(--txt);padding:7px 10px;border-radius:8px;font-size:12.5px;cursor:pointer;text-align:left;font-family:inherit}
+.atitem:hover{background:rgba(37,99,235,.1)}
+.atitem small{color:var(--mut);font-size:11px;font-family:ui-monospace,Consolas,monospace}
+.ndot{width:7px;height:7px;border-radius:50%;background:var(--ac2);flex:0 0 7px}
+.ndot.off{background:#64748b}
 textarea#q{flex:1;padding:11px 13px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font-size:var(--fs);font-family:inherit;outline:none;resize:none;min-height:44px;max-height:140px;line-height:1.4}
 textarea#q:focus{border-color:var(--ac)}
 button.send{cursor:pointer;border:0;border-radius:12px;padding:12px 18px;font-size:13px;font-weight:700;color:#fff;background:var(--ac)}
@@ -327,6 +334,8 @@ body:not(.is-admin) .admin-only{display:none!important}
     <div class="sbranch" id="branchSess"></div>
     <button class="it" id="navProj" data-p="pProjetos" onclick="toggleBranch('Proj')"><span class="ic">&#128193;</span> Projetos<span class="cnt" id="cntProj">0</span><span class="chev">&#9656;</span></button>
     <div class="sbranch" id="branchProj"></div>
+    <button class="it" id="navNet" data-p="pRede" onclick="toggleBranch('Net')"><span class="ic">&#127760;</span> Rede<span class="cnt" id="cntNet">0</span><span class="chev">&#9656;</span></button>
+    <div class="sbranch" id="branchNet"></div>
     <button class="it" data-p="pBiblioteca" onclick="openPanel('pBiblioteca')"><span class="ic">&#128218;</span> Biblioteca</button>
   </nav>
   <div class="sfoot">
@@ -381,6 +390,7 @@ body:not(.is-admin) .admin-only{display:none!important}
 
   <footer>
     <form class="form" onsubmit="send(event)">
+      <div class="atmenu" id="atMenu"></div>
       <button class="tool" type="button" onclick="openPanel('pAdd')" title="Adicionar anexo" style="max-width:46px;padding:11px">+</button>
       <button class="tool" type="button" id="micBtn" onclick="toggleDictation()" title="Falar e enviar automaticamente" style="max-width:46px;padding:11px">&#127908;</button>
       <button class="tool" type="button" id="wakeBtn" onclick="toggleWake()" title="Ativar escuta por palavra-chave CanalQb" style="max-width:46px;padding:11px">&#128066;</button>
@@ -832,6 +842,36 @@ body:not(.is-admin) .admin-only{display:none!important}
     <div class="pb" id="cfGuideBody"></div>
   </div>
 
+  <div class="panel" id="pNetConsent">
+    <div class="ph"><b>Permitir Discovery na Rede Local</b><button class="x" onclick="closeModal()">fechar</button></div>
+    <div class="pb">
+      <div class="pcard"><b>Como funciona</b><span>Com a sua permiss&atilde;o, o ESP32-S3 vai descobrir os dispositivos ativos na sua rede local (ARP, NetBIOS e SNMP) para catalog&aacute;-los no menu <b>Rede</b> e permitir auditoria de portas, softwares e vulnerabilidades pelo agente.</span></div>
+      <div class="pcard"><b>Privacidade e Drive</b><span>A varredura ocorre apenas na sua sub-rede privada local. O invent&aacute;rio, hostnames e credenciais opcionais ficam salvos em <code>CanalQb_AI/config/config_rede.json</code> no seu Google Drive.</span></div>
+      <div id="netScanProg" class="gmsg"></div>
+      <div class="btnrow">
+        <button class="act" type="button" id="netConsentBtn" onclick="authorizeAndDiscover()">Permitir e descobrir rede</button>
+        <button class="act ghost" type="button" onclick="closeModal()">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" id="pNetAdd">
+    <div class="ph"><b id="netAddTitle">Adicionar hardware manualmente</b><button class="x" onclick="closeModal()">fechar</button></div>
+    <div class="pb">
+      <div class="grp">
+        <div class="frow"><div class="fl"><b>Endere&ccedil;o IP local</b><span>Ex.: 192.168.0.1, 192.168.0.100</span></div><div class="fc" style="min-width:220px"><input class="fi" id="naIp" placeholder="192.168.0.1"></div></div>
+        <div class="frow"><div class="fl"><b>Hostname (apelido @hostname)</b><span>Nome usado no menu e no chat com @hostname</span></div><div class="fc" style="min-width:220px"><input class="fi" id="naHost" placeholder="roteador"></div></div>
+        <div class="frow"><div class="fl"><b>SNMP Community (opcional)</b><span>Padr&atilde;o: public</span></div><div class="fc" style="min-width:220px"><input class="fi" id="naSnmp" placeholder="public"></div></div>
+        <div class="frow"><div class="fl"><b>Login (opcional)</b><span>Usado quando o dispositivo exigir autentica&ccedil;&atilde;o</span></div><div class="fc" style="min-width:220px"><input class="fi" id="naUser" placeholder="admin"></div></div>
+        <div class="frow"><div class="fl"><b>Senha (opcional)</b><span>Salva apenas no seu Google Drive (config_rede.json)</span></div><div class="fc" style="min-width:220px"><input class="fi" type="password" id="naPass" placeholder="********"></div></div>
+      </div>
+      <div class="btnrow">
+        <button class="act" type="button" onclick="saveManualDevice(false)">Salvar no Drive</button>
+        <button class="act ghost" type="button" onclick="saveManualDevice(true)">Salvar e auditar agora</button>
+      </div>
+    </div>
+  </div>
+
   <div class="panel" id="pAdd">
     <div class="ph"><b>Adicionar anexo ao chat</b><button class="x" onclick="closeModal()">fechar</button></div>
     <div class="pb">
@@ -862,7 +902,7 @@ function getCid(){
   }catch(e){return 'pc-anon'}
 }
 const CID=getCid();
-let st={},drv={},prefs={},toks=[],provs=[],sessions=[],projects=[],curSessId=null,curSessTitle='',curProjId=null,curProjName='',busy=false,modelDirty=false,gateOpen=true,oauthWin=null,oauthWatch=null;
+let st={},drv={},prefs={},toks=[],provs=[],sessions=[],projects=[],netData={consent:false,devices:[]},netScanning=false,curSessId=null,curSessTitle='',curProjId=null,curProjName='',busy=false,modelDirty=false,gateOpen=true,oauthWin=null,oauthWatch=null;
 let apiQueue=Promise.resolve();
 function qFetch(url,opt){
   const run=()=>fetch(url,opt);
@@ -1995,7 +2035,7 @@ async function loadStatus(){
   }catch(e){$('st').textContent='Sem conex\u00e3o'}
 }
 function saveLocalTree(){
-  try{localStorage.setItem('qb_tree',JSON.stringify({cid:CID,sessions:sessions||[],projects:projects||[],ts:Date.now()}))}catch(e){}
+  try{localStorage.setItem('qb_tree',JSON.stringify({cid:CID,sessions:sessions||[],projects:projects||[],network:netData||{consent:false,devices:[]},ts:Date.now()}))}catch(e){}
 }
 function loadLocalTree(){
   try{
@@ -2005,7 +2045,8 @@ function loadLocalTree(){
     if(d&&(!d.cid||d.cid===CID)){
       if(Array.isArray(d.sessions))sessions=d.sessions;
       if(Array.isArray(d.projects))projects=d.projects;
-      renderSessions();renderProjects();
+      if(d.network&&Array.isArray(d.network.devices))netData=d.network;
+      renderSessions();renderProjects();renderNetwork();
     }
   }catch(e){}
 }
@@ -2014,7 +2055,7 @@ function toggleBranch(kind){
   if(!btn||!box)return;
   const open=box.classList.toggle('open');
   btn.classList.toggle('exp',open);
-  if(open&&drv.connected&&((kind==='Sess'&&!sessions.length)||(kind==='Proj'&&!projects.length))){
+  if(open&&drv.connected&&((kind==='Sess'&&!sessions.length)||(kind==='Proj'&&!projects.length)||(kind==='Net'&&!(netData.devices||[]).length))){
     loadSessions();
   }
 }
@@ -2115,9 +2156,235 @@ async function loadSessions(){
     if(j.ok){
       if(Array.isArray(j.sessions))sessions=j.sessions;
       if(Array.isArray(j.projects))projects=j.projects;
-      saveLocalTree();renderSessions();renderProjects();
+      if(j.network&&Array.isArray(j.network.devices))netData=j.network;
+      saveLocalTree();renderSessions();renderProjects();renderNetwork();
     }
   }catch(e){}
+}
+function netSlug(d){
+  const raw=(d.hostname||d.ip||'host').trim();
+  return raw.replace(/\s+/g,'-').replace(/[^a-zA-Z0-9._-]/g,'')||d.ip;
+}
+function renderNetwork(){
+  const box=$('branchNet'),cnt=$('cntNet');
+  const devs=Array.isArray(netData.devices)?netData.devices:[];
+  if(cnt)cnt.textContent=String(devs.length);
+  if(!box)return;
+  box.innerHTML='';
+  const scanBtn=document.createElement('button');
+  scanBtn.className='sadd';scanBtn.type='button';
+  scanBtn.innerHTML='<span>'+(netScanning?'&#8987; Escaneando rede...':'&#128269; Descobrir rede')+'</span>';
+  scanBtn.onclick=openNetDiscovery;
+  box.appendChild(scanBtn);
+  const addBtn=document.createElement('button');
+  addBtn.className='sadd';addBtn.type='button';
+  addBtn.innerHTML='<span>+ Adicionar IP manual</span>';
+  addBtn.onclick=()=>openManualDeviceModal();
+  box.appendChild(addBtn);
+  if(!devs.length){
+    const emp=document.createElement('div');emp.className='smeta';emp.style.padding='4px 8px';
+    emp.textContent='Nenhum hardware catalogado';
+    box.appendChild(emp);
+    return;
+  }
+  devs.forEach(d=>{
+    const row=document.createElement('div');
+    row.className='sit';
+    row.title=(d.hostname||d.ip)+' ('+d.ip+(d.mac?' | '+d.mac:'')+') - clique para auditar';
+    const dot=document.createElement('span');
+    dot.className='ndot'+(d.online===false?' off':'');
+    dot.style.flex='0 0 7px';
+    const sp=document.createElement('span');
+    sp.textContent=d.hostname||d.ip;
+    sp.onclick=()=>inspectDevice(d.ip);
+    const ed=document.createElement('button');
+    ed.className='sdel';ed.type='button';ed.title='Editar IP / credenciais';ed.innerHTML='&#9881;';
+    ed.onclick=(ev)=>{ev.stopPropagation();openManualDeviceModal(d)};
+    const del=document.createElement('button');
+    del.className='sdel';del.type='button';del.title='Remover dispositivo';del.innerHTML='&times;';
+    del.onclick=(ev)=>{ev.stopPropagation();removeNetDevice(d.ip)};
+    row.appendChild(dot);row.appendChild(sp);row.appendChild(ed);row.appendChild(del);
+    box.appendChild(row);
+  });
+}
+async function saveNetworkDrive(){
+  saveLocalTree();
+  if(!drv.connected)return;
+  try{
+    await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save_network',client_id:CID,network:netData})});
+  }catch(e){}
+}
+function openNetDiscovery(){
+  if(netScanning){toast('Varredura j\u00e1 em andamento...');return}
+  gMsg('netScanProg','',false);
+  $('netConsentBtn').disabled=false;
+  if(netData.consent){
+    openPanel('pNetConsent');
+    runNetworkDiscovery();
+  }else{
+    openPanel('pNetConsent');
+  }
+}
+function authorizeAndDiscover(){
+  netData.consent=true;
+  saveNetworkDrive();
+  runNetworkDiscovery();
+}
+async function runNetworkDiscovery(){
+  if(netScanning)return;
+  netScanning=true;renderNetwork();
+  $('netConsentBtn').disabled=true;
+  const byIp=new Map((netData.devices||[]).map(d=>[d.ip,d]));
+  let foundNow=0;
+  try{
+    for(let s=1;s<=254;s+=24){
+      const e=Math.min(254,s+23);
+      gMsg('netScanProg','Escaneando faixa .'+s+' at\u00e9 .'+e+' ('+foundNow+' encontrado(s))...',true);
+      const r=await qFetch('/api/net/discover',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({consent:true,start:s,end:e})});
+      const j=await safeJson(r);
+      if(j.ok&&Array.isArray(j.devices)){
+        j.devices.forEach(d=>{
+          const prev=byIp.get(d.ip)||{};
+          const hn=(prev.hostname&&prev.hostname!==prev.ip)?prev.hostname:(d.hostname||d.ip);
+          byIp.set(d.ip,Object.assign({},prev,d,{hostname:hn,online:true,last_seen:new Date().toISOString()}));
+          foundNow++;
+        });
+        netData.devices=Array.from(byIp.values());
+        renderNetwork();
+      }
+    }
+    netData.devices=Array.from(byIp.values()).sort((a,b)=>{
+      const pa=String(a.ip||'').split('.').map(Number),pb=String(b.ip||'').split('.').map(Number);
+      return (pa[3]||0)-(pb[3]||0);
+    });
+    await saveNetworkDrive();
+    renderNetwork();
+    gMsg('netScanProg','Conclu\u00eddo! '+netData.devices.length+' dispositivo(s) catalogado(s) e salvo(s) no Google Drive.',true);
+    toast('Discovery conclu\u00eddo: '+netData.devices.length+' dispositivo(s)');
+  }catch(err){
+    gMsg('netScanProg','Falha durante o discovery: '+err,false);
+  }
+  netScanning=false;$('netConsentBtn').disabled=false;renderNetwork();
+}
+function openManualDeviceModal(dev){
+  $('netAddTitle').textContent=dev?'Editar hardware ('+dev.ip+')':'Adicionar hardware manualmente';
+  $('naIp').value=dev?(dev.ip||''):'';
+  $('naHost').value=dev?(dev.hostname||''):'';
+  $('naSnmp').value=dev?(dev.snmp_community||'public'):'public';
+  $('naUser').value=dev?(dev.user||''):'';
+  $('naPass').value=dev?(dev.pass||''):'';
+  openPanel('pNetAdd');
+}
+async function saveManualDevice(andInspect){
+  const ip=$('naIp').value.trim();
+  if(!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)){toast('Informe um IP local v\u00e1lido (ex: 192.168.0.1)');return}
+  const hn=$('naHost').value.trim()||ip;
+  const snmp=$('naSnmp').value.trim()||'public';
+  const user=$('naUser').value.trim();
+  const pass=$('naPass').value;
+  const devs=Array.isArray(netData.devices)?netData.devices.slice():[];
+  const idx=devs.findIndex(x=>x.ip===ip);
+  const obj=Object.assign({},idx>=0?devs[idx]:{},{ip,hostname:hn,snmp_community:snmp,user,pass,manual:true,online:true});
+  if(idx>=0)devs[idx]=obj;else devs.push(obj);
+  netData.devices=devs;
+  await saveNetworkDrive();
+  renderNetwork();closeModal();
+  toast('Hardware salvo no Drive: '+hn);
+  if(andInspect)inspectDevice(ip);
+}
+async function removeNetDevice(ip){
+  if(!confirm('Remover '+ip+' da lista de rede?'))return;
+  netData.devices=(netData.devices||[]).filter(d=>d.ip!==ip);
+  await saveNetworkDrive();renderNetwork();toast('Dispositivo removido');
+}
+async function inspectDevice(ip){
+  if(busy){toast('Aguarde a resposta atual terminar');return}
+  closeSide();closeModal();
+  const dev=(netData.devices||[]).find(d=>d.ip===ip)||{ip,hostname:ip,snmp_community:'public'};
+  const label=dev.hostname||dev.ip;
+  const t=add('bot typing','Auditando hardware '+label+' ('+ip+') via portas, banners, HTTP e SNMP...');
+  busy=true;$('btn').disabled=true;
+  try{
+    const r=await qFetch('/api/net/inspect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      ip:ip,snmp_community:dev.snmp_community||'public',user:dev.user||'',pass:dev.pass||''
+    })});
+    const info=await safeJson(r);
+    if(!info.ok){
+      t.remove();add('err','Falha ao inspecionar '+ip+': '+(info.error||'erro'));
+      busy=false;$('btn').disabled=false;return;
+    }
+    // Atualiza cadastro no Drive com hostname/MAC/portas/SNMP reais
+    const devs=Array.isArray(netData.devices)?netData.devices.slice():[];
+    const idx=devs.findIndex(x=>x.ip===ip);
+    const merged=Object.assign({},dev,{
+      hostname:(dev.hostname&&dev.hostname!==dev.ip)?dev.hostname:(info.hostname||ip),
+      mac:info.mac||dev.mac||'',
+      online:!!info.online,
+      last_audit:info,
+      last_seen:new Date().toISOString()
+    });
+    if(idx>=0)devs[idx]=merged;else devs.push(merged);
+    netData.devices=devs;
+    saveNetworkDrive();renderNetwork();
+    if(info.auth_required&&!dev.user){
+      toast(merged.hostname+' solicita login/senha (salve no cone engrenagem para acesso completo)');
+    }
+    t.textContent='Hardware auditado! Gerando an\u00e1lise detalhada de seguran\u00e7a e SNMP com o agente...';
+    const auditPrompt='Faca uma auditoria detalhada e visual (tabela Markdown de portas/servicos, dados SNMP, softwares/banners detectados, vulnerabilidades e recomendacoes de seguranca) do hardware @'+netSlug(merged)+' ('+merged.ip+'). Dados reais coletados pelo ESP32 na LAN:\n'+JSON.stringify(info);
+    const payload=JSON.stringify({
+      message:auditPrompt,
+      model:prefs.selected_model||st.selected_model||'',
+      client_id:CID,
+      system_prompt:buildClientPrompt()
+    });
+    let cr=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:payload});
+    if(cr.status===502||cr.status===504){
+      await new Promise(res=>setTimeout(res,1200));
+      cr=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:payload});
+    }
+    const cj=await safeJson(cr);t.remove();
+    if(cj.ok){
+      lastBotReply=cj.reply||'';
+      add('bot',lastBotReply);
+      saveTurnToSession('Auditoria @'+netSlug(merged)+' ('+ip+')',lastBotReply,cj.model||'');
+    }else{
+      add('bot','### Auditoria local de '+esc(merged.hostname)+' ('+ip+')\n```json:'+netSlug(merged)+'_audit.json\n'+JSON.stringify(info,null,2)+'\n```');
+    }
+  }catch(e){t.remove();add('err','Falha na auditoria de '+ip+': '+e)}
+  busy=false;$('btn').disabled=false;loadStatus();
+}
+function injectNetworkMentions(text){
+  const ms=String(text||'').match(/@([a-zA-Z0-9._-]+)/g);
+  if(!ms||!(netData.devices||[]).length)return '';
+  const hits=[];
+  ms.forEach(tok=>{
+    const key=tok.slice(1).toLowerCase();
+    const d=(netData.devices||[]).find(x=>netSlug(x).toLowerCase()===key||String(x.hostname||'').toLowerCase()===key||x.ip===key);
+    if(d&&!hits.some(h=>h.ip===d.ip))hits.push(d);
+  });
+  if(!hits.length)return '';
+  const safe=hits.map(d=>({hostname:d.hostname,ip:d.ip,mac:d.mac||'',online:d.online,snmp:d.last_audit?d.last_audit.snmp:null,http:d.last_audit?d.last_audit.http:null,open_ports:d.last_audit?d.last_audit.open_ports:[],alerts:d.last_audit?d.last_audit.alerts:[]}));
+  return ' Contexto de hardwares da rede local citados com @hostname: '+JSON.stringify(safe);
+}
+function updateAtMenu(){
+  const q=$('q'),menu=$('atMenu');if(!q||!menu)return;
+  const val=q.value.slice(0,q.selectionStart||q.value.length);
+  const m=val.match(/(?:^|\s)@([a-zA-Z0-9._-]*)$/);
+  const devs=Array.isArray(netData.devices)?netData.devices:[];
+  if(!m||!devs.length){menu.classList.remove('on');return}
+  const f=m[1].toLowerCase();
+  const list=devs.filter(d=>!f||netSlug(d).toLowerCase().includes(f)||String(d.ip||'').includes(f)).slice(0,8);
+  if(!list.length){menu.classList.remove('on');return}
+  menu.innerHTML=list.map(d=>'<button type="button" class="atitem" onmousedown="event.preventDefault();pickAtHost(\''+esc(netSlug(d))+'\')"><span>@'+esc(netSlug(d))+'</span><small>'+esc(d.ip)+'</small></button>').join('');
+  menu.classList.add('on');
+}
+function pickAtHost(slug){
+  const q=$('q'),menu=$('atMenu');if(!q)return;
+  const pos=q.selectionStart||q.value.length;
+  const before=q.value.slice(0,pos).replace(/@([a-zA-Z0-9._-]*)$/,'@'+slug+' ');
+  q.value=before+q.value.slice(pos);
+  q.focus();q.selectionStart=q.selectionEnd=before.length;
+  if(menu)menu.classList.remove('on');
 }
 async function openSession(sid){
   if(!sid)return;
@@ -2291,7 +2558,7 @@ async function send(ev){
     message:text,
     model:prefs.selected_model||st.selected_model||'',
     client_id:CID,
-    system_prompt:buildClientPrompt()
+    system_prompt:buildClientPrompt()+injectNetworkMentions(text)
   });
   try{
     let r=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:payload});
@@ -2321,7 +2588,8 @@ $('q').addEventListener('keydown',function(e){
     else if(!sendEnter&&(e.ctrlKey||e.metaKey)){e.preventDefault();send(e)}
   }
 });
-$('q').addEventListener('input',function(){this.style.height='auto';this.style.height=Math.min(this.scrollHeight,140)+'px'});
+$('q').addEventListener('input',function(){this.style.height='auto';this.style.height=Math.min(this.scrollHeight,140)+'px';updateAtMenu()});
+$('q').addEventListener('blur',function(){setTimeout(()=>{const m=$('atMenu');if(m)m.classList.remove('on')},150)});
 document.addEventListener('keydown',function(e){
   if(e.key==='Escape'&&$('mask').classList.contains('on'))closeModal();
   if((e.ctrlKey||e.metaKey)&&e.key===','&&!gateOpen){e.preventDefault();openCfg('geral')}
@@ -2340,6 +2608,7 @@ async function boot(){
   if(cachedPrefs)fillPrefs(cachedPrefs);
   initAdSense();
   const cachedDrv=loadLocalDrive();
+  renderSessions();renderProjects();renderNetwork();
   if(cachedDrv){drv=cachedDrv;loadLocalTree();enterAgent();}
   await loadStatus();
   await checkGate();
