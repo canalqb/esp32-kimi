@@ -893,6 +893,32 @@ esp_err_t httpsDrivePostHandler(httpd_req_t* req) {
   return sendHttpsJson(req, "{\"ok\":false,\"error\":\"acao invalida\"}");
 }
 
+esp_err_t httpsKeysGetHandler(httpd_req_t* req) {
+  if (!deviceToken.length() && !deviceAuth(false)) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"dispositivo nao autenticado\"}");
+  }
+  String out; int code = 0;
+  bool ok = sbRequest("GET", "/device-keys", "", out, code);
+  if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("GET", "/device-keys", "", out, code);
+  if (!ok) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
+  return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
+}
+
+esp_err_t httpsKeysPostHandler(httpd_req_t* req) {
+  static char kbuf[1024];
+  if (!readHttpsBody(req, kbuf, sizeof(kbuf))) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido\"}");
+  }
+  if (!deviceToken.length() && !deviceAuth(false)) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"dispositivo nao autenticado\"}");
+  }
+  String out; int code = 0;
+  bool ok = sbRequest("POST", "/device-keys", String(kbuf), out, code);
+  if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/device-keys", String(kbuf), out, code);
+  if (!ok) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
+  return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
+}
+
 esp_err_t httpsResetHandler(httpd_req_t* req) {
   httpd_resp_set_type(req, "application/json; charset=utf-8");
   httpd_resp_set_hdr(req, "Cache-Control", "no-store");
@@ -1085,6 +1111,10 @@ void startStationWeb() {
     httpd_register_uri_handler(httpsServer, &tpost);
     httpd_uri_t odone = {}; odone.uri = "/oauth-done"; odone.method = HTTP_GET; odone.handler = httpsOAuthDoneHandler;
     httpd_register_uri_handler(httpsServer, &odone);
+    httpd_uri_t kget = {}; kget.uri = "/api/keys"; kget.method = HTTP_GET; kget.handler = httpsKeysGetHandler;
+    httpd_register_uri_handler(httpsServer, &kget);
+    httpd_uri_t kpost = {}; kpost.uri = "/api/keys"; kpost.method = HTTP_POST; kpost.handler = httpsKeysPostHandler;
+    httpd_register_uri_handler(httpsServer, &kpost);
     Serial.printf("[WEB] HTTPS ativo na porta 443 (https://%s/)\n", WiFi.localIP().toString().c_str());
     stationWebStarted = true;
   } else {

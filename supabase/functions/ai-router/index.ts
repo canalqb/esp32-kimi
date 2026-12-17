@@ -62,15 +62,26 @@ Deno.serve(async (req) => {
 
   const { data: providers } = await db.from('ai_providers').select('*').eq('is_active', true);
   const { data: models } = await db.from('ai_models').select('*').eq('status', 'active');
+  const { data: userCreds } = await db
+    .from('user_model_credentials')
+    .select('provider_id, encrypted_key')
+    .eq('user_id', device.id)
+    .eq('is_active', true);
+  const userKeyByProv = new Map<string, string>(
+    (userCreds || []).map((c: any) => [c.provider_id, String(c.encrypted_key || '')]),
+  );
   const provBySlug = new Map<string, any>((providers || []).map((p: any) => [p.slug, p]));
   const provById = new Map<string, any>((providers || []).map((p: any) => [p.id, p]));
   const modelsById = new Map<string, any>((models || []).map((m: any) => [m.model_id, m]));
 
-  const hasKey = (p: any) => {
-    if (p.auth_type === 'none') return true;
+  const resolveKey = (p: any): string | undefined => {
+    if (p.auth_type === 'none') return undefined;
+    const uk = userKeyByProv.get(p.id);
+    if (uk) return uk;
     const env = KEY_ENV[p.slug];
-    return !!env && !!Deno.env.get(env);
+    return env ? Deno.env.get(env) : undefined;
   };
+  const hasKey = (p: any) => p.auth_type === 'none' || !!resolveKey(p);
 
   const candidates: Candidate[] = [];
   const seen = new Set<string>();
@@ -108,7 +119,7 @@ Deno.serve(async (req) => {
       break;
     }
     const url = `${String(c.provider.base_url).replace(/\/+$/, '')}/chat/completions`;
-    const apiKey = c.provider.auth_type === 'none' ? undefined : Deno.env.get(KEY_ENV[c.provider.slug]);
+    const apiKey = resolveKey(c.provider);
     const t0 = Date.now();
     try {
       const r = await fetch(url, {
