@@ -32,11 +32,22 @@ nav{display:flex;flex-direction:column;gap:2px;overflow-y:auto;flex:1;padding-to
 .it:hover{background:var(--side2);color:#fff}
 .it.on{background:#24365c;color:#fff;font-weight:600}
 .it .ic{width:17px;text-align:center;font-size:12px;opacity:.9}
-.shead{font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#7f92b2;padding:10px 10px 4px}
-.sit{display:flex;align-items:center;gap:6px;padding:7px 10px;border-radius:8px;font-size:12px;color:#b8c7e0;cursor:pointer;border:0;background:none;text-align:left;width:100%;font-family:inherit;overflow:hidden}
+.it .cnt{margin-left:auto;font-size:10px;background:#223458;color:#b8c7e0;padding:1px 6px;border-radius:999px;font-weight:600}
+.it .chev{font-size:10px;opacity:.8;transition:transform .16s;margin-left:2px}
+.it.exp .chev{transform:rotate(90deg)}
+.sbranch{display:none;margin:2px 0 6px 14px;padding:2px 2px 2px 8px;border-left:1px solid #26385c;max-height:132px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#304772 transparent}
+.sbranch.open{display:block}
+.sbranch::-webkit-scrollbar{width:5px}
+.sbranch::-webkit-scrollbar-thumb{background:#304772;border-radius:4px}
+.sit{display:flex;align-items:center;gap:6px;height:32px;padding:0 8px;border-radius:7px;font-size:12px;color:#b8c7e0;cursor:pointer;border:0;background:none;text-align:left;width:100%;font-family:inherit;overflow:hidden}
 .sit:hover{background:var(--side2);color:#fff}
 .sit.on{background:#24365c;color:#fff;font-weight:600}
 .sit span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.sit .sdel{border:0;background:none;color:#7f92b2;font-size:13px;cursor:pointer;padding:0 3px;line-height:1;opacity:0}
+.sit:hover .sdel{opacity:1}
+.sit .sdel:hover{color:#fca5a5}
+.sadd{display:flex;align-items:center;gap:6px;height:28px;padding:0 8px;border-radius:7px;font-size:11.5px;color:#93c5fd;cursor:pointer;border:0;background:none;text-align:left;width:100%;font-family:inherit}
+.sadd:hover{background:var(--side2);color:#fff}
 .sfoot{padding:8px 2px 0;border-top:1px solid #22314f;display:flex;flex-direction:column;gap:6px}
 .cfgbtn{display:flex;align-items:center;gap:9px;padding:10px 11px;border-radius:10px;border:1px solid #2b3f68;background:#1a2b4c;color:#fff;font-size:13px;font-weight:600;cursor:pointer;width:100%;text-align:left;font-family:inherit}
 .cfgbtn:hover{background:#243860}
@@ -312,11 +323,11 @@ body:not(.is-admin) .admin-only{display:none!important}
   <input class="srch" id="search" placeholder="Pesquisar na conversa" oninput="filterMsgs()">
   <nav>
     <button class="it on" data-p="chat" onclick="closeModal()"><span class="ic">&#128172;</span> Chat</button>
-    <button class="it" data-p="pSessoes" onclick="openPanel('pSessoes')"><span class="ic">&#128220;</span> Sess&otilde;es</button>
-    <button class="it" data-p="pProjetos" onclick="openPanel('pProjetos')"><span class="ic">&#128193;</span> Projetos</button>
+    <button class="it" id="navSess" data-p="pSessoes" onclick="toggleBranch('Sess')"><span class="ic">&#128220;</span> Sess&otilde;es<span class="cnt" id="cntSess">0</span><span class="chev">&#9656;</span></button>
+    <div class="sbranch" id="branchSess"></div>
+    <button class="it" id="navProj" data-p="pProjetos" onclick="toggleBranch('Proj')"><span class="ic">&#128193;</span> Projetos<span class="cnt" id="cntProj">0</span><span class="chev">&#9656;</span></button>
+    <div class="sbranch" id="branchProj"></div>
     <button class="it" data-p="pBiblioteca" onclick="openPanel('pBiblioteca')"><span class="ic">&#128218;</span> Biblioteca</button>
-    <div class="shead">Sess&otilde;es recentes</div>
-    <div id="sideSess"></div>
   </nav>
   <div class="sfoot">
     <button class="cfgbtn" id="openCfgBtn" onclick="openCfg('geral')"><span>&#9881;</span> Configura&ccedil;&otilde;es</button>
@@ -844,7 +855,7 @@ function getCid(){
   }catch(e){return 'pc-anon'}
 }
 const CID=getCid();
-let st={},drv={},prefs={},toks=[],provs=[],sessions=[],curSessId=null,curSessTitle='',busy=false,modelDirty=false,gateOpen=true,oauthWin=null,oauthWatch=null;
+let st={},drv={},prefs={},toks=[],provs=[],sessions=[],projects=[],curSessId=null,curSessTitle='',curProjId=null,curProjName='',busy=false,modelDirty=false,gateOpen=true,oauthWin=null,oauthWatch=null;
 let apiQueue=Promise.resolve();
 function qFetch(url,opt){
   const run=()=>fetch(url,opt);
@@ -1001,7 +1012,10 @@ async function checkGate(){
       saveLocalDrive(drv);
       if(j.config&&typeof j.config==='object'){fillPrefs(j.config);saveLocalPrefs(j.config);}
       renderGate();
-      if(drv.connected&&drv.folder){enterAgent();}
+      if(drv.connected&&drv.folder){
+    loadLocalTree();
+    enterAgent();
+  }
       else{gateOpen=true;$('gate').classList.remove('hide');showGateForm();}
     }else if(!drv.connected){drv={connected:false,error:j.error||'falha ao consultar Drive'};renderGate();showGateForm();}
   }catch(e){if(!drv.connected){drv={connected:false,error:'Falha ao verificar Drive: '+e};renderGate();showGateForm();}}
@@ -1456,6 +1470,7 @@ function buildClientPrompt(){
     if(p.v_yt)s+='URL_YOUTUBE='+p.v_yt+'; ';
   }
   if(p.instr)s+=' Instrucoes adicionais: '+p.instr;
+  if(curProjName)s+=' Projeto ativo no Google Drive: '+curProjName+'.';
   s+=' Voce pode responder com Markdown rico (titulos, listas, tabelas, imagens ![alt](url)), blocos de codigo com nome de arquivo (ex: ```python:script.py), previews visuais interativos (```html ou ```svg) e graficos (```chart com JSON {"type":"bar|line|pie","title":"...","labels":[...],"values":[...]}).';
   return s;
 }
@@ -1972,20 +1987,50 @@ async function loadStatus(){
     if($('cfgModal').classList.contains('on'))fillCfgStatus();
   }catch(e){$('st').textContent='Sem conex\u00e3o'}
 }
+function saveLocalTree(){
+  try{localStorage.setItem('qb_tree',JSON.stringify({cid:CID,sessions:sessions||[],projects:projects||[],ts:Date.now()}))}catch(e){}
+}
+function loadLocalTree(){
+  try{
+    const raw=localStorage.getItem('qb_tree');
+    if(!raw)return;
+    const d=JSON.parse(raw);
+    if(d&&(!d.cid||d.cid===CID)){
+      if(Array.isArray(d.sessions))sessions=d.sessions;
+      if(Array.isArray(d.projects))projects=d.projects;
+      renderSessions();renderProjects();
+    }
+  }catch(e){}
+}
+function toggleBranch(kind){
+  const btn=$('nav'+kind),box=$('branch'+kind);
+  if(!btn||!box)return;
+  const open=box.classList.toggle('open');
+  btn.classList.toggle('exp',open);
+  if(open&&drv.connected&&((kind==='Sess'&&!sessions.length)||(kind==='Proj'&&!projects.length))){
+    loadSessions();
+  }
+}
 function renderSessions(){
-  const side=$('sideSess'),list=$('sesList');
-  if(side){
+  const box=$('branchSess'),cnt=$('cntSess'),list=$('sesList');
+  if(cnt)cnt.textContent=String(sessions.length);
+  if(box){
     if(!sessions.length){
-      side.innerHTML='<div class="smeta" style="padding:4px 10px">Nenhuma sess\u00e3o salva ainda</div>';
+      box.innerHTML='<div class="smeta" style="padding:6px 8px">Nenhuma sess\u00e3o salva</div>';
     }else{
-      side.innerHTML='';
-      sessions.slice(0,15).forEach(s=>{
-        const b=document.createElement('button');
-        b.className='sit'+(s.id===curSessId?' on':'');
-        b.title=s.title||s.name||'';
-        b.innerHTML='<span>'+esc(s.title||s.name)+'</span>';
-        b.onclick=()=>openSession(s.id);
-        side.appendChild(b);
+      box.innerHTML='';
+      sessions.forEach(s=>{
+        const row=document.createElement('div');
+        row.className='sit'+(s.id===curSessId?' on':'');
+        row.title=s.title||s.name||'';
+        const sp=document.createElement('span');
+        sp.textContent=s.title||s.name||'Sess\u00e3o';
+        sp.onclick=()=>openSession(s.id);
+        const del=document.createElement('button');
+        del.className='sdel';del.type='button';del.title='Excluir sess\u00e3o';del.innerHTML='&times;';
+        del.onclick=(ev)=>{ev.stopPropagation();deleteSession(s.id)};
+        row.appendChild(sp);row.appendChild(del);
+        box.appendChild(row);
       });
     }
   }
@@ -2005,12 +2050,66 @@ function renderSessions(){
     }
   }
 }
+function renderProjects(){
+  const box=$('branchProj'),cnt=$('cntProj');
+  if(cnt)cnt.textContent=String(projects.length);
+  if(!box)return;
+  box.innerHTML='';
+  const addBtn=document.createElement('button');
+  addBtn.className='sadd';addBtn.type='button';addBtn.innerHTML='<span>+ Novo projeto</span>';
+  addBtn.onclick=createProjectPrompt;
+  box.appendChild(addBtn);
+  if(!projects.length){
+    const emp=document.createElement('div');emp.className='smeta';emp.style.padding='4px 8px';
+    emp.textContent='Nenhum projeto no Drive';
+    box.appendChild(emp);
+    return;
+  }
+  projects.forEach(p=>{
+    const b=document.createElement('button');
+    b.type='button';
+    b.className='sit'+(p.id===curProjId?' on':'');
+    b.title=p.name||'';
+    b.innerHTML='<span>'+esc(p.name||'Projeto')+'</span>';
+    b.onclick=()=>selectProject(p.id,p.name||'Projeto');
+    box.appendChild(b);
+  });
+}
+function selectProject(id,name){
+  if(curProjId===id){
+    curProjId=null;curProjName='';
+    renderProjects();toast('Contexto de projeto desativado');return;
+  }
+  curProjId=id;curProjName=name;
+  renderProjects();closeSide();
+  toast('Projeto ativo no chat: '+name);
+}
+async function createProjectPrompt(){
+  if(!drv.connected){toast('Conecte o Google Drive primeiro');return}
+  const name=(prompt('Nome do novo projeto (pasta em CanalQb_AI/projetos/):')||'').trim();
+  if(!name)return;
+  toast('Criando projeto no Drive...');
+  try{
+    const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'create_project',client_id:CID,name:name})});
+    const j=await r.json();
+    if(j.ok){
+      if(Array.isArray(j.projects))projects=j.projects;
+      if(j.project){curProjId=j.project.id;curProjName=j.project.name;}
+      saveLocalTree();renderProjects();
+      toast('Projeto criado: '+name);
+    }else toast('Erro ao criar projeto: '+(j.error||'falha'));
+  }catch(e){toast('Falha: '+e)}
+}
 async function loadSessions(){
   if(!drv.connected)return;
   try{
-    const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'list',client_id:CID})});
+    const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'list_all',client_id:CID})});
     const j=await r.json();
-    if(j.ok&&Array.isArray(j.sessions)){sessions=j.sessions;renderSessions();}
+    if(j.ok){
+      if(Array.isArray(j.sessions))sessions=j.sessions;
+      if(Array.isArray(j.projects))projects=j.projects;
+      saveLocalTree();renderSessions();renderProjects();
+    }
   }catch(e){}
 }
 async function openSession(sid){
@@ -2037,7 +2136,7 @@ async function deleteSession(sid){
     const j=await r.json();
     if(j.ok){
       if(curSessId===sid){curSessId=null;curSessTitle='';}
-      sessions=j.sessions||[];renderSessions();toast('Sess\u00e3o removida');
+      sessions=j.sessions||[];saveLocalTree();renderSessions();toast('Sess\u00e3o removida');
     }
   }catch(e){toast('Falha ao remover sess\u00e3o')}
 }
@@ -2052,7 +2151,7 @@ async function saveTurnToSession(userMsg,botMsg,model){
       const isNew=!curSessId;
       curSessId=j.session.id;curSessTitle=j.session.title||curSessTitle;
       sessions=[j.session].concat(sessions.filter(x=>x.id!==j.session.id));
-      renderSessions();
+      saveLocalTree();renderSessions();
       if(isNew)toast('Sess\u00e3o criada no Drive: '+curSessTitle);
     }
   }catch(e){}
@@ -2122,7 +2221,7 @@ async function boot(){
   if(cachedPrefs)fillPrefs(cachedPrefs);
   initAdSense();
   const cachedDrv=loadLocalDrive();
-  if(cachedDrv){drv=cachedDrv;enterAgent();}
+  if(cachedDrv){drv=cachedDrv;loadLocalTree();enterAgent();}
   await loadStatus();
   await checkGate();
 }

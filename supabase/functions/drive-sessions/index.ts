@@ -53,6 +53,20 @@ async function listSessions(access: string, sessionsFolderId: string) {
     }));
 }
 
+async function listProjects(access: string, projectsFolderId: string) {
+  const q = encodeURIComponent(`'${projectsFolderId}' in parents and trashed = false`);
+  const url = `https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime%20desc&pageSize=30&fields=files(id,name,mimeType,modifiedTime)`;
+  const r = await fetch(url, { headers: { Authorization: `Bearer ${access}` } });
+  if (!r.ok) return [];
+  const j = await r.json();
+  return (j.files || []).map((f: any) => ({
+    id: f.id,
+    name: String(f.name || 'Projeto'),
+    is_folder: f.mimeType === 'application/vnd.google-apps.folder',
+    updated_at: f.modifiedTime || '',
+  }));
+}
+
 async function readTextFile(access: string, fileId: string) {
   const r = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
     headers: { Authorization: `Bearer ${access}` },
@@ -105,6 +119,29 @@ Deno.serve(async (req) => {
   if (!st.ok) return json({ ok: false, error: `Google Drive obrigatorio: ${st.error}` }, 400);
   const drv = await getDriveAuth(deviceId, cid);
   if (!drv) return json({ ok: false, error: 'Google Drive nao conectado' }, 400);
+
+  if (action === 'list_all') {
+    const [sessFolder, projFolder] = await Promise.all([
+      ensureSubfolder(drv.access, st.folder_id, 'sessoes'),
+      ensureSubfolder(drv.access, st.folder_id, 'projetos'),
+    ]);
+    const [sessions, projects] = await Promise.all([
+      sessFolder ? listSessions(drv.access, sessFolder) : Promise.resolve([]),
+      projFolder ? listProjects(drv.access, projFolder) : Promise.resolve([]),
+    ]);
+    return json({ ok: true, sessions, projects });
+  }
+
+  if (action === 'create_project') {
+    const rawName = String(body.name || '').trim().slice(0, 64);
+    if (!rawName) return json({ ok: false, error: 'nome do projeto obrigatorio' }, 400);
+    const projFolder = await ensureSubfolder(drv.access, st.folder_id, 'projetos');
+    if (!projFolder) return json({ ok: false, error: 'falha ao acessar CanalQb_AI/projetos' }, 502);
+    const createdId = await ensureSubfolder(drv.access, projFolder, rawName);
+    if (!createdId) return json({ ok: false, error: 'falha ao criar pasta do projeto no Drive' }, 502);
+    const projects = await listProjects(drv.access, projFolder);
+    return json({ ok: true, project: { id: createdId, name: rawName, is_folder: true }, projects });
+  }
 
   const sessFolder = await ensureSubfolder(drv.access, st.folder_id, 'sessoes');
   if (!sessFolder) return json({ ok: false, error: 'falha ao acessar CanalQb_AI/sessoes' }, 502);
