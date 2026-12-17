@@ -426,34 +426,43 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
 
         <!-- 10. CLOUDFLARE / ACESSO EXTERNO -->
         <section class="csec" id="cs-ext">
-          <h2>Cloudflare / Acesso externo</h2>
-          <p class="lead">Dados internos do ESP32 e configura&ccedil;&atilde;o completa do <b>Cloudflare Tunnel</b> para publicar em dom&iacute;nio pr&oacute;prio (ex.: <code>https://esp.meusite.com.br</code>). Salvo em <code>CanalQb_AI/config/config_cloudflare.json</code> no Google Drive.</p>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+            <h2 style="margin:0">Cloudflare / Acesso externo</h2>
+            <button class="act" type="button" onclick="openCfGuide()">Passo a passo no Cloudflare</button>
+          </div>
+          <p class="lead">Dados internos do ESP32 e configura&ccedil;&atilde;o completa do <b>Cloudflare Tunnel (Zero Trust)</b>, compat&iacute;vel com o t&uacute;nel <code>orquestrador</code> j&aacute; instalado no PC. Salvo em <code>CanalQb_AI/config/config_cloudflare.json</code> no Google Drive.</p>
           <div class="grp">
             <div class="frow"><div class="fl"><b>IP interno na rede local</b><span>Endere&ccedil;o atual do ESP32</span></div><div class="fc"><b id="eIp">-</b></div></div>
             <div class="frow"><div class="fl"><b>Rede Wi-Fi interna</b><span>SSID e sinal</span></div><div class="fc"><b id="eSsid">-</b></div></div>
             <div class="frow"><div class="fl"><b>Porta HTTPS interna</b><span>Servidor embarcado (TLS)</span></div><div class="fc"><b>443 (https://<span id="eHost">-</span>/)</b></div></div>
             <div class="frow"><div class="fl"><b>MAC do dispositivo</b><span>Use no roteador para fixar IP (DHCP est&aacute;tico)</span></div><div class="fc"><b id="eMac">-</b></div></div>
-            <div class="frow"><div class="fl"><b>Origem alvo do t&uacute;nel</b><span>Servi&ccedil;o local apontado pelo cloudflared</span></div><div class="fc"><code id="eTarget">https://192.168.0.15:443</code></div></div>
+            <div class="frow"><div class="fl"><b>Origem alvo do t&uacute;nel (Service URL)</b><span>Destino apontado pelo cloudflared</span></div><div class="fc"><code id="eTarget">https://192.168.0.15:443</code></div></div>
           </div>
           <div class="grp">
-            <div class="frow"><div class="fl"><b>Dom&iacute;nio / Hostname externo</b><span>URL p&uacute;blica no Cloudflare DNS</span></div><div class="fc" style="min-width:250px"><input class="fi" id="pExtUrl" placeholder="https://esp.meusite.com.br" oninput="renderCfYaml()"></div></div>
-            <div class="frow"><div class="fl"><b>Modo de acesso externo</b><span>Como o tr&aacute;fego chega da internet</span></div><div class="fc">
+            <div class="frow"><div class="fl"><b>Dom&iacute;nio / Hostname externo</b><span>URL p&uacute;blica no Cloudflare DNS (ex.: <code>https://esp32.canalqb.com.br</code>)</span></div><div class="fc" style="min-width:250px"><input class="fi" id="pExtUrl" placeholder="https://esp32.canalqb.com.br" oninput="renderCfYaml()"></div></div>
+            <div class="frow"><div class="fl"><b>Modo de acesso externo</b><span>Gerenciado no Zero Trust (como o Orquestrador) ou local</span></div><div class="fc">
               <select id="pExtMode" onchange="renderCfYaml()">
-                <option value="cloudflare">Cloudflare Tunnel (cloudflared)</option>
-                <option value="reverse">Proxy reverso (Nginx / Caddy)</option>
+                <option value="cloudflare">Cloudflare Tunnel Zero Trust (remoto / token)</option>
+                <option value="cloudflare_yml">Cloudflare Tunnel local (config.yml)</option>
+                <option value="reverse">Proxy reverso (Caddy / Nginx)</option>
                 <option value="local">Somente rede local</option>
               </select>
             </div></div>
-            <div class="frow"><div class="fl"><b>Nome do t&uacute;nel (Tunnel Name)</b><span>Nome criado no Cloudflare Zero Trust</span></div><div class="fc" style="min-width:250px"><input class="fi" id="pCfName" placeholder="esp32-canalqb" oninput="renderCfYaml()"></div></div>
-            <div class="frow"><div class="fl"><b>ID do t&uacute;nel (Tunnel ID)</b><span>UUID do t&uacute;nel no painel Cloudflare</span></div><div class="fc" style="min-width:250px"><input class="fi" id="pCfId" placeholder="00000000-0000-0000-0000-000000000000" oninput="renderCfYaml()"></div></div>
-            <div class="frow"><div class="fl"><b>Account ID / Zone ID (opcional)</b><span>Refer&ecirc;ncia da conta/zona Cloudflare</span></div><div class="fc" style="min-width:250px"><input class="fi" id="pCfAcc" placeholder="opcional"></div></div>
-            <div class="frow"><div class="fl"><b>Token do Cloudflare Tunnel</b><span>Gravado somente no Google Drive (<code>config_cloudflare.json</code>), nunca na flash do ESP32</span></div><div class="fc" style="min-width:250px"><input class="fi" id="pCfTok" type="password" placeholder="eyJhIjoi... (token do cloudflared)"></div></div>
+            <div class="frow"><div class="fl"><b>Nome do t&uacute;nel (Tunnel Name)</b><span>Use <code>orquestrador</code> para reaproveitar o t&uacute;nel do PC ou crie um novo</span></div><div class="fc" style="min-width:250px"><input class="fi" id="pCfName" placeholder="orquestrador" oninput="renderCfYaml()"></div></div>
+            <div class="frow"><div class="fl"><b>ID do t&uacute;nel (Tunnel ID)</b><span>UUID do t&uacute;nel no painel Cloudflare Zero Trust</span></div><div class="fc" style="min-width:250px"><input class="fi" id="pCfId" placeholder="00000000-0000-0000-0000-000000000000" oninput="renderCfYaml()"></div></div>
+            <div class="frow"><div class="fl"><b>Account ID (<code>account_tag</code>)</b><span>ID da conta no painel Cloudflare</span></div><div class="fc" style="min-width:250px"><input class="fi" id="pCfAcc" placeholder="Account ID"></div></div>
+            <div class="frow"><div class="fl"><b>Zone ID (DNS)</b><span>ID da zona do dom&iacute;nio (ex.: <code>canalqb.com.br</code>)</span></div><div class="fc" style="min-width:250px"><input class="fi" id="pCfZone" placeholder="Zone ID (opcional)"></div></div>
+            <div class="frow"><div class="fl"><b>Registro DNS CNAME esperado</b><span>Criado automaticamente pelo Zero Trust (Proxy laranja)</span></div><div class="fc"><code id="eCname">&lt;TUNNEL_ID&gt;.cfargotunnel.com</code></div></div>
+            <div class="frow"><div class="fl"><b>No TLS Verify (<code>noTLSVerify</code>)</b><span>Obrigat&oacute;rio porque o ESP32 usa certificado local (<code>CanalQb Local CA</code>)</span></div><div class="fc"><label class="sw"><input type="checkbox" id="pCfNoTls" checked onchange="renderCfYaml()"> Ativado (recomendado)</label></div></div>
+            <div class="frow"><div class="fl"><b>Token do T&uacute;nel (<code>TUNNEL_TOKEN</code>)</b><span>Gravado somente no Google Drive (<code>config_cloudflare.json</code>), nunca no ESP32</span></div><div class="fc" style="min-width:250px"><input class="fi" id="pCfTok" type="password" placeholder="eyJhIjoi... (token do cloudflared)"></div></div>
+            <div class="frow"><div class="fl"><b>Cloudflare API Token (opcional)</b><span>Para automa&ccedil;&atilde;o de DNS/Tunnel; salvo somente no Google Drive</span></div><div class="fc" style="min-width:250px"><input class="fi" id="pCfApi" type="password" placeholder="opcional (Tunnel:Edit + DNS:Edit)"></div></div>
           </div>
           <div class="btnrow">
-            <button class="act" onclick="saveCloudflare()">Salvar Cloudflare no Drive</button>
-            <button class="act ghost" onclick="copyCfYaml()">Copiar config.yml</button>
+            <button class="act" type="button" onclick="saveCloudflare()">Salvar Cloudflare no Drive</button>
+            <button class="act ghost" type="button" onclick="openCfGuide()">Passo a passo no Cloudflare</button>
+            <button class="act ghost" type="button" onclick="copyCfYaml()">Copiar config.yml / comandos</button>
           </div>
-          <p class="hint">Configura&ccedil;&atilde;o pronta para o <code>cloudflared</code> no servidor/PC da sua rede:</p>
+          <p class="hint">Configura&ccedil;&atilde;o e comandos prontos para o <code>cloudflared</code>:</p>
           <pre id="cfYaml"></pre>
         </section>
 
@@ -552,6 +561,11 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
       <div class="pcard"><b>Onde ficam</b><span>todos os arquivos enviados ficam em <code>CanalQb_AI/biblioteca/</code></span></div>
       <button class="row dis" onclick="soon('Enviar arquivo')"><span class="nm">Enviar arquivo</span><span class="ck">requer Drive</span></button>
     </div>
+  </div>
+
+  <div class="panel" id="pCfGuide" style="max-width:680px">
+    <div class="ph"><b>Passo a passo no Cloudflare Zero Trust</b><button class="x" onclick="openCfg('ext')">voltar</button></div>
+    <div class="pb" id="cfGuideBody"></div>
   </div>
 
   <div class="panel" id="pAdd">
@@ -681,6 +695,8 @@ function fillPrefs(p){
   $('pCfName').value=p.cf_name||'';
   $('pCfId').value=p.cf_id||'';
   $('pCfAcc').value=p.cf_acc||'';
+  $('pCfZone').value=p.cf_zone||'';
+  $('pCfNoTls').checked=(p.cf_notls!==false);
   toks=Array.isArray(p.tokens)?p.tokens:[];
   renderTokens();
   applyTheme();
@@ -697,7 +713,8 @@ function collectPrefs(){
     font:parseInt($('pFont').value||'14',10),rm:!!$('pRedMot').checked,
     notif:!!$('pNotif').checked,tone:$('pTone').value,emoji:$('pEmoji').value,
     instr:$('pInstr').value.trim(),ext_url:$('pExtUrl').value.trim(),ext_mode:$('pExtMode').value,
-    cf_name:$('pCfName').value.trim(),cf_id:$('pCfId').value.trim(),cf_acc:$('pCfAcc').value.trim()
+    cf_name:$('pCfName').value.trim(),cf_id:$('pCfId').value.trim(),cf_acc:$('pCfAcc').value.trim(),
+    cf_zone:$('pCfZone').value.trim(),cf_notls:!!$('pCfNoTls').checked
   };
 }
 async function loadPrefs(){
@@ -796,22 +813,50 @@ function reqNotif(){
   Notification.requestPermission().then(p=>toast('Permiss\u00e3o: '+p));
 }
 function renderCfYaml(){
-  const host=($('pExtUrl').value.trim()||'https://esp.meusite.com.br').replace(/^https?:\/\//,'').replace(/\/.*$/,'');
+  const host=($('pExtUrl').value.trim()||'https://esp32.canalqb.com.br').replace(/^https?:\/\//,'').replace(/\/.*$/,'');
   const tid=$('pCfId').value.trim()||'<SEU-TUNNEL-ID>';
-  const tname=$('pCfName').value.trim()||'esp32-canalqb';
+  const tname=$('pCfName').value.trim()||'orquestrador';
   const target='https://'+(st.ip||'192.168.0.15')+':443';
-  const y='# Arquivo config.yml do cloudflared ('+tname+')\n'
+  const notls=$('pCfNoTls').checked;
+  const cn=$('eCname');if(cn)cn.textContent=host+' -> '+tid+'.cfargotunnel.com';
+  const y='# Opcao A (recomendada - Zero Trust / Orquestrador):\n'
+    +'# No painel one.dash.cloudflare.com -> Networks -> Tunnels -> '+tname+'\n'
+    +'# Public Hostname: '+host+' -> Service: '+target+(notls?' (TLS -> No TLS Verify: ON)':'')+'\n'
+    +'# Se for instalar em um PC novo:\n'
+    +'#   cloudflared.exe service install <TUNNEL_TOKEN>\n\n'
+    +'# Opcao B (config.yml local):\n'
     +'tunnel: '+tid+'\n'
-    +'credentials-file: ~/.cloudflared/'+tid+'.json\n\n'
+    +'credentials-file: ~/.cloudflared/'+tid+'.json\n'
     +'ingress:\n'
     +'  - hostname: '+host+'\n'
     +'    service: '+target+'\n'
-    +'    originRequest:\n'
-    +'      noTLSVerify: true\n'
-    +'  - service: http_status:404\n\n'
-    +'# Ou usando token direto do Zero Trust:\n'
-    +'# cloudflared tunnel run --token <SEU_TOKEN>';
+    +(notls?'    originRequest:\n      noTLSVerify: true\n':'')
+    +'  - service: http_status:404';
   const el=$('cfYaml');if(el)el.textContent=y;
+}
+function openCfGuide(){
+  const rawHost=($('pExtUrl').value.trim()||'https://esp32.canalqb.com.br').replace(/^https?:\/\//,'').replace(/\/.*$/,'');
+  const parts=rawHost.split('.');
+  const sub=parts.length>2?parts[0]:'esp32';
+  const dom=parts.length>2?parts.slice(1).join('.'):rawHost;
+  const ip=st.ip||'192.168.0.15';
+  const mac=st.mac||'64:E8:33:72:6D:C0';
+  const tname=$('pCfName').value.trim()||'orquestrador';
+  const tid=$('pCfId').value.trim()||'<SEU-TUNNEL-ID>';
+  $('cfGuideBody').innerHTML=''
+    +'<div class="pcard"><b>1. Fixar o IP do ESP32 no roteador</b><span>No roteador Wi-Fi, crie uma reserva DHCP amarrando o MAC <code>'+esc(mac)+'</code> ao IP fixo <code>'+esc(ip)+'</code>. Assim o t&uacute;nel nunca perde o endere&ccedil;o do ESP32.</span></div>'
+    +'<div class="pcard"><b>2. Abrir o Cloudflare Zero Trust</b><span>Acesse <a href="https://one.dash.cloudflare.com/" target="_blank" rel="noopener">one.dash.cloudflare.com</a> &rarr; menu <b>Networks</b> &rarr; <b>Tunnels</b>.</span></div>'
+    +'<div class="pcard"><b>3. Usar o t&uacute;nel do Orquestrador (recomendado) ou criar um novo</b><span>Se o seu PC j&aacute; roda o <code>cloudflared</code> do Orquestrador (<code>C:\\Users\\Qb\\.cloudflared</code>), <b>n&atilde;o instale outro cloudflared</b>: clique em <b>Configure</b> no t&uacute;nel <code>'+esc(tname)+'</code>.<br>Se for um PC sem t&uacute;nel: clique em <b>Create a tunnel</b> &rarr; <b>Cloudflared</b> &rarr; d&ecirc; um nome &rarr; copie o <b>Token</b> e rode como Administrador: <code>cloudflared.exe service install &lt;TOKEN&gt;</code>.</span></div>'
+    +'<div class="pcard"><b>4. Adicionar o Public Hostname</b><span>Na aba <b>Public Hostname</b> &rarr; <b>Add a public hostname</b>, preencha exatamente:<br>'
+    +'&bull; Subdomain: <code>'+esc(sub)+'</code><br>'
+    +'&bull; Domain: <code>'+esc(dom)+'</code><br>'
+    +'&bull; Service Type: <code>HTTPS</code><br>'
+    +'&bull; URL: <code>'+esc(ip)+':443</code><br>'
+    +'&bull; Abra <b>Additional application settings &rarr; TLS</b> e ative <b>No TLS Verify</b> (obrigat&oacute;rio porque o ESP32 usa certificado local <code>CanalQb Local CA</code>).</span></div>'
+    +'<div class="pcard"><b>5. Conferir o DNS e testar</b><span>O Cloudflare cria sozinho o CNAME <code>'+esc(rawHost)+'</code> &rarr; <code>'+esc(tid)+'.cfargotunnel.com</code> (nuvem laranja / Proxied). Depois de salvar, acesse <code>https://'+esc(rawHost)+'/</code>.</span></div>'
+    +'<div class="pcard"><b>6. (Opcional) Proteger com Cloudflare Access</b><span>Como o ESP32 n&atilde;o usa PIN nas configura&ccedil;&otilde;es, recomendamos criar uma aplica&ccedil;&atilde;o em <b>Zero Trust &rarr; Access &rarr; Applications &rarr; Self-hosted</b> para <code>'+esc(rawHost)+'</code> liberando somente o seu e-mail.</span></div>'
+    +'<div class="btnrow"><button class="act" type="button" onclick="openCfg(\'ext\')">Voltar para Cloudflare</button></div>';
+  openPanel('pCfGuide');
 }
 function copyCfYaml(){
   const t=$('cfYaml').textContent||'';
@@ -827,13 +872,16 @@ async function saveCloudflare(){
     tunnel_name:$('pCfName').value.trim(),
     tunnel_id:$('pCfId').value.trim(),
     account_id:$('pCfAcc').value.trim(),
+    zone_id:$('pCfZone').value.trim(),
+    no_tls_verify:!!$('pCfNoTls').checked,
     local_target:'https://'+(st.ip||'192.168.0.15')+':443',
-    tunnel_token:$('pCfTok').value.trim()
+    tunnel_token:$('pCfTok').value.trim(),
+    api_token:$('pCfApi').value.trim()
   };
   try{
     const r=await fetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
     const j=await r.json();
-    if(j.ok){$('pCfTok').value='';toast('Cloudflare salvo no Google Drive (config_cloudflare.json)')}
+    if(j.ok){$('pCfTok').value='';$('pCfApi').value='';toast('Cloudflare salvo no Google Drive (config_cloudflare.json)')}
     else toast('Erro ao salvar no Drive: '+(j.error||'falha'));
   }catch(e){toast('Falha ao salvar Cloudflare: '+e)}
 }

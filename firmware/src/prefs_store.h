@@ -30,6 +30,8 @@ struct UserPrefs {
   String cfName = "";
   String cfId = "";
   String cfAcc = "";
+  String cfZone = "";
+  bool cfNoTls = true;
 };
 
 struct DriveState {
@@ -98,6 +100,8 @@ inline void loadUserPrefs() {
     userPrefs.cfName  = p.getString("cf_name", "");
     userPrefs.cfId    = p.getString("cf_id", "");
     userPrefs.cfAcc   = p.getString("cf_acc", "");
+    userPrefs.cfZone  = p.getString("cf_zone", "");
+    userPrefs.cfNoTls = p.getBool("cf_notls", true);
     p.end();
   }
   if (p.begin("dev_cfg", true)) {
@@ -149,6 +153,8 @@ inline void saveUserPrefs() {
   p.putString("cf_name", userPrefs.cfName);
   p.putString("cf_id", userPrefs.cfId);
   p.putString("cf_acc", userPrefs.cfAcc);
+  p.putString("cf_zone", userPrefs.cfZone);
+  p.putBool("cf_notls", userPrefs.cfNoTls);
   p.end();
 }
 
@@ -213,6 +219,8 @@ inline String prefsJson() {
   p["cf_name"]  = userPrefs.cfName;
   p["cf_id"]    = userPrefs.cfId;
   p["cf_acc"]   = userPrefs.cfAcc;
+  p["cf_zone"]  = userPrefs.cfZone;
+  p["cf_notls"] = userPrefs.cfNoTls;
   appendTokensJson(p["tokens"].to<JsonArray>());
   String out;
   serializeJson(doc, out);

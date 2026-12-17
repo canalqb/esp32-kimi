@@ -42,15 +42,20 @@ Deno.serve(async (req) => {
       if (!st.ok) return json({ ok: false, error: `Google Drive obrigatorio: ${st.error}` }, 400);
       const drv = await getDriveAuth(deviceId);
       if (!drv) return json({ ok: false, error: 'Google Drive nao conectado' }, 400);
+      const tid = String(body.tunnel_id || '').trim();
       const payload = {
         atualizado_em: new Date().toISOString(),
         hostname: String(body.hostname || '').trim(),
         mode: String(body.mode || 'cloudflare').trim(),
         tunnel_name: String(body.tunnel_name || '').trim(),
-        tunnel_id: String(body.tunnel_id || '').trim(),
+        tunnel_id: tid,
         account_id: String(body.account_id || '').trim(),
+        zone_id: String(body.zone_id || '').trim(),
+        no_tls_verify: body.no_tls_verify !== false,
+        cname_target: tid ? `${tid}.cfargotunnel.com` : '',
         local_target: String(body.local_target || '').trim(),
         tunnel_token: String(body.tunnel_token || '').trim(),
+        api_token: String(body.api_token || '').trim(),
       };
       const up = await upsertDriveJsonFile(drv.access, st.config_folder_id, 'config_cloudflare.json', payload);
       if (!up.ok) return json({ ok: false, error: up.error }, 502);

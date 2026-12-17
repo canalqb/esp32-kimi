@@ -760,6 +760,8 @@ esp_err_t httpsPrefsPostHandler(httpd_req_t* req) {
   if (doc["cf_name"].is<const char*>())  userPrefs.cfName  = doc["cf_name"].as<String>().substring(0, 80);
   if (doc["cf_id"].is<const char*>())    userPrefs.cfId    = doc["cf_id"].as<String>().substring(0, 80);
   if (doc["cf_acc"].is<const char*>())   userPrefs.cfAcc   = doc["cf_acc"].as<String>().substring(0, 80);
+  if (doc["cf_zone"].is<const char*>())  userPrefs.cfZone  = doc["cf_zone"].as<String>().substring(0, 80);
+  if (doc["cf_notls"].is<bool>())        userPrefs.cfNoTls = doc["cf_notls"].as<bool>();
   saveUserPrefs();
   return sendHttpsJson(req, prefsJson());
 }
