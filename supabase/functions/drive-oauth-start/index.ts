@@ -22,12 +22,12 @@ Deno.serve(async (req) => {
   if (!clientId) return json({ ok: false, error: 'GOOGLE_CLIENT_ID nao configurado no servidor' }, 500);
 
   let returnUrl = '';
-  let clientId = 'default';
+  let cid = 'default';
   try {
     const body = await req.json();
     const ru = typeof body?.return_url === 'string' ? body.return_url.trim() : '';
     if (ru.startsWith('https://') || ru.startsWith('http://')) returnUrl = ru.slice(0, 240);
-    clientId = cleanClientId(body?.client_id);
+    cid = cleanClientId(body?.client_id);
   } catch (_) { /* corpo vazio */ }
 
   const state = randomToken(24);
@@ -35,7 +35,7 @@ Deno.serve(async (req) => {
   const { error } = await db.from('drive_oauth_states').insert({
     state,
     device_id: auth.device.id,
-    client_id: clientId,
+    client_id: cid,
     expires_at: expiresAt,
     return_url: returnUrl || null,
   });
