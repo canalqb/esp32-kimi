@@ -14,9 +14,14 @@ const KEY_ENV: Record<string, string> = {
   deepinfra: 'DEEPINFRA_API_KEY',
 };
 
-// Ordem preferida quando o dispositivo nao escolhe um modelo explicitamente.
-// O Kimi vem primeiro (modelo desejado), mas cai rapido para modelos leves
-// quando a NVIDIA NIM devolve 503/429 ou demora demais.
+// Fallbacks rapidos e confiaveis (tentados logo apos o modelo escolhido pelo usuario).
+const FAST_FALLBACKS = [
+  { provider: 'tokenrouter', model: 'deepseek/deepseek-v4.1-flash-1017-free' },
+  { provider: 'gemini', model: 'gemini-2.5-flash' },
+  { provider: 'deepseek', model: 'deepseek-chat' },
+];
+
+// Cadeia secundaria (NVIDIA NIM e demais modelos do catalogo).
 const CHAIN = [
   'moonshotai/kimi-k3.1-pro',
   'minimaxai/minimax-m3.1-flash',
@@ -29,15 +34,9 @@ const CHAIN = [
   'stepfun-ai/step-5-preview',
 ];
 
-// Fallbacks de outros provedores, mesmo que o modelo nao esteja no catalogo.
-const EXTRA = [
-  { provider: 'gemini', model: 'gemini-2.5-flash' },
-  { provider: 'tokenrouter', model: 'deepseek/deepseek-v4.1-flash-1017-free' },
-  { provider: 'deepseek', model: 'deepseek-chat' },
-];
-
-const ATTEMPT_TIMEOUT_MS = 20000;   // por tentativa
-const TOTAL_BUDGET_MS = 50000;      // limite total (o firmware espera ate 60s)
+const PRIMARY_TIMEOUT_MS = 24000;   // modelo escolhido pelo usuario (gera scripts longos)
+const FALLBACK_TIMEOUT_MS = 14000;  // cada fallback subsequente
+const TOTAL_BUDGET_MS = 46000;      // limite total garantido abaixo dos 65s do ESP32
 const COOLDOWN_MS = 180000;         // 3 min sem tentar um modelo que falhou
 
 const downUntil = new Map<string, number>();
@@ -98,9 +97,9 @@ Deno.serve(async (req) => {
   };
 
   const wanted = String(body.model || '').trim();
-  if (wanted) add(wanted);                 // modelo escolhido explicitamente entra primeiro
-  for (const id of CHAIN) add(id);         // depois a cadeia padrao
-  for (const x of EXTRA) add(x.model, x.provider);
+  if (wanted) add(wanted);                               // 1. modelo escolhido pelo usuario
+  for (const x of FAST_FALLBACKS) add(x.model, x.provider); // 2. fallbacks rapidos e estaveis
+  for (const id of CHAIN) add(id);                       // 3. demais modelos do catalogo
 
   if (!candidates.length) {
     return json({ ok: false, error: 'nenhum provedor/modelo disponivel no momento; tente em alguns minutos' }, 502);
@@ -115,11 +114,14 @@ Deno.serve(async (req) => {
   const attempts: string[] = [];
   let lastError = 'falha desconhecida';
 
-  for (const c of candidates) {
-    if (Date.now() - started > TOTAL_BUDGET_MS) {
+  for (let i = 0; i < candidates.length; i++) {
+    const c = candidates[i];
+    const remaining = TOTAL_BUDGET_MS - (Date.now() - started);
+    if (remaining < 3500) {
       lastError = 'orcamento de tempo esgotado';
       break;
     }
+    const perAttempt = Math.min(i === 0 ? PRIMARY_TIMEOUT_MS : FALLBACK_TIMEOUT_MS, remaining - 500);
     const url = `${String(c.provider.base_url).replace(/\/+$/, '')}/chat/completions`;
     const apiKey = resolveKey(c.provider);
     const t0 = Date.now();
@@ -131,7 +133,7 @@ Deno.serve(async (req) => {
           ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
         },
         body: JSON.stringify({ ...payloadBase, model: c.modelId }),
-        signal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS),
+        signal: AbortSignal.timeout(perAttempt),
       });
       const text = await r.text();
       let data: any = null;

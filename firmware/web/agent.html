@@ -50,14 +50,75 @@ h1{font-size:15px;margin:0}
 .banner{display:none;align-items:center;gap:10px;padding:8px 14px;background:#fdf3e3;border-bottom:1px solid #f2d9a8;color:#7c4f00;font-size:12px;flex-wrap:wrap}
 .banner.on{display:flex}
 .banner button{margin-left:auto;border:1px solid #d9a441;background:#fff;color:#7c4f00;border-radius:8px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer}
-.chat{flex:1;overflow-y:auto;padding:18px 14px 10px}
-.msgs{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
-.msg{max-width:82%;padding:11px 14px;border-radius:16px;font-size:var(--fs);line-height:1.5;white-space:pre-wrap;word-wrap:break-word}
-.msg.user{align-self:flex-end;background:var(--ac);color:#fff;border-bottom-right-radius:5px}
-.msg.bot{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:5px}
-.msg.err{align-self:flex-start;background:#fdecee;border:1px solid #f5b5bd;color:#9b1c2c}
+.work{flex:1;display:flex;min-height:0;overflow:hidden;position:relative}
+.chat{flex:1;overflow-y:auto;padding:18px 14px 10px;min-width:0}
+.msgs{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+.msg{max-width:88%;padding:11px 14px;border-radius:16px;font-size:var(--fs);line-height:1.55;word-wrap:break-word;overflow-wrap:anywhere}
+.msg.user{align-self:flex-end;background:var(--ac);color:#fff;border-bottom-right-radius:5px;white-space:pre-wrap}
+.msg.bot{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:5px;width:fit-content;max-width:94%}
+.msg.bot.rich{width:100%;max-width:100%}
+.msg.err{align-self:flex-start;background:#fdecee;border:1px solid #f5b5bd;color:#9b1c2c;white-space:pre-wrap}
 .msg.typing{color:var(--mut);font-style:italic}
 .msg.hit{outline:2px solid #f59e0b;outline-offset:2px}
+/* Rich-text content inside bot replies */
+.rt{line-height:1.6}
+.rt p{margin:0 0 9px}
+.rt p:last-child{margin-bottom:0}
+.rt h1,.rt h2,.rt h3,.rt h4{margin:12px 0 6px;line-height:1.3;font-weight:700}
+.rt h1{font-size:1.32em;border-bottom:1px solid var(--line);padding-bottom:4px}
+.rt h2{font-size:1.18em}
+.rt h3{font-size:1.06em}
+.rt ul,.rt ol{margin:6px 0 10px;padding-left:20px}
+.rt li{margin:3px 0}
+.rt blockquote{margin:8px 0;padding:8px 12px;border-left:3px solid var(--ac);background:var(--bg);border-radius:0 9px 9px 0;color:var(--mut)}
+.rt hr{border:0;border-top:1px solid var(--line);margin:12px 0}
+.rt a{color:var(--ac);text-decoration:underline}
+.rt table{border-collapse:collapse;width:100%;margin:8px 0;font-size:12.5px}
+.rt .twrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;margin:8px 0;background:var(--card)}
+.rt th,.rt td{border:1px solid var(--line);padding:6px 10px;text-align:left}
+.rt th{background:var(--bg);font-weight:700}
+.rt .rimg{margin:8px 0;border:1px solid var(--line);border-radius:11px;overflow:hidden;background:var(--bg);display:inline-block;max-width:100%}
+.rt .rimg img{display:block;max-width:100%;max-height:360px;cursor:zoom-in}
+.rt .rimg figcaption{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;font-size:11px;color:var(--mut);border-top:1px solid var(--line)}
+.cblk{margin:10px 0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#0f172a;color:#e2e8f0}
+.cblk .chd{display:flex;align-items:center;gap:6px;padding:6px 10px;background:#1e293b;border-bottom:1px solid #334155;font-size:11px;color:#cbd5e1;flex-wrap:wrap}
+.cblk .chd .clng{font-weight:700;color:#93c5fd;text-transform:uppercase;font-size:10px;padding:2px 6px;border-radius:5px;background:rgba(59,130,246,.18)}
+.cblk .chd .cfn{font-family:ui-monospace,Consolas,monospace;color:#f1f5f9;font-size:11.5px;margin-right:auto}
+.cblk .chd button{border:1px solid #475569;background:#0f172a;color:#e2e8f0;border-radius:7px;padding:3px 8px;font-size:11px;cursor:pointer;font-family:inherit}
+.cblk .chd button:hover{background:#334155}
+.cblk .chd button.pri{background:var(--ac);border-color:var(--ac);color:#fff}
+.cblk pre{margin:0;padding:11px 12px;background:#0f172a;color:#e2e8f0;font-size:12px;line-height:1.48;overflow:auto;max-height:360px;border-radius:0;font-family:ui-monospace,Consolas,monospace}
+.cblk .rprev{background:#fff;border-top:1px solid #334155;padding:0}
+.cblk .rframe{width:100%;height:300px;border:0;display:block;background:#fff}
+.rchart{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
+.rchart .ctit{font-weight:700;font-size:13px;margin:0 0 8px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.rchart svg{width:100%;height:auto;display:block;max-height:320px}
+.mbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:10px;padding-top:8px;border-top:1px dashed var(--line)}
+.mbar button{border:1px solid var(--line);background:var(--bg);color:var(--txt);border-radius:8px;padding:4px 9px;font-size:11px;font-weight:600;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:4px}
+.mbar button:hover{border-color:var(--ac);color:var(--ac)}
+.mbar button.dl{background:rgba(15,157,118,.1);border-color:rgba(15,157,118,.35);color:#0b6b52}
+:root.dark .mbar button.dl{color:#5eead4}
+/* Split-screen Canvas (Tela Dividida) */
+.canvas{display:none;flex-direction:column;width:50%;min-width:340px;border-left:1px solid var(--line);background:var(--card);min-height:0}
+.work.split .canvas{display:flex}
+.cvbar{display:flex;align-items:center;gap:6px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--bg);flex-wrap:wrap}
+.cvbar b{font-size:13px;margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cvtabs{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--card)}
+.cvtabs button{border:0;background:none;color:var(--mut);padding:5px 9px;font-size:11px;font-weight:600;cursor:pointer;font-family:inherit}
+.cvtabs button.on{background:var(--ac);color:#fff}
+.cvbar .cb{border:1px solid var(--line);background:var(--card);color:var(--txt);border-radius:8px;padding:5px 9px;font-size:11px;font-weight:600;cursor:pointer;font-family:inherit}
+.cvbar .cb:hover{border-color:var(--ac)}
+.cvbody{flex:1;min-height:0;display:flex;overflow:hidden;background:var(--bg)}
+.cvpane{flex:1;min-width:0;min-height:0;overflow:auto;display:none}
+.cvpane.on{display:flex;flex-direction:column}
+.cvpane iframe{width:100%;flex:1;border:0;background:#fff}
+.cvpane pre{margin:0;padding:14px;flex:1;max-height:none;border-radius:0;font-size:12px;line-height:1.5}
+.cvpane.pviz{padding:14px;background:var(--card)}
+.cvbody.both .cvpane{display:flex;flex-direction:column;width:50%}
+.cvbody.both .cvpane+.cvpane{border-left:1px solid var(--line)}
+.lbox{position:fixed;inset:0;background:rgba(8,14,28,.86);display:none;align-items:center;justify-content:center;flex-direction:column;gap:12px;padding:20px;z-index:130}
+.lbox.on{display:flex}
+.lbox img{max-width:92vw;max-height:80vh;border-radius:10px;box-shadow:0 18px 50px rgba(0,0,0,.5)}
 .adbar{display:none;border-top:1px solid var(--line);background:var(--bg);padding:6px 12px;text-align:center}
 .adbar.on{display:block}
 .adlbl{font-size:9px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin-bottom:3px}
@@ -162,6 +223,10 @@ body:not(.is-admin) .admin-only{display:none!important}
  .cmenu{width:100%;flex:0 0 auto;border-left:0;border-bottom:1px solid var(--line);flex-direction:row;overflow-x:auto}
  .cmi{white-space:nowrap;width:auto}
  .tok{grid-template-columns:1fr}
+ .work.split .canvas{position:fixed;inset:0;width:100%;min-width:0;z-index:45;border-left:0}
+ .cvbody.both{flex-direction:column}
+ .cvbody.both .cvpane{width:100%;height:50%}
+ .cvbody.both .cvpane+.cvpane{border-left:0;border-top:1px solid var(--line)}
 }
 </style>
 </head>
@@ -259,6 +324,7 @@ body:not(.is-admin) .admin-only{display:none!important}
     <button class="burger" onclick="sideToggle()" title="Mostrar/ocultar menu">&#9776;</button>
     <div><h1>Agente</h1><div class="sub">conversa com a IA configurada no servidor</div></div>
     <div class="spacer"></div>
+    <button class="tool" type="button" id="splitBtn" onclick="toggleCanvas()" title="Abrir ou fechar Tela Dividida (Preview / C&oacute;digo)">&#9707; Tela dividida</button>
     <button class="tool" type="button" id="mBtn" onclick="openPanel('pModels')" title="Modelo ativo">Modelo: ...</button>
   </header>
 
@@ -267,10 +333,29 @@ body:not(.is-admin) .admin-only{display:none!important}
     <button onclick="openGate()">Conectar Google Drive</button>
   </div>
 
-  <div class="chat" id="chat">
-    <div class="msgs" id="msgs">
-      <div class="msg bot">Ol&aacute;! Sou o agente da Intelig&ecirc;ncia CanalQb. Envie uma mensagem que eu respondo usando a IA configurada no servidor.</div>
+  <div class="work" id="work">
+    <div class="chat" id="chat">
+      <div class="msgs" id="msgs">
+        <div class="msg bot"><div class="rt"><p>Ol&aacute;! Sou o agente da <b>Intelig&ecirc;ncia CanalQb</b>. Envie uma mensagem que eu respondo com texto rico, c&oacute;digo para download, tabelas, gr&aacute;ficos, imagens e previews interativos.</p></div></div>
+      </div>
     </div>
+    <section class="canvas" id="canvas" aria-label="Tela dividida de preview e codigo">
+      <div class="cvbar">
+        <b id="cvTitle">Preview visual</b>
+        <div class="cvtabs">
+          <button type="button" id="cvtPrev" class="on" onclick="setCanvasTab('prev')">Preview</button>
+          <button type="button" id="cvtCode" onclick="setCanvasTab('code')">C&oacute;digo</button>
+          <button type="button" id="cvtBoth" onclick="setCanvasTab('both')">Dividido</button>
+        </div>
+        <button class="cb" type="button" onclick="copyCanvas()">Copiar</button>
+        <button class="cb" type="button" onclick="downloadCanvas()">&#11015; Baixar</button>
+        <button class="cb" type="button" onclick="closeCanvas()">&times;</button>
+      </div>
+      <div class="cvbody" id="cvBody">
+        <div class="cvpane pviz on" id="cvPrev"></div>
+        <div class="cvpane" id="cvCode"><pre id="cvPre"></pre></div>
+      </div>
+    </section>
   </div>
 
   <div class="adbar" id="adBar" aria-label="Publicidade">
@@ -736,6 +821,13 @@ body:not(.is-admin) .admin-only{display:none!important}
   </div>
 </div>
 
+<div class="lbox" id="lbox" onclick="if(event.target===this)closeLightbox()">
+  <img id="lbImg" alt="">
+  <div class="btnrow">
+    <a class="act" id="lbDl" download="imagem.png" href="#" style="text-decoration:none">&#11015; Baixar imagem</a>
+    <button class="act ghost" type="button" onclick="closeLightbox()">Fechar</button>
+  </div>
+</div>
 <div class="toast" id="toast"></div>
 <script>
 function $(id){return document.getElementById(id)}
@@ -934,7 +1026,275 @@ async function disconnectDrive(){
   drv={connected:false,account:'',folder:'',quota:''};
   closeModal();openGate();
 }
-function add(cls,text){const d=document.createElement('div');d.className='msg '+cls;d.textContent=text;$('msgs').appendChild(d);$('chat').scrollTop=$('chat').scrollHeight;return d}
+const _arts=[];let _curArt=null;
+const EXT_MAP={python:'py',py:'py',javascript:'js',js:'js',typescript:'ts',ts:'ts',html:'html',htm:'html',css:'css',json:'json',svg:'svg',xml:'xml',sql:'sql',bash:'sh',sh:'sh',shell:'sh',powershell:'ps1',ps1:'ps1',cpp:'cpp',c:'c',ino:'ino',java:'java',go:'go',rust:'rs',php:'php',ruby:'rb',yaml:'yml',yml:'yml',csv:'csv',markdown:'md',md:'md',chart:'svg',txt:'txt'};
+const MIME_MAP={html:'text/html',svg:'image/svg+xml',json:'application/json',csv:'text/csv',md:'text/markdown',py:'text/x-python',js:'text/javascript',css:'text/css',xml:'application/xml',sql:'application/sql'};
+function extFor(lang){return EXT_MAP[(lang||'').toLowerCase()]||'txt'}
+function mimeFor(fn,lang){const e=(fn.split('.').pop()||extFor(lang)).toLowerCase();return(MIME_MAP[e]||'text/plain')+';charset=utf-8'}
+function downloadBlob(filename,content,mime){
+  try{
+    const b=new Blob([content],{type:mime||'text/plain;charset=utf-8'});
+    const u=URL.createObjectURL(b);
+    const a=document.createElement('a');a.href=u;a.download=filename||'arquivo.txt';
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(u),1500);
+    toast('Download iniciado: '+a.download);
+  }catch(e){toast('Falha ao baixar: '+e)}
+}
+function dlArt(idx){const a=_arts[idx];if(a)downloadBlob(a.filename,a.dlContent!==undefined?a.dlContent:a.content,a.mime)}
+function copyArt(idx){
+  const a=_arts[idx];if(!a)return;
+  if(navigator.clipboard)navigator.clipboard.writeText(a.content).then(()=>toast('Copiado: '+a.filename));
+  else toast('Copie manualmente');
+}
+function openLightbox(src,alt){
+  $('lbImg').src=src;$('lbImg').alt=alt||'imagem';
+  $('lbDl').href=src;$('lbDl').download=(alt||'imagem').replace(/[^a-zA-Z0-9._-]+/g,'_').slice(0,40)+'.png';
+  $('lbox').classList.add('on');
+}
+function closeLightbox(){$('lbox').classList.remove('on');$('lbImg').src=''}
+function setCanvasTab(mode){
+  const body=$('cvBody'),p=$('cvPrev'),c=$('cvCode');
+  $('cvtPrev').classList.toggle('on',mode==='prev');
+  $('cvtCode').classList.toggle('on',mode==='code');
+  $('cvtBoth').classList.toggle('on',mode==='both');
+  body.classList.toggle('both',mode==='both');
+  p.classList.toggle('on',mode==='prev'||mode==='both');
+  c.classList.toggle('on',mode==='code'||mode==='both');
+}
+function openCanvas(idx,tab){
+  const a=_arts[idx];if(!a)return;
+  _curArt=a;
+  $('cvTitle').textContent=a.filename+(a.lang?' ('+a.lang+')':'');
+  $('cvPre').textContent=a.content||'';
+  const prev=$('cvPrev');prev.innerHTML='';prev.className='cvpane on';
+  if(a.kind==='html'){
+    const f=document.createElement('iframe');f.setAttribute('sandbox','allow-scripts');f.srcdoc=a.content;
+    prev.appendChild(f);
+  }else if(a.kind==='svg'||a.kind==='chart'){
+    prev.classList.add('pviz');
+    const wrap=document.createElement('div');wrap.style.cssText='max-width:100%;margin:0 auto';
+    const f=document.createElement('iframe');f.setAttribute('sandbox','');f.style.cssText='width:100%;height:420px;border:0;background:#fff;border-radius:10px';
+    f.srcdoc='<!doctype html><html><body style="margin:0;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#fff">'+(a.svg||a.content)+'</body></html>';
+    wrap.appendChild(f);prev.appendChild(wrap);
+  }else if(a.kind==='md'){
+    prev.classList.add('pviz');
+    const d=document.createElement('div');d.className='rt';d.innerHTML=renderMarkdownOnly(a.content);prev.appendChild(d);
+  }else{
+    prev.classList.add('pviz');
+    prev.innerHTML='<div class="pcard"><b>'+esc(a.filename)+'</b><span>Arquivo de c&oacute;digo ('+esc(a.lang||'texto')+'). Use a aba <b>C&oacute;digo</b> ou <b>Dividido</b> para visualizar e <b>Baixar</b> para salvar no computador.</span></div><pre style="max-height:none">'+esc(a.content)+'</pre>';
+  }
+  $('work').classList.add('split');
+  $('splitBtn').classList.add('on');
+  setCanvasTab(tab||(a.kind==='code'?'code':'prev'));
+}
+function closeCanvas(){$('work').classList.remove('split');$('splitBtn').classList.remove('on')}
+function toggleCanvas(){
+  if($('work').classList.contains('split')){closeCanvas();return}
+  if(_curArt){$('work').classList.add('split');$('splitBtn').classList.add('on');return}
+  if(_arts.length){openCanvas(_arts.length-1);return}
+  toast('Envie um pedido de c\u00f3digo, gr\u00e1fico ou preview para abrir na Tela Dividida');
+}
+function copyCanvas(){
+  if(!_curArt)return;
+  if(navigator.clipboard)navigator.clipboard.writeText(_curArt.content).then(()=>toast('Copiado: '+_curArt.filename));
+}
+function downloadCanvas(){if(_curArt)downloadBlob(_curArt.filename,_curArt.dlContent!==undefined?_curArt.dlContent:_curArt.content,_curArt.mime)}
+function renderChartSvg(raw){
+  let cfg=null;
+  try{cfg=JSON.parse(raw)}catch(e){return null}
+  if(!cfg||typeof cfg!=='object')return null;
+  const type=String(cfg.type||'bar').toLowerCase();
+  const title=String(cfg.title||'');
+  const labels=Array.isArray(cfg.labels)?cfg.labels.map(String):[];
+  let values=[];
+  if(Array.isArray(cfg.values))values=cfg.values.map(Number);
+  else if(Array.isArray(cfg.datasets)&&cfg.datasets[0]&&Array.isArray(cfg.datasets[0].data))values=cfg.datasets[0].data.map(Number);
+  if(!values.length)return null;
+  const pal=['#2563eb','#0f9d76','#f59e0b','#ef4444','#8b5cf6','#06b6d4','#ec4899','#14b8a6'];
+  const W=580,H=270;
+  if(type==='pie'||type==='doughnut'){
+    const sum=values.reduce((a,b)=>a+Math.max(0,b||0),0)||1;
+    const cx=155,cy=135,r=98,ri=type==='doughnut'?52:0;
+    let ang=-Math.PI/2,paths='',leg='';
+    values.forEach((v,i)=>{
+      const val=Math.max(0,v||0),frac=val/sum,a2=ang+frac*Math.PI*2;
+      const x1=cx+r*Math.cos(ang),y1=cy+r*Math.sin(ang),x2=cx+r*Math.cos(a2),y2=cy+r*Math.sin(a2);
+      const lg=frac>0.5?1:0,col=pal[i%pal.length];
+      if(frac>=0.999){paths+='<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="'+col+'"/>';}
+      else{
+        paths+='<path d="M'+cx+','+cy+' L'+x1.toFixed(1)+','+y1.toFixed(1)+' A'+r+','+r+' 0 '+lg+',1 '+x2.toFixed(1)+','+y2.toFixed(1)+' Z" fill="'+col+'"/>';
+      }
+      const ly=34+i*24;
+      if(ly<H-10)leg+='<rect x="295" y="'+(ly-10)+'" width="12" height="12" rx="3" fill="'+col+'"/><text x="314" y="'+ly+'" font-size="12" fill="#334155">'+esc((labels[i]||('Item '+(i+1))).slice(0,24))+' ('+val+' - '+(frac*100).toFixed(0)+'%)</text>';
+      ang=a2;
+    });
+    if(ri)paths+='<circle cx="'+cx+'" cy="'+cy+'" r="'+ri+'" fill="#fff"/>';
+    return{title,svg:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+W+' '+H+'" style="background:#fff;border-radius:8px">'+paths+leg+'</svg>'};
+  }
+  const padL=46,padR=20,padT=24,padB=44,pw=W-padL-padR,ph=H-padT-padB;
+  const maxV=Math.max.apply(null,values.concat([1]));
+  let grid='',body='';
+  for(let g=0;g<=4;g++){
+    const gy=padT+ph-(ph*g/4),gv=(maxV*g/4);
+    grid+='<line x1="'+padL+'" y1="'+gy.toFixed(1)+'" x2="'+(W-padR)+'" y2="'+gy.toFixed(1)+'" stroke="#e2e8f0" stroke-width="1"/>';
+    grid+='<text x="'+(padL-6)+'" y="'+(gy+4).toFixed(1)+'" text-anchor="end" font-size="10" fill="#64748b">'+(gv>=100?Math.round(gv):gv.toFixed(1).replace(/\.0$/,''))+'</text>';
+  }
+  if(type==='line'||type==='area'){
+    const step=values.length>1?pw/(values.length-1):pw;
+    const pts=values.map((v,i)=>[(padL+i*step),padT+ph-(Math.max(0,v||0)/maxV)*ph]);
+    const poly=pts.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ');
+    if(type==='area'){
+      const area=padL+','+(padT+ph)+' '+poly+' '+(padL+(values.length-1)*step).toFixed(1)+','+(padT+ph);
+      body+='<polygon points="'+area+'" fill="rgba(37,99,235,0.16)"/>';
+    }
+    body+='<polyline fill="none" stroke="#2563eb" stroke-width="2.5" points="'+poly+'"/>';
+    pts.forEach((p,i)=>{
+      body+='<circle cx="'+p[0].toFixed(1)+'" cy="'+p[1].toFixed(1)+'" r="4" fill="#2563eb"/>';
+      body+='<text x="'+p[0].toFixed(1)+'" y="'+(p[1]-8).toFixed(1)+'" text-anchor="middle" font-size="10" font-weight="600" fill="#1e293b">'+values[i]+'</text>';
+      body+='<text x="'+p[0].toFixed(1)+'" y="'+(H-14)+'" text-anchor="middle" font-size="10" fill="#475569">'+esc((labels[i]||String(i+1)).slice(0,12))+'</text>';
+    });
+  }else{
+    const bw=Math.min(48,pw/values.length*0.64),gap=pw/values.length;
+    values.forEach((v,i)=>{
+      const bh=(Math.max(0,v||0)/maxV)*ph,bx=padL+i*gap+(gap-bw)/2,by=padT+ph-bh,col=pal[i%pal.length];
+      body+='<rect x="'+bx.toFixed(1)+'" y="'+by.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+bh.toFixed(1)+'" rx="4" fill="'+col+'"/>';
+      body+='<text x="'+(bx+bw/2).toFixed(1)+'" y="'+(by-5).toFixed(1)+'" text-anchor="middle" font-size="10" font-weight="600" fill="#1e293b">'+v+'</text>';
+      body+='<text x="'+(bx+bw/2).toFixed(1)+'" y="'+(H-14)+'" text-anchor="middle" font-size="10" fill="#475569">'+esc((labels[i]||String(i+1)).slice(0,12))+'</text>';
+    });
+  }
+  return{title,svg:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+W+' '+H+'" style="background:#fff;border-radius:8px">'+grid+body+'</svg>'};
+}
+function fmtInline(s){
+  let h=esc(s);
+  h=h.replace(/`([^`]+)`/g,'<code>$1</code>');
+  h=h.replace(/!\[([^\]]*)\]\(((?:https?:\/\/|data:image\/)[^)\s]+)\)/g,function(_,alt,url){
+    const u=url.replace(/&amp;/g,'&');
+    return '<figure class="rimg"><img src="'+u+'" alt="'+alt+'" onclick="openLightbox(this.src,this.alt)"><figcaption><span>'+(alt||'Imagem')+'</span><a href="'+u+'" download target="_blank" rel="noopener">Baixar</a></figcaption></figure>';
+  });
+  h=h.replace(/\[([^\]]+)\]\(((?:https?:\/\/|mailto:)[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>');
+  h=h.replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>');
+  h=h.replace(/~~([^~]+)~~/g,'<s>$1</s>');
+  h=h.replace(/(^|[^*])\*([^*\n]+)\*/g,'$1<i>$2</i>');
+  return h;
+}
+function renderMarkdownOnly(raw,msgArts){
+  const lines=String(raw||'').replace(/\r\n/g,'\n').split('\n');
+  let out='',inUl=false,inOl=false,i=0,tblIdx=0;
+  function closeLists(){if(inUl){out+='</ul>';inUl=false}if(inOl){out+='</ol>';inOl=false}}
+  while(i<lines.length){
+    const ln=lines[i];
+    if(/^\s*@@BLK(\d+)@@\s*$/.test(ln)){closeLists();out+=ln.trim();i++;continue}
+    if(/^\s*\|.+\|\s*$/.test(ln)&&i+1<lines.length&&/^\s*\|[\s:|-]+\|\s*$/.test(lines[i+1])){
+      closeLists();
+      const hdr=ln.trim().slice(1,-1).split('|').map(c=>c.trim());
+      const rows=[];i+=2;
+      while(i<lines.length&&/^\s*\|.+\|\s*$/.test(lines[i])){
+        rows.push(lines[i].trim().slice(1,-1).split('|').map(c=>c.trim()));i++;
+      }
+      tblIdx++;
+      let csvHtml='';
+      if(msgArts){
+        const csv=[hdr].concat(rows).map(r=>r.map(c=>'"'+c.replace(/"/g,'""')+'"').join(',')).join('\n');
+        const aid=_arts.length;
+        _arts.push({filename:'tabela_'+tblIdx+'.csv',lang:'csv',content:csv,mime:'text/csv;charset=utf-8',kind:'code'});
+        msgArts.push(aid);
+        csvHtml='<div style="padding:5px 8px;background:var(--bg);border-top:1px solid var(--line);text-align:right"><button type="button" class="cb" style="border:1px solid var(--line);background:var(--card);color:var(--txt);border-radius:7px;padding:3px 8px;font-size:11px;cursor:pointer" onclick="dlArt('+aid+')">&#11015; Baixar CSV</button></div>';
+      }
+      out+='<div class="twrap"><table><thead><tr>'+hdr.map(c=>'<th>'+fmtInline(c)+'</th>').join('')+'</tr></thead><tbody>'
+        +rows.map(r=>'<tr>'+r.map(c=>'<td>'+fmtInline(c)+'</td>').join('')+'</tr>').join('')+'</tbody></table>'+csvHtml+'</div>';
+      continue;
+    }
+    const hm=ln.match(/^(#{1,4})\s+(.+)$/);
+    if(hm){closeLists();const n=hm[1].length;out+='<h'+n+'>'+fmtInline(hm[2])+'</h'+n+'>';i++;continue}
+    if(/^\s*(-{3,}|\*{3,})\s*$/.test(ln)){closeLists();out+='<hr>';i++;continue}
+    if(/^\s*>\s?(.*)$/.test(ln)){closeLists();out+='<blockquote>'+fmtInline(ln.replace(/^\s*>\s?/,''))+'</blockquote>';i++;continue}
+    const ulm=ln.match(/^\s*[-*+]\s+(.+)$/);
+    if(ulm){if(inOl){out+='</ol>';inOl=false}if(!inUl){out+='<ul>';inUl=true}out+='<li>'+fmtInline(ulm[1].replace(/^\[x\]\s*/i,'&#9745; ').replace(/^\[ \]\s*/,'&#9744; '))+'</li>';i++;continue}
+    const olm=ln.match(/^\s*\d+\.\s+(.+)$/);
+    if(olm){if(inUl){out+='</ul>';inUl=false}if(!inOl){out+='<ol>';inOl=true}out+='<li>'+fmtInline(olm[1])+'</li>';i++;continue}
+    if(!ln.trim()){closeLists();i++;continue}
+    closeLists();
+    let para=ln;i++;
+    while(i<lines.length&&lines[i].trim()&&!/^(#{1,4}\s|\s*[-*+]\s|\s*\d+\.\s|\s*>|\s*\|.+\|\s*$|\s*@@BLK\d+@@\s*$|\s*(-{3,}|\*{3,})\s*$)/.test(lines[i])){
+      para+='<br>'+lines[i];i++;
+    }
+    out+='<p>'+fmtInline(para).replace(/&lt;br&gt;/g,'<br>')+'</p>';
+  }
+  closeLists();
+  return out;
+}
+function renderRich(text){
+  const blocks=[],msgArts=[];
+  let seq=0;
+  const src=String(text||'').replace(/```([^\n]*)\n([\s\S]*?)```/g,function(_,info,code){
+    seq++;
+    const rawInfo=String(info||'').trim();
+    let lang='',fn='';
+    if(rawInfo.includes(':')){const p=rawInfo.split(':');lang=p[0].trim();fn=p.slice(1).join(':').trim();}
+    else if(rawInfo.includes(' ')){const p=rawInfo.split(/\s+/);lang=p[0].trim();fn=p[1].trim();}
+    else lang=rawInfo;
+    const ll=lang.toLowerCase();
+    if(!fn)fn=(ll==='chart'?'grafico':ll==='html'?'preview':ll==='svg'?'imagem':'arquivo')+'_'+seq+'.'+extFor(ll);
+    const body=code.replace(/\n$/,'');
+    const aid=_arts.length;
+    let html='';
+    if(ll==='chart'){
+      const ch=renderChartSvg(body);
+      if(ch){
+        _arts.push({filename:fn.endsWith('.svg')?fn:fn.replace(/\.[^.]+$/,'')+'.svg',lang:'chart',content:body,dlContent:ch.svg,svg:ch.svg,mime:'image/svg+xml;charset=utf-8',kind:'chart'});
+        msgArts.push(aid);
+        html='<div class="rchart"><div class="ctit"><span>&#128202; '+esc(ch.title||'Gr\u00e1fico')+'</span><span style="display:flex;gap:6px"><button type="button" class="cb" style="border:1px solid var(--line);background:var(--bg);color:var(--txt);border-radius:7px;padding:3px 8px;font-size:11px;cursor:pointer" onclick="openCanvas('+aid+',\'prev\')">&#9707; Tela dividida</button><button type="button" class="cb" style="border:1px solid var(--line);background:var(--bg);color:var(--txt);border-radius:7px;padding:3px 8px;font-size:11px;cursor:pointer" onclick="dlArt('+aid+')">&#11015; Baixar SVG</button></span></div>'+ch.svg+'</div>';
+      }
+    }
+    if(!html){
+      const kind=(ll==='html'||ll==='htm')?'html':(ll==='svg'?'svg':(ll==='markdown'||ll==='md'?'md':'code'));
+      _arts.push({filename:fn,lang:lang||'texto',content:body,mime:mimeFor(fn,ll),kind:kind});
+      msgArts.push(aid);
+      let prevHtml='';
+      if(kind==='html'){
+        prevHtml='<div class="rprev"><iframe class="rframe" sandbox="allow-scripts" srcdoc="'+esc(body)+'"></iframe></div>';
+      }else if(kind==='svg'){
+        const svgDoc='<!doctype html><html><body style="margin:0;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#fff">'+body+'</body></html>';
+        prevHtml='<div class="rprev"><iframe class="rframe" sandbox="" style="height:240px" srcdoc="'+esc(svgDoc)+'"></iframe></div>';
+      }
+      html='<div class="cblk"><div class="chd"><span class="clng">'+esc(lang||'c\u00f3digo')+'</span><span class="cfn">'+esc(fn)+'</span>'
+        +'<button type="button" onclick="copyArt('+aid+')">Copiar</button>'
+        +'<button type="button" onclick="dlArt('+aid+')">&#11015; Baixar</button>'
+        +'<button type="button" class="pri" onclick="openCanvas('+aid+',\''+(kind==='code'?'code':'both')+'\')">&#9707; Tela dividida</button>'
+        +'</div><pre>'+esc(body)+'</pre>'+prevHtml+'</div>';
+    }
+    const idx=blocks.length;blocks.push(html);
+    return '\n@@BLK'+idx+'@@\n';
+  });
+  let rendered=renderMarkdownOnly(src,msgArts);
+  rendered=rendered.replace(/@@BLK(\d+)@@/g,(_,n)=>blocks[Number(n)]||'');
+  const mdId=_arts.length;
+  _arts.push({filename:'resposta_'+(mdId+1)+'.md',lang:'markdown',content:String(text||''),mime:'text/markdown;charset=utf-8',kind:'md'});
+  let bar='<div class="mbar">';
+  msgArts.forEach(aid=>{
+    const a=_arts[aid];
+    bar+='<button type="button" class="dl" onclick="dlArt('+aid+')">&#11015; '+esc(a.filename)+'</button>';
+  });
+  bar+='<button type="button" onclick="copyArt('+mdId+')">Copiar</button>';
+  bar+='<button type="button" onclick="dlArt('+mdId+')">&#11015; .md</button>';
+  bar+='<button type="button" onclick="speakText(_arts['+mdId+'].content)">&#128266; Ouvir</button>';
+  bar+='<button type="button" onclick="openCanvas('+(msgArts.length?msgArts[0]:mdId)+')">&#9707; Tela dividida</button>';
+  bar+='</div>';
+  return{html:'<div class="rt">'+rendered+'</div>'+bar,hasVisual:msgArts.length>0||/!\[|<table|<pre/.test(rendered)};
+}
+function add(cls,text){
+  const d=document.createElement('div');
+  if(cls==='bot'){
+    const r=renderRich(text);
+    d.className='msg bot'+(r.hasVisual?' rich':'');
+    d.innerHTML=r.html;
+  }else{
+    d.className='msg '+cls;
+    d.textContent=text;
+  }
+  $('msgs').appendChild(d);$('chat').scrollTop=$('chat').scrollHeight;return d;
+}
 function filterMsgs(){
   const q=$('search').value.trim().toLowerCase();let n=0;
   document.querySelectorAll('#msgs .msg').forEach(m=>{
@@ -1091,6 +1451,7 @@ function buildClientPrompt(){
     if(p.v_yt)s+='URL_YOUTUBE='+p.v_yt+'; ';
   }
   if(p.instr)s+=' Instrucoes adicionais: '+p.instr;
+  s+=' Voce pode responder com Markdown rico (titulos, listas, tabelas, imagens ![alt](url)), blocos de codigo com nome de arquivo (ex: ```python:script.py), previews visuais interativos (```html ou ```svg) e graficos (```chart com JSON {"type":"bar|line|pie","title":"...","labels":[...],"values":[...]}).';
   return s;
 }
 async function savePrefs(silent){

@@ -253,5 +253,6 @@ inline String buildSystemPrompt() {
   if (userPrefs.instr.length()) {
     s += " Instrucoes adicionais do usuario: " + userPrefs.instr;
   }
+  s += " Voce pode responder com Markdown rico (titulos, listas, tabelas, imagens ![alt](url)), blocos de codigo com nome de arquivo (ex: ```python:script.py), previews visuais interativos (```html ou ```svg) e graficos (```chart com JSON {\"type\":\"bar|line|pie\",\"title\":\"...\",\"labels\":[...],\"values\":[...]}).";
   return s;
 }

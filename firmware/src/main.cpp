@@ -179,8 +179,9 @@ String deviceUid() {
 bool sbRequest(const char* method, const String& path, const String& body, String& out, int& code) {
   WiFiClientSecure client;
   client.setCACert(SUPABASE_ROOT_CA);
+  client.setTimeout(65);
   HTTPClient http;
-  http.setTimeout(60000);
+  http.setTimeout(65000);
   if (!http.begin(client, String(SB_FUNCTIONS_URL) + path)) return false;
   http.addHeader("Content-Type", "application/json");
   http.addHeader("apikey", SB_ANON_KEY);
@@ -333,7 +334,7 @@ String callAgent(const String& message, const String& clientId = "", const Strin
   m["content"] = message;
   if (selectedModel.length()) req["model"] = selectedModel;
   if (clientId.length()) req["client_id"] = clientId;
-  req["max_tokens"] = 1500;
+  req["max_tokens"] = 2200;
   String body, out;
   serializeJson(req, body);
   int code = 0;
@@ -983,7 +984,9 @@ esp_err_t httpsChatHandler(httpd_req_t* req) {
     if (encontrada) saveSelectedModel(selectedModel);
   }
   Serial.printf("[AGENTE] pergunta (https): %s\n", msg.c_str());
-  String reply = callAgent(msg);
+  String cid = doc["client_id"] | "";
+  String csys = doc["system_prompt"] | "";
+  String reply = callAgent(msg, cid, csys);
   bool ok = !reply.startsWith("ERRO:");
   Serial.printf("[AGENTE] resposta (%s): %s\n", ok ? "ok" : "erro", reply.substring(0, 140).c_str());
   JsonDocument r;
