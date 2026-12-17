@@ -61,7 +61,8 @@ textarea#q{flex:1;padding:11px 13px;border-radius:12px;border:1px solid var(--li
 textarea#q:focus{border-color:var(--ac)}
 button.send{cursor:pointer;border:0;border-radius:12px;padding:12px 18px;font-size:13px;font-weight:700;color:#fff;background:var(--ac)}
 button.send:disabled{opacity:.55;cursor:not-allowed}
-.info{max-width:760px;margin:8px auto 0;font-size:11px;color:var(--mut);display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.info{max-width:760px;margin:8px auto 0;font-size:11px;color:var(--mut);display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.qmod{margin-left:auto;border:1px solid var(--line);background:var(--bg);color:var(--txt);border-radius:8px;padding:4px 8px;font-size:11px;font-weight:600;max-width:240px;cursor:pointer}
 .pill{display:inline-flex;align-items:center;gap:6px;font-weight:600;color:#0b6b52}
 .dot{width:7px;height:7px;border-radius:50%;background:var(--ac2);display:inline-block}
 .mask{position:fixed;inset:0;background:rgba(12,22,40,.52);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}
@@ -263,6 +264,7 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
     <div class="info">
       <span class="pill"><span class="dot"></span><span id="st">Verificando...</span></span>
       <span id="meta"></span>
+      <select class="qmod" id="qMod" title="Troca rapida de modelo de IA" aria-label="Troca rapida de modelo de IA" onchange="if(this.value)pickModel(this.value)"><option value="">Modelo...</option></select>
     </div>
   </footer>
 </main>
@@ -809,8 +811,17 @@ function filterMsgs(){
   });
   if(q)toast(n?n+' mensagem(ns) com "'+q+'"':'nada encontrado');
 }
+function syncQuickModels(){
+  const sel=$('qMod');if(!sel)return;
+  const ms=st.models||[];
+  const cur=prefs.selected_model||st.selected_model||'';
+  if(!ms.length){sel.innerHTML='<option value="">Sem modelos</option>';return}
+  sel.innerHTML=ms.map(m=>'<option value="'+esc(m)+'">'+esc(m)+'</option>').join('');
+  if(cur&&ms.includes(cur))sel.value=cur;
+}
 function renderModels(){
   const el=$('mList');const ms=st.models||[];
+  syncQuickModels();
   if(!ms.length){el.innerHTML='<p class="hint">Nenhum modelo recebido do backend ainda.</p>';return}
   el.innerHTML='';
   const cur=prefs.selected_model||st.selected_model||'';
@@ -1112,6 +1123,7 @@ async function loadStatus(){
     const j=await r.json();st=j;
     const activeMod=prefs.selected_model||j.selected_model;
     if(activeMod&&!modelDirty)$('mBtn').textContent='Modelo: '+activeMod;
+    if(!modelDirty)syncQuickModels();
     if(j.state==='connected'){
       $('st').textContent='Online - '+(j.ssid||'');
       $('meta').textContent='IP '+j.ip+' | '+(j.rssi||0)+' dBm | fw '+(j.fw||'?')+' | Drive: '+(drv.account||'-');
