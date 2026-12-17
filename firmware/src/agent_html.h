@@ -50,6 +50,8 @@ h1{font-size:15px;margin:0}
 .tool{border:1px solid var(--line);background:var(--bg);color:var(--txt);border-radius:11px;padding:9px 12px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tool:hover{filter:brightness(.96)}
 .tool.rec{background:#dc2626;color:#fff;border-color:#dc2626}
+.tool.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.tool.wake{background:var(--ac2);color:#fff;border-color:var(--ac2)}
 .banner{display:none;align-items:center;gap:10px;padding:8px 14px;background:#fdf3e3;border-bottom:1px solid #f2d9a8;color:#7c4f00;font-size:12px;flex-wrap:wrap}
 .banner.on{display:flex}
 .banner button{margin-left:auto;border:1px solid #d9a441;background:#fff;color:#7c4f00;border-radius:8px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer}
@@ -272,9 +274,10 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
   <footer>
     <form class="form" onsubmit="send(event)">
       <button class="tool" type="button" onclick="openPanel('pAdd')" title="Adicionar anexo" style="max-width:46px;padding:11px">+</button>
-      <button class="tool" type="button" id="micBtn" onclick="toggleDictation()" title="Ditar mensagem por voz" style="max-width:46px;padding:11px">&#127908;</button>
-      <button class="tool" type="button" id="spkBtn" onclick="toggleSpeakLast()" title="Ouvir / parar leitura da resposta" style="max-width:46px;padding:11px">&#128266;</button>
-      <textarea id="q" rows="1" placeholder="Digite sua mensagem..." maxlength="2000"></textarea>
+      <button class="tool" type="button" id="micBtn" onclick="toggleDictation()" title="Falar e enviar automaticamente" style="max-width:46px;padding:11px">&#127908;</button>
+      <button class="tool" type="button" id="wakeBtn" onclick="toggleWake()" title="Ativar escuta por palavra-chave CanalQb" style="max-width:46px;padding:11px">&#128066;</button>
+      <button class="tool" type="button" id="spkBtn" onclick="toggleVoiceReply()" title="Responder em voz alta (ligar/desligar)" style="max-width:46px;padding:11px">&#128266;</button>
+      <textarea id="q" rows="1" placeholder="Digite sua mensagem ou diga CanalQb..." maxlength="2000"></textarea>
       <button class="send" id="btn" type="submit">Enviar</button>
     </form>
     <div class="info">
@@ -420,8 +423,16 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
               </div>
             </div>
             <div class="frow">
-              <div class="fl"><b>Ler respostas automaticamente</b><span>L&ecirc; em voz alta toda resposta recebida do agente</span></div>
-              <div class="fc"><label class="sw"><input type="checkbox" id="pAutoSpeak"> Ativar</label></div>
+              <div class="fl"><b>Ler respostas automaticamente</b><span>L&ecirc; em voz alta toda resposta recebida do agente (mesmo do bot&atilde;o &#128266;)</span></div>
+              <div class="fc"><label class="sw"><input type="checkbox" id="pAutoSpeak" onchange="syncVoiceUi()"> Ativar</label></div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Enviar automaticamente ao terminar de falar</b><span>Pressiona Enter automaticamente assim que o microfone termina de ouvir</span></div>
+              <div class="fc"><label class="sw"><input type="checkbox" id="pVoiceAutoSend" checked> Ativar</label></div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Palavra de ativa&ccedil;&atilde;o &ldquo;CanalQb&rdquo;</b><span>Mant&eacute;m escuta cont&iacute;nua; ao dizer &ldquo;CanalQb&rdquo;, ativa o microfone para sua pergunta (mesmo do bot&atilde;o &#128066;)</span></div>
+              <div class="fc"><label class="sw"><input type="checkbox" id="pWakeOn" onchange="if(this.checked!==wakeActive)toggleWake()"> Ativar</label></div>
             </div>
             <div class="frow">
               <div class="fl"><b>Idioma do ditado</b><span>Idioma usado pelo bot&atilde;o de microfone no chat</span></div>
@@ -970,6 +981,7 @@ function fillPrefs(p){
   $('pNotif').checked=!!prefs.notif;
   $('pVoiceRate').value=String(prefs.voice_rate||'1');
   $('pAutoSpeak').checked=!!prefs.voice_auto;
+  $('pVoiceAutoSend').checked=(prefs.voice_autosend!==false);
   $('pDictLang').value=prefs.dict_lang||'pt-BR';
   $('pDictOn').checked=(prefs.dict_on!==false);
   if(prefs.voice_name&&$('pVoice'))$('pVoice').value=prefs.voice_name;
@@ -1001,7 +1013,8 @@ function collectPrefs(){
     font:parseInt($('pFont').value||'14',10),rm:!!$('pRedMot').checked,
     notif:!!$('pNotif').checked,
     voice_name:$('pVoice').value||'',voice_rate:$('pVoiceRate').value||'1',
-    voice_auto:!!$('pAutoSpeak').checked,dict_lang:$('pDictLang').value||'pt-BR',dict_on:!!$('pDictOn').checked,
+    voice_auto:!!$('pAutoSpeak').checked,voice_autosend:!!$('pVoiceAutoSend').checked,
+    dict_lang:$('pDictLang').value||'pt-BR',dict_on:!!$('pDictOn').checked,
     tone:$('pTone').value,emoji:$('pEmoji').value,
     instr:$('pInstr').value.trim(),ext_url:$('pExtUrl').value.trim(),ext_mode:$('pExtMode').value,
     cf_name:$('pCfName').value.trim(),cf_id:$('pCfId').value.trim(),cf_acc:$('pCfAcc').value.trim(),
@@ -1117,7 +1130,16 @@ async function delProvKey(slug){
     else toast('Erro: '+(j.error||'falha'));
   }catch(e){toast('Falha: '+e)}
 }
-let recObj=null,recOn=false,lastBotReply='';
+let recObj=null,recOn=false,wakeObj=null,wakeActive=false,wakeArmed=false,lastBotReply='';
+function beep(freq){
+  try{
+    const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+    const ctx=new AC(),o=ctx.createOscillator(),g=ctx.createGain();
+    o.type='sine';o.frequency.value=freq||880;g.gain.value=0.08;
+    o.connect(g);g.connect(ctx.destination);o.start();
+    setTimeout(()=>{o.stop();ctx.close()},130);
+  }catch(e){}
+}
 function syncVoiceUi(){
   const hasTts=('speechSynthesis'in window);
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -1125,10 +1147,22 @@ function syncVoiceUi(){
   const stEl=$('vozSt');
   if(stEl){
     stEl.className='st'+((hasTts||hasStt)?' ok':'');
-    stEl.innerHTML='<span class="dot"></span>'+(hasTts?'Leitura (TTS): ativa':'Leitura: indispon\u00edvel')+' | '+(hasStt?'Ditado (STT): ativo':'Ditado: navegador sem suporte');
+    stEl.innerHTML='<span class="dot"></span>'+(hasTts?'Leitura (TTS): ativa':'Leitura: indispon\u00edvel')+' | '+(hasStt?'Ditado + CanalQb (STT): ativo':'Ditado: navegador sem suporte');
   }
   const mb=$('micBtn');if(mb)mb.style.display=($('pDictOn').checked&&hasStt)?'':'none';
-  const sb=$('spkBtn');if(sb)sb.style.display=hasTts?'':'none';
+  const wb=$('wakeBtn');
+  if(wb){
+    wb.style.display=($('pDictOn').checked&&hasStt)?'':'none';
+    wb.classList.toggle('wake',wakeActive);
+    wb.title=wakeActive?'Escutando palavra-chave CanalQb (clique para parar)':'Ativar escuta por palavra-chave CanalQb';
+  }
+  const sb=$('spkBtn');
+  if(sb){
+    sb.style.display=hasTts?'':'none';
+    sb.classList.toggle('on',!!$('pAutoSpeak').checked);
+    sb.title=$('pAutoSpeak').checked?'Resposta por voz ATIVA (clique para desativar/parar)':'Ativar resposta por voz';
+  }
+  const pw=$('pWakeOn');if(pw)pw.checked=wakeActive;
 }
 function loadVoices(){
   if(!('speechSynthesis'in window))return;
@@ -1146,34 +1180,120 @@ function speakText(txt){
   if(!('speechSynthesis'in window)){toast('Navegador sem suporte a leitura em voz alta');return}
   const clean=String(txt||'').trim();if(!clean)return;
   stopSpeak();
+  if(wakeObj&&wakeActive){try{wakeObj.stop()}catch(e){}}
   const u=new SpeechSynthesisUtterance(clean.slice(0,1500));
   u.lang=$('pDictLang').value||'pt-BR';
   u.rate=parseFloat($('pVoiceRate').value||'1')||1;
   const vn=$('pVoice').value||'';
   if(vn){const found=(speechSynthesis.getVoices()||[]).find(v=>v.name===vn);if(found)u.voice=found;}
+  u.onend=()=>{if(wakeActive&&!recOn)startWakeLoop()};
+  u.onerror=()=>{if(wakeActive&&!recOn)startWakeLoop()};
   speechSynthesis.speak(u);
 }
-function toggleSpeakLast(){
+function toggleVoiceReply(){
   if('speechSynthesis'in window&&speechSynthesis.speaking){stopSpeak();toast('Leitura interrompida');return}
-  if(!lastBotReply){toast('Nenhuma resposta para ler ainda');return}
-  speakText(lastBotReply);
+  const cb=$('pAutoSpeak');
+  cb.checked=!cb.checked;
+  syncVoiceUi();
+  savePrefs(true);
+  if(cb.checked){
+    toast('Resposta por voz ATIVADA');
+    if(lastBotReply)speakText(lastBotReply);
+  }else{
+    stopSpeak();toast('Resposta por voz desativada');
+  }
+}
+function submitVoiceText(t){
+  const q=$('q');
+  const txt=String(t||'').trim();
+  if(!txt)return;
+  q.value=txt;q.dispatchEvent(new Event('input'));
+  if($('pVoiceAutoSend').checked&&!busy){
+    send({preventDefault:()=>{}});
+  }else{
+    q.focus();
+  }
 }
 function toggleDictation(){
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!SR){toast('Este navegador n\u00e3o suporta ditado por voz');return}
   if(recOn&&recObj){try{recObj.stop()}catch(e){}return}
+  if(wakeObj&&wakeActive){try{wakeObj.stop()}catch(e){}}
   recObj=new SR();
   recObj.lang=$('pDictLang').value||'pt-BR';
   recObj.interimResults=false;recObj.continuous=false;
   const mb=$('micBtn');
-  recObj.onstart=()=>{recOn=true;if(mb)mb.classList.add('rec');toast('Ouvindo... fale agora')};
-  recObj.onend=()=>{recOn=false;if(mb)mb.classList.remove('rec')};
+  recObj.onstart=()=>{recOn=true;if(mb)mb.classList.add('rec');beep(880);toast('Ouvindo... fale sua mensagem')};
+  recObj.onend=()=>{recOn=false;if(mb)mb.classList.remove('rec');if(wakeActive&&!('speechSynthesis'in window&&speechSynthesis.speaking))setTimeout(startWakeLoop,300)};
   recObj.onerror=(ev)=>{recOn=false;if(mb)mb.classList.remove('rec');toast('Ditado: '+(ev.error||'erro no microfone'))};
   recObj.onresult=(ev)=>{
     const t=ev.results&&ev.results[0]&&ev.results[0][0]?ev.results[0][0].transcript:'';
-    if(t){const q=$('q');q.value=(q.value?q.value+' ':'')+t;q.dispatchEvent(new Event('input'));q.focus();}
+    if(t)submitVoiceText(t);
   };
   try{recObj.start()}catch(e){toast('N\u00e3o foi poss\u00edvel iniciar o microfone')}
+}
+function matchWake(raw){
+  const norm=String(raw||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const m=norm.match(/canal\s*(?:qb|q\s*b|que\s*be|que\s*b|kb|k\s*b)\b[\s,.:;-]*(.*)/i);
+  return m?{hit:true,rest:(m[1]||'').trim()}:{hit:false,rest:''};
+}
+function startWakeLoop(){
+  if(!wakeActive||recOn)return;
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return;
+  if(wakeObj){try{wakeObj.onend=null;wakeObj.stop()}catch(e){}}
+  wakeObj=new SR();
+  wakeObj.lang=$('pDictLang').value||'pt-BR';
+  wakeObj.continuous=true;wakeObj.interimResults=false;
+  wakeObj.onresult=(ev)=>{
+    for(let i=ev.resultIndex;i<ev.results.length;i++){
+      if(!ev.results[i].isFinal)continue;
+      const said=(ev.results[i][0]&&ev.results[i][0].transcript||'').trim();
+      if(!said)continue;
+      if(wakeArmed){
+        wakeArmed=false;
+        const mb=$('micBtn');if(mb)mb.classList.remove('rec');
+        submitVoiceText(said);
+        continue;
+      }
+      const w=matchWake(said);
+      if(w.hit){
+        beep(980);
+        if(w.rest.length>=2){
+          submitVoiceText(w.rest);
+        }else{
+          wakeArmed=true;
+          const mb=$('micBtn');if(mb)mb.classList.add('rec');
+          toast('CanalQb ativado! Pode falar...');
+        }
+      }
+    }
+  };
+  wakeObj.onerror=(ev)=>{
+    if(ev.error==='not-allowed'||ev.error==='service-not-allowed'){
+      wakeActive=false;wakeArmed=false;syncVoiceUi();toast('Permiss\u00e3o de microfone negada');
+    }
+  };
+  wakeObj.onend=()=>{
+    if(wakeActive&&!recOn&&!('speechSynthesis'in window&&speechSynthesis.speaking)){
+      setTimeout(startWakeLoop,350);
+    }
+  };
+  try{wakeObj.start()}catch(e){}
+}
+function toggleWake(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){toast('Navegador sem suporte a reconhecimento de voz');return}
+  wakeActive=!wakeActive;wakeArmed=false;
+  const mb=$('micBtn');if(mb)mb.classList.remove('rec');
+  if(wakeActive){
+    startWakeLoop();
+    toast('Escuta ativa: diga "CanalQb" para falar');
+  }else{
+    if(wakeObj){try{wakeObj.onend=null;wakeObj.stop()}catch(e){}}
+    wakeObj=null;
+    toast('Escuta "CanalQb" desativada');
+  }
+  syncVoiceUi();
 }
 if('speechSynthesis'in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices;}
 function reqNotif(){
