@@ -155,9 +155,11 @@ body:not(.is-admin) .admin-only{display:none!important}
 .obox{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:16px;max-width:420px;width:100%;padding:20px;box-shadow:0 20px 55px rgba(10,20,40,.35)}
 .spin{width:16px;height:16px;border:2.5px solid #dbe5f4;border-top-color:var(--ac);border-radius:50%;animation:sp .8s linear infinite;display:inline-block;vertical-align:middle;margin-right:8px}
 @keyframes sp{to{transform:rotate(360deg)}}
+.sback{display:none;position:fixed;inset:0;background:rgba(12,22,40,.42);z-index:19}
 @media(max-width:820px){
  .side{position:fixed;top:0;bottom:0;left:0;margin-left:-250px;box-shadow:0 0 30px rgba(0,0,0,.35)}
  .side.open{margin-left:0}
+ .sback.on{display:block}
  .cbody{flex-direction:column-reverse}
  .cmenu{width:100%;flex:0 0 auto;border-left:0;border-bottom:1px solid var(--line);flex-direction:row;overflow-x:auto}
  .cmi{white-space:nowrap;width:auto}
@@ -232,6 +234,7 @@ body:not(.is-admin) .admin-only{display:none!important}
   </div>
 </div>
 
+<div class="sback" id="sideBack" onclick="closeSide()"></div>
 <aside class="side" id="side">
   <div class="brand">
     <div class="logo">Qb</div>
@@ -741,10 +744,24 @@ function qFetch(url,opt){
 }
 function esc(s){return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>{e.classList.remove('on');setTimeout(()=>{e.textContent=''},250)},3000)}
-function sideToggle(){const s=$('side');if(window.innerWidth<=820)s.classList.toggle('open');else s.classList.toggle('hide')}
+function closeSide(){
+  const s=$('side'),b=$('sideBack');
+  if(s)s.classList.remove('open');
+  if(b)b.classList.remove('on');
+}
+function sideToggle(){
+  const s=$('side'),b=$('sideBack');
+  if(window.innerWidth<=820){
+    const on=s.classList.toggle('open');
+    if(b)b.classList.toggle('on',on);
+  }else{
+    s.classList.toggle('hide');
+  }
+}
 function navOn(p){document.querySelectorAll('nav .it').forEach(b=>b.classList.toggle('on',b.getAttribute('data-p')===p))}
 function hideAllModals(){$('cfgModal').classList.remove('on');document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'))}
 function openPanel(id){
+  closeSide();
   hideAllModals();
   if(id==='pModels'){renderModels();loadProvKeys();}
   if(id==='pSessoes'){setDrvEl('sesSt');loadSessions();}
@@ -753,13 +770,14 @@ function openPanel(id){
   $(id).classList.add('on');$('mask').classList.add('on');navOn(id);
 }
 function openCfg(sec){
+  closeSide();
   hideAllModals();
   $('cfgModal').classList.add('on');$('mask').classList.add('on');
   showSec(sec||'geral');
   fillCfgStatus();
   if(sec==='tokens')loadProvKeys();
 }
-function closeModal(){$('mask').classList.remove('on');hideAllModals();navOn('chat')}
+function closeModal(){closeSide();$('mask').classList.remove('on');hideAllModals();navOn('chat')}
 function showSec(id){
   if(id==='ext'&&!drv.is_admin){toast('Acesso restrito ao administrador');id='geral';}
   document.querySelectorAll('.csec').forEach(s=>s.classList.toggle('on',s.id==='cs-'+id));
@@ -1512,6 +1530,7 @@ async function saveTurnToSession(userMsg,botMsg,model){
   }catch(e){}
 }
 async function newChat(){
+  closeSide();
   try{await qFetch('/api/clear',{method:'POST'})}catch(e){}
   curSessId=null;curSessTitle='';
   $('msgs').innerHTML='<div class="msg bot">Nova conversa. A primeira mensagem cria automaticamente uma sess\u00e3o no seu Google Drive com o assunto para voc\u00ea retomar depois.</div>';
