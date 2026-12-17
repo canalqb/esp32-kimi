@@ -496,12 +496,12 @@ body:not(.is-admin) .admin-only{display:none!important}
         <!-- 4. VOZ -->
         <section class="csec" id="cs-voz">
           <h2>Voz</h2>
-          <p class="lead">Leitura em voz alta (TTS) e ditado no campo de mensagem (STT) usando a Web Speech API nativa do navegador.</p>
-          <div class="st ok" id="vozSt"><span class="dot"></span>Verificando suporte de voz do navegador...</div>
+          <p class="lead">Vozes humanas neurais em alta defini&ccedil;&atilde;o (Gemini HD) no servidor com fallback offline, al&eacute;m de ditado e palavra-chave &ldquo;CanalQb&rdquo;.</p>
+          <div class="st ok" id="vozSt"><span class="dot"></span>Vozes humanas HD ativas</div>
           <div class="grp">
             <div class="frow">
-              <div class="fl"><b>Voz de leitura (prioriza vozes Neurais)</b><span>Vozes mais humanas (Natural/Neural/Google pt-BR) aparecem primeiro</span></div>
-              <div class="fc"><select id="pVoice" style="max-width:280px"><option value="">Autom&aacute;tica (melhor voz neural)</option></select></div>
+              <div class="fl"><b>Voz humana (HD)</b><span>Vozes humanas reais em portugu&ecirc;s do Brasil (Gemini Neural HD) com fallback autom&aacute;tico</span></div>
+              <div class="fc"><select id="pVoice" style="max-width:300px"><option value="hd:Aoede">Aoede [Humana HD] - Feminina suave</option></select></div>
             </div>
             <div class="frow">
               <div class="fl"><b>Velocidade e tom da fala</b><span>Ajuste fino para soar mais natural</span></div>
@@ -1547,14 +1547,28 @@ function beep(freq){
     setTimeout(()=>{o.stop();ctx.close()},130);
   }catch(e){}
 }
+const TTS_URL='https://ouwaaeiqemiguqdmwnib.supabase.co/functions/v1/tts';
+const HD_VOICES=[
+  {id:'hd:Aoede',label:'Aoede [Humana HD] - Feminina suave e natural'},
+  {id:'hd:Kore',label:'Kore [Humana HD] - Feminina clara e firme'},
+  {id:'hd:Leda',label:'Leda [Humana HD] - Feminina jovem e expressiva'},
+  {id:'hd:Zephyr',label:'Zephyr [Humana HD] - Feminina leve e simpatica'},
+  {id:'hd:Puck',label:'Puck [Humana HD] - Masculina natural e animada'},
+  {id:'hd:Charon',label:'Charon [Humana HD] - Masculina calma e informativa'},
+  {id:'hd:Orus',label:'Orus [Humana HD] - Masculina madura e firme'},
+  {id:'hd:Fenrir',label:'Fenrir [Humana HD] - Masculina energetica'}
+];
+let curAudio=null,curAudioUrl=null,ttsAbort=null;
+function isSpeaking(){
+  return !!(curAudio&&!curAudio.paused)||('speechSynthesis'in window&&speechSynthesis.speaking);
+}
 function syncVoiceUi(){
-  const hasTts=('speechSynthesis'in window);
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   const hasStt=!!SR;
   const stEl=$('vozSt');
   if(stEl){
-    stEl.className='st'+((hasTts||hasStt)?' ok':'');
-    stEl.innerHTML='<span class="dot"></span>'+(hasTts?'Leitura (TTS): ativa':'Leitura: indispon\u00edvel')+' | '+(hasStt?'Ditado + CanalQb (STT): ativo':'Ditado: navegador sem suporte');
+    stEl.className='st ok';
+    stEl.innerHTML='<span class="dot"></span>Voz Humana HD (Gemini Neural): ativa | '+(hasStt?'Ditado + CanalQb (STT): ativo':'Ditado: navegador sem suporte');
   }
   const mb=$('micBtn');if(mb)mb.style.display=($('pDictOn').checked&&hasStt)?'':'none';
   const wb=$('wakeBtn');
@@ -1565,9 +1579,9 @@ function syncVoiceUi(){
   }
   const sb=$('spkBtn');
   if(sb){
-    sb.style.display=hasTts?'':'none';
+    sb.style.display='';
     sb.classList.toggle('on',!!$('pAutoSpeak').checked);
-    sb.title=$('pAutoSpeak').checked?'Resposta por voz ATIVA (clique para desativar/parar)':'Ativar resposta por voz';
+    sb.title=$('pAutoSpeak').checked?'Resposta por voz Humana HD ATIVA (clique para desativar/parar)':'Ativar resposta por voz Humana HD';
   }
   const pw=$('pWakeOn');if(pw)pw.checked=wakeActive;
 }
@@ -1584,40 +1598,51 @@ function scoreVoice(v){
   return s;
 }
 function pickBestVoice(){
+  if(!('speechSynthesis'in window))return null;
   const vs=(speechSynthesis.getVoices()||[]).slice().sort((a,b)=>scoreVoice(b)-scoreVoice(a));
   const vn=$('pVoice')?$('pVoice').value:'';
-  if(vn){const f=vs.find(v=>v.name===vn);if(f)return f;}
+  if(vn&&!vn.startsWith('hd:')){const f=vs.find(v=>v.name===vn);if(f)return f;}
   return vs[0]||null;
 }
 function loadVoices(){
-  if(!('speechSynthesis'in window))return;
   const sel=$('pVoice');if(!sel)return;
-  const vs=(speechSynthesis.getVoices()||[]).slice().sort((a,b)=>scoreVoice(b)-scoreVoice(a));
-  const want=prefs.voice_name||sel.value||'';
-  sel.innerHTML='<option value="">Autom\u00e1tica (melhor voz neural)</option>'+vs.map(v=>{
-    const tag=/natural|neural|online|google/i.test(v.name||'')?' [Neural]':'';
-    return '<option value="'+esc(v.name)+'">'+esc(v.name)+tag+' ('+esc(v.lang)+')</option>';
-  }).join('');
-  if(want&&vs.some(v=>v.name===want))sel.value=want;
+  const vs=('speechSynthesis'in window)?(speechSynthesis.getVoices()||[]).slice().sort((a,b)=>scoreVoice(b)-scoreVoice(a)):[];
+  const want=prefs.voice_name||sel.value||'hd:Aoede';
+  let h='<optgroup label="Vozes Humanas HD (Recomendado - Gemini Neural)">'
+    +HD_VOICES.map(v=>'<option value="'+esc(v.id)+'">'+esc(v.label)+'</option>').join('')
+    +'</optgroup>';
+  if(vs.length){
+    h+='<optgroup label="Vozes locais do navegador (offline)">'
+      +vs.map(v=>{
+        const tag=/natural|neural|online|google/i.test(v.name||'')?' [Neural]':'';
+        return '<option value="'+esc(v.name)+'">'+esc(v.name)+tag+' ('+esc(v.lang)+')</option>';
+      }).join('')
+      +'</optgroup>';
+  }
+  sel.innerHTML=h;
+  if(want&&Array.from(sel.options).some(o=>o.value===want))sel.value=want;
+  else sel.value='hd:Aoede';
   syncVoiceUi();
 }
 function cleanForSpeech(raw){
   return String(raw||'')
     .replace(/```[\s\S]*?```/g,' c\u00f3digo omitido. ')
     .replace(/`([^`]+)`/g,'$1')
+    .replace(/!\[([^\]]*)\]\([^)]+\)/g,' imagem ')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g,'$1')
     .replace(/https?:\/\/\S+/g,' link ')
     .replace(/[*_#~>|]+/g,' ')
     .replace(/\s+/g,' ')
     .trim();
 }
 function stopSpeak(){
+  if(ttsAbort){try{ttsAbort.abort()}catch(e){}ttsAbort=null;}
+  if(curAudio){try{curAudio.pause();curAudio.src='';}catch(e){}curAudio=null;}
+  if(curAudioUrl){try{URL.revokeObjectURL(curAudioUrl)}catch(e){}curAudioUrl=null;}
   if('speechSynthesis'in window)try{speechSynthesis.cancel()}catch(e){}
 }
-function speakText(txt){
-  if(!('speechSynthesis'in window)){toast('Navegador sem suporte a leitura em voz alta');return}
-  const clean=cleanForSpeech(txt);if(!clean)return;
-  stopSpeak();
-  if(wakeObj&&wakeActive){try{wakeObj.stop()}catch(e){}}
+function speakBrowserFallback(clean){
+  if(!('speechSynthesis'in window))return;
   const parts=clean.slice(0,2000).match(/[^.!?]+[.!?]*/g)||[clean.slice(0,1500)];
   const best=pickBestVoice();
   const rate=parseFloat($('pVoiceRate').value||'1')||1;
@@ -1636,6 +1661,44 @@ function speakText(txt){
     speechSynthesis.speak(u);
   }
   nextChunk();
+}
+async function speakText(txt){
+  const clean=cleanForSpeech(txt);if(!clean)return;
+  stopSpeak();
+  if(wakeObj&&wakeActive){try{wakeObj.stop()}catch(e){}}
+  const selVal=($('pVoice')?$('pVoice').value:'')||'hd:Aoede';
+  if(!selVal.startsWith('hd:')){
+    speakBrowserFallback(clean);
+    return;
+  }
+  const voice=selVal.slice(3)||'Aoede';
+  const rate=parseFloat($('pVoiceRate').value||'1')||1;
+  ttsAbort=new AbortController();
+  const sig=ttsAbort.signal;
+  toast('Gerando voz humana ('+voice+')...');
+  try{
+    const r=await fetch(TTS_URL,{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({text:clean.slice(0,1100),voice:voice}),
+      signal:sig
+    });
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    const ct=r.headers.get('content-type')||'';
+    if(!ct.startsWith('audio/'))throw new Error('sem audio');
+    const blob=await r.blob();
+    if(sig.aborted)return;
+    curAudioUrl=URL.createObjectURL(blob);
+    curAudio=new Audio(curAudioUrl);
+    curAudio.playbackRate=rate;
+    curAudio.onended=()=>{stopSpeak();if(wakeActive&&!recOn)startWakeLoop();};
+    curAudio.onerror=()=>{stopSpeak();if(wakeActive&&!recOn)startWakeLoop();};
+    await curAudio.play();
+  }catch(e){
+    if(sig.aborted)return;
+    toast('Voz HD indispon\u00edvel no momento; usando voz local');
+    speakBrowserFallback(clean);
+  }
 }
 let adsLoaded=false;
 function isPublicInternet(){
@@ -1675,7 +1738,7 @@ function initAdSense(){
   }
 }
 function toggleVoiceReply(){
-  if('speechSynthesis'in window&&speechSynthesis.speaking){stopSpeak();toast('Leitura interrompida');return}
+  if(isSpeaking()){stopSpeak();toast('Leitura interrompida');return}
   const cb=$('pAutoSpeak');
   cb.checked=!cb.checked;
   syncVoiceUi();
@@ -1708,7 +1771,7 @@ function toggleDictation(){
   recObj.interimResults=false;recObj.continuous=false;
   const mb=$('micBtn');
   recObj.onstart=()=>{recOn=true;if(mb)mb.classList.add('rec');beep(880);toast('Ouvindo... fale sua mensagem')};
-  recObj.onend=()=>{recOn=false;if(mb)mb.classList.remove('rec');if(wakeActive&&!('speechSynthesis'in window&&speechSynthesis.speaking))setTimeout(startWakeLoop,300)};
+  recObj.onend=()=>{recOn=false;if(mb)mb.classList.remove('rec');if(wakeActive&&!isSpeaking())setTimeout(startWakeLoop,300)};
   recObj.onerror=(ev)=>{recOn=false;if(mb)mb.classList.remove('rec');toast('Ditado: '+(ev.error||'erro no microfone'))};
   recObj.onresult=(ev)=>{
     const t=ev.results&&ev.results[0]&&ev.results[0][0]?ev.results[0][0].transcript:'';
@@ -1758,7 +1821,7 @@ function startWakeLoop(){
     }
   };
   wakeObj.onend=()=>{
-    if(wakeActive&&!recOn&&!('speechSynthesis'in window&&speechSynthesis.speaking)){
+    if(wakeActive&&!recOn&&!isSpeaking()){
       setTimeout(startWakeLoop,350);
     }
   };
@@ -1779,7 +1842,7 @@ function toggleWake(){
   }
   syncVoiceUi();
 }
-if('speechSynthesis'in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices;}
+loadVoices();if('speechSynthesis'in window){speechSynthesis.onvoiceschanged=loadVoices;}
 function reqNotif(){
   if(!('Notification'in window)){toast('Este navegador n\u00e3o suporta notifica\u00e7\u00f5es');return}
   Notification.requestPermission().then(p=>toast('Permiss\u00e3o: '+p));
