@@ -139,7 +139,10 @@ h1{font-size:15px;margin:0}
 .adbar.on{display:block}
 .adlbl{font-size:9px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin-bottom:3px}
 footer{padding:10px 14px 14px;border-top:1px solid var(--line);background:var(--card)}
-.form{max-width:760px;margin:0 auto;display:flex;gap:8px;align-items:flex-end;position:relative}
+.form{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:7px;align-items:stretch;position:relative}
+.qwrap{position:relative;width:100%;display:flex;align-items:flex-end}
+.ftools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ftools .tool{padding:7px 11px;border-radius:10px;font-size:13px;max-width:none}
 .atmenu{position:absolute;left:0;right:0;bottom:calc(100% + 6px);background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(10,20,40,.22);max-height:190px;overflow-y:auto;display:none;z-index:40;padding:4px}
 .atmenu.on{display:block}
 .atitem{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;border:0;background:none;color:var(--txt);padding:7px 10px;border-radius:8px;font-size:12.5px;cursor:pointer;text-align:left;font-family:inherit}
@@ -147,9 +150,10 @@ footer{padding:10px 14px 14px;border-top:1px solid var(--line);background:var(--
 .atitem small{color:var(--mut);font-size:11px;font-family:ui-monospace,Consolas,monospace}
 .ndot{width:7px;height:7px;border-radius:50%;background:var(--ac2);flex:0 0 7px}
 .ndot.off{background:#64748b}
-textarea#q{flex:1;padding:11px 13px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font-size:var(--fs);font-family:inherit;outline:none;resize:none;min-height:44px;max-height:140px;line-height:1.4}
+textarea#q{width:100%;padding:12px 86px 12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font-size:var(--fs);font-family:inherit;outline:none;resize:none;min-height:46px;max-height:150px;line-height:1.45}
 textarea#q:focus{border-color:var(--ac)}
-button.send{cursor:pointer;border:0;border-radius:12px;padding:12px 18px;font-size:13px;font-weight:700;color:#fff;background:var(--ac)}
+button.send{position:absolute;right:7px;bottom:7px;cursor:pointer;border:0;border-radius:10px;padding:7px 14px;font-size:12.5px;font-weight:700;color:#fff;background:var(--ac);box-shadow:0 2px 8px rgba(37,99,235,.22);transition:filter .15s}
+button.send:hover{filter:brightness(1.07)}
 button.send:disabled{opacity:.55;cursor:not-allowed}
 .info{max-width:760px;margin:8px auto 0;font-size:11px;color:var(--mut);display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .qmod{margin-left:auto;border:1px solid var(--line);background:var(--bg);color:var(--txt);border-radius:8px;padding:4px 8px;font-size:11px;font-weight:600;max-width:240px;cursor:pointer}
@@ -391,12 +395,16 @@ body:not(.is-admin) .admin-only{display:none!important}
   <footer>
     <form class="form" onsubmit="send(event)">
       <div class="atmenu" id="atMenu"></div>
-      <button class="tool" type="button" onclick="openPanel('pAdd')" title="Adicionar anexo" style="max-width:46px;padding:11px">+</button>
-      <button class="tool" type="button" id="micBtn" onclick="toggleDictation()" title="Falar e enviar automaticamente" style="max-width:46px;padding:11px">&#127908;</button>
-      <button class="tool" type="button" id="wakeBtn" onclick="toggleWake()" title="Ativar escuta por palavra-chave CanalQb" style="max-width:46px;padding:11px">&#128066;</button>
-      <button class="tool" type="button" id="spkBtn" onclick="toggleVoiceReply()" title="Responder em voz alta (ligar/desligar)" style="max-width:46px;padding:11px">&#128266;</button>
-      <textarea id="q" rows="1" placeholder="Digite sua mensagem ou diga CanalQb..." maxlength="2000"></textarea>
-      <button class="send" id="btn" type="submit">Enviar</button>
+      <div class="qwrap">
+        <textarea id="q" rows="1" placeholder="Digite sua mensagem, @hostname ou diga CanalQb..." maxlength="2000"></textarea>
+        <button class="send" id="btn" type="submit">Enviar</button>
+      </div>
+      <div class="ftools">
+        <button class="tool" type="button" onclick="openPanel('pAdd')" title="Adicionar anexo">+</button>
+        <button class="tool" type="button" id="micBtn" onclick="toggleDictation()" title="Falar e enviar automaticamente">&#127908;</button>
+        <button class="tool" type="button" id="wakeBtn" onclick="toggleWake()" title="Ativar escuta por palavra-chave CanalQb">&#128066;</button>
+        <button class="tool" type="button" id="spkBtn" onclick="toggleVoiceReply()" title="Ativar resposta por voz Humana HD">&#128266;</button>
+      </div>
     </form>
     <div class="info">
       <span class="pill"><span class="dot"></span><span id="st">Verificando...</span></span>
