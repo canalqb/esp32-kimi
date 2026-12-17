@@ -1,0 +1,191 @@
+import { authDevice, cors, json, log } from '../_shared/util.ts';
+import { cleanClientId, ensureDriveStructure, ensureSubfolder, getDriveAuth } from '../_shared/drive.ts';
+
+function slugifyTitle(text: string) {
+  const clean = text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9\s-]/g, ' ')
+    .trim()
+    .replace(/\s+/g, '-')
+    .toLowerCase()
+    .slice(0, 48)
+    .replace(/-+$/g, '');
+  return clean || 'conversa';
+}
+
+function makeTitle(text: string) {
+  const s = text.replace(/\s+/g, ' ').trim();
+  if (!s) return 'Nova conversa';
+  return s.length > 56 ? `${s.slice(0, 53)}...` : s;
+}
+
+function titleFromFilename(name: string) {
+  const base = name.replace(/\.jsonl$/i, '');
+  const idx = base.indexOf('__');
+  if (idx >= 0) {
+    const slug = base.slice(idx + 2).replace(/-/g, ' ').trim();
+    if (slug) return slug.charAt(0).toUpperCase() + slug.slice(1);
+  }
+  return base;
+}
+
+function stampNow() {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}_${p(d.getUTCHours())}${p(d.getUTCMinutes())}`;
+}
+
+async function listSessions(access: string, sessionsFolderId: string) {
+  const q = encodeURIComponent(`'${sessionsFolderId}' in parents and trashed = false`);
+  const url = `https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime%20desc&pageSize=30&fields=files(id,name,modifiedTime,size)`;
+  const r = await fetch(url, { headers: { Authorization: `Bearer ${access}` } });
+  if (!r.ok) return [];
+  const j = await r.json();
+  return (j.files || [])
+    .filter((f: any) => String(f.name || '').endsWith('.jsonl'))
+    .map((f: any) => ({
+      id: f.id,
+      name: f.name,
+      title: titleFromFilename(f.name),
+      updated_at: f.modifiedTime || '',
+      size: Number(f.size || 0),
+    }));
+}
+
+async function readTextFile(access: string, fileId: string) {
+  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
+    headers: { Authorization: `Bearer ${access}` },
+  });
+  if (!r.ok) return null;
+  return await r.text();
+}
+
+async function createTextFile(access: string, parentId: string, filename: string, content: string) {
+  const boundary = 'canalqb_sess_9a4e1b';
+  const meta = JSON.stringify({ name: filename, parents: [parentId], mimeType: 'application/x-ndjson' });
+  const body =
+    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n` +
+    `--${boundary}\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n${content}\r\n` +
+    `--${boundary}--`;
+  const r = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,modifiedTime', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${access}`, 'Content-Type': `multipart/related; boundary=${boundary}` },
+    body,
+  });
+  if (!r.ok) return null;
+  return await r.json();
+}
+
+async function patchTextFile(access: string, fileId: string, content: string) {
+  const r = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=media&fields=id,name,modifiedTime`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${access}`, 'Content-Type': 'text/plain; charset=utf-8' },
+    body: content,
+  });
+  if (!r.ok) return null;
+  return await r.json();
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  if (req.method !== 'POST') return json({ ok: false, error: 'use POST' }, 405);
+
+  const auth = await authDevice(req);
+  if ('error' in auth) return json({ ok: false, error: auth.error }, auth.status);
+  const deviceId = auth.device.id;
+
+  let body: Record<string, any> = {};
+  try { body = await req.json(); } catch (_) { return json({ ok: false, error: 'JSON invalido' }, 400); }
+
+  const cid = cleanClientId(body.client_id);
+  const action = String(body.action || 'list').trim();
+
+  const st = await ensureDriveStructure(deviceId, cid);
+  if (!st.ok) return json({ ok: false, error: `Google Drive obrigatorio: ${st.error}` }, 400);
+  const drv = await getDriveAuth(deviceId, cid);
+  if (!drv) return json({ ok: false, error: 'Google Drive nao conectado' }, 400);
+
+  const sessFolder = await ensureSubfolder(drv.access, st.folder_id, 'sessoes');
+  if (!sessFolder) return json({ ok: false, error: 'falha ao acessar CanalQb_AI/sessoes' }, 502);
+
+  if (action === 'list') {
+    const sessions = await listSessions(drv.access, sessFolder);
+    return json({ ok: true, sessions });
+  }
+
+  if (action === 'load') {
+    const sid = String(body.session_id || '').trim();
+    if (!sid) return json({ ok: false, error: 'session_id obrigatorio' }, 400);
+    const raw = await readTextFile(drv.access, sid);
+    if (raw === null) return json({ ok: false, error: 'sessao nao encontrada no Drive' }, 404);
+    let title = 'Sessao';
+    const messages: Array<{ role: string; content: string; model?: string; ts?: string }> = [];
+    for (const line of raw.split(/\r?\n/)) {
+      const s = line.trim();
+      if (!s) continue;
+      try {
+        const o = JSON.parse(s);
+        if (o.type === 'meta' && o.title) title = String(o.title);
+        else if (o.role && typeof o.content === 'string') {
+          messages.push({ role: String(o.role), content: o.content, model: o.model || '', ts: o.ts || '' });
+        }
+      } catch (_) { /* ignora linha corrompida */ }
+    }
+    return json({ ok: true, session: { id: sid, title, messages } });
+  }
+
+  if (action === 'append') {
+    const sid = String(body.session_id || '').trim();
+    const userMsg = String(body.user_message || '').trim();
+    const botMsg = String(body.assistant_reply || '').trim();
+    const model = String(body.model || '').trim();
+    if (!userMsg) return json({ ok: false, error: 'user_message obrigatorio' }, 400);
+
+    const now = new Date().toISOString();
+    const lines: string[] = [];
+    lines.push(JSON.stringify({ role: 'user', content: userMsg, ts: now }));
+    if (botMsg) lines.push(JSON.stringify({ role: 'assistant', content: botMsg, model, ts: now }));
+
+    if (!sid) {
+      const title = makeTitle(String(body.title || userMsg));
+      const filename = `${stampNow()}__${slugifyTitle(title)}.jsonl`;
+      const metaLine = JSON.stringify({ type: 'meta', title, created_at: now, client_id: cid });
+      const created = await createTextFile(drv.access, sessFolder, filename, `${metaLine}\n${lines.join('\n')}\n`);
+      if (!created?.id) return json({ ok: false, error: 'falha ao criar sessao no Google Drive' }, 502);
+      await log(deviceId, 'info', `sessao criada no Drive: ${filename}`, { client_id: cid });
+      return json({
+        ok: true,
+        session: { id: created.id, name: created.name, title, updated_at: created.modifiedTime || now },
+      });
+    }
+
+    const prev = await readTextFile(drv.access, sid);
+    const next = `${(prev || '').trimEnd()}\n${lines.join('\n')}\n`;
+    const patched = await patchTextFile(drv.access, sid, next);
+    if (!patched?.id) return json({ ok: false, error: 'falha ao atualizar sessao no Google Drive' }, 502);
+    return json({
+      ok: true,
+      session: {
+        id: patched.id,
+        name: patched.name,
+        title: titleFromFilename(patched.name || ''),
+        updated_at: patched.modifiedTime || now,
+      },
+    });
+  }
+
+  if (action === 'delete') {
+    const sid = String(body.session_id || '').trim();
+    if (!sid) return json({ ok: false, error: 'session_id obrigatorio' }, 400);
+    await fetch(`https://www.googleapis.com/drive/v3/files/${sid}`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${drv.access}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ trashed: true }),
+    });
+    const sessions = await listSessions(drv.access, sessFolder);
+    return json({ ok: true, sessions });
+  }
+
+  return json({ ok: false, error: 'acao invalida' }, 400);
+});

@@ -32,6 +32,11 @@ nav{display:flex;flex-direction:column;gap:2px;overflow-y:auto;flex:1;padding-to
 .it:hover{background:var(--side2);color:#fff}
 .it.on{background:#24365c;color:#fff;font-weight:600}
 .it .ic{width:17px;text-align:center;font-size:12px;opacity:.9}
+.shead{font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#7f92b2;padding:10px 10px 4px}
+.sit{display:flex;align-items:center;gap:6px;padding:7px 10px;border-radius:8px;font-size:12px;color:#b8c7e0;cursor:pointer;border:0;background:none;text-align:left;width:100%;font-family:inherit;overflow:hidden}
+.sit:hover{background:var(--side2);color:#fff}
+.sit.on{background:#24365c;color:#fff;font-weight:600}
+.sit span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
 .sfoot{padding:8px 2px 0;border-top:1px solid #22314f;display:flex;flex-direction:column;gap:6px}
 .cfgbtn{display:flex;align-items:center;gap:9px;padding:10px 11px;border-radius:10px;border:1px solid #2b3f68;background:#1a2b4c;color:#fff;font-size:13px;font-weight:600;cursor:pointer;width:100%;text-align:left;font-family:inherit}
 .cfgbtn:hover{background:#243860}
@@ -229,6 +234,8 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
     <button class="it" data-p="pSessoes" onclick="openPanel('pSessoes')"><span class="ic">&#128220;</span> Sess&otilde;es</button>
     <button class="it" data-p="pProjetos" onclick="openPanel('pProjetos')"><span class="ic">&#128193;</span> Projetos</button>
     <button class="it" data-p="pBiblioteca" onclick="openPanel('pBiblioteca')"><span class="ic">&#128218;</span> Biblioteca</button>
+    <div class="shead">Sess&otilde;es recentes</div>
+    <div id="sideSess"></div>
   </nav>
   <div class="sfoot">
     <button class="cfgbtn" id="openCfgBtn" onclick="openCfg('geral')"><span>&#9881;</span> Configura&ccedil;&otilde;es</button>
@@ -610,13 +617,15 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
   </div>
 
   <div class="panel" id="pSessoes">
-    <div class="ph"><b>Sess&otilde;es</b><button class="x" onclick="closeModal()">fechar</button></div>
+    <div class="ph"><b>Sess&otilde;es no Google Drive</b><button class="x" onclick="closeModal()">fechar</button></div>
     <div class="pb">
       <div class="st" id="sesSt"><span class="dot"></span>Google Drive n&atilde;o conectado</div>
-      <div class="pcard"><b>Onde ficam</b><span><code>CanalQb_AI/sessoes/</code> na pasta do Drive conectada.</span></div>
-      <div class="pcard"><b>Formato</b><span>uma conversa por arquivo <code>AAAA-MM-DD_HHMM.jsonl</code>.</span></div>
-      <div class="pcard"><b>Mem&oacute;ria local</b><span>o ESP32 mant&eacute;m apenas os 6 turnos da conversa atual em RAM.</span></div>
-      <div class="btnrow"><button class="act" onclick="openGate()">Conectar Google Drive</button></div>
+      <div class="btnrow" style="margin:0 0 10px">
+        <button class="act" onclick="closeModal();newChat()">+ Nova conversa</button>
+        <button class="act ghost" onclick="loadSessions()">Atualizar lista</button>
+      </div>
+      <div id="sesList"><p class="hint">Carregando sess&otilde;es de <code>CanalQb_AI/sessoes/</code>...</p></div>
+      <p class="hint">Cada chat novo cria automaticamente um arquivo <code>AAAA-MM-DD_HHMM__assunto.jsonl</code> em <code>CanalQb_AI/sessoes/</code> no seu Google Drive.</p>
     </div>
   </div>
 
@@ -667,7 +676,7 @@ function getCid(){
   }catch(e){return 'pc-anon'}
 }
 const CID=getCid();
-let st={},drv={},prefs={},toks=[],provs=[],busy=false,modelDirty=false,gateOpen=true,oauthWin=null,oauthWatch=null;
+let st={},drv={},prefs={},toks=[],provs=[],sessions=[],curSessId=null,curSessTitle='',busy=false,modelDirty=false,gateOpen=true,oauthWin=null,oauthWatch=null;
 let apiQueue=Promise.resolve();
 function qFetch(url,opt){
   const run=()=>fetch(url,opt);
@@ -683,7 +692,7 @@ function hideAllModals(){$('cfgModal').classList.remove('on');document.querySele
 function openPanel(id){
   hideAllModals();
   if(id==='pModels'){renderModels();loadProvKeys();}
-  if(id==='pSessoes')setDrvEl('sesSt');
+  if(id==='pSessoes'){setDrvEl('sesSt');loadSessions();}
   if(id==='pProjetos')setDrvEl('prjSt');
   if(id==='pBiblioteca')setDrvEl('bibSt');
   $(id).classList.add('on');$('mask').classList.add('on');navOn(id);
@@ -733,6 +742,7 @@ function enterAgent(){
   $('gate').classList.add('hide');
   $('drvBanner').classList.remove('on');
   fillCfgStatus();
+  loadSessions();
   if(location.search.includes('cfg=1'))openCfg('geral');
 }
 function closeOverlay(){$('omask').classList.remove('on');if(oauthWatch){clearInterval(oauthWatch);oauthWatch=null}}
@@ -1133,10 +1143,96 @@ async function loadStatus(){
     if($('cfgModal').classList.contains('on'))fillCfgStatus();
   }catch(e){$('st').textContent='Sem conex\u00e3o'}
 }
+function renderSessions(){
+  const side=$('sideSess'),list=$('sesList');
+  if(side){
+    if(!sessions.length){
+      side.innerHTML='<div class="smeta" style="padding:4px 10px">Nenhuma sess\u00e3o salva ainda</div>';
+    }else{
+      side.innerHTML='';
+      sessions.slice(0,15).forEach(s=>{
+        const b=document.createElement('button');
+        b.className='sit'+(s.id===curSessId?' on':'');
+        b.title=s.title||s.name||'';
+        b.innerHTML='<span>'+esc(s.title||s.name)+'</span>';
+        b.onclick=()=>openSession(s.id);
+        side.appendChild(b);
+      });
+    }
+  }
+  if(list){
+    if(!sessions.length){
+      list.innerHTML='<p class="hint">Nenhuma sess\u00e3o encontrada em <code>CanalQb_AI/sessoes/</code>. Inicie uma conversa que ela ser\u00e1 salva automaticamente aqui.</p>';
+    }else{
+      list.innerHTML='';
+      sessions.forEach(s=>{
+        const d=document.createElement('div');d.className='frow';
+        const dt=s.updated_at?new Date(s.updated_at).toLocaleString('pt-BR'):'';
+        d.innerHTML='<div class="fl"><b>'+esc(s.title||s.name)+'</b><span>'+esc(dt)+'</span></div>'
+          +'<div class="fc"><button class="act" style="padding:6px 10px;font-size:11.5px" onclick="openSession(\''+esc(s.id)+'\')">Abrir</button>'
+          +'<button class="act ghost" style="padding:6px 9px;font-size:11.5px" onclick="deleteSession(\''+esc(s.id)+'\')">Excluir</button></div>';
+        list.appendChild(d);
+      });
+    }
+  }
+}
+async function loadSessions(){
+  if(!drv.connected)return;
+  try{
+    const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'list',client_id:CID})});
+    const j=await r.json();
+    if(j.ok&&Array.isArray(j.sessions)){sessions=j.sessions;renderSessions();}
+  }catch(e){}
+}
+async function openSession(sid){
+  if(!sid)return;
+  try{
+    const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'load',client_id:CID,session_id:sid})});
+    const j=await r.json();
+    if(!j.ok||!j.session){toast('N\u00e3o foi poss\u00edvel abrir sess\u00e3o: '+(j.error||'erro'));return}
+    await qFetch('/api/clear',{method:'POST'}).catch(()=>{});
+    curSessId=j.session.id;curSessTitle=j.session.title||'Sess\u00e3o';
+    $('msgs').innerHTML='';
+    (j.session.messages||[]).forEach(m=>{
+      add(m.role==='user'?'user':'bot',m.content||'');
+    });
+    if(!(j.session.messages||[]).length)add('bot','Sess\u00e3o vazia. Envie uma mensagem para continuar.');
+    renderSessions();closeModal();
+    toast('Sess\u00e3o aberta: '+curSessTitle);
+  }catch(e){toast('Falha ao abrir sess\u00e3o: '+e)}
+}
+async function deleteSession(sid){
+  if(!confirm('Mover esta sess\u00e3o para a lixeira do Google Drive?'))return;
+  try{
+    const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete',client_id:CID,session_id:sid})});
+    const j=await r.json();
+    if(j.ok){
+      if(curSessId===sid){curSessId=null;curSessTitle='';}
+      sessions=j.sessions||[];renderSessions();toast('Sess\u00e3o removida');
+    }
+  }catch(e){toast('Falha ao remover sess\u00e3o')}
+}
+async function saveTurnToSession(userMsg,botMsg,model){
+  if(!drv.connected)return;
+  try{
+    const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      action:'append',client_id:CID,session_id:curSessId||'',user_message:userMsg,assistant_reply:botMsg,model:model||''
+    })});
+    const j=await r.json();
+    if(j.ok&&j.session&&j.session.id){
+      const isNew=!curSessId;
+      curSessId=j.session.id;curSessTitle=j.session.title||curSessTitle;
+      sessions=[j.session].concat(sessions.filter(x=>x.id!==j.session.id));
+      renderSessions();
+      if(isNew)toast('Sess\u00e3o criada no Drive: '+curSessTitle);
+    }
+  }catch(e){}
+}
 async function newChat(){
   try{await qFetch('/api/clear',{method:'POST'})}catch(e){}
-  $('msgs').innerHTML='<div class="msg bot">Nova conversa. Envie uma mensagem que eu respondo usando a IA configurada no servidor.</div>';
-  $('search').value='';toast('Conversa limpa');loadStatus();
+  curSessId=null;curSessTitle='';
+  $('msgs').innerHTML='<div class="msg bot">Nova conversa. A primeira mensagem cria automaticamente uma sess\u00e3o no seu Google Drive com o assunto para voc\u00ea retomar depois.</div>';
+  $('search').value='';renderSessions();toast('Nova conversa iniciada');loadStatus();
 }
 async function send(ev){
   ev.preventDefault();
@@ -1155,6 +1251,7 @@ async function send(ev){
     if(j.ok){
       add('bot',j.reply||'(resposta vazia)');
       if(j.model)$('meta').textContent='\u00faltimo modelo: '+j.model;
+      saveTurnToSession(text,j.reply||'',j.model||prefs.selected_model||'');
       if($('pNotif').checked&&document.hidden&&'Notification'in window&&Notification.permission==='granted'){
         new Notification('Intelig\u00eancia CanalQb',{body:(j.reply||'').slice(0,120)});
       }

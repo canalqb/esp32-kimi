@@ -162,6 +162,10 @@ export async function upsertDriveJsonFile(
   return { ok: true, id: j.id, name: j.name };
 }
 
+export async function ensureSubfolder(access: string, rootId: string, name: string) {
+  return await ensureFolder(access, name, rootId);
+}
+
 export async function ensureDriveStructure(deviceId: string, clientId = 'default', requestedFolderId?: string) {
   const cid = cleanClientId(clientId);
   const auth = await getDriveAuth(deviceId, cid);

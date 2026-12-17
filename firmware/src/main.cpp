@@ -891,6 +891,21 @@ esp_err_t httpsKeysPostHandler(httpd_req_t* req) {
   return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
 }
 
+esp_err_t httpsSessionsPostHandler(httpd_req_t* req) {
+  static char sbuf[8192];
+  if (!readHttpsBody(req, sbuf, sizeof(sbuf))) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido\"}");
+  }
+  if (!deviceToken.length() && !deviceAuth(false)) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"dispositivo nao autenticado\"}");
+  }
+  String out; int code = 0;
+  bool ok = sbRequest("POST", "/drive-sessions", String(sbuf), out, code);
+  if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/drive-sessions", String(sbuf), out, code);
+  if (!ok) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
+  return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
+}
+
 esp_err_t httpsResetHandler(httpd_req_t* req) {
   httpd_resp_set_type(req, "application/json; charset=utf-8");
   httpd_resp_set_hdr(req, "Cache-Control", "no-store");
@@ -1087,6 +1102,8 @@ void startStationWeb() {
     httpd_register_uri_handler(httpsServer, &kget);
     httpd_uri_t kpost = {}; kpost.uri = "/api/keys"; kpost.method = HTTP_POST; kpost.handler = httpsKeysPostHandler;
     httpd_register_uri_handler(httpsServer, &kpost);
+    httpd_uri_t spost = {}; spost.uri = "/api/sessions"; spost.method = HTTP_POST; spost.handler = httpsSessionsPostHandler;
+    httpd_register_uri_handler(httpsServer, &spost);
     Serial.printf("[WEB] HTTPS ativo na porta 443 (https://%s/)\n", WiFi.localIP().toString().c_str());
     stationWebStarted = true;
   } else {
