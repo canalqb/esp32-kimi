@@ -139,6 +139,7 @@ String statusJson() {
   doc["mac"] = WiFi.macAddress();
   doc["fw"] = fwVersion();
   doc["uptime"] = millis() / 1000;
+  doc["heap"] = ESP.getFreeHeap();
   doc["agent_model"] = agentModel;
   doc["backend"] = backendReady ? "ready" : "offline";
   doc["selected_model"] = selectedModel;
@@ -662,6 +663,7 @@ bool readHttpsBody(httpd_req_t* req, char* buf, size_t maxLen) {
 esp_err_t sendHttpsJson(httpd_req_t* req, const String& s) {
   httpd_resp_set_type(req, "application/json; charset=utf-8");
   httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  httpd_resp_set_hdr(req, "Connection", "close");
   return httpd_resp_send(req, s.c_str(), s.length());
 }
 
@@ -702,6 +704,14 @@ esp_err_t httpsRootHandler(httpd_req_t* req) {
   httpd_resp_set_hdr(req, "Cache-Control", "no-store");
   bool unlocked = (driveState.connected && driveState.folder.length() > 0) || driveState.skip;
   return httpd_resp_send(req, unlocked ? AGENT_HTML : SETUP_HTML, HTTPD_RESP_USE_STRLEN);
+}
+
+static const char OAUTH_DONE_HTML[] PROGMEM = R"HTML(<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Concluindo...</title></head><body style="font-family:system-ui,sans-serif;padding:24px;color:#16223d">Concluindo conex&atilde;o...<script>(function(){var q=new URLSearchParams(location.search);var ok=q.get("ok")==="1",err=q.get("err")||"";if(window.opener){try{window.opener.postMessage({type:"drive-oauth",ok:ok,err:err},location.origin)}catch(e){}window.close();setTimeout(function(){location.replace("/")},600);}else{fetch("/api/drive",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"check"})}).finally(function(){location.replace("/")});}})();</script></body></html>)HTML";
+
+esp_err_t httpsOAuthDoneHandler(httpd_req_t* req) {
+  httpd_resp_set_type(req, "text/html; charset=utf-8");
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  return httpd_resp_send(req, OAUTH_DONE_HTML, HTTPD_RESP_USE_STRLEN);
 }
 
 esp_err_t httpsConfigHandler(httpd_req_t* req) {
@@ -844,9 +854,10 @@ esp_err_t httpsDrivePostHandler(httpd_req_t* req) {
       driveState.lastError = "dispositivo nao autenticado no servidor";
       return sendHttpsJson(req, "{\"ok\":false,\"error\":\"dispositivo nao autenticado no servidor\"}");
     }
+    String reqBody = String("{\"return_url\":\"https://") + WiFi.localIP().toString() + "/oauth-done\"}";
     String out; int code = 0;
-    bool ok = sbRequest("POST", "/drive-oauth-start", "{}", out, code);
-    if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/drive-oauth-start", "{}", out, code);
+    bool ok = sbRequest("POST", "/drive-oauth-start", reqBody, out, code);
+    if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/drive-oauth-start", reqBody, out, code);
     if (!ok) {
       driveState.lastError = "sem resposta do servidor ao iniciar OAuth";
       return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
@@ -1020,6 +1031,7 @@ void startStationWeb() {
   conf.prvtkey_pem = (const uint8_t*)DEVICE_KEY_PEM;
   conf.prvtkey_len = strlen(DEVICE_KEY_PEM) + 1;
   conf.httpd.max_uri_handlers = 16;
+  conf.httpd.max_open_sockets = 2;
   conf.httpd.stack_size = 32768;
   // Descarta sockets antigos (polls de /api/status) em vez de enfileirar
   // atras de uma resposta longa do agente.
@@ -1071,6 +1083,8 @@ void startStationWeb() {
     httpd_register_uri_handler(httpsServer, &dpost);
     httpd_uri_t tpost = {}; tpost.uri = "/api/token"; tpost.method = HTTP_POST; tpost.handler = httpsTokenPostHandler;
     httpd_register_uri_handler(httpsServer, &tpost);
+    httpd_uri_t odone = {}; odone.uri = "/oauth-done"; odone.method = HTTP_GET; odone.handler = httpsOAuthDoneHandler;
+    httpd_register_uri_handler(httpsServer, &odone);
     Serial.printf("[WEB] HTTPS ativo na porta 443 (https://%s/)\n", WiFi.localIP().toString().c_str());
     stationWebStarted = true;
   } else {

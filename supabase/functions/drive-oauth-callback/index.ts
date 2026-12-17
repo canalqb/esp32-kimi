@@ -8,21 +8,38 @@ function msg(title: string, lines: string[], status = 200) {
   });
 }
 
+function redirectBack(returnUrl: string | null | undefined, params: Record<string, string>) {
+  if (!returnUrl || (!returnUrl.startsWith('https://') && !returnUrl.startsWith('http://'))) {
+    return null;
+  }
+  const sep = returnUrl.includes('?') ? '&' : '?';
+  const qs = new URLSearchParams(params).toString();
+  return new Response(null, {
+    status: 302,
+    headers: { Location: `${returnUrl}${sep}${qs}`, 'Cache-Control': 'no-store' },
+  });
+}
+
 Deno.serve(async (req) => {
   const url = new URL(req.url);
   const code = url.searchParams.get('code') || '';
   const state = url.searchParams.get('state') || '';
   const err = url.searchParams.get('error') || '';
 
-  if (err) return msg('Autorizacao cancelada', [`O Google retornou: ${err}`, 'Pode fechar esta aba e tentar novamente no ESP32.'], 400);
+  const { data: st } = state
+    ? await db.from('drive_oauth_states').select('*').eq('state', state).maybeSingle()
+    : { data: null };
+
+  if (err) {
+    const redir = redirectBack(st?.return_url, { ok: '0', err });
+    if (redir) return redir;
+    return msg('Autorizacao cancelada', [`O Google retornou: ${err}`, 'Pode fechar esta aba e tentar novamente no ESP32.'], 400);
+  }
   if (!code || !state) return msg('Parametros incompletos', ['Faltam code ou state na resposta do Google.'], 400);
 
-  const { data: st } = await db
-    .from('drive_oauth_states')
-    .select('*')
-    .eq('state', state)
-    .maybeSingle();
   if (!st || st.used || new Date(st.expires_at).getTime() < Date.now()) {
+    const redir = redirectBack(st?.return_url, { ok: '0', err: 'sessao_expirada' });
+    if (redir) return redir;
     return msg('Sessao expirada', ['Este link de autorizacao expirou ou ja foi usado.', 'Volte ao ESP32 e clique em Conectar novamente.'], 400);
   }
   await db.from('drive_oauth_states').update({ used: true }).eq('state', state);
@@ -47,6 +64,8 @@ Deno.serve(async (req) => {
   const tok = await tokRes.json();
   if (!tokRes.ok || !tok.access_token) {
     await log(st.device_id, 'error', 'drive-oauth-callback: falha ao trocar code');
+    const redir = redirectBack(st.return_url, { ok: '0', err: String(tok.error || tokRes.status) });
+    if (redir) return redir;
     return msg('Falha na autorizacao', [`Nao foi possivel trocar o codigo de autorizacao: ${tok.error || tokRes.status}`], 502);
   }
 
@@ -74,6 +93,9 @@ Deno.serve(async (req) => {
 
   await db.from('drive_connections').upsert(payload, { onConflict: 'device_id' });
   await log(st.device_id, 'info', 'Google Drive autorizado', { email });
+
+  const redir = redirectBack(st.return_url, { ok: '1', account: email });
+  if (redir) return redir;
 
   return msg('Google Drive conectado com sucesso!', [
     `Conta autorizada: ${email || 'conta Google'}`,

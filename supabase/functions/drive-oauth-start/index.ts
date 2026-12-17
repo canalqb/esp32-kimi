@@ -20,12 +20,20 @@ Deno.serve(async (req) => {
     `${Deno.env.get('SUPABASE_URL')}/functions/v1/drive-oauth-callback`;
   if (!clientId) return json({ ok: false, error: 'GOOGLE_CLIENT_ID nao configurado no servidor' }, 500);
 
+  let returnUrl = '';
+  try {
+    const body = await req.json();
+    const ru = typeof body?.return_url === 'string' ? body.return_url.trim() : '';
+    if (ru.startsWith('https://') || ru.startsWith('http://')) returnUrl = ru.slice(0, 240);
+  } catch (_) { /* corpo vazio */ }
+
   const state = randomToken(24);
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
   const { error } = await db.from('drive_oauth_states').insert({
     state,
     device_id: auth.device.id,
     expires_at: expiresAt,
+    return_url: returnUrl || null,
   });
   if (error) return json({ ok: false, error: 'falha ao gravar state OAuth' }, 500);
 
