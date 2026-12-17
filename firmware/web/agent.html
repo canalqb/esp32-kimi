@@ -1380,6 +1380,11 @@ async function newChat(){
   $('msgs').innerHTML='<div class="msg bot">Nova conversa. A primeira mensagem cria automaticamente uma sess\u00e3o no seu Google Drive com o assunto para voc\u00ea retomar depois.</div>';
   $('search').value='';renderSessions();toast('Nova conversa iniciada');loadStatus();
 }
+async function safeJson(r){
+  const txt=await r.text();
+  try{return JSON.parse(txt)}
+  catch(e){return{ok:false,error:'Servidor respondeu HTTP '+r.status+' (ESP32 reiniciando ou ocupado; tente novamente)'}}
+}
 async function send(ev){
   ev.preventDefault();
   const q=$('q');const text=q.value.trim();if(!text||busy)return;
@@ -1393,7 +1398,7 @@ async function send(ev){
       client_id:CID,
       system_prompt:buildClientPrompt()
     })});
-    const j=await r.json();t.remove();
+    const j=await safeJson(r);t.remove();
     if(j.ok){
       lastBotReply=j.reply||'';
       add('bot',lastBotReply||'(resposta vazia)');
