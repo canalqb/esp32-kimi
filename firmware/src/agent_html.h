@@ -49,6 +49,7 @@ h1{font-size:15px;margin:0}
 .spacer{flex:1}
 .tool{border:1px solid var(--line);background:var(--bg);color:var(--txt);border-radius:11px;padding:9px 12px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tool:hover{filter:brightness(.96)}
+.tool.rec{background:#dc2626;color:#fff;border-color:#dc2626}
 .banner{display:none;align-items:center;gap:10px;padding:8px 14px;background:#fdf3e3;border-bottom:1px solid #f2d9a8;color:#7c4f00;font-size:12px;flex-wrap:wrap}
 .banner.on{display:flex}
 .banner button{margin-left:auto;border:1px solid #d9a441;background:#fff;color:#7c4f00;border-radius:8px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer}
@@ -271,6 +272,8 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
   <footer>
     <form class="form" onsubmit="send(event)">
       <button class="tool" type="button" onclick="openPanel('pAdd')" title="Adicionar anexo" style="max-width:46px;padding:11px">+</button>
+      <button class="tool" type="button" id="micBtn" onclick="toggleDictation()" title="Ditar mensagem por voz" style="max-width:46px;padding:11px">&#127908;</button>
+      <button class="tool" type="button" id="spkBtn" onclick="toggleSpeakLast()" title="Ouvir / parar leitura da resposta" style="max-width:46px;padding:11px">&#128266;</button>
       <textarea id="q" rows="1" placeholder="Digite sua mensagem..." maxlength="2000"></textarea>
       <button class="send" id="btn" type="submit">Enviar</button>
     </form>
@@ -398,14 +401,48 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
         <!-- 4. VOZ -->
         <section class="csec" id="cs-voz">
           <h2>Voz</h2>
-          <p class="lead">Leitura em voz alta e ditado no campo de mensagem.</p>
-          <div class="st"><span class="dot"></span>Recurso de voz no navegador/servidor ainda n&atilde;o habilitado neste firmware</div>
+          <p class="lead">Leitura em voz alta (TTS) e ditado no campo de mensagem (STT) usando a Web Speech API nativa do navegador.</p>
+          <div class="st ok" id="vozSt"><span class="dot"></span>Verificando suporte de voz do navegador...</div>
           <div class="grp">
-            <div class="frow"><div class="fl"><b>Voz de leitura</b><span>Leitura das respostas escritas em voz alta</span></div><div class="fc"><select disabled><option>Indispon&iacute;vel nesta vers&atilde;o</option></select></div></div>
-            <div class="frow"><div class="fl"><b>Idioma do ditado</b><span>Reconhecimento de fala no campo de mensagem</span></div><div class="fc"><select disabled><option>Indispon&iacute;vel nesta vers&atilde;o</option></select></div></div>
-            <div class="frow"><div class="fl"><b>Ativar ditado</b><span>Depende de Web Speech / endpoint de transcri&ccedil;&atilde;o</span></div><div class="fc"><label class="sw"><input type="checkbox" disabled> Indispon&iacute;vel</label></div></div>
+            <div class="frow">
+              <div class="fl"><b>Voz de leitura</b><span>Escolha a voz usada na leitura em voz alta das respostas</span></div>
+              <div class="fc"><select id="pVoice" style="max-width:260px"><option value="">Padr&atilde;o do navegador</option></select></div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Velocidade da fala</b><span>Ritmo da leitura em voz alta</span></div>
+              <div class="fc">
+                <select id="pVoiceRate">
+                  <option value="0.85">Mais devagar (0.85x)</option>
+                  <option value="1">Normal (1.0x)</option>
+                  <option value="1.15">R&aacute;pida (1.15x)</option>
+                  <option value="1.3">Bem r&aacute;pida (1.3x)</option>
+                </select>
+              </div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Ler respostas automaticamente</b><span>L&ecirc; em voz alta toda resposta recebida do agente</span></div>
+              <div class="fc"><label class="sw"><input type="checkbox" id="pAutoSpeak"> Ativar</label></div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Idioma do ditado</b><span>Idioma usado pelo bot&atilde;o de microfone no chat</span></div>
+              <div class="fc">
+                <select id="pDictLang">
+                  <option value="pt-BR">Portugu&ecirc;s (Brasil)</option>
+                  <option value="en-US">English (US)</option>
+                  <option value="es-ES">Espa&ntilde;ol</option>
+                </select>
+              </div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Ativar ditado no chat</b><span>Exibe e habilita o bot&atilde;o de microfone ao lado do campo de mensagem</span></div>
+              <div class="fc"><label class="sw"><input type="checkbox" id="pDictOn" checked onchange="syncVoiceUi()"> Ativar</label></div>
+            </div>
           </div>
-          <p class="hint">Nada &eacute; simulado aqui: os controles ser&atilde;o habilitados quando o m&oacute;dulo de voz estiver ligado.</p>
+          <div class="btnrow">
+            <button class="act" type="button" onclick="savePrefs()">Salvar Voz no Drive</button>
+            <button class="act ghost" type="button" onclick="speakText('Ol\u00e1! A leitura em voz alta da Intelig\u00eancia CanalQb est\u00e1 funcionando.')">Testar voz</button>
+            <button class="act ghost" type="button" onclick="stopSpeak()">Parar leitura</button>
+          </div>
         </section>
 
         <!-- 5. PERSONALIZACAO -->
@@ -931,6 +968,12 @@ function fillPrefs(p){
   $('pFont').value=String(prefs.font||14);
   $('pRedMot').checked=!!prefs.rm;
   $('pNotif').checked=!!prefs.notif;
+  $('pVoiceRate').value=String(prefs.voice_rate||'1');
+  $('pAutoSpeak').checked=!!prefs.voice_auto;
+  $('pDictLang').value=prefs.dict_lang||'pt-BR';
+  $('pDictOn').checked=(prefs.dict_on!==false);
+  if(prefs.voice_name&&$('pVoice'))$('pVoice').value=prefs.voice_name;
+  syncVoiceUi();
   $('pTone').value=prefs.tone||'direto';
   $('pEmoji').value=prefs.emoji||'pouco';
   $('pInstr').value=prefs.instr||'';
@@ -956,7 +999,10 @@ function collectPrefs(){
     theme:$('pTheme').value,accent:$('pAccent').value,
     bg:$('pBg').value.trim(),fg:$('pFg').value.trim(),
     font:parseInt($('pFont').value||'14',10),rm:!!$('pRedMot').checked,
-    notif:!!$('pNotif').checked,tone:$('pTone').value,emoji:$('pEmoji').value,
+    notif:!!$('pNotif').checked,
+    voice_name:$('pVoice').value||'',voice_rate:$('pVoiceRate').value||'1',
+    voice_auto:!!$('pAutoSpeak').checked,dict_lang:$('pDictLang').value||'pt-BR',dict_on:!!$('pDictOn').checked,
+    tone:$('pTone').value,emoji:$('pEmoji').value,
     instr:$('pInstr').value.trim(),ext_url:$('pExtUrl').value.trim(),ext_mode:$('pExtMode').value,
     cf_name:$('pCfName').value.trim(),cf_id:$('pCfId').value.trim(),cf_acc:$('pCfAcc').value.trim(),
     cf_zone:$('pCfZone').value.trim(),cf_notls:!!$('pCfNoTls').checked,
@@ -1071,6 +1117,65 @@ async function delProvKey(slug){
     else toast('Erro: '+(j.error||'falha'));
   }catch(e){toast('Falha: '+e)}
 }
+let recObj=null,recOn=false,lastBotReply='';
+function syncVoiceUi(){
+  const hasTts=('speechSynthesis'in window);
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  const hasStt=!!SR;
+  const stEl=$('vozSt');
+  if(stEl){
+    stEl.className='st'+((hasTts||hasStt)?' ok':'');
+    stEl.innerHTML='<span class="dot"></span>'+(hasTts?'Leitura (TTS): ativa':'Leitura: indispon\u00edvel')+' | '+(hasStt?'Ditado (STT): ativo':'Ditado: navegador sem suporte');
+  }
+  const mb=$('micBtn');if(mb)mb.style.display=($('pDictOn').checked&&hasStt)?'':'none';
+  const sb=$('spkBtn');if(sb)sb.style.display=hasTts?'':'none';
+}
+function loadVoices(){
+  if(!('speechSynthesis'in window))return;
+  const sel=$('pVoice');if(!sel)return;
+  const vs=speechSynthesis.getVoices()||[];
+  const want=prefs.voice_name||sel.value||'';
+  sel.innerHTML='<option value="">Padr\u00e3o do navegador</option>'+vs.map(v=>'<option value="'+esc(v.name)+'">'+esc(v.name)+' ('+esc(v.lang)+')</option>').join('');
+  if(want)sel.value=want;
+  syncVoiceUi();
+}
+function stopSpeak(){
+  if('speechSynthesis'in window)try{speechSynthesis.cancel()}catch(e){}
+}
+function speakText(txt){
+  if(!('speechSynthesis'in window)){toast('Navegador sem suporte a leitura em voz alta');return}
+  const clean=String(txt||'').trim();if(!clean)return;
+  stopSpeak();
+  const u=new SpeechSynthesisUtterance(clean.slice(0,1500));
+  u.lang=$('pDictLang').value||'pt-BR';
+  u.rate=parseFloat($('pVoiceRate').value||'1')||1;
+  const vn=$('pVoice').value||'';
+  if(vn){const found=(speechSynthesis.getVoices()||[]).find(v=>v.name===vn);if(found)u.voice=found;}
+  speechSynthesis.speak(u);
+}
+function toggleSpeakLast(){
+  if('speechSynthesis'in window&&speechSynthesis.speaking){stopSpeak();toast('Leitura interrompida');return}
+  if(!lastBotReply){toast('Nenhuma resposta para ler ainda');return}
+  speakText(lastBotReply);
+}
+function toggleDictation(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){toast('Este navegador n\u00e3o suporta ditado por voz');return}
+  if(recOn&&recObj){try{recObj.stop()}catch(e){}return}
+  recObj=new SR();
+  recObj.lang=$('pDictLang').value||'pt-BR';
+  recObj.interimResults=false;recObj.continuous=false;
+  const mb=$('micBtn');
+  recObj.onstart=()=>{recOn=true;if(mb)mb.classList.add('rec');toast('Ouvindo... fale agora')};
+  recObj.onend=()=>{recOn=false;if(mb)mb.classList.remove('rec')};
+  recObj.onerror=(ev)=>{recOn=false;if(mb)mb.classList.remove('rec');toast('Ditado: '+(ev.error||'erro no microfone'))};
+  recObj.onresult=(ev)=>{
+    const t=ev.results&&ev.results[0]&&ev.results[0][0]?ev.results[0][0].transcript:'';
+    if(t){const q=$('q');q.value=(q.value?q.value+' ':'')+t;q.dispatchEvent(new Event('input'));q.focus();}
+  };
+  try{recObj.start()}catch(e){toast('N\u00e3o foi poss\u00edvel iniciar o microfone')}
+}
+if('speechSynthesis'in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices;}
 function reqNotif(){
   if(!('Notification'in window)){toast('Este navegador n\u00e3o suporta notifica\u00e7\u00f5es');return}
   Notification.requestPermission().then(p=>toast('Permiss\u00e3o: '+p));
@@ -1286,9 +1391,11 @@ async function send(ev){
     })});
     const j=await r.json();t.remove();
     if(j.ok){
-      add('bot',j.reply||'(resposta vazia)');
+      lastBotReply=j.reply||'';
+      add('bot',lastBotReply||'(resposta vazia)');
       if(j.model)$('meta').textContent='\u00faltimo modelo: '+j.model;
-      saveTurnToSession(text,j.reply||'',j.model||prefs.selected_model||'');
+      saveTurnToSession(text,lastBotReply,j.model||prefs.selected_model||'');
+      if($('pAutoSpeak').checked&&lastBotReply)speakText(lastBotReply);
       if($('pNotif').checked&&document.hidden&&'Notification'in window&&Notification.permission==='granted'){
         new Notification('Intelig\u00eancia CanalQb',{body:(j.reply||'').slice(0,120)});
       }
