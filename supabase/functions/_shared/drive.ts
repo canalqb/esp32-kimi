@@ -2,6 +2,11 @@ import { db } from './util.ts';
 
 const SUBFOLDERS = ['config', 'sessoes', 'projetos', 'biblioteca', 'plugins', 'mcp', 'skill'];
 
+export function cleanClientId(raw: unknown) {
+  const s = String(raw || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+  return s || 'default';
+}
+
 async function refreshAccessToken(refreshToken: string) {
   const res = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
@@ -17,11 +22,13 @@ async function refreshAccessToken(refreshToken: string) {
   return await res.json();
 }
 
-export async function getDriveAuth(deviceId: string) {
+export async function getDriveAuth(deviceId: string, clientId = 'default') {
+  const cid = cleanClientId(clientId);
   const { data: conn } = await db
     .from('drive_connections')
     .select('*')
     .eq('device_id', deviceId)
+    .eq('client_id', cid)
     .maybeSingle();
 
   if (!conn || (!conn.refresh_token && !conn.access_token)) {
@@ -37,11 +44,11 @@ export async function getDriveAuth(deviceId: string) {
         access_token: access,
         access_expires_at: new Date(Date.now() + Number(t.expires_in || 3600) * 1000).toISOString(),
         updated_at: new Date().toISOString(),
-      }).eq('device_id', deviceId);
+      }).eq('device_id', deviceId).eq('client_id', cid);
     }
   }
   if (!access) return null;
-  return { conn, access };
+  return { conn, access, clientId: cid };
 }
 
 async function findChild(access: string, name: string, parentId?: string, mimeType?: string) {
@@ -81,6 +88,21 @@ async function ensureFolder(access: string, name: string, parentId?: string) {
   if (existing) return existing;
   const created = await createFolder(access, name, parentId);
   return created.id || null;
+}
+
+export async function readDriveJsonFile(access: string, parentFolderId: string, filename: string) {
+  if (!parentFolderId) return null;
+  const fileId = await findChild(access, filename, parentFolderId);
+  if (!fileId) return null;
+  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
+    headers: { Authorization: `Bearer ${access}` },
+  });
+  if (!r.ok) return null;
+  try {
+    return await r.json();
+  } catch (_) {
+    return null;
+  }
 }
 
 export async function upsertDriveJsonFile(
@@ -140,63 +162,61 @@ export async function upsertDriveJsonFile(
   return { ok: true, id: j.id, name: j.name };
 }
 
-export async function ensureDriveStructure(deviceId: string, requestedFolderId?: string) {
-  const auth = await getDriveAuth(deviceId);
-  if (!auth) return { ok: false as const, error: 'Google Drive nao conectado' };
+export async function ensureDriveStructure(deviceId: string, clientId = 'default', requestedFolderId?: string) {
+  const cid = cleanClientId(clientId);
+  const auth = await getDriveAuth(deviceId, cid);
+  if (!auth) return { ok: false as const, error: 'Google Drive nao conectado neste computador' };
   const { conn, access } = auth;
 
-  const target = (requestedFolderId || conn.folder_id || '').trim();
-  let rootId: string | null = null;
+  const target = (requestedFolderId !== undefined ? requestedFolderId : (conn.folder_id || '')).trim();
+  let rootId: string | null = conn.root_folder_id || null;
+  let configId: string | null = conn.config_folder_id || null;
   let note = '';
 
-  if (target) {
-    // Tenta criar/encontrar CanalQb_AI dentro da pasta informada pelo usuario
-    rootId = await ensureFolder(access, 'CanalQb_AI', target);
-    if (!rootId) {
-      // Com escopo drive.file, pastas pre-existentes nao criadas pelo app podem retornar 404/403;
-      // nesse caso cria CanalQb_AI na raiz do Meu Drive (sempre permitido pelo drive.file).
+  if (requestedFolderId !== undefined || !rootId || !configId) {
+    if (target) {
+      rootId = await ensureFolder(access, 'CanalQb_AI', target);
+      if (!rootId) {
+        rootId = await ensureFolder(access, 'CanalQb_AI');
+        note = 'Escopo drive.file nao permite escrever em pasta criada fora do app; pasta CanalQb_AI criada na raiz do seu Google Drive.';
+      }
+    } else {
       rootId = await ensureFolder(access, 'CanalQb_AI');
-      note = 'Escopo drive.file nao permite escrever em pasta criada fora do app; pasta CanalQb_AI criada na raiz do seu Google Drive.';
     }
-  } else {
-    rootId = await ensureFolder(access, 'CanalQb_AI');
-  }
+    if (!rootId) return { ok: false as const, error: 'Falha ao criar a pasta CanalQb_AI no Google Drive' };
 
-  if (!rootId) {
-    return { ok: false as const, error: 'Falha ao criar a pasta CanalQb_AI no Google Drive' };
-  }
+    configId = null;
+    for (const sub of SUBFOLDERS) {
+      const id = await ensureFolder(access, sub, rootId);
+      if (sub === 'config') configId = id;
+    }
+    if (!configId) return { ok: false as const, error: 'Falha ao criar subpasta CanalQb_AI/config no Google Drive' };
 
-  let configId: string | null = null;
-  for (const sub of SUBFOLDERS) {
-    const id = await ensureFolder(access, sub, rootId);
-    if (sub === 'config') configId = id;
-  }
-  if (!configId) {
-    return { ok: false as const, error: 'Falha ao criar subpasta CanalQb_AI/config no Google Drive' };
-  }
+    await db.from('drive_connections').update({
+      folder_id: target || rootId,
+      root_folder_id: rootId,
+      config_folder_id: configId,
+      updated_at: new Date().toISOString(),
+    }).eq('device_id', deviceId).eq('client_id', cid);
 
-  await db.from('drive_connections').update({
-    folder_id: target || rootId,
-    root_folder_id: rootId,
-    config_folder_id: configId,
-    updated_at: new Date().toISOString(),
-  }).eq('device_id', deviceId);
-
-  await upsertDriveJsonFile(access, configId, 'config_drive.json', {
-    atualizado_em: new Date().toISOString(),
-    conta: conn.account_email || '',
-    escopo: conn.scope || 'drive.file',
-    pasta_informada: target || rootId,
-    pasta_canalqb_id: rootId,
-    pasta_config_id: configId,
-    subpastas: SUBFOLDERS,
-  });
+    await upsertDriveJsonFile(access, configId, 'config_drive.json', {
+      atualizado_em: new Date().toISOString(),
+      client_id: cid,
+      conta: conn.account_email || '',
+      escopo: conn.scope || 'drive.file',
+      pasta_informada: target || rootId,
+      pasta_canalqb_id: rootId,
+      pasta_config_id: configId,
+      subpastas: SUBFOLDERS,
+    });
+  }
 
   return {
     ok: true as const,
+    clientId: cid,
     account: conn.account_email || '',
-    folder_id: rootId,
-    config_folder_id: configId,
+    folder_id: rootId!,
+    config_folder_id: configId!,
     folder_url: `https://drive.google.com/drive/folders/${rootId}`,
     note,
   };

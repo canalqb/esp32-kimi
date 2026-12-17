@@ -60,12 +60,14 @@ Deno.serve(async (req) => {
   const messages = Array.isArray(body.messages) ? body.messages : [];
   if (!messages.length) return json({ ok: false, error: 'messages e obrigatorio' }, 400);
 
+  const cid = String(body.client_id || 'default').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'default';
   const { data: providers } = await db.from('ai_providers').select('*').eq('is_active', true);
   const { data: models } = await db.from('ai_models').select('*').eq('status', 'active');
   const { data: userCreds } = await db
     .from('user_model_credentials')
     .select('provider_id, encrypted_key')
     .eq('user_id', device.id)
+    .eq('client_id', cid)
     .eq('is_active', true);
   const userKeyByProv = new Map<string, string>(
     (userCreds || []).map((c: any) => [c.provider_id, String(c.encrypted_key || '')]),

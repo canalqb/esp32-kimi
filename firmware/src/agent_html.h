@@ -127,8 +127,24 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
 .btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .kbd{display:inline-block;padding:2px 7px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-family:ui-monospace,Consolas,monospace;font-size:11px}
 .tok{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:6px;margin-bottom:8px;align-items:center}
-.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#16223d;color:#fff;font-size:12px;padding:10px 16px;border-radius:999px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:90;max-width:90vw;text-align:center}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#16223d;color:#fff;font-size:12px;padding:10px 16px;border-radius:999px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:120;max-width:90vw;text-align:center}
 .toast.on{opacity:1}
+.gate{position:fixed;inset:0;background:var(--bg);color:var(--txt);z-index:100;overflow-y:auto;padding:20px;display:flex;justify-content:center;align-items:flex-start}
+.gate.hide{display:none!important}
+.gwrap{max-width:740px;width:100%;margin:10px auto}
+.gtop{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+.gstep{display:flex;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+.gstep.done{border-color:#9fe0c8;background:#f4fdf9}
+.gn{width:26px;height:26px;flex:0 0 26px;border-radius:50%;background:#eef3fb;color:#1d2c4e;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center}
+.gstep.done .gn{background:var(--ac2);color:#fff}
+.gmsg{font-size:12px;line-height:1.5;margin:8px 0 0;padding:8px 10px;border-radius:9px;background:#fdecee;border:1px solid #f5b5bd;color:#9b1c2c;display:none}
+.gmsg.on{display:block}
+.gmsg.ok{background:#e6f8f1;border-color:#9fe0c8;color:#0b6b52}
+.omask{position:fixed;inset:0;background:rgba(12,22,40,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:110}
+.omask.on{display:flex}
+.obox{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:16px;max-width:420px;width:100%;padding:20px;box-shadow:0 20px 55px rgba(10,20,40,.35)}
+.spin{width:16px;height:16px;border:2.5px solid #dbe5f4;border-top-color:var(--ac);border-radius:50%;animation:sp .8s linear infinite;display:inline-block;vertical-align:middle;margin-right:8px}
+@keyframes sp{to{transform:rotate(360deg)}}
 @media(max-width:820px){
  .side{position:fixed;top:0;bottom:0;left:0;margin-left:-250px;box-shadow:0 0 30px rgba(0,0,0,.35)}
  .side.open{margin-left:0}
@@ -140,6 +156,66 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
 </style>
 </head>
 <body>
+<!-- Gate obrigatorio do Google Drive por computador -->
+<div class="gate" id="gate">
+  <div class="gwrap">
+    <div class="gtop">
+      <div class="logo">Qb</div>
+      <div><b>Intelig&ecirc;ncia CanalQb</b><div class="sub" id="gNet">Verificando conex&atilde;o deste computador...</div></div>
+      <div class="spacer"></div>
+      <span class="pill" id="gPill"><span class="dot"></span><span id="gPillTxt">Verificando Drive...</span></span>
+    </div>
+    <h2 style="margin:0 0 6px;font-size:21px">Conectar o seu Google Drive</h2>
+    <p class="hint" style="margin:0 0 16px;font-size:13px">Cada computador que acessa este endere&ccedil;o conecta &agrave; pr&oacute;pria conta Google Drive. Suas configura&ccedil;&otilde;es completas (geral, apar&ecirc;ncia, modelos, chaves de API, Cloudflare, sess&otilde;es e projetos) ficam salvas em <code>CanalQb_AI/</code> no seu Drive.</p>
+
+    <div class="gstep" id="gs1">
+      <div class="gn">1</div>
+      <div style="flex:1;min-width:0">
+        <b>Autorizar a sua conta Google</b>
+        <p class="hint" style="margin:5px 0 8px">Abre a janela modal de login Google (escopo <code>drive.file</code>). Ao aprovar, a janela fecha sozinha e atualiza automaticamente.</p>
+        <div class="btnrow">
+          <button class="act" id="gAuthBtn" onclick="startOAuth()">Conectar Google Drive</button>
+          <button class="act ghost" onclick="checkGate()">Verificar conex&atilde;o</button>
+        </div>
+        <div class="gmsg" id="gAuthMsg"></div>
+      </div>
+    </div>
+
+    <div class="gstep" id="gs2">
+      <div class="gn">2</div>
+      <div style="flex:1;min-width:0">
+        <b>Pasta do Google Drive</b>
+        <p class="hint" style="margin:5px 0 8px">Cole o link/ID da pasta ou deixe em branco para criar <code>CanalQb_AI/</code> automaticamente no seu Drive.</p>
+        <div class="btnrow" style="align-items:center">
+          <input class="fi" id="gFolder" style="flex:1;min-width:220px" placeholder="https://drive.google.com/drive/folders/... (ou deixe vazio)">
+          <button class="act" onclick="saveGateFolder()">Salvar pasta</button>
+        </div>
+        <div class="gmsg" id="gFolMsg"></div>
+      </div>
+    </div>
+
+    <div class="gstep" id="gs3">
+      <div class="gn">3</div>
+      <div style="flex:1;min-width:0">
+        <b>Entrar no Agente</b>
+        <p class="hint" id="gs3txt" style="margin:5px 0 8px">Liberado automaticamente ap&oacute;s conectar sua conta e pasta do Drive.</p>
+        <div class="btnrow"><button class="act" id="gOpenBtn" onclick="enterAgent()" disabled>Abrir o agente</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="omask" id="omask" role="dialog" aria-modal="true" aria-label="Autorizacao Google">
+  <div class="obox">
+    <b style="display:block;font-size:15px;margin-bottom:6px"><span class="spin"></span>Autorizando no Google Drive...</b>
+    <p class="hint" style="margin:0 0 12px;font-size:12.5px">Conclua o login na janela do Google. Ao aprovar, ela fecha sozinha e esta tela atualiza automaticamente.</p>
+    <div class="btnrow">
+      <button class="act" onclick="focusPopup()">Trazer janela para frente</button>
+      <button class="act ghost" onclick="cancelOAuth()">Cancelar</button>
+    </div>
+  </div>
+</div>
+
 <aside class="side" id="side">
   <div class="brand">
     <div class="logo">Qb</div>
@@ -486,7 +562,7 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
             <div class="frow"><div class="fl"><b>Firmware</b><span>Vers&atilde;o gravada</span></div><div class="fc"><b id="sFw">-</b></div></div>
             <div class="frow"><div class="fl"><b>Backend</b><span>Conex&atilde;o com Edge Functions</span></div><div class="fc"><b id="sBack">-</b></div></div>
             <div class="frow"><div class="fl"><b>Tempo ligado</b><span>Uptime</span></div><div class="fc"><b id="sUp">-</b></div></div>
-            <div class="frow"><div class="fl"><b>Google Drive</b><span>Estado do v&iacute;nculo</span></div><div class="fc"><b id="sDrv">-</b></div></div>
+            <div class="frow"><div class="fl"><b>Google Drive deste computador</b><span>Conta vinculada nesta sess&atilde;o</span></div><div class="fc"><b id="sDrv">-</b><button class="act ghost" onclick="disconnectDrive()">Trocar conta</button></div></div>
             <div class="frow"><div class="fl"><b>Reconfigurar Wi-Fi</b><span>Apaga a rede salva e reabre o AP Intelig&ecirc;ncia CanalQb</span></div><div class="fc"><button class="act danger" onclick="resetWifi()">Reconfigurar Wi-Fi</button></div></div>
           </div>
           <p class="hint">Site: <a href="https://canalqb.com.br" target="_blank" rel="noopener">canalqb.com.br</a> &middot; <a href="https://canalqb.com.br/privacidade.html" target="_blank" rel="noopener">Privacidade</a> &middot; <a href="https://canalqb.com.br/termos.html" target="_blank" rel="noopener">Termos</a> &middot; <a href="https://canalqb.com.br/contato.html" target="_blank" rel="noopener">Contato</a></p>
@@ -581,9 +657,24 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
 <div class="toast" id="toast"></div>
 <script>
 function $(id){return document.getElementById(id)}
-let st={},prefs={},toks=[],provs=[],busy=false,modelDirty=false;
+function getCid(){
+  try{
+    let c=localStorage.getItem('qb_cid');
+    if(!c){c='pc-'+Math.random().toString(36).slice(2,10)+Date.now().toString(36);localStorage.setItem('qb_cid',c)}
+    return c;
+  }catch(e){return 'pc-anon'}
+}
+const CID=getCid();
+let st={},drv={},prefs={},toks=[],provs=[],busy=false,modelDirty=false,gateOpen=true,oauthWin=null,oauthWatch=null;
+let apiQueue=Promise.resolve();
+function qFetch(url,opt){
+  const run=()=>fetch(url,opt);
+  const p=apiQueue.then(run,run);
+  apiQueue=p.catch(()=>{});
+  return p;
+}
 function esc(s){return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
-function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>{e.classList.remove('on');setTimeout(()=>{e.textContent=''},250)},2800)}
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>{e.classList.remove('on');setTimeout(()=>{e.textContent=''},250)},3000)}
 function sideToggle(){const s=$('side');if(window.innerWidth<=820)s.classList.toggle('open');else s.classList.toggle('hide')}
 function navOn(p){document.querySelectorAll('nav .it').forEach(b=>b.classList.toggle('on',b.getAttribute('data-p')===p))}
 function hideAllModals(){$('cfgModal').classList.remove('on');document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'))}
@@ -609,16 +700,105 @@ function showSec(id){
   $('cContent').scrollTop=0;
   if(id==='tokens')loadProvKeys();
 }
-function soon(n){toast(n+' depende do Google Drive conectado')}
-function openGate(){
-  fetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({skip:false})})
-    .finally(()=>{location.href='/'});
-}
+function soon(n){toast(n+' depende de recurso ainda n\u00e3o ativado')}
+function openGate(){gateOpen=true;$('gate').classList.remove('hide');checkGate()}
 function setDrvEl(id){
   const el=$(id);if(!el)return;
-  const d=st.drive||{};const ok=!!d.connected;
+  const ok=!!drv.connected;
   el.className='st'+(ok?' ok':'');
-  el.innerHTML='<span class="dot"></span>'+(ok?'Google Drive conectado'+(d.folder?' - '+esc(d.folder):''):'Google Drive n\u00e3o conectado');
+  el.innerHTML='<span class="dot"></span>'+(ok?'Google Drive conectado'+(drv.account?' ('+esc(drv.account)+')':''):'Google Drive n\u00e3o conectado');
+}
+function gMsg(id,txt,ok){const e=$(id);if(!e)return;if(!txt){e.className='gmsg';e.textContent='';return}e.textContent=txt;e.className='gmsg on'+(ok?' ok':'')}
+function renderGate(){
+  const ok=!!drv.connected,hasFol=!!(drv.folder&&String(drv.folder).length);
+  $('gPillTxt').textContent=ok?('Drive conectado'+(drv.account?' ('+drv.account+')':'')):'Drive n\u00e3o conectado';
+  $('gs1').className='gstep'+(ok?' done':'');
+  $('gs2').className='gstep'+(hasFol?' done':'');
+  $('gs3').className='gstep'+(ok&&hasFol?' done':'');
+  if(hasFol&&!$('gFolder').value)$('gFolder').value=drv.folder;
+  $('gOpenBtn').disabled=!(ok&&hasFol);
+  if(ok&&hasFol)$('gs3txt').textContent='Conta '+(drv.account||'')+' e pasta '+drv.folder+' prontas neste computador.';
+  else if(ok)$('gs3txt').textContent='Conta '+(drv.account||'')+' conectada. Clique em "Salvar pasta" no passo 2.';
+  else $('gs3txt').textContent='Liberado automaticamente ap\u00f3s conectar sua conta e pasta do Drive.';
+  if(ok)gMsg('gAuthMsg','Conta autorizada: '+(drv.account||'Google Drive')+(drv.quota?' ('+drv.quota+')':''),true);
+  else if(drv.error)gMsg('gAuthMsg',drv.error,false);
+  else gMsg('gAuthMsg','',false);
+  if(st.fw)$('gNet').textContent=(st.ssid?st.ssid+' - ':'')+(st.ip||location.host)+' - fw '+st.fw+' - sess\u00e3o '+CID.slice(0,11);
+}
+function enterAgent(){
+  if(!(drv.connected&&drv.folder))return;
+  gateOpen=false;
+  $('gate').classList.add('hide');
+  $('drvBanner').classList.remove('on');
+  fillCfgStatus();
+  if(location.search.includes('cfg=1'))openCfg('geral');
+}
+function closeOverlay(){$('omask').classList.remove('on');if(oauthWatch){clearInterval(oauthWatch);oauthWatch=null}}
+function focusPopup(){if(oauthWin&&!oauthWin.closed){try{oauthWin.focus()}catch(e){}}}
+function cancelOAuth(){if(oauthWin&&!oauthWin.closed){try{oauthWin.close()}catch(e){}}oauthWin=null;closeOverlay()}
+function openCenteredPopup(){
+  const w=520,h=660;
+  const left=Math.max(0,Math.round((window.screenX||0)+(window.outerWidth-w)/2));
+  const top=Math.max(0,Math.round((window.screenY||0)+(window.outerHeight-h)/2));
+  return window.open('about:blank','canalqb_oauth','popup=yes,width='+w+',height='+h+',left='+left+',top='+top+',resizable=yes,scrollbars=yes');
+}
+async function startOAuth(){
+  $('gAuthBtn').disabled=true;gMsg('gAuthMsg','',false);
+  oauthWin=openCenteredPopup();
+  try{
+    const r=await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'start',client_id:CID,return_url:location.origin+'/oauth-done'})});
+    const j=await r.json();
+    if(j.ok&&j.auth_url){
+      if(oauthWin&&!oauthWin.closed){
+        oauthWin.location.href=j.auth_url;oauthWin.focus();
+        $('omask').classList.add('on');
+        if(oauthWatch)clearInterval(oauthWatch);
+        oauthWatch=setInterval(()=>{if(!oauthWin||oauthWin.closed){oauthWin=null;closeOverlay();checkGate()}},900);
+      }else{location.href=j.auth_url}
+    }else{
+      if(oauthWin&&!oauthWin.closed)oauthWin.close();oauthWin=null;closeOverlay();
+      gMsg('gAuthMsg','N\u00e3o foi poss\u00edvel iniciar o login: '+(j.error||'erro'),false);
+    }
+  }catch(e){
+    if(oauthWin&&!oauthWin.closed)oauthWin.close();oauthWin=null;closeOverlay();
+    gMsg('gAuthMsg','Falha ao falar com o ESP32: '+e,false);
+  }
+  $('gAuthBtn').disabled=false;
+}
+async function checkGate(){
+  try{
+    const r=await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'check',client_id:CID,with_config:true})});
+    const j=await r.json();
+    if(j.ok){
+      drv=j;
+      if(j.config&&typeof j.config==='object')fillPrefs(j.config);
+      renderGate();
+      if(drv.connected&&drv.folder)enterAgent();
+    }else{drv={connected:false,error:j.error||'falha ao consultar Drive'};renderGate()}
+  }catch(e){drv={connected:false,error:'Falha ao verificar Drive: '+e};renderGate()}
+}
+async function saveGateFolder(){
+  const v=$('gFolder').value.trim();
+  gMsg('gFolMsg','Validando e criando estrutura CanalQb_AI/ no seu Google Drive...',true);
+  try{
+    const r=await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'setup_folder',client_id:CID,folder_id:v})});
+    const j=await r.json();
+    if(j.ok){
+      drv=j;
+      if(j.config&&typeof j.config==='object')fillPrefs(j.config);
+      let txt='Pasta CanalQb_AI pronta: '+(j.folder||v);
+      if(j.note)txt+=' - '+j.note;
+      gMsg('gFolMsg',txt,true);
+      renderGate();
+      if(drv.connected&&drv.folder)enterAgent();
+    }else gMsg('gFolMsg','N\u00e3o salvou: '+(j.error||'erro'),false);
+  }catch(e){gMsg('gFolMsg','Falha: '+e,false)}
+}
+async function disconnectDrive(){
+  if(!confirm('Desconectar a conta Google Drive deste computador?'))return;
+  try{await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'disconnect',client_id:CID})})}catch(e){}
+  drv={connected:false,account:'',folder:'',quota:''};
+  closeModal();openGate();
 }
 function add(cls,text){const d=document.createElement('div');d.className='msg '+cls;d.textContent=text;$('msgs').appendChild(d);$('chat').scrollTop=$('chat').scrollHeight;return d}
 function filterMsgs(){
@@ -633,19 +813,25 @@ function renderModels(){
   const el=$('mList');const ms=st.models||[];
   if(!ms.length){el.innerHTML='<p class="hint">Nenhum modelo recebido do backend ainda.</p>';return}
   el.innerHTML='';
+  const cur=prefs.selected_model||st.selected_model||'';
   ms.forEach(m=>{
-    const b=document.createElement('button');b.className='row'+(m===st.selected_model?' on':'');
-    b.innerHTML='<span class="nm">'+esc(m)+'</span>'+(m===st.selected_model?'<span class="ck">ativo</span>':'');
+    const b=document.createElement('button');b.className='row'+(m===cur?' on':'');
+    b.innerHTML='<span class="nm">'+esc(m)+'</span>'+(m===cur?'<span class="ck">ativo</span>':'');
     b.onclick=()=>pickModel(m);el.appendChild(b);
   });
 }
 async function pickModel(m){
   modelDirty=true;
   try{
-    const r=await fetch('/api/model',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:m})});
+    const r=await qFetch('/api/model',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:m})});
     const j=await r.json();
-    if(j.ok){st.selected_model=j.model;$('mBtn').textContent='Modelo: '+j.model;toast('Modelo ativo: '+j.model);renderModels();closeModal()}
-    else toast('Modelo indispon\u00edvel: '+(j.error||m));
+    if(j.ok){
+      st.selected_model=j.model;prefs.selected_model=j.model;
+      $('mBtn').textContent='Modelo: '+j.model;
+      renderModels();closeModal();
+      savePrefs(true);
+      toast('Modelo ativo salvo no Drive: '+j.model);
+    }else toast('Modelo indispon\u00edvel: '+(j.error||m));
   }catch(e){toast('Falha ao trocar modelo')}
   modelDirty=false;
 }
@@ -668,36 +854,37 @@ function applyTheme(){
 }
 function resetTheme(){
   $('pTheme').value='system';$('pAccent').value='#2563eb';$('pBg').value='';$('pFg').value='';$('pFont').value='14';$('pRedMot').checked=false;
-  applyTheme();toast('Cores restauradas (clique em Salvar para gravar)');
+  applyTheme();toast('Cores restauradas (clique em Salvar para gravar no Drive)');
 }
 function fillPrefs(p){
-  prefs=p||{};
-  $('pLang').value=p.lang||'pt-BR';
-  $('pEnter').value=p.enter||'send';
-  $('vNomeCanal').value=p.v_canal||'@CanalQb';
-  $('vNomePag').value=p.v_pag||'CanalQb';
-  $('vDominio').value=p.v_dom||'https://canalqb.com.br';
-  $('vNicho').value=p.v_nicho||'';
-  $('vYoutube').value=p.v_yt||'';
-  $('vExtra').value=p.v_extra||'';
-  $('pTheme').value=p.theme||'system';
-  $('pAccent').value=p.accent||'#2563eb';
-  $('pBg').value=p.bg||'';
-  $('pFg').value=p.fg||'';
-  $('pFont').value=String(p.font||14);
-  $('pRedMot').checked=!!p.rm;
-  $('pNotif').checked=!!p.notif;
-  $('pTone').value=p.tone||'direto';
-  $('pEmoji').value=p.emoji||'pouco';
-  $('pInstr').value=p.instr||'';
-  $('pExtUrl').value=p.ext_url||'';
-  $('pExtMode').value=p.ext_mode||'cloudflare';
-  $('pCfName').value=p.cf_name||'';
-  $('pCfId').value=p.cf_id||'';
-  $('pCfAcc').value=p.cf_acc||'';
-  $('pCfZone').value=p.cf_zone||'';
-  $('pCfNoTls').checked=(p.cf_notls!==false);
-  toks=Array.isArray(p.tokens)?p.tokens:[];
+  prefs=Object.assign({},prefs,p||{});
+  $('pLang').value=prefs.lang||'pt-BR';
+  $('pEnter').value=prefs.enter||'send';
+  $('vNomeCanal').value=prefs.v_canal||'@CanalQb';
+  $('vNomePag').value=prefs.v_pag||'CanalQb';
+  $('vDominio').value=prefs.v_dom||'https://canalqb.com.br';
+  $('vNicho').value=prefs.v_nicho||'';
+  $('vYoutube').value=prefs.v_yt||'';
+  $('vExtra').value=prefs.v_extra||'';
+  $('pTheme').value=prefs.theme||'system';
+  $('pAccent').value=prefs.accent||'#2563eb';
+  $('pBg').value=prefs.bg||'';
+  $('pFg').value=prefs.fg||'';
+  $('pFont').value=String(prefs.font||14);
+  $('pRedMot').checked=!!prefs.rm;
+  $('pNotif').checked=!!prefs.notif;
+  $('pTone').value=prefs.tone||'direto';
+  $('pEmoji').value=prefs.emoji||'pouco';
+  $('pInstr').value=prefs.instr||'';
+  $('pExtUrl').value=prefs.ext_url||'';
+  $('pExtMode').value=prefs.ext_mode||'cloudflare';
+  $('pCfName').value=prefs.cf_name||'';
+  $('pCfId').value=prefs.cf_id||'';
+  $('pCfAcc').value=prefs.cf_acc||'';
+  $('pCfZone').value=prefs.cf_zone||'';
+  $('pCfNoTls').checked=(prefs.cf_notls!==false);
+  if(prefs.selected_model)$('mBtn').textContent='Modelo: '+prefs.selected_model;
+  toks=Array.isArray(prefs.tokens)?prefs.tokens:[];
   renderTokens();
   applyTheme();
   renderCfYaml();
@@ -714,23 +901,48 @@ function collectPrefs(){
     notif:!!$('pNotif').checked,tone:$('pTone').value,emoji:$('pEmoji').value,
     instr:$('pInstr').value.trim(),ext_url:$('pExtUrl').value.trim(),ext_mode:$('pExtMode').value,
     cf_name:$('pCfName').value.trim(),cf_id:$('pCfId').value.trim(),cf_acc:$('pCfAcc').value.trim(),
-    cf_zone:$('pCfZone').value.trim(),cf_notls:!!$('pCfNoTls').checked
+    cf_zone:$('pCfZone').value.trim(),cf_notls:!!$('pCfNoTls').checked,
+    selected_model:prefs.selected_model||st.selected_model||'',
+    tokens:toks
   };
 }
-async function loadPrefs(){
-  try{const r=await fetch('/api/prefs',{cache:'no-store'});const j=await r.json();if(j.ok)fillPrefs(j.prefs||{})}catch(e){}
+function buildClientPrompt(){
+  const p=collectPrefs();
+  let s='Voce e o agente da Inteligencia CanalQb.';
+  if(p.lang==='pt-BR')s+=' Responda sempre em portugues brasileiro.';
+  else if(p.lang==='en')s+=' Always reply in English.';
+  else if(p.lang==='es')s+=' Responde siempre en espanol.';
+  else s+=' Responda no mesmo idioma do usuario.';
+  if(p.tone==='direto')s+=' Seja claro e objetivo.';
+  else if(p.tone==='didatico')s+=' Explique de forma didatica, passo a passo.';
+  else if(p.tone==='tecnico')s+=' Use linguagem tecnica e detalhada.';
+  else if(p.tone==='amigavel')s+=' Use tom amigavel e acolhedor.';
+  if(p.emoji==='nenhum')s+=' Nao use emojis.';
+  else if(p.emoji==='pouco')s+=' Use emojis com moderacao.';
+  if(p.v_canal||p.v_dom||p.v_nicho){
+    s+=' Variaveis: ';
+    if(p.v_canal)s+='NOME_CANAL='+p.v_canal+'; ';
+    if(p.v_pag)s+='NOME_PAGINA='+p.v_pag+'; ';
+    if(p.v_dom)s+='DOMINIO='+p.v_dom+'; ';
+    if(p.v_nicho)s+='NICHO='+p.v_nicho+'; ';
+    if(p.v_yt)s+='URL_YOUTUBE='+p.v_yt+'; ';
+  }
+  if(p.instr)s+=' Instrucoes adicionais: '+p.instr;
+  return s;
 }
-async function savePrefs(){
+async function savePrefs(silent){
+  const cfg=collectPrefs();
+  prefs=cfg;applyTheme();
   try{
-    const r=await fetch('/api/prefs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(collectPrefs())});
+    const r=await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save_config',client_id:CID,config:cfg})});
     const j=await r.json();
-    if(j.ok){applyTheme();toast('Configura\u00e7\u00f5es salvas no ESP32')}
-    else toast('Erro ao salvar: '+(j.error||'desconhecido'));
-  }catch(e){toast('Falha ao salvar: '+e)}
+    if(j.ok){if(!silent)toast('Configura\u00e7\u00f5es completas salvas no Google Drive (config_geral.json)')}
+    else if(!silent)toast('Erro ao salvar no Drive: '+(j.error||'desconhecido'));
+  }catch(e){if(!silent)toast('Falha ao salvar: '+e)}
 }
 function renderTokens(){
   const el=$('tokList');
-  if(!toks.length){el.innerHTML='<p class="hint">Nenhum item cadastrado neste dispositivo.</p>';return}
+  if(!toks.length){el.innerHTML='<p class="hint">Nenhum item cadastrado no seu Drive.</p>';return}
   el.innerHTML='';
   toks.forEach((t,i)=>{
     const d=document.createElement('div');d.className='frow';
@@ -742,19 +954,16 @@ function renderTokens(){
 async function addToken(){
   const name=$('tName').value.trim(),link=$('tLink').value.trim(),val=$('tVal').value.trim();
   if(!name||!val){toast('Informe ao menos nome e valor');return}
-  try{
-    const r=await fetch('/api/token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'add',name,link,value:val})});
-    const j=await r.json();
-    if(j.ok){toks=j.tokens||[];$('tName').value='';$('tLink').value='';$('tVal').value='';renderTokens();toast('Salvo')}
-    else toast('Erro: '+(j.error||'falha'));
-  }catch(e){toast('Falha: '+e)}
+  const mask=val.length<=4?'****':(val.slice(0,2)+'****'+val.slice(-2));
+  toks.push({name,link,value:val,mask});
+  $('tName').value='';$('tLink').value='';$('tVal').value='';
+  renderTokens();
+  await savePrefs();
 }
 async function delToken(idx){
-  try{
-    const r=await fetch('/api/token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'del',index:idx})});
-    const j=await r.json();
-    if(j.ok){toks=j.tokens||[];renderTokens();toast('Removido')}
-  }catch(e){toast('Falha: '+e)}
+  toks.splice(idx,1);
+  renderTokens();
+  await savePrefs();
 }
 function renderProvKeys(){
   ['mk','ck'].forEach(pf=>{
@@ -780,31 +989,27 @@ function renderProvKeys(){
 }
 async function loadProvKeys(){
   try{
-    const r=await fetch('/api/keys',{cache:'no-store'});
+    const r=await qFetch('/api/keys',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'list',client_id:CID})});
     const j=await r.json();
     if(j.ok&&Array.isArray(j.providers)){provs=j.providers;renderProvKeys();}
-    else{
-      ['mkList','ckList'].forEach(id=>{const e=$(id);if(e)e.innerHTML='<p class="hint">Erro ao consultar servidor: '+esc(j.error||'falha')+'</p>'});
-    }
-  }catch(e){
-    ['mkList','ckList'].forEach(id=>{const el=$(id);if(el)el.innerHTML='<p class="hint">Falha ao consultar /api/keys</p>'});
-  }
+    else{['mkList','ckList'].forEach(id=>{const e=$(id);if(e)e.innerHTML='<p class="hint">Erro: '+esc(j.error||'falha')+'</p>'});}
+  }catch(e){['mkList','ckList'].forEach(id=>{const el=$(id);if(el)el.innerHTML='<p class="hint">Falha ao consultar /api/keys</p>'});}
 }
 async function saveProvKey(pf){
   const slug=($(pf+'Prov').value||'').trim(),key=($(pf+'Key').value||'').trim();
   if(!slug||key.length<6){toast('Escolha o provedor e cole a chave de API');return}
   try{
-    const r=await fetch('/api/keys',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'set',provider:slug,api_key:key})});
+    const r=await qFetch('/api/keys',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'set',client_id:CID,provider:slug,api_key:key})});
     const j=await r.json();
-    if(j.ok){provs=j.providers||[];$(pf+'Key').value='';renderProvKeys();toast('Salvo no Google Drive ('+(j.drive_file||'config_modelos.json')+')')}
+    if(j.ok){provs=j.providers||[];$(pf+'Key').value='';renderProvKeys();toast('Salvo no seu Google Drive ('+(j.drive_file||'config_modelos.json')+')')}
     else toast('Erro: '+(j.error||'falha ao salvar'));
   }catch(e){toast('Falha: '+e)}
 }
 async function delProvKey(slug){
   try{
-    const r=await fetch('/api/keys',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'del',provider:slug})});
+    const r=await qFetch('/api/keys',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'del',client_id:CID,provider:slug})});
     const j=await r.json();
-    if(j.ok){provs=j.providers||[];renderProvKeys();toast('Chave removida')}
+    if(j.ok){provs=j.providers||[];renderProvKeys();toast('Chave removida do seu Drive')}
     else toast('Erro: '+(j.error||'falha'));
   }catch(e){toast('Falha: '+e)}
 }
@@ -819,14 +1024,11 @@ function renderCfYaml(){
   const target='https://'+(st.ip||'192.168.0.15')+':443';
   const notls=$('pCfNoTls').checked;
   const cn=$('eCname');if(cn)cn.textContent=host+' -> '+tid+'.cfargotunnel.com';
-  const y='# Opcao A (recomendada - Zero Trust / Orquestrador):\n'
-    +'# No painel one.dash.cloudflare.com -> Networks -> Tunnels -> '+tname+'\n'
-    +'# Public Hostname: '+host+' -> Service: '+target+(notls?' (TLS -> No TLS Verify: ON)':'')+'\n'
-    +'# Se for instalar em um PC novo:\n'
-    +'#   cloudflared.exe service install <TUNNEL_TOKEN>\n\n'
+  const y='# Opcao A (Zero Trust / Orquestrador):\n'
+    +'# one.dash.cloudflare.com -> Networks -> Tunnels -> '+tname+'\n'
+    +'# Public Hostname: '+host+' -> Service: http://127.0.0.1:8767 (proxy Caddy -> '+target+')\n\n'
     +'# Opcao B (config.yml local):\n'
     +'tunnel: '+tid+'\n'
-    +'credentials-file: ~/.cloudflared/'+tid+'.json\n'
     +'ingress:\n'
     +'  - hostname: '+host+'\n'
     +'    service: '+target+'\n'
@@ -844,17 +1046,11 @@ function openCfGuide(){
   const tname=$('pCfName').value.trim()||'orquestrador';
   const tid=$('pCfId').value.trim()||'<SEU-TUNNEL-ID>';
   $('cfGuideBody').innerHTML=''
-    +'<div class="pcard"><b>1. Fixar o IP do ESP32 no roteador</b><span>No roteador Wi-Fi, crie uma reserva DHCP amarrando o MAC <code>'+esc(mac)+'</code> ao IP fixo <code>'+esc(ip)+'</code>. Assim o t&uacute;nel nunca perde o endere&ccedil;o do ESP32.</span></div>'
-    +'<div class="pcard"><b>2. Abrir o Cloudflare Zero Trust</b><span>Acesse <a href="https://one.dash.cloudflare.com/" target="_blank" rel="noopener">one.dash.cloudflare.com</a> &rarr; menu <b>Networks</b> &rarr; <b>Tunnels</b>.</span></div>'
-    +'<div class="pcard"><b>3. Usar o t&uacute;nel do Orquestrador (recomendado) ou criar um novo</b><span>Se o seu PC j&aacute; roda o <code>cloudflared</code> do Orquestrador (<code>C:\\Users\\Qb\\.cloudflared</code>), <b>n&atilde;o instale outro cloudflared</b>: clique em <b>Configure</b> no t&uacute;nel <code>'+esc(tname)+'</code>.<br>Se for um PC sem t&uacute;nel: clique em <b>Create a tunnel</b> &rarr; <b>Cloudflared</b> &rarr; d&ecirc; um nome &rarr; copie o <b>Token</b> e rode como Administrador: <code>cloudflared.exe service install &lt;TOKEN&gt;</code>.</span></div>'
-    +'<div class="pcard"><b>4. Adicionar o Public Hostname</b><span>Na aba <b>Public Hostname</b> &rarr; <b>Add a public hostname</b>, preencha exatamente:<br>'
-    +'&bull; Subdomain: <code>'+esc(sub)+'</code><br>'
-    +'&bull; Domain: <code>'+esc(dom)+'</code><br>'
-    +'&bull; Service Type: <code>HTTPS</code><br>'
-    +'&bull; URL: <code>'+esc(ip)+':443</code><br>'
-    +'&bull; Abra <b>Additional application settings &rarr; TLS</b> e ative <b>No TLS Verify</b> (obrigat&oacute;rio porque o ESP32 usa certificado local <code>CanalQb Local CA</code>).</span></div>'
-    +'<div class="pcard"><b>5. Conferir o DNS e testar</b><span>O Cloudflare cria sozinho o CNAME <code>'+esc(rawHost)+'</code> &rarr; <code>'+esc(tid)+'.cfargotunnel.com</code> (nuvem laranja / Proxied). Depois de salvar, acesse <code>https://'+esc(rawHost)+'/</code>.</span></div>'
-    +'<div class="pcard"><b>6. (Opcional) Proteger com Cloudflare Access</b><span>Como o ESP32 n&atilde;o usa PIN nas configura&ccedil;&otilde;es, recomendamos criar uma aplica&ccedil;&atilde;o em <b>Zero Trust &rarr; Access &rarr; Applications &rarr; Self-hosted</b> para <code>'+esc(rawHost)+'</code> liberando somente o seu e-mail.</span></div>'
+    +'<div class="pcard"><b>1. Fixar o IP do ESP32 no roteador</b><span>Crie reserva DHCP para o MAC <code>'+esc(mac)+'</code> no IP <code>'+esc(ip)+'</code>.</span></div>'
+    +'<div class="pcard"><b>2. Abrir o Cloudflare Zero Trust</b><span>Acesse <a href="https://one.dash.cloudflare.com/" target="_blank" rel="noopener">one.dash.cloudflare.com</a> &rarr; <b>Networks</b> &rarr; <b>Tunnels</b>.</span></div>'
+    +'<div class="pcard"><b>3. Usar o t&uacute;nel '+esc(tname)+' ou criar um novo</b><span>Se o PC j&aacute; roda o <code>cloudflared</code> do Orquestrador, abra <b>Configure</b> no t&uacute;nel <code>'+esc(tname)+'</code>.</span></div>'
+    +'<div class="pcard"><b>4. Adicionar Public Hostname</b><span>Subdomain: <code>'+esc(sub)+'</code> | Domain: <code>'+esc(dom)+'</code> | Service: <code>http://127.0.0.1:8767</code> (Caddy proxy que limpa headers >1024B e aponta para <code>https://'+esc(ip)+':443</code>).</span></div>'
+    +'<div class="pcard"><b>5. DNS e teste</b><span>CNAME autom&aacute;tico: <code>'+esc(rawHost)+'</code> &rarr; <code>'+esc(tid)+'.cfargotunnel.com</code> (Proxied). Acesse <code>https://'+esc(rawHost)+'/</code>.</span></div>'
     +'<div class="btnrow"><button class="act" type="button" onclick="openCfg(\'ext\')">Voltar para Cloudflare</button></div>';
   openPanel('pCfGuide');
 }
@@ -864,9 +1060,10 @@ function copyCfYaml(){
   else toast('Copie o bloco acima');
 }
 async function saveCloudflare(){
-  await savePrefs();
+  await savePrefs(true);
   const payload={
     action:'save_cloudflare',
+    client_id:CID,
     hostname:$('pExtUrl').value.trim(),
     mode:$('pExtMode').value,
     tunnel_name:$('pCfName').value.trim(),
@@ -879,51 +1076,53 @@ async function saveCloudflare(){
     api_token:$('pCfApi').value.trim()
   };
   try{
-    const r=await fetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const r=await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
     const j=await r.json();
-    if(j.ok){$('pCfTok').value='';$('pCfApi').value='';toast('Cloudflare salvo no Google Drive (config_cloudflare.json)')}
+    if(j.ok){$('pCfTok').value='';$('pCfApi').value='';toast('Cloudflare salvo no seu Google Drive (config_cloudflare.json)')}
     else toast('Erro ao salvar no Drive: '+(j.error||'falha'));
   }catch(e){toast('Falha ao salvar Cloudflare: '+e)}
 }
 function fillCfgStatus(){
   setDrvEl('cDrvSt');
-  const d=st.drive||{};
-  $('cfgDriveTag').textContent=d.connected?'Drive conectado':'Drive desconectado';
+  $('cfgDriveTag').textContent=drv.connected?(drv.account||'Drive conectado'):'Drive desconectado';
   $('cTurns').textContent=(st.turns||0)+'/6 turnos';
-  $('cDrvFolder').textContent=d.folder||'-';
-  $('cQuota').textContent=d.quota||'conecte o Drive para consultar';
+  $('cDrvFolder').textContent=drv.folder||'-';
+  $('cQuota').textContent=drv.quota||'conecte o Drive para consultar';
   $('eIp').textContent=st.ip||'-';
   $('eSsid').textContent=(st.ssid||'-')+(st.rssi?' ('+st.rssi+' dBm)':'');
   $('eHost').textContent=st.ip||'192.168.0.15';
   $('eMac').textContent=st.mac||'-';
   $('eTarget').textContent='https://'+(st.ip||'192.168.0.15')+':443';
   renderCfYaml();
-  $('cMod').textContent=st.selected_model||st.agent_model||'-';
+  $('cMod').textContent=prefs.selected_model||st.selected_model||st.agent_model||'-';
   $('sFw').textContent=st.fw||'-';
   $('sBack').textContent=st.backend||'-';
   $('sUp').textContent=(st.uptime||0)+' s';
-  $('sDrv').textContent=d.connected?(d.account||'conectado'):'n\u00e3o conectado';
-  $('rawSt').textContent=JSON.stringify(st,null,2);
+  $('sDrv').textContent=drv.connected?(drv.account||'conectado'):'n\u00e3o conectado';
+  $('rawSt').textContent=JSON.stringify({client_id:CID,drive:drv,esp:st},null,2);
 }
 async function resetWifi(){
   if(!confirm('Apagar o Wi-Fi salvo e reabrir o portal de configura\u00e7\u00e3o?'))return;
-  try{await fetch('/api/reset',{method:'POST'});toast('Reiniciando no modo AP...')}catch(e){toast('Falha: '+e)}
+  try{await qFetch('/api/reset',{method:'POST'});toast('Reiniciando no modo AP...')}catch(e){toast('Falha: '+e)}
 }
 async function loadStatus(){
   try{
-    const r=await fetch('/api/status',{cache:'no-store'});const j=await r.json();st=j;
-    if(j.selected_model&&!modelDirty)$('mBtn').textContent='Modelo: '+j.selected_model;
+    const r=await qFetch('/api/status',{cache:'no-store'});
+    if(!r.ok)return;
+    const j=await r.json();st=j;
+    const activeMod=prefs.selected_model||j.selected_model;
+    if(activeMod&&!modelDirty)$('mBtn').textContent='Modelo: '+activeMod;
     if(j.state==='connected'){
       $('st').textContent='Online - '+(j.ssid||'');
-      $('meta').textContent='IP '+j.ip+' | '+(j.rssi||0)+' dBm | fw '+(j.fw||'?')+' | contexto: '+(j.turns||0)+'/6';
+      $('meta').textContent='IP '+j.ip+' | '+(j.rssi||0)+' dBm | fw '+(j.fw||'?')+' | Drive: '+(drv.account||'-');
     }else{$('st').textContent=j.state||'offline'}
-    $('sfw').textContent='fw '+(j.fw||'?')+' | '+(j.backend||'-');
-    $('drvBanner').classList.toggle('on',!(j.drive&&j.drive.connected));
+    $('sfw').textContent='fw '+(j.fw||'?')+' | '+(drv.account||'-');
+    if(gateOpen)renderGate();
     if($('cfgModal').classList.contains('on'))fillCfgStatus();
   }catch(e){$('st').textContent='Sem conex\u00e3o'}
 }
 async function newChat(){
-  try{await fetch('/api/clear',{method:'POST'})}catch(e){}
+  try{await qFetch('/api/clear',{method:'POST'})}catch(e){}
   $('msgs').innerHTML='<div class="msg bot">Nova conversa. Envie uma mensagem que eu respondo usando a IA configurada no servidor.</div>';
   $('search').value='';toast('Conversa limpa');loadStatus();
 }
@@ -934,7 +1133,12 @@ async function send(ev){
   add('user',text);
   const t=add('bot typing','digitando...');
   try{
-    const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text})});
+    const r=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      message:text,
+      model:prefs.selected_model||st.selected_model||'',
+      client_id:CID,
+      system_prompt:buildClientPrompt()
+    })});
     const j=await r.json();t.remove();
     if(j.ok){
       add('bot',j.reply||'(resposta vazia)');
@@ -956,11 +1160,23 @@ $('q').addEventListener('keydown',function(e){
 $('q').addEventListener('input',function(){this.style.height='auto';this.style.height=Math.min(this.scrollHeight,140)+'px'});
 document.addEventListener('keydown',function(e){
   if(e.key==='Escape'&&$('mask').classList.contains('on'))closeModal();
-  if((e.ctrlKey||e.metaKey)&&e.key===','){e.preventDefault();openCfg('geral')}
+  if((e.ctrlKey||e.metaKey)&&e.key===','&&!gateOpen){e.preventDefault();openCfg('geral')}
 });
-loadPrefs();loadStatus();
-if(location.search.includes('cfg=1'))openCfg('geral');
-setInterval(()=>{if(!busy)loadStatus()},6000);
+window.addEventListener('message',function(ev){
+  if(ev.origin!==location.origin)return;
+  const d=ev.data||{};
+  if(d.type!=='drive-oauth')return;
+  if(oauthWin&&!oauthWin.closed){try{oauthWin.close()}catch(e){}}
+  oauthWin=null;closeOverlay();
+  if(d.ok)checkGate();
+  else gMsg('gAuthMsg','Autoriza\u00e7\u00e3o n\u00e3o conclu\u00edda: '+(d.err||'cancelado'),false);
+});
+async function boot(){
+  await loadStatus();
+  await checkGate();
+}
+boot();
+setInterval(()=>{if(!busy&&!gateOpen&&!document.hidden)loadStatus()},12000);
 </script>
 </body>
 </html>

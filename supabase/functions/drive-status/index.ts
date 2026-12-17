@@ -1,5 +1,5 @@
-import { authDevice, cors, json, log } from '../_shared/util.ts';
-import { ensureDriveStructure, getDriveAuth, upsertDriveJsonFile } from '../_shared/drive.ts';
+import { authDevice, cors, db, json, log } from '../_shared/util.ts';
+import { cleanClientId, ensureDriveStructure, getDriveAuth, readDriveJsonFile, upsertDriveJsonFile } from '../_shared/drive.ts';
 
 function fmtBytes(n: number) {
   if (!Number.isFinite(n) || n < 0) return '';
@@ -10,67 +10,10 @@ function fmtBytes(n: number) {
   return `${v.toFixed(v >= 10 || i === 0 ? 0 : 1)} ${u[i]}`;
 }
 
-Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
-
-  const auth = await authDevice(req);
-  if ('error' in auth) return json({ ok: false, error: auth.error }, auth.status);
-  const deviceId = auth.device.id;
-
-  if (req.method === 'POST') {
-    let body: Record<string, any> = {};
-    try { body = await req.json(); } catch (_) { return json({ ok: false, error: 'JSON invalido' }, 400); }
-    const action = String(body.action || '').trim();
-
-    if (action === 'setup_folder') {
-      const folderId = String(body.folder_id || '').trim();
-      const res = await ensureDriveStructure(deviceId, folderId);
-      if (!res.ok) return json({ ok: false, error: res.error }, 400);
-      await log(deviceId, 'info', 'Estrutura CanalQb_AI criada/validada no Drive', { root: res.folder_id });
-      return json({
-        ok: true,
-        connected: true,
-        account: res.account,
-        folder: res.folder_id,
-        folder_url: res.folder_url,
-        note: res.note,
-      });
-    }
-
-    if (action === 'save_cloudflare') {
-      const st = await ensureDriveStructure(deviceId);
-      if (!st.ok) return json({ ok: false, error: `Google Drive obrigatorio: ${st.error}` }, 400);
-      const drv = await getDriveAuth(deviceId);
-      if (!drv) return json({ ok: false, error: 'Google Drive nao conectado' }, 400);
-      const tid = String(body.tunnel_id || '').trim();
-      const payload = {
-        atualizado_em: new Date().toISOString(),
-        hostname: String(body.hostname || '').trim(),
-        mode: String(body.mode || 'cloudflare').trim(),
-        tunnel_name: String(body.tunnel_name || '').trim(),
-        tunnel_id: tid,
-        account_id: String(body.account_id || '').trim(),
-        zone_id: String(body.zone_id || '').trim(),
-        no_tls_verify: body.no_tls_verify !== false,
-        cname_target: tid ? `${tid}.cfargotunnel.com` : '',
-        local_target: String(body.local_target || '').trim(),
-        tunnel_token: String(body.tunnel_token || '').trim(),
-        api_token: String(body.api_token || '').trim(),
-      };
-      const up = await upsertDriveJsonFile(drv.access, st.config_folder_id, 'config_cloudflare.json', payload);
-      if (!up.ok) return json({ ok: false, error: up.error }, 502);
-      await log(deviceId, 'info', 'config_cloudflare.json salvo no Drive');
-      return json({ ok: true, drive_file: 'CanalQb_AI/config/config_cloudflare.json', file_id: up.id });
-    }
-
-    return json({ ok: false, error: 'acao invalida' }, 400);
-  }
-
-  if (req.method !== 'GET') return json({ ok: false, error: 'metodo nao suportado' }, 405);
-
-  const drv = await getDriveAuth(deviceId);
+async function buildStatus(deviceId: string, clientId: string, withConfig = false) {
+  const drv = await getDriveAuth(deviceId, clientId);
   if (!drv) {
-    return json({ ok: true, connected: false, account: '', folder: '', quota: '' });
+    return { ok: true, client_id: clientId, connected: false, account: '', folder: '', quota: '' };
   }
 
   let quota = '';
@@ -87,13 +30,107 @@ Deno.serve(async (req) => {
   } catch (_) { /* opcional */ }
 
   const folder = drv.conn.root_folder_id || drv.conn.folder_id || '';
-  return json({
+  let config: unknown = null;
+  if (withConfig && drv.conn.config_folder_id) {
+    config = await readDriveJsonFile(drv.access, drv.conn.config_folder_id, 'config_geral.json');
+  }
+
+  return {
     ok: true,
+    client_id: clientId,
     connected: true,
     account: drv.conn.account_email || '',
     folder,
     folder_url: folder ? `https://drive.google.com/drive/folders/${folder}` : '',
     scope: drv.conn.scope || 'drive.file',
     quota,
-  });
+    ...(withConfig ? { config } : {}),
+  };
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+
+  const auth = await authDevice(req);
+  if ('error' in auth) return json({ ok: false, error: auth.error }, auth.status);
+  const deviceId = auth.device.id;
+
+  if (req.method === 'GET') {
+    const u = new URL(req.url);
+    const cid = cleanClientId(u.searchParams.get('cid') || req.headers.get('x-client-id'));
+    const withCfg = u.searchParams.get('config') === '1';
+    return json(await buildStatus(deviceId, cid, withCfg));
+  }
+
+  if (req.method !== 'POST') return json({ ok: false, error: 'metodo nao suportado' }, 405);
+
+  let body: Record<string, any> = {};
+  try { body = await req.json(); } catch (_) { return json({ ok: false, error: 'JSON invalido' }, 400); }
+  const action = String(body.action || 'check').trim();
+  const cid = cleanClientId(body.client_id || req.headers.get('x-client-id'));
+
+  if (action === 'check') {
+    return json(await buildStatus(deviceId, cid, body.with_config !== false));
+  }
+
+  if (action === 'disconnect') {
+    await db.from('drive_connections').delete().eq('device_id', deviceId).eq('client_id', cid);
+    await log(deviceId, 'info', 'Google Drive desconectado neste computador', { client_id: cid });
+    return json({ ok: true, connected: false, client_id: cid });
+  }
+
+  if (action === 'setup_folder') {
+    const folderId = String(body.folder_id || '').trim();
+    const res = await ensureDriveStructure(deviceId, cid, folderId);
+    if (!res.ok) return json({ ok: false, error: res.error }, 400);
+    await log(deviceId, 'info', 'Estrutura CanalQb_AI criada/validada no Drive', { client_id: cid, root: res.folder_id });
+    const st = await buildStatus(deviceId, cid, true);
+    return json({ ...st, note: res.note });
+  }
+
+  if (action === 'save_config') {
+    const st = await ensureDriveStructure(deviceId, cid);
+    if (!st.ok) return json({ ok: false, error: `Google Drive obrigatorio: ${st.error}` }, 400);
+    const drv = await getDriveAuth(deviceId, cid);
+    if (!drv) return json({ ok: false, error: 'Google Drive nao conectado' }, 400);
+    const cfgPayload = {
+      atualizado_em: new Date().toISOString(),
+      client_id: cid,
+      conta: st.account,
+      ...(typeof body.config === 'object' && body.config ? body.config : {}),
+    };
+    const up = await upsertDriveJsonFile(drv.access, st.config_folder_id, 'config_geral.json', cfgPayload);
+    if (!up.ok) return json({ ok: false, error: up.error }, 502);
+    await log(deviceId, 'info', 'config_geral.json salvo no Drive', { client_id: cid });
+    return json({ ok: true, drive_file: 'CanalQb_AI/config/config_geral.json', file_id: up.id });
+  }
+
+  if (action === 'save_cloudflare') {
+    const st = await ensureDriveStructure(deviceId, cid);
+    if (!st.ok) return json({ ok: false, error: `Google Drive obrigatorio: ${st.error}` }, 400);
+    const drv = await getDriveAuth(deviceId, cid);
+    if (!drv) return json({ ok: false, error: 'Google Drive nao conectado' }, 400);
+    const tid = String(body.tunnel_id || '').trim();
+    const payload = {
+      atualizado_em: new Date().toISOString(),
+      client_id: cid,
+      hostname: String(body.hostname || '').trim(),
+      mode: String(body.mode || 'cloudflare').trim(),
+      tunnel_name: String(body.tunnel_name || '').trim(),
+      tunnel_id: tid,
+      account_id: String(body.account_id || '').trim(),
+      zone_id: String(body.zone_id || '').trim(),
+      no_tls_verify: body.no_tls_verify !== false,
+      cname_target: tid ? `${tid}.cfargotunnel.com` : '',
+      local_target: String(body.local_target || '').trim(),
+      tunnel_token: String(body.tunnel_token || '').trim(),
+      api_token: String(body.api_token || '').trim(),
+    };
+    const up = await upsertDriveJsonFile(drv.access, st.config_folder_id, 'config_cloudflare.json', payload);
+    if (!up.ok) return json({ ok: false, error: up.error }, 502);
+    await log(deviceId, 'info', 'config_cloudflare.json salvo no Drive', { client_id: cid });
+    return json({ ok: true, drive_file: 'CanalQb_AI/config/config_cloudflare.json', file_id: up.id });
+  }
+
+  return json({ ok: false, error: 'acao invalida' }, 400);
 });

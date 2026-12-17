@@ -1,5 +1,5 @@
 import { authDevice, cors, db, json, log } from '../_shared/util.ts';
-import { ensureDriveStructure, getDriveAuth, upsertDriveJsonFile } from '../_shared/drive.ts';
+import { cleanClientId, ensureDriveStructure, getDriveAuth, upsertDriveJsonFile } from '../_shared/drive.ts';
 
 const KEY_ENV: Record<string, string> = {
   nvidia_nim: 'NVIDIA_API_KEY',
@@ -17,7 +17,7 @@ function maskKey(k: string) {
   return `${s.slice(0, 4)}...${s.slice(-4)}`;
 }
 
-async function listProviders(deviceId: string) {
+async function listProviders(deviceId: string, clientId: string) {
   const { data: providers } = await db
     .from('ai_providers')
     .select('id, slug, name, base_url, auth_type')
@@ -28,6 +28,7 @@ async function listProviders(deviceId: string) {
     .from('user_model_credentials')
     .select('provider_id, key_hint, is_active, updated_at')
     .eq('user_id', deviceId)
+    .eq('client_id', clientId)
     .eq('is_active', true);
 
   const byProv = new Map<string, any>((creds || []).map((c: any) => [c.provider_id, c]));
@@ -45,10 +46,10 @@ async function listProviders(deviceId: string) {
   });
 }
 
-async function syncModelsFileToDrive(deviceId: string) {
-  const st = await ensureDriveStructure(deviceId);
+async function syncModelsFileToDrive(deviceId: string, clientId: string) {
+  const st = await ensureDriveStructure(deviceId, clientId);
   if (!st.ok) return { ok: false as const, error: `Google Drive obrigatorio: ${st.error}` };
-  const drv = await getDriveAuth(deviceId);
+  const drv = await getDriveAuth(deviceId, clientId);
   if (!drv) return { ok: false as const, error: 'Google Drive nao conectado' };
 
   const { data: providers } = await db
@@ -64,6 +65,7 @@ async function syncModelsFileToDrive(deviceId: string) {
     .from('user_model_credentials')
     .select('provider_id, encrypted_key, key_hint, updated_at')
     .eq('user_id', deviceId)
+    .eq('client_id', clientId)
     .eq('is_active', true);
 
   const credByProv = new Map<string, any>((creds || []).map((c: any) => [c.provider_id, c]));
@@ -76,6 +78,7 @@ async function syncModelsFileToDrive(deviceId: string) {
 
   const doc = {
     atualizado_em: new Date().toISOString(),
+    client_id: clientId,
     conta: st.account,
     pasta_canalqb_id: st.folder_id,
     provedores: (providers || []).map((p: any) => {
@@ -104,12 +107,15 @@ Deno.serve(async (req) => {
   const deviceId = auth.device.id;
 
   if (req.method === 'GET') {
-    const drv = await getDriveAuth(deviceId);
+    const u = new URL(req.url);
+    const cid = cleanClientId(u.searchParams.get('cid') || req.headers.get('x-client-id'));
+    const drv = await getDriveAuth(deviceId, cid);
     return json({
       ok: true,
+      client_id: cid,
       drive_connected: !!drv,
       drive_file: 'CanalQb_AI/config/config_modelos.json',
-      providers: await listProviders(deviceId),
+      providers: await listProviders(deviceId, cid),
     });
   }
   if (req.method !== 'POST') return json({ ok: false, error: 'use GET ou POST' }, 405);
@@ -121,13 +127,25 @@ Deno.serve(async (req) => {
     return json({ ok: false, error: 'JSON invalido' }, 400);
   }
 
-  // Obrigatorio ter Google Drive conectado
-  const drvCheck = await getDriveAuth(deviceId);
-  if (!drvCheck) {
-    return json({ ok: false, error: 'Google Drive obrigatorio: conecte o Drive antes de salvar chaves de modelos' }, 400);
+  const cid = cleanClientId(body.client_id || req.headers.get('x-client-id'));
+  const action = String(body.action || 'set').trim();
+
+  if (action === 'list') {
+    const drv = await getDriveAuth(deviceId, cid);
+    return json({
+      ok: true,
+      client_id: cid,
+      drive_connected: !!drv,
+      drive_file: 'CanalQb_AI/config/config_modelos.json',
+      providers: await listProviders(deviceId, cid),
+    });
   }
 
-  const action = String(body.action || 'set').trim();
+  const drvCheck = await getDriveAuth(deviceId, cid);
+  if (!drvCheck) {
+    return json({ ok: false, error: 'Google Drive obrigatorio: conecte o Drive neste computador antes de salvar chaves' }, 400);
+  }
+
   const slug = String(body.provider || '').trim();
   if (!slug) return json({ ok: false, error: 'provedor obrigatorio' }, 400);
 
@@ -143,15 +161,17 @@ Deno.serve(async (req) => {
       .from('user_model_credentials')
       .delete()
       .eq('user_id', deviceId)
+      .eq('client_id', cid)
       .eq('provider_id', prov.id);
-    const sync = await syncModelsFileToDrive(deviceId);
-    await log(deviceId, 'info', `chave removida e sincronizada no Drive: ${slug}`);
+    const sync = await syncModelsFileToDrive(deviceId, cid);
+    await log(deviceId, 'info', `chave removida e sincronizada no Drive: ${slug}`, { client_id: cid });
     return json({
       ok: true,
+      client_id: cid,
       drive_synced: sync.ok,
       drive_file: 'CanalQb_AI/config/config_modelos.json',
       drive_error: sync.ok ? '' : sync.error,
-      providers: await listProviders(deviceId),
+      providers: await listProviders(deviceId, cid),
     });
   }
 
@@ -162,26 +182,26 @@ Deno.serve(async (req) => {
   const { error } = await db.from('user_model_credentials').upsert(
     {
       user_id: deviceId,
+      client_id: cid,
       provider_id: prov.id,
       encrypted_key: apiKey,
       key_hint: hint,
       is_active: true,
       updated_at: new Date().toISOString(),
     },
-    { onConflict: 'user_id,provider_id' },
+    { onConflict: 'user_id,client_id,provider_id' },
   );
   if (error) return json({ ok: false, error: 'falha ao salvar chave no servidor' }, 500);
 
-  const sync = await syncModelsFileToDrive(deviceId);
-  if (!sync.ok) {
-    return json({ ok: false, error: sync.error }, 502);
-  }
-  await log(deviceId, 'info', `chave salva no Drive (config_modelos.json): ${slug} (${hint})`);
+  const sync = await syncModelsFileToDrive(deviceId, cid);
+  if (!sync.ok) return json({ ok: false, error: sync.error }, 502);
+  await log(deviceId, 'info', `chave salva no Drive (config_modelos.json): ${slug} (${hint})`, { client_id: cid });
   return json({
     ok: true,
+    client_id: cid,
     drive_synced: true,
     drive_file: sync.path,
     file_id: sync.file_id,
-    providers: await listProviders(deviceId),
+    providers: await listProviders(deviceId, cid),
   });
 });

@@ -8,7 +8,6 @@
 #include <esp_https_server.h>
 #include "wifi_store.h"
 #include "portal_html.h"
-#include "setup_html.h"
 #include "agent_html.h"
 #include "prefs_store.h"
 #include "certs.h"
@@ -307,7 +306,7 @@ bool fetchDeviceConfig() {
   return true;
 }
 
-String callAgent(const String& message) {
+String callAgent(const String& message, const String& clientId = "", const String& customSystem = "") {
   agentBusy = true;
   if (!backendReady) {
     loadDeviceToken();
@@ -326,7 +325,7 @@ String callAgent(const String& message) {
   JsonArray msgs = req["messages"].to<JsonArray>();
   JsonObject sys = msgs.add<JsonObject>();
   sys["role"] = "system";
-  sys["content"] = buildSystemPrompt();
+  sys["content"] = customSystem.length() ? customSystem : buildSystemPrompt();
   for (int i = 0; i < histCount; i++) {
     int idx = (histPos - histCount + i + MAX_TURNS) % MAX_TURNS;
     JsonObject u = msgs.add<JsonObject>();
@@ -340,6 +339,7 @@ String callAgent(const String& message) {
   m["role"] = "user";
   m["content"] = message;
   if (selectedModel.length()) req["model"] = selectedModel;
+  if (clientId.length()) req["client_id"] = clientId;
   req["max_tokens"] = 1500;
   String body, out;
   serializeJson(req, body);
@@ -441,7 +441,9 @@ void handleChat() {
     return;
   }
   Serial.printf("[AGENTE] pergunta: %s\n", msg.c_str());
-  String reply = callAgent(msg);
+  String cid = doc["client_id"] | "";
+  String csys = doc["system_prompt"] | "";
+  String reply = callAgent(msg, cid, csys);
   bool ok = !reply.startsWith("ERRO:");
   Serial.printf("[AGENTE] resposta (%s): %s\n", ok ? "ok" : "erro", reply.substring(0, 140).c_str());
   JsonDocument r;
@@ -702,8 +704,7 @@ bool refreshDriveFromBackend() {
 esp_err_t httpsRootHandler(httpd_req_t* req) {
   httpd_resp_set_type(req, "text/html; charset=utf-8");
   httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-  bool unlocked = (driveState.connected && driveState.folder.length() > 0);
-  return httpd_resp_send(req, unlocked ? AGENT_HTML : SETUP_HTML, HTTPD_RESP_USE_STRLEN);
+  return httpd_resp_send(req, AGENT_HTML, HTTPD_RESP_USE_STRLEN);
 }
 
 static const char OAUTH_DONE_HTML[] PROGMEM = R"HTML(<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Concluindo...</title></head><body style="font-family:system-ui,sans-serif;padding:24px;color:#16223d">Concluindo conex&atilde;o...<script>(function(){var q=new URLSearchParams(location.search);var ok=q.get("ok")==="1",err=q.get("err")||"";if(window.opener){try{window.opener.postMessage({type:"drive-oauth",ok:ok,err:err},location.origin)}catch(e){}window.close();setTimeout(function(){location.replace("/")},600);}else{fetch("/api/drive",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"check"})}).finally(function(){location.replace("/")});}})();</script></body></html>)HTML";
@@ -829,7 +830,7 @@ esp_err_t httpsDriveGetHandler(httpd_req_t* req) {
 }
 
 esp_err_t httpsDrivePostHandler(httpd_req_t* req) {
-  static char dbuf[1024];
+  static char dbuf[4096];
   if (!readHttpsBody(req, dbuf, sizeof(dbuf))) {
     return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido\"}");
   }
@@ -837,87 +838,24 @@ esp_err_t httpsDrivePostHandler(httpd_req_t* req) {
   if (deserializeJson(doc, dbuf)) {
     return sendHttpsJson(req, "{\"ok\":false,\"error\":\"JSON invalido\"}");
   }
-  if (doc["skip"].is<bool>()) {
-    driveState.skip = doc["skip"].as<bool>();
-    saveDriveState();
-    return sendHttpsJson(req, driveState.skip ? "{\"ok\":true,\"skip\":true}" : "{\"ok\":true,\"skip\":false}");
-  }
-  if (doc["folder"].is<const char*>()) {
-    String raw = doc["folder"].as<String>();
-    String fol = (raw == "root") ? "" : extractFolderId(raw);
-    if (!deviceToken.length() && !deviceAuth(false)) {
-      return sendHttpsJson(req, "{\"ok\":false,\"error\":\"dispositivo nao autenticado\"}");
-    }
-    JsonDocument sreq;
-    sreq["action"] = "setup_folder";
-    sreq["folder_id"] = fol;
-    String sbody, sout; serializeJson(sreq, sbody);
-    int code = 0;
-    bool ok = sbRequest("POST", "/drive-status", sbody, sout, code);
-    if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/drive-status", sbody, sout, code);
-    if (!ok) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor ao criar pastas no Drive\"}");
-    JsonDocument sres;
-    if (deserializeJson(sres, sout) || code != 200 || !(sres["ok"] | false)) {
-      String err = sres["error"].is<const char*>() ? sres["error"].as<String>() : (String("HTTP ") + code);
-      JsonDocument r; r["ok"] = false; r["error"] = err;
-      String resp; serializeJson(r, resp);
-      return sendHttpsJson(req, resp);
-    }
-    driveState.connected = true;
-    String realFol = sres["folder"] | fol;
-    if (realFol.length()) driveState.folder = realFol.substring(0, 120);
-    String acc = sres["account"] | "";
-    if (acc.length()) driveState.account = acc;
-    driveState.lastError = "";
-    saveDriveState();
-    return sendHttpsJson(req, sout);
+  if (!deviceToken.length() && !deviceAuth(false)) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"dispositivo nao autenticado no servidor\"}");
   }
   String act = doc["action"] | "";
   if (act == "start") {
-    if (!deviceToken.length() && !deviceAuth(false)) {
-      driveState.lastError = "dispositivo nao autenticado no servidor";
-      return sendHttpsJson(req, "{\"ok\":false,\"error\":\"dispositivo nao autenticado no servidor\"}");
-    }
-    String reqBody = String("{\"return_url\":\"https://") + WiFi.localIP().toString() + "/oauth-done\"}";
-    String out; int code = 0;
+    String retUrl = doc["return_url"] | "";
+    if (!retUrl.length()) retUrl = String("https://") + WiFi.localIP().toString() + "/oauth-done";
+    JsonDocument sreq;
+    sreq["return_url"] = retUrl;
+    sreq["client_id"] = doc["client_id"] | "default";
+    String reqBody, out; serializeJson(sreq, reqBody);
+    int code = 0;
     bool ok = sbRequest("POST", "/drive-oauth-start", reqBody, out, code);
     if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/drive-oauth-start", reqBody, out, code);
-    if (!ok) {
-      driveState.lastError = "sem resposta do servidor ao iniciar OAuth";
-      return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
-    }
-    if (code == 404) {
-      driveState.lastError = "Edge Function drive-oauth-start ainda nao publicada no servidor (HTTP 404)";
-      return sendHttpsJson(req, "{\"ok\":false,\"error\":\"Edge Function drive-oauth-start ainda nao publicada no servidor (HTTP 404)\"}");
-    }
-    JsonDocument sr;
-    if (deserializeJson(sr, out) || code != 200 || !(sr["auth_url"].is<const char*>())) {
-      String err = sr["error"].is<const char*>() ? sr["error"].as<String>() : (String("HTTP ") + code);
-      driveState.lastError = err;
-      JsonDocument r; r["ok"] = false; r["error"] = err;
-      String resp; serializeJson(r, resp);
-      return sendHttpsJson(req, resp);
-    }
-    driveState.lastError = "";
-    JsonDocument r; r["ok"] = true; r["auth_url"] = sr["auth_url"].as<String>();
-    String resp; serializeJson(r, resp);
-    return sendHttpsJson(req, resp);
+    if (!ok) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
+    return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
   }
-  if (act == "check") {
-    bool ok = refreshDriveFromBackend();
-    JsonDocument r;
-    r["ok"] = ok;
-    r["connected"] = driveState.connected;
-    r["account"] = driveState.account;
-    r["folder"] = driveState.folder;
-    if (!ok) r["error"] = driveState.lastError;
-    String resp; serializeJson(r, resp);
-    return sendHttpsJson(req, resp);
-  }
-  if (act == "save_cloudflare") {
-    if (!deviceToken.length() && !deviceAuth(false)) {
-      return sendHttpsJson(req, "{\"ok\":false,\"error\":\"dispositivo nao autenticado\"}");
-    }
+  if (act == "check" || act == "setup_folder" || act == "save_config" || act == "save_cloudflare" || act == "disconnect") {
     String sout; int code = 0;
     bool ok = sbRequest("POST", "/drive-status", String(dbuf), sout, code);
     if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/drive-status", String(dbuf), sout, code);
