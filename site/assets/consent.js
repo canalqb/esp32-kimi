@@ -85,8 +85,8 @@
       '<button type="button" class="qb-btn ghost" data-qb="detalhe" aria-expanded="false">Escolher</button>' +
       '</div>' +
       '<div class="qb-detalhe" id="qb-detalhe" hidden>' +
-      '<label><input type="checkbox" id="qb-cat-ads" checked> Publicidade (Google AdSense)</label>' +
-      '<label><input type="checkbox" id="qb-cat-an" checked> Medição de audiência</label>' +
+      '<label><input type="checkbox" id="qb-cat-ads"> Publicidade (Google AdSense)</label>' +
+      '<label><input type="checkbox" id="qb-cat-an"> Medição de audiência</label>' +
       '<button type="button" class="qb-btn" data-qb="salvar">Salvar escolha</button>' +
       '</div>';
 

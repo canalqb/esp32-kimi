@@ -54,6 +54,7 @@ LAYOUT = """<!DOCTYPE html>
 <meta property="og:url" content="{canonical}">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="{base}assets/site.css">
+<link rel="icon" href="{base}assets/favicon.svg" type="image/svg+xml">
 {extra_head}
 </head>
 <body>
@@ -139,6 +140,48 @@ def ler_pagina(arquivo):
     return m_title.group(1).strip(), m_desc.group(1).strip(), body.strip()
 
 
+BLOGGER_CSS = """<style>
+.qb-page{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#16223d;line-height:1.65;max-width:760px}
+.qb-page h1{font-size:26px;line-height:1.25;margin:0 0 6px;color:#0d1a2f}
+.qb-page h2{font-size:18px;margin:26px 0 8px;color:#0d1a2f}
+.qb-page h3{font-size:15px;margin:18px 0 6px;color:#0d1a2f}
+.qb-page p,.qb-page li{font-size:15px}
+.qb-page .lead{color:#5a6b8a;font-size:15px;margin:0 0 18px}
+.qb-page .meta{font-size:12px;color:#5a6b8a;margin:0 0 18px}
+.qb-page .card{background:#fff;border:1px solid #dde5f1;border-radius:14px;padding:18px;margin:0 0 16px}
+.qb-page .note{background:#fdf3e3;border:1px solid #f2d9a8;color:#8a5a00;border-radius:12px;padding:12px 14px;font-size:13px;margin:16px 0}
+.qb-page .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin:14px 0}
+.qb-page .tile{background:#fff;border:1px solid #dde5f1;border-radius:12px;padding:14px}
+.qb-page .tile b{display:block;font-size:14px;margin-bottom:4px;color:#0d1a2f}
+.qb-page .tile span{font-size:13px;color:#5a6b8a}
+.qb-page table{width:100%;border-collapse:collapse;font-size:14px}
+.qb-page .tw{overflow-x:auto;margin:12px 0}
+.qb-page .tw table{margin:0;min-width:480px}
+.qb-page th,.qb-page td{text-align:left;padding:9px 10px;border-bottom:1px solid #dde5f1;vertical-align:top}
+.qb-page thead th{background:#f3f7fd;font-size:13px;text-transform:uppercase;letter-spacing:.3px}
+.qb-page code{background:#eef3fb;border:1px solid #dde5f1;border-radius:5px;padding:1px 5px;font-size:13px;font-family:ui-monospace,Consolas,monospace;word-break:break-word}
+.qb-page a{color:#1f6f4a}
+</style>
+"""
+
+
+def melhorar_tabelas(html):
+    """Envolve cada tabela em container rolavel e marca o cabecalho.
+    Sem isso, tabela larga estoura a pagina no celular (overflow horizontal)."""
+
+    def fix(m):
+        inner = m.group(1)
+        mrow = re.search(r"<tr>.*?</tr>", inner, re.S)
+        if not mrow or "<th" not in mrow.group(0):
+            return '<div class="tw" tabindex="0" role="region" aria-label="Tabela com rolagem horizontal"><table>' + inner + "</table></div>"
+        head = mrow.group(0).replace("<th>", '<th scope="col">')
+        resto = inner[mrow.end():]
+        return ('<div class="tw" tabindex="0" role="region" aria-label="Tabela com rolagem horizontal"><table><thead>' + head + "</thead><tbody>"
+                + resto + "</tbody></table></div>")
+
+    return re.sub(r"<table>(.*?)</table>", fix, html, flags=re.S)
+
+
 def montar_nav(atual, base):
     linhas = []
     for arq, rotulo in NAV:
@@ -168,6 +211,7 @@ def main():
     (OUT / "assets").mkdir(parents=True)
     shutil.copy2(ROOT / "assets" / "site.css", OUT / "assets" / "site.css")
     shutil.copy2(ROOT / "assets" / "consent.js", OUT / "assets" / "consent.js")
+    shutil.copy2(ROOT / "assets" / "favicon.svg", OUT / "assets" / "favicon.svg")
 
     resp = str(cfg.get("responsavel", "")).strip()
     razao = str(cfg.get("razao_social", "")).strip()
@@ -221,7 +265,7 @@ def main():
         title, description, body = ler_pagina(arquivo)
         title = aplicar_tokens(title)
         description = aplicar_tokens(description)
-        body = aplicar_tokens(body)
+        body = melhorar_tabelas(aplicar_tokens(body))
         canonical = f"{dominio}/{'' if arquivo == 'index.html' else arquivo}"
         html = LAYOUT.format(
             title=title,
@@ -302,9 +346,10 @@ def main():
             if arquivo == "404.html":
                 continue
             _, _, body = ler_pagina(arquivo)
-            body = aplicar_tokens(body)
+            body = melhorar_tabelas(aplicar_tokens(body))
             # Blogger serve paginas em /p/<slug>.html
             body = re.sub(r'href="/([a-z0-9-]+\.html)"', r'href="/p/\1"', body)
+            body = BLOGGER_CSS + '<div class="qb-page">' + body + "</div>"
             (frag / arquivo).write_text(body, encoding="utf-8")
             if arquivo != "index.html":
                 redirs.append(f"/{arquivo}  ->  /p/{arquivo}")

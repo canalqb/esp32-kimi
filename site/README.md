@@ -86,6 +86,7 @@ Se `canalqb.com.br` está no Blogger, as páginas viram "Páginas" do blog e o e
 | Avisos para conteúdo sensível (cripto, finanças, scripts) | `disclaimer.html` |
 | Página de erro útil (sem 404 quebrado) | `404.html` |
 | `ads.txt` | gerado quando `adsense_publisher_id` é preenchido |
+| Favicon e `theme` visual consistentes | `assets/favicon.svg` + `assets/site.css` |
 
 ## Pendências que dependem de você
 
