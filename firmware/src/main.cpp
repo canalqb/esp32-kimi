@@ -1065,7 +1065,7 @@ void startStationWeb() {
   conf.servercert_len = strlen(DEVICE_CERT_PEM) + 1;
   conf.prvtkey_pem = (const uint8_t*)DEVICE_KEY_PEM;
   conf.prvtkey_len = strlen(DEVICE_KEY_PEM) + 1;
-  conf.httpd.max_uri_handlers = 16;
+  conf.httpd.max_uri_handlers = 24;
   conf.httpd.max_open_sockets = 2;
   conf.httpd.stack_size = 32768;
   // Descarta sockets antigos (polls de /api/status) em vez de enfileirar
