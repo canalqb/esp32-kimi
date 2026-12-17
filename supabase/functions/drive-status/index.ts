@@ -1,5 +1,5 @@
 import { authDevice, cors, db, json, log } from '../_shared/util.ts';
-import { cleanClientId, ensureDriveStructure, getDriveAuth, readDriveJsonFile, upsertDriveJsonFile } from '../_shared/drive.ts';
+import { cleanClientId, discoverExistingDriveFolder, ensureDriveStructure, getDriveAuth, readDriveJsonFile, upsertDriveJsonFile } from '../_shared/drive.ts';
 
 function fmtBytes(n: number) {
   if (!Number.isFinite(n) || n < 0) return '';
@@ -29,10 +29,18 @@ async function buildStatus(deviceId: string, clientId: string, withConfig = fals
     }
   } catch (_) { /* opcional */ }
 
-  const folder = drv.conn.root_folder_id || drv.conn.folder_id || '';
+  let folder = drv.conn.root_folder_id || drv.conn.folder_id || '';
+  let cfgFolderId = drv.conn.config_folder_id || '';
+  if (!folder || !cfgFolderId) {
+    const discovered = await discoverExistingDriveFolder(deviceId, clientId);
+    if (discovered) {
+      folder = discovered.root_folder_id;
+      cfgFolderId = discovered.config_folder_id;
+    }
+  }
   let config: unknown = null;
-  if (withConfig && drv.conn.config_folder_id) {
-    config = await readDriveJsonFile(drv.access, drv.conn.config_folder_id, 'config_geral.json');
+  if (withConfig && cfgFolderId) {
+    config = await readDriveJsonFile(drv.access, cfgFolderId, 'config_geral.json');
   }
 
   return {

@@ -1,4 +1,5 @@
 import { db, log } from '../_shared/util.ts';
+import { discoverExistingDriveFolder } from '../_shared/drive.ts';
 
 function msg(title: string, lines: string[], status = 200) {
   const text = `${title}\n\n${lines.join('\n')}\n`;
@@ -94,7 +95,12 @@ Deno.serve(async (req) => {
   if (tok.refresh_token) payload.refresh_token = tok.refresh_token;
 
   await db.from('drive_connections').upsert(payload, { onConflict: 'device_id,client_id' });
-  await log(st.device_id, 'info', 'Google Drive autorizado', { email, client_id: cid });
+  const found = await discoverExistingDriveFolder(st.device_id, cid);
+  await log(st.device_id, 'info', 'Google Drive autorizado', {
+    email,
+    client_id: cid,
+    auto_folder: found?.root_folder_id || '',
+  });
 
   const redir = redirectBack(st.return_url, { ok: '1', account: email });
   if (redir) return redir;

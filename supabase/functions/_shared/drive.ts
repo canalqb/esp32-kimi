@@ -176,6 +176,75 @@ export async function ensureSubfolder(access: string, rootId: string, name: stri
   return await ensureFolder(access, name, rootId);
 }
 
+/**
+ * Procura automaticamente uma pasta CanalQb_AI ja existente no Google Drive
+ * da conta conectada (preferindo a que ja contem config/config_drive.json).
+ * Assim, ao logar em outro dispositivo/navegador, a pasta e recuperada sem
+ * precisar informar o link novamente e sem guardar nada no ESP32.
+ */
+export async function discoverExistingDriveFolder(deviceId: string, clientId = 'default') {
+  const cid = cleanClientId(clientId);
+  const auth = await getDriveAuth(deviceId, cid);
+  if (!auth) return null;
+  const { conn, access } = auth;
+  if (conn.root_folder_id && conn.config_folder_id) {
+    return {
+      folder_id: conn.folder_id || conn.root_folder_id,
+      root_folder_id: conn.root_folder_id,
+      config_folder_id: conn.config_folder_id,
+    };
+  }
+
+  // 1. Procura pastas chamadas CanalQb_AI (mais recente primeiro)
+  const q = encodeURIComponent("name = 'CanalQb_AI' and mimeType = 'application/vnd.google-apps.folder' and trashed = false");
+  const r = await fetch(
+    `https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime%20desc&pageSize=10&fields=files(id,name,parents,modifiedTime)`,
+    { headers: { Authorization: `Bearer ${access}` } },
+  );
+  if (!r.ok) return null;
+  const j = await r.json();
+  const candidates = j?.files || [];
+  if (!candidates.length) return null;
+
+  let chosenRoot: string | null = null;
+  let chosenConfig: string | null = null;
+  let chosenParent: string | null = null;
+
+  for (const f of candidates) {
+    const cfgId = await findChild(access, 'config', f.id, 'application/vnd.google-apps.folder');
+    if (cfgId) {
+      const hasDriveJson = await findChild(access, 'config_drive.json', cfgId);
+      const hasGeralJson = await findChild(access, 'config_geral.json', cfgId);
+      if (hasDriveJson || hasGeralJson) {
+        chosenRoot = f.id;
+        chosenConfig = cfgId;
+        chosenParent = (Array.isArray(f.parents) && f.parents[0]) ? f.parents[0] : f.id;
+        break;
+      }
+      if (!chosenRoot) {
+        chosenRoot = f.id;
+        chosenConfig = cfgId;
+        chosenParent = (Array.isArray(f.parents) && f.parents[0]) ? f.parents[0] : f.id;
+      }
+    }
+  }
+
+  if (!chosenRoot || !chosenConfig) return null;
+
+  await db.from('drive_connections').update({
+    folder_id: chosenParent || chosenRoot,
+    root_folder_id: chosenRoot,
+    config_folder_id: chosenConfig,
+    updated_at: new Date().toISOString(),
+  }).eq('device_id', deviceId).eq('client_id', cid);
+
+  return {
+    folder_id: chosenParent || chosenRoot,
+    root_folder_id: chosenRoot,
+    config_folder_id: chosenConfig,
+  };
+}
+
 export async function ensureDriveStructure(deviceId: string, clientId = 'default', requestedFolderId?: string) {
   const cid = cleanClientId(clientId);
   const auth = await getDriveAuth(deviceId, cid);
