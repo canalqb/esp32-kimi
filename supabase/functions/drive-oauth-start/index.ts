@@ -2,7 +2,7 @@ import { authDevice, cors, db, json, log, randomToken } from '../_shared/util.ts
 import { cleanClientId } from '../_shared/drive.ts';
 
 const SCOPES = [
-  'https://www.googleapis.com/auth/drive.file',
+  'https://www.googleapis.com/auth/drive',
   'openid',
   'https://www.googleapis.com/auth/userinfo.email',
   'https://www.googleapis.com/auth/userinfo.profile',

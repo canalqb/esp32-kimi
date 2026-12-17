@@ -7,6 +7,16 @@ export function cleanClientId(raw: unknown) {
   return s || 'default';
 }
 
+export function extractFolderId(raw: unknown) {
+  let s = String(raw || '').trim();
+  const m = s.match(/\/folders\/([a-zA-Z0-9_-]+)/);
+  if (m) return m[1];
+  const m2 = s.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  if (m2) return m2[1];
+  s = s.replace(/[^a-zA-Z0-9_-]/g, '');
+  return s;
+}
+
 async function refreshAccessToken(refreshToken: string) {
   const res = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
@@ -172,7 +182,7 @@ export async function ensureDriveStructure(deviceId: string, clientId = 'default
   if (!auth) return { ok: false as const, error: 'Google Drive nao conectado neste computador' };
   const { conn, access } = auth;
 
-  const target = (requestedFolderId !== undefined ? requestedFolderId : (conn.folder_id || '')).trim();
+  const target = extractFolderId(requestedFolderId !== undefined ? requestedFolderId : (conn.folder_id || ''));
   let rootId: string | null = conn.root_folder_id || null;
   let configId: string | null = conn.config_folder_id || null;
   let note = '';
