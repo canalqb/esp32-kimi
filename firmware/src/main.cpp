@@ -183,13 +183,16 @@ static bool authRetryBusy = false;
 
 bool sbRequest(const char* method, const String& path, const String& body, String& out, int& code) {
   code = 0;
-  for (int attempt = 0; attempt < 2; attempt++) {
+  for (int attempt = 0; attempt < 3; attempt++) {
     WiFiClientSecure client;
     client.setCACert(SUPABASE_ROOT_CA);
     client.setTimeout(65);
     HTTPClient http;
     http.setTimeout(65000);
-    if (!http.begin(client, String(SB_FUNCTIONS_URL) + path)) return false;
+    if (!http.begin(client, String(SB_FUNCTIONS_URL) + path)) {
+      delay(250);
+      continue;
+    }
     http.addHeader("Content-Type", "application/json");
     http.addHeader("apikey", SB_ANON_KEY);
     if (deviceToken.length()) http.addHeader("Authorization", String("Bearer ") + deviceToken);
@@ -198,7 +201,7 @@ bool sbRequest(const char* method, const String& path, const String& body, Strin
     http.end();
     // Sessao do dispositivo vence (30 dias): renova sozinho e repete a chamada,
     // para o Drive nunca "expirar" do ponto de vista do usuario.
-    if (code == 401 && attempt == 0 && !authRetryBusy) {
+    if (code == 401 && !authRetryBusy) {
       Serial.println("[AUTH] sessao do dispositivo expirada; renovando token...");
       authRetryBusy = true;
       deviceToken = "";
@@ -207,7 +210,14 @@ bool sbRequest(const char* method, const String& path, const String& body, Strin
       if (!ok) return false;
       continue;
     }
-    return code > 0;
+    // Falha de rede/TLS (code <= 0): uma nova tentativa costuma resolver quando
+    // o httpd esta atendendo outra requisicao ao mesmo tempo.
+    if (code <= 0) {
+      Serial.printf("[API] %s falhou (code=%d); tentando de novo\n", path.c_str(), code);
+      delay(350);
+      continue;
+    }
+    return true;
   }
   return code > 0;
 }

@@ -289,6 +289,18 @@ inline String wifiDiagJson(bool forceScan = true) {
 
   JsonArray aps = doc["aps"].to<JsonArray>();
   for (int i = 0; i < used; i++) {
+    // Quantos BSSIDs compartilham o mesmo SSID: indicio de mesh/repetidor/roaming.
+    int sameSsid = 0;
+    int sameSsidOtherCh = 0;
+    for (int k = 0; k < used; k++) {
+      if (k == i) continue;
+      if (rows[k].hidden || rows[i].hidden) continue;
+      if (rows[k].ssid.length() && rows[k].ssid == rows[i].ssid) {
+        sameSsid++;
+        if (rows[k].ch != rows[i].ch) sameSsidOtherCh++;
+      }
+    }
+
     JsonObject o = aps.add<JsonObject>();
     o["ssid"] = rows[i].hidden ? String("(oculta)") : rows[i].ssid;
     o["bssid"] = rows[i].bssid;
@@ -299,10 +311,65 @@ inline String wifiDiagJson(bool forceScan = true) {
     o["quality"] = wifiQualityPct(rows[i].rssi);
     o["own"] = rows[i].bssid.equalsIgnoreCase(ownBssid);
     o["distance_m"] = wifiDistanceM(rows[i].rssi);
+    o["same_ssid_bssids"] = sameSsid + 1;
+
+    // Tecnologias provaveis, deduzidas apenas do beacon (sem injecao de frames).
+    JsonArray tech = o["tech"].to<JsonArray>();
+    if (wifiAuthHasWpa3(rows[i].enc)) {
+      tech.add(rows[i].enc == WIFI_AUTH_WPA2_WPA3_PSK
+                 ? "WPA2/WPA3 misto (PMF/802.11w provavel)"
+                 : "WPA3 (PMF/802.11w obrigatorio)");
+    } else if (rows[i].enc == WIFI_AUTH_WPA2_ENTERPRISE) {
+      tech.add("WPA2-Enterprise (802.1X/RADIUS)");
+    } else if (wifiAuthIsOpen(rows[i].enc)) {
+      tech.add("ABERTA (sem criptografia)");
+    } else if (wifiAuthIsWep(rows[i].enc)) {
+      tech.add("WEP (obsoleto e quebravel)");
+    } else if (wifiAuthIsWpaLegacy(rows[i].enc)) {
+      tech.add("WPA/TKIP legado");
+    }
+    if (sameSsid >= 1) {
+      tech.add("mesh/repetidor/roaming: mesmo SSID em " + String(sameSsid + 1) + " BSSIDs");
+    }
+    if (sameSsidOtherCh >= 1) {
+      tech.add("band steering / multi-AP: mesmo SSID em canais diferentes");
+    }
+    if (rows[i].ch <= 13 && rows[i].ch != 1 && rows[i].ch != 6 && rows[i].ch != 11) {
+      tech.add("canal " + String(rows[i].ch) + " fora do padrao 1/6/11 (sobreposicao)");
+    }
+    if (!tech.size()) tech.add("sem indicios adicionais no beacon");
+  }
+
+  // Resumo por SSID (todos os SSIDs vistos, inclusive os nao configurados no PC).
+  {
+    JsonArray groups = doc["ssid_groups"].to<JsonArray>();
+    for (int i = 0; i < used && i < 40; i++) {
+      if (rows[i].hidden) continue;
+      bool already = false;
+      for (int g = 0; g < (int)groups.size(); g++) {
+        if (String(groups[g]["ssid"] | "") == rows[i].ssid) { already = true; break; }
+      }
+      if (already) continue;
+      int bssids = 0, bestRssi = -127, chans[14] = {0}, nch = 0;
+      for (int k = 0; k < used; k++) {
+        if (rows[k].hidden || rows[k].ssid != rows[i].ssid) continue;
+        bssids++;
+        if (rows[k].rssi > bestRssi) bestRssi = rows[k].rssi;
+        if (!chans[rows[k].ch]) { chans[rows[k].ch] = 1; nch++; }
+      }
+      JsonObject g = groups.add<JsonObject>();
+      g["ssid"] = rows[i].ssid;
+      g["bssids"] = bssids;
+      g["channels"] = nch;
+      g["best_rssi"] = bestRssi;
+      g["enc"] = wifiAuthStr(rows[i].enc);
+      g["own"] = rows[i].ssid == ownSsid;
+      g["mesh_like"] = (bssids > 1);
+    }
   }
 
   String out;
-  out.reserve(2048 + used * 160);
+  out.reserve(3072 + used * 340);
   serializeJson(doc, out);
   cache = out;
   cacheAt = millis();

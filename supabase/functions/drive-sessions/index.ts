@@ -36,21 +36,41 @@ function stampNow() {
   return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}_${p(d.getUTCHours())}${p(d.getUTCMinutes())}`;
 }
 
+const SESSION_NAME_RE = /^\d{4}-\d{2}-\d{2}_\d{4}__.+\.jsonl$/i;
+
+function mapSessionFile(f: any) {
+  return {
+    id: f.id,
+    name: f.name,
+    title: titleFromFilename(f.name),
+    updated_at: f.modifiedTime || '',
+    size: Number(f.size || 0),
+  };
+}
+
 async function listSessions(access: string, sessionsFolderId: string) {
   const q = encodeURIComponent(`'${sessionsFolderId}' in parents and trashed = false`);
   const url = `https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime%20desc&pageSize=30&fields=files(id,name,modifiedTime,size)`;
   const r = await fetch(url, { headers: { Authorization: `Bearer ${access}` } });
-  if (!r.ok) return [];
-  const j = await r.json();
-  return (j.files || [])
-    .filter((f: any) => String(f.name || '').endsWith('.jsonl'))
-    .map((f: any) => ({
-      id: f.id,
-      name: f.name,
-      title: titleFromFilename(f.name),
-      updated_at: f.modifiedTime || '',
-      size: Number(f.size || 0),
-    }));
+  if (r.ok) {
+    const j = await r.json();
+    const list = (j.files || [])
+      .filter((f: any) => String(f.name || '').toLowerCase().endsWith('.jsonl'))
+      .map(mapSessionFile);
+    if (list.length) return list;
+  }
+  // Rede de seguranca: se a pasta atual estiver vazia (ex.: pasta "sessoes"
+  // duplicada criada por uma falha transitoria da API), procura as sessoes
+  // da conta inteira pelo padrao de nome. O usuario nunca fica sem a lista.
+  const q2 = encodeURIComponent("trashed = false and name contains '.jsonl'");
+  const url2 = `https://www.googleapis.com/drive/v3/files?q=${q2}&orderBy=modifiedTime%20desc&pageSize=60&fields=files(id,name,modifiedTime,size)`;
+  const r2 = await fetch(url2, { headers: { Authorization: `Bearer ${access}` } });
+  if (!r2.ok) return [];
+  const j2 = await r2.json();
+  return (j2.files || [])
+    .filter((f: any) => SESSION_NAME_RE.test(String(f.name || '')))
+    .slice(0, 30)
+    .map(mapSessionFile);
 }
 
 async function listProjects(access: string, projectsFolderId: string) {
@@ -83,20 +103,76 @@ async function listLibrary(access: string, libFolderId: string) {
   }));
 }
 
-async function uploadLibraryFile(access: string, parentId: string, filename: string, content: string, mimeType = 'text/plain') {
+function b64ToBytes(b64: string): Uint8Array {
+  const clean = b64.replace(/^data:[^;]+;base64,/, '').replace(/\s+/g, '');
+  const bin = atob(clean);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function uploadLibraryFile(
+  access: string,
+  parentId: string,
+  filename: string,
+  content: string,
+  mimeType = 'text/plain',
+  isBase64 = false,
+) {
   const boundary = 'canalqb_lib_7c2f9a';
   const meta = JSON.stringify({ name: filename, parents: [parentId], mimeType });
-  const body =
+  const enc = new TextEncoder();
+  const head = enc.encode(
     `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n` +
-    `--${boundary}\r\nContent-Type: ${mimeType}; charset=UTF-8\r\n\r\n${content}\r\n` +
-    `--${boundary}--`;
+    `--${boundary}\r\nContent-Type: ${mimeType}\r\n\r\n`,
+  );
+  const payload = isBase64 ? b64ToBytes(content) : enc.encode(content);
+  const tail = enc.encode(`\r\n--${boundary}--`);
+  const full = new Uint8Array(head.length + payload.length + tail.length);
+  full.set(head, 0);
+  full.set(payload, head.length);
+  full.set(tail, head.length + payload.length);
+
   const r = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,modifiedTime,size,webViewLink', {
     method: 'POST',
     headers: { Authorization: `Bearer ${access}`, 'Content-Type': `multipart/related; boundary=${boundary}` },
-    body,
+    body: full,
   });
   if (!r.ok) return null;
   return await r.json();
+}
+
+async function initResumableLibraryUpload(
+  access: string,
+  parentId: string,
+  filename: string,
+  mimeType: string,
+  size: number,
+  origin: string,
+) {
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${access}`,
+    'Content-Type': 'application/json; charset=UTF-8',
+    'X-Upload-Content-Type': mimeType || 'application/octet-stream',
+  };
+  if (Number.isFinite(size) && size >= 0) {
+    headers['X-Upload-Content-Length'] = String(Math.floor(size));
+  }
+  if (origin && (origin.startsWith('https://') || origin.startsWith('http://'))) {
+    headers['Origin'] = origin;
+  }
+  const r = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,modifiedTime,size,webViewLink', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ name: filename, parents: [parentId], mimeType: mimeType || 'application/octet-stream' }),
+  });
+  if (!r.ok) {
+    const errTxt = await r.text().catch(() => '');
+    return { ok: false as const, error: `Google Drive HTTP ${r.status}: ${errTxt.slice(0, 140)}` };
+  }
+  const uploadUrl = r.headers.get('location') || '';
+  if (!uploadUrl) return { ok: false as const, error: 'Google Drive nao retornou URL de upload' };
+  return { ok: true as const, upload_url: uploadUrl };
 }
 
 async function readTextFile(access: string, fileId: string) {
@@ -176,14 +252,33 @@ Deno.serve(async (req) => {
     return json({ ok: true, folder_id: libFolder, folder_url: `https://drive.google.com/drive/folders/${libFolder}`, files });
   }
 
-  if (action === 'upload_library') {
-    const fname = String(body.name || '').trim().slice(0, 120);
-    const content = String(body.content || '');
-    const mime = String(body.mime || 'text/plain').slice(0, 80);
+  if (action === 'init_upload_library') {
+    const fname = String(body.name || '').trim().slice(0, 160);
+    const mime = String(body.mime || 'application/octet-stream').trim().slice(0, 100) || 'application/octet-stream';
+    const size = Number(body.size ?? -1);
+    const origin = String(body.origin || '').trim().slice(0, 160);
     if (!fname) return json({ ok: false, error: 'nome do arquivo obrigatorio' }, 400);
     const libFolder = await ensureSubfolder(drv.access, st.folder_id, 'biblioteca');
     if (!libFolder) return json({ ok: false, error: 'falha ao acessar CanalQb_AI/biblioteca' }, 502);
-    const up = await uploadLibraryFile(drv.access, libFolder, fname, content, mime);
+    const init = await initResumableLibraryUpload(drv.access, libFolder, fname, mime, size, origin);
+    if (!init.ok) return json({ ok: false, error: init.error }, 502);
+    return json({
+      ok: true,
+      upload_url: init.upload_url,
+      folder_id: libFolder,
+      folder_url: `https://drive.google.com/drive/folders/${libFolder}`,
+    });
+  }
+
+  if (action === 'upload_library') {
+    const fname = String(body.name || '').trim().slice(0, 160);
+    const hasB64 = typeof body.content_b64 === 'string' && body.content_b64.length > 0;
+    const content = hasB64 ? String(body.content_b64) : String(body.content || '');
+    const mime = String(body.mime || (hasB64 ? 'application/octet-stream' : 'text/plain')).slice(0, 100);
+    if (!fname) return json({ ok: false, error: 'nome do arquivo obrigatorio' }, 400);
+    const libFolder = await ensureSubfolder(drv.access, st.folder_id, 'biblioteca');
+    if (!libFolder) return json({ ok: false, error: 'falha ao acessar CanalQb_AI/biblioteca' }, 502);
+    const up = await uploadLibraryFile(drv.access, libFolder, fname, content, mime, hasB64);
     if (!up?.id) return json({ ok: false, error: 'falha ao enviar arquivo para o Drive' }, 502);
     const files = await listLibrary(drv.access, libFolder);
     return json({ ok: true, file: up, files, folder_url: `https://drive.google.com/drive/folders/${libFolder}` });

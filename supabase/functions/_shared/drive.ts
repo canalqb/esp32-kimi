@@ -96,12 +96,20 @@ async function findChild(access: string, name: string, parentId?: string, mimeTy
   if (parentId) parts.push(`'${parentId}' in parents`);
   if (mimeType) parts.push(`mimeType = '${mimeType}'`);
   const q = encodeURIComponent(parts.join(' and '));
-  const r = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&pageSize=5`, {
-    headers: { Authorization: `Bearer ${access}` },
-  });
-  if (!r.ok) return null;
-  const j = await r.json();
-  return j?.files?.[0]?.id || null;
+  // Duas tentativas: uma falha transitoria da API nao pode virar pasta duplicada.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const r = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&pageSize=5`, {
+      headers: { Authorization: `Bearer ${access}` },
+    });
+    if (r.ok) {
+      const j = await r.json();
+      const id = j?.files?.[0]?.id || null;
+      if (id) return id;
+      if (attempt === 1) return null;
+    }
+    await new Promise((res) => setTimeout(res, 300));
+  }
+  return null;
 }
 
 async function createFolder(access: string, name: string, parentId?: string): Promise<{ id?: string; status: number }> {
@@ -200,6 +208,12 @@ export async function upsertDriveJsonFile(
   if (!r.ok) return { ok: false, error: `Drive POST HTTP ${r.status}` };
   const j = await r.json();
   return { ok: true, id: j.id, name: j.name };
+}
+
+export const readDriveJson = readDriveJsonFile;
+export async function writeDriveJson(access: string, parentFolderId: string, filename: string, data: unknown) {
+  const r = await upsertDriveJsonFile(access, parentFolderId, filename, data);
+  return r.ok;
 }
 
 export async function ensureSubfolder(access: string, rootId: string, name: string) {

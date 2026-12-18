@@ -39,8 +39,12 @@ nav{display:flex;flex-direction:column;gap:2px;overflow-y:auto;flex:1;padding-to
 .sit.on{background:#24365c;color:#fff;font-weight:600}
 .sit span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
 .sit .sdel{border:0;background:none;color:#7f92b2;font-size:13px;cursor:pointer;padding:0 3px;line-height:1;opacity:0}
+.sit .sdel.danger{color:#dc2626}
+.danger{color:#dc2626}
+.act.ghost.danger{color:#dc2626;border-color:#dc2626}
 .sit:hover .sdel{opacity:1}
 .sit .sdel:hover{color:#fca5a5}
+.sit .sdel.danger:hover{color:#ef4444}
 .sadd{display:flex;align-items:center;gap:6px;height:28px;padding:0 8px;border-radius:7px;font-size:11.5px;color:#93c5fd;cursor:pointer;border:0;background:none;text-align:left;width:100%;font-family:inherit}
 .sadd:hover{background:var(--side2);color:#fff}
 .sfoot{padding:8px 2px 0;border-top:1px solid #22314f;display:flex;flex-direction:column;gap:6px}
@@ -163,7 +167,7 @@ button.send:disabled{opacity:.55;cursor:not-allowed}
 .panel.on{display:flex}
 .ph{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--line)}
 .ph b{font-size:14px}
-.ph .x{margin-left:auto;border:1px solid var(--line);background:var(--bg);color:var(--txt);border-radius:9px;padding:6px 10px;cursor:pointer;font-size:12px}
+.ph .x{margin-left:auto;border:1px solid var(--line);background:var(--bg);color:var(--txt);border-radius:9px;padding:3px 9px;cursor:pointer;font-size:16px;line-height:1.2;font-weight:600}
 .pb{padding:14px 16px;overflow-y:auto;flex:1}
 /* Modal de configuracoes com menu a direita */
 .cmodal{background:var(--card);color:var(--txt);border-radius:18px;width:100%;max-width:940px;height:86vh;display:none;flex-direction:column;box-shadow:0 22px 60px rgba(10,20,40,.38);border:1px solid var(--line);overflow:hidden}
@@ -422,7 +426,7 @@ body:not(.is-admin) .admin-only{display:none!important}
 <div class="mask" id="mask" onclick="if(event.target===this)closeModal()">
   <!-- Modal de Configuracoes (menu a direita) -->
   <div class="cmodal" id="cfgModal" role="dialog" aria-modal="true" aria-label="Configuracoes">
-    <div class="ph"><b>Configura&ccedil;&otilde;es</b><span class="sub" id="cfgDriveTag"></span><button class="x" onclick="closeModal()">fechar</button></div>
+    <div class="ph"><b>Configura&ccedil;&otilde;es</b><span class="sub" id="cfgDriveTag"></span><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar">&times;</button></div>
     <div class="cbody">
       <div class="ccontent" id="cContent">
 
@@ -795,7 +799,7 @@ body:not(.is-admin) .admin-only{display:none!important}
 
   <!-- Paineis rapidos do menu esquerdo -->
   <div class="panel" id="pModels">
-    <div class="ph"><b>Modelos ativos</b><button class="x" onclick="closeModal()">fechar</button></div>
+    <div class="ph"><b>Modelos ativos</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar">&times;</button></div>
     <div class="pb">
       <div class="grp" style="padding:11px;margin-bottom:12px">
         <b style="font-size:12.5px;display:block;margin-bottom:6px">Tokens / API dos modelos</b>
@@ -812,7 +816,7 @@ body:not(.is-admin) .admin-only{display:none!important}
   </div>
 
   <div class="panel" id="pSessoes">
-    <div class="ph"><b>Sess&otilde;es no Google Drive</b><button class="x" onclick="closeModal()">fechar</button></div>
+    <div class="ph"><b>Sess&otilde;es no Google Drive</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar">&times;</button></div>
     <div class="pb">
       <div class="st" id="sesSt"><span class="dot"></span>Google Drive n&atilde;o conectado</div>
       <div class="btnrow" style="margin:0 0 10px">
@@ -825,7 +829,7 @@ body:not(.is-admin) .admin-only{display:none!important}
   </div>
 
   <div class="panel" id="pProjetos">
-    <div class="ph"><b>Projetos</b><button class="x" onclick="closeModal()">fechar</button></div>
+    <div class="ph"><b>Projetos</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar">&times;</button></div>
     <div class="pb">
       <div class="st" id="prjSt"><span class="dot"></span>Google Drive n&atilde;o conectado</div>
       <div class="pcard"><b>project.json</b><span>provedor, modelo, contexto_tokens, trechos_por_pergunta, mensagens_de_historico</span></div>
@@ -837,7 +841,7 @@ body:not(.is-admin) .admin-only{display:none!important}
   </div>
 
   <div class="panel" id="pBiblioteca" style="max-width:620px">
-    <div class="ph"><b>Biblioteca (Google Drive)</b><button class="x" onclick="closeModal()">fechar</button></div>
+    <div class="ph"><b>Biblioteca (Google Drive)</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar">&times;</button></div>
     <div class="pb">
       <div class="st" id="bibSt"><span class="dot"></span>Google Drive n&atilde;o conectado</div>
       <div class="btnrow" style="margin:0 0 10px">
@@ -856,7 +860,7 @@ body:not(.is-admin) .admin-only{display:none!important}
   </div>
 
   <div class="panel" id="pNetConsent" style="max-width:600px">
-    <div class="ph"><b>Discovery Multi-Rede &amp; DLNA/UPnP</b><button class="x" onclick="closeModal()">fechar</button></div>
+    <div class="ph"><b>Discovery Multi-Rede &amp; DLNA/UPnP</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar">&times;</button></div>
     <div class="pb">
       <div class="pcard"><b>Autom&aacute;tico e sempre ativo</b><span>Assim que o ESP32 fica dispon&iacute;vel, a busca come&ccedil;a sozinha em segundo plano (DLNA/UPnP sempre ativo, sub-redes vinculadas inclu&iacute;das) e o resultado vai para o menu <b>Rede</b> e para o seu Google Drive. O bot&atilde;o abaixo serve para <b>for&ccedil;ar</b> uma nova busca quando voc&ecirc; quiser.</span></div>
       <div class="grp">
@@ -873,13 +877,13 @@ body:not(.is-admin) .admin-only{display:none!important}
       <div class="btnrow">
         <button class="act" type="button" id="netConsentBtn" onclick="authorizeAndDiscover()">Permitir e descobrir tudo</button>
         <button class="act ghost" type="button" onclick="runDlnaOnly()">S&oacute; DLNA / UPnP r&aacute;pido</button>
-        <button class="act ghost" type="button" onclick="closeModal()">Fechar</button>
+        <button class="act ghost" type="button" onclick="closeModal()" data-tip="Fechar">&times; Fechar</button>
       </div>
     </div>
   </div>
 
   <div class="panel" id="pNetAdd">
-    <div class="ph"><b id="netAddTitle">Adicionar hardware manualmente</b><button class="x" onclick="closeModal()">fechar</button></div>
+    <div class="ph"><b id="netAddTitle">Adicionar hardware manualmente</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar">&times;</button></div>
     <div class="pb">
       <div class="grp">
         <div class="frow"><div class="fl"><b>Endere&ccedil;o IP local</b><span>Ex.: 192.168.0.1 ou 192.168.1.1</span></div><div class="fc" style="min-width:220px"><input class="fi" id="naIp" placeholder="192.168.0.1"></div></div>
@@ -897,36 +901,37 @@ body:not(.is-admin) .admin-only{display:none!important}
   </div>
 
   <div class="panel" id="pWifiDiag" style="max-width:780px">
-    <div class="ph"><b>Diagn&oacute;stico Wi-Fi da sua rede</b><button class="x" onclick="closeModal()">fechar</button></div>
+    <div class="ph"><b>Diagn&oacute;stico Wi-Fi da sua rede</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar">&times;</button></div>
     <div class="pb">
-      <div class="pcard"><b>Somente leitura (sem invas&atilde;o)</b><span>O ESP32-S3 mede a <b>sua</b> rede e os APs vizinhos: pot&ecirc;ncia (RSSI), canal, criptografia (aberta/WEP/WPA2/WPA3), sobreposi&ccedil;&atilde;o de canais e congestionamento. N&atilde;o captura tr&aacute;fego, n&atilde;o derruba clientes e n&atilde;o testa senhas.</span></div>
+      <div class="pcard"><b>Somente leitura (sem invas&atilde;o)</b><span>Duas medi&ccedil;&otilde;es independentes: <b>(1)</b> a conex&atilde;o <b>deste computador</b>, onde voc&ecirc; est&aacute; logado, lida pelo pr&oacute;prio navegador (status, tipo efetivo, lat&ecirc;ncia e velocidade estimada); <b>(2)</b> o espectro 2,4 GHz ao redor, medido pela antena do ESP32-S3 &mdash; todos os SSIDs ao alcance, inclusive os que n&atilde;o est&atilde;o configurados neste PC, com pot&ecirc;ncia (RSSI), canal, criptografia (aberta/WEP/WPA2/WPA3) e tecnologias prov&aacute;veis (PMF/802.11w, roaming 802.11r/k/v, mesh/repetidor, band steering). N&atilde;o captura tr&aacute;fego, n&atilde;o derruba clientes e n&atilde;o testa senhas.</span></div>
       <div id="wifiDiagBody"><p class="hint">Clique em <b>Escanear agora</b> para medir os canais 1 a 13 (leva ~3 segundos).</p></div>
       <div class="btnrow">
         <button class="act" type="button" onclick="runWifiDiag(true)">&#128225; Escanear agora</button>
         <button class="act ghost" type="button" onclick="analyzeWifiWithAI()">Analisar com a IA</button>
-        <button class="act ghost" type="button" onclick="closeModal()">Fechar</button>
+        <button class="act ghost" type="button" onclick="closeModal()" data-tip="Fechar">&times; Fechar</button>
       </div>
     </div>
   </div>
 
   <div class="panel" id="pBtAdd">
-    <div class="ph"><b id="btAddTitle">Parear / Adicionar Bluetooth</b><button class="x" onclick="closeModal()">fechar</button></div>
+    <div class="ph"><b id="btAddTitle">Parear / Adicionar Bluetooth</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar">&times;</button></div>
     <div class="pb">
-      <div class="pcard"><b>PIN padr&atilde;o: 1234</b><span>Use o bot&atilde;o <b>Descobrir Bluetooth</b> para parear via r&aacute;dio (Web Bluetooth) ou cadastre manualmente abaixo. Tudo fica salvo no seu Google Drive.</span></div>
+      <div class="pcard"><b>PIN informado pelo dispositivo</b><span>Use <b>Descobrir Bluetooth</b> para parear via r&aacute;dio (Web Bluetooth) ou cadastre manualmente abaixo. Deixe o PIN em branco para <b>usar o PIN enviado pelo pr&oacute;prio equipamento</b> (o padr&atilde;o <code>1234</code> s&oacute; vale quando o aparelho n&atilde;o informa nenhum). Tudo fica salvo no seu Google Drive.</span></div>
       <div class="grp">
         <div class="frow"><div class="fl"><b>Nome do equipamento</b><span>Ex.: Fone JBL, Caixa Som, SmartWatch</span></div><div class="fc" style="min-width:220px"><input class="fi" id="btName" placeholder="Caixa Bluetooth"></div></div>
         <div class="frow"><div class="fl"><b>Endere&ccedil;o MAC / ID (opcional)</b><span>Ex.: AA:BB:CC:11:22:33</span></div><div class="fc" style="min-width:220px"><input class="fi" id="btId" placeholder="AA:BB:CC:11:22:33"></div></div>
-        <div class="frow"><div class="fl"><b>PIN de pareamento</b><span>Padr&atilde;o sempre <code>1234</code></span></div><div class="fc" style="min-width:220px"><input class="fi" id="btPin" value="1234" placeholder="1234"></div></div>
+        <div class="frow"><div class="fl"><b>PIN de pareamento</b><span>Deixe vazio para usar o PIN enviado pelo dispositivo</span></div><div class="fc" style="min-width:220px"><input class="fi" id="btPin" value="" placeholder="PIN enviado pelo dispositivo (ex.: 0000, 1234)"></div></div>
       </div>
       <div class="btnrow">
-        <button class="act" type="button" onclick="discoverBluetooth()">&#128269; Descobrir Bluetooth (PIN 1234)</button>
+        <button class="act" type="button" onclick="discoverBluetooth()">&#128269; Descobrir Bluetooth</button>
+        <button class="act ghost" type="button" onclick="autoConnectBt()">&#128279; Autoconectar pareados</button>
         <button class="act ghost" type="button" onclick="saveManualBt()">Salvar no Drive</button>
       </div>
     </div>
   </div>
 
   <div class="panel" id="pAdd">
-    <div class="ph"><b>Adicionar anexo ao chat</b><button class="x" onclick="closeModal()">fechar</button></div>
+    <div class="ph"><b>Adicionar anexo ao chat</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar">&times;</button></div>
     <div class="pb">
       <input type="file" id="chatFileIn" style="display:none" onchange="handleChatFile(this)">
       <button class="row" type="button" onclick="$('chatFileIn').click()"><span class="nm">&#128206; Enviar arquivo de texto, c&oacute;digo, CSV ou JSON</span><span class="ck">Drive + Chat</span></button>
@@ -941,7 +946,7 @@ body:not(.is-admin) .admin-only{display:none!important}
   <img id="lbImg" alt="">
   <div class="btnrow">
     <a class="act" id="lbDl" download="imagem.png" href="#" style="text-decoration:none">&#11015; Baixar imagem</a>
-    <button class="act ghost" type="button" onclick="closeLightbox()">Fechar</button>
+    <button class="act ghost" type="button" onclick="closeLightbox()" data-tip="Fechar">&times; Fechar</button>
   </div>
 </div>
 <div class="toast" id="toast"></div>
@@ -2203,7 +2208,7 @@ function loadLocalTree(){
       if(Array.isArray(d.sessions))sessions=d.sessions;
       if(Array.isArray(d.projects))projects=d.projects;
       if(d.network&&Array.isArray(d.network.devices))netData=d.network;
-      if(!netData.bluetooth)netData.bluetooth={pin:'1234',devices:[]};
+      if(!netData.bluetooth)netData.bluetooth={devices:[]};
       renderSessions();renderProjects();renderNetwork();renderBluetooth();
     }
   }catch(e){}
@@ -2233,7 +2238,7 @@ function renderSessions(){
         sp.textContent=s.title||s.name||'Sess\u00e3o';
         sp.onclick=()=>openSession(s.id);
         const del=document.createElement('button');
-        del.className='sdel';del.type='button';del.title='Excluir sess\u00e3o';del.innerHTML='&times;';
+        del.className='sdel danger';del.type='button';del.title='Excluir sess\u00e3o';del.innerHTML='&#128465;';
         del.onclick=(ev)=>{ev.stopPropagation();deleteSession(s.id)};
         row.appendChild(sp);row.appendChild(del);
         box.appendChild(row);
@@ -2250,7 +2255,7 @@ function renderSessions(){
         const dt=s.updated_at?new Date(s.updated_at).toLocaleString('pt-BR'):'';
         d.innerHTML='<div class="fl"><b>'+esc(s.title||s.name)+'</b><span>'+esc(dt)+'</span></div>'
           +'<div class="fc"><button class="act" style="padding:6px 10px;font-size:11.5px" onclick="openSession(\''+esc(s.id)+'\')">Abrir</button>'
-          +'<button class="act ghost" style="padding:6px 9px;font-size:11.5px" onclick="deleteSession(\''+esc(s.id)+'\')">Excluir</button></div>';
+          +'<button class="act ghost danger" style="padding:6px 9px;font-size:11.5px" onclick="deleteSession(\''+esc(s.id)+'\')" data-tip="Excluir">&#128465;</button></div>';
         list.appendChild(d);
       });
     }
@@ -2315,7 +2320,7 @@ async function loadSessions(){
       if(Array.isArray(j.sessions))sessions=j.sessions;
       if(Array.isArray(j.projects))projects=j.projects;
       if(j.network&&Array.isArray(j.network.devices))netData=j.network;
-      if(!netData.bluetooth)netData.bluetooth={pin:'1234',devices:[]};
+      if(!netData.bluetooth)netData.bluetooth={devices:[]};
       saveLocalTree();renderSessions();renderProjects();renderNetwork();renderBluetooth();
     }
   }catch(e){}
@@ -2372,7 +2377,7 @@ function renderNetwork(){
     ed.className='sdel';ed.type='button';ed.title='Editar IP / faixa de portas / credenciais';ed.innerHTML='&#9881;';
     ed.onclick=(ev)=>{ev.stopPropagation();openManualDeviceModal(d)};
     const del=document.createElement('button');
-    del.className='sdel';del.type='button';del.title='Remover dispositivo';del.innerHTML='&times;';
+    del.className='sdel danger';del.type='button';del.title='Remover dispositivo';del.innerHTML='&#128465;';
     del.onclick=(ev)=>{ev.stopPropagation();removeNetDevice(d.ip)};
     row.appendChild(ic);row.appendChild(sp);row.appendChild(ed);row.appendChild(del);
     box.appendChild(row);
@@ -2610,22 +2615,53 @@ function openWifiDiag(){
   openPanel('pWifiDiag');
   if(!lastWifiDiag)runWifiDiag(false);
 }
+function pcNetInfo(){
+  const c=navigator.connection||navigator.mozConnection||navigator.webkitConnection||null;
+  const out={online:navigator.onLine,effectiveType:'',downlinkMbps:null,rttMs:null,saveData:false,type:''};
+  if(c){
+    out.effectiveType=c.effectiveType||'';
+    out.type=c.type||'';
+    if(typeof c.downlink==='number')out.downlinkMbps=c.downlink;
+    if(typeof c.rtt==='number')out.rttMs=c.rtt;
+    out.saveData=!!c.saveData;
+  }
+  return out;
+}
+function pcNetQuality(p){
+  if(!p.online)return 'Offline';
+  const t=String(p.effectiveType||'');
+  if(t==='4g')return 'Boa (equivale a 4G/Wi-Fi rapido)';
+  if(t==='3g')return 'Regular (equivale a 3G)';
+  if(t==='2g')return 'Ruim (equivale a 2G)';
+  if(t==='slow-2g')return 'Muito ruim';
+  return 'Nao informado pelo navegador';
+}
+function renderPcNet(){
+  const p=pcNetInfo();
+  let h='<div class="pcard"><b>Conexao deste computador (navegador)</b><span>Medida pelo proprio navegador onde voce esta logado, sem depender da placa do ESP32.</span></div>';
+  h+='<div class="frow"><div class="fl"><b>Status</b><span>'+pcNetQuality(p)+'</span></div><div class="fc"><b>'+(p.online?'Online':'Offline')+'</b></div></div>';
+  h+='<div class="frow"><div class="fl"><b>Tipo efetivo / latencia</b><span>'+(p.effectiveType||'nao informado')+(p.type?' | interface: '+esc(p.type):'')+'</span></div><div class="fc"><b>'+(p.rttMs!==null?p.rttMs+' ms':'--')+'</b></div></div>';
+  h+='<div class="frow"><div class="fl"><b>Velocidade estimada</b><span>'+(p.downlinkMbps!==null?p.downlinkMbps+' Mbps (estimativa do navegador)':'nao informada')+'</span></div><div class="fc"><b>'+(p.saveData?'Economia de dados ON':'')+'</b></div></div>';
+  return h;
+}
 async function runWifiDiag(force){
   const box=$('wifiDiagBody');if(!box)return;
-  box.innerHTML='<p class="hint"><span class="spin"></span>Medindo canais 1 a 13 (2,4 GHz), pot\u00eancia (RSSI), criptografia (WPA2/WPA3) e APs vizinhos...</p>';
+  box.innerHTML='<p class="hint"><span class="spin"></span>Medindo canais 1 a 13 (2,4 GHz), potencia (RSSI), criptografia (WPA2/WPA3) e todos os SSIDs ao alcance...</p>';
   try{
     const r=await qFetch('/api/wifi/diag?refresh='+(force?'1':'0'));
     const j=await safeJson(r);
     if(!j.ok){
-      box.innerHTML='<div class="pcard"><b>Falha no diagn\u00f3stico</b><span>'+esc(j.error||'erro ao escanear')+'</span></div>';
+      box.innerHTML=renderPcNet()+'<div class="pcard"><b>Falha no diagnostico do espectro</b><span>'+esc(j.error||'erro ao escanear')+'</span></div>';
       return;
     }
     lastWifiDiag=j;
     const own=j.own||{},cnt=j.counts||{},loads=Array.isArray(j.channel_load)?j.channel_load:[],aps=Array.isArray(j.aps)?j.aps:[],al=Array.isArray(j.alerts)?j.alerts:[];
+    const groups=Array.isArray(j.ssid_groups)?j.ssid_groups:[];
     const maxSc=Math.max(1,...loads.map(x=>Number(x.score||0)));
-    let h='<div class="grp" style="margin-bottom:10px">';
-    h+='<div class="frow"><div class="fl"><b>Sua rede: '+esc(own.ssid||st.ssid||'-')+'</b><span>BSSID '+esc(own.bssid||'-')+' | Canal '+(own.channel||'-')+' | Criptografia <b>'+esc(own.enc||'-')+'</b> | ~'+(own.distance_m||1)+' m</span></div><div class="fc"><b>'+(own.rssi||0)+' dBm ('+(own.quality||0)+'% - '+esc(own.quality_label||'')+')</b></div></div>';
-    h+='<div class="frow"><div class="fl"><b>Nota de sa\u00fade &amp; seguran\u00e7a Wi-Fi</b><span>'+esc(j.recommended_reason||'')+'</span></div><div class="fc"><b>'+(j.score!==undefined?j.score:100)+'/100 | Canal ideal: '+(j.recommended_channel||'-')+'</b></div></div>';
+    let h=renderPcNet();
+    h+='<div class="grp" style="margin:10px 0">';
+    h+='<div class="frow"><div class="fl"><b>Sua rede (medida pela antena do ESP32): '+esc(own.ssid||st.ssid||'-')+'</b><span>BSSID '+esc(own.bssid||'-')+' | Canal '+(own.channel||'-')+' | Criptografia <b>'+esc(own.enc||'-')+'</b> | ~'+(own.distance_m||1)+' m</span></div><div class="fc"><b>'+(own.rssi||0)+' dBm ('+(own.quality||0)+'% - '+esc(own.quality_label||'')+')</b></div></div>';
+    h+='<div class="frow"><div class="fl"><b>Nota de saude &amp; seguranca Wi-Fi</b><span>'+esc(j.recommended_reason||'')+'</span></div><div class="fc"><b>'+(j.score!==undefined?j.score:100)+'/100 | Canal ideal: '+(j.recommended_channel||'-')+'</b></div></div>';
     h+='<div class="frow"><div class="fl"><b>Ambiente 2,4 GHz ('+(j.aps_total||aps.length)+' redes detectadas)</b><span>WPA3: '+(cnt.wpa3||0)+' | WPA2: '+(cnt.wpa2||0)+' | Abertas: '+(cnt.open||0)+' | Ocultas: '+(cnt.hidden||0)+'</span></div><div class="fc"><span class="sub">'+(j.scan_ms||0)+' ms</span></div></div>';
     h+='</div>';
     if(al.length){
@@ -2635,7 +2671,7 @@ async function runWifiDiag(force){
       });
     }
     if(loads.length){
-      h+='<div class="pcard"><b>Ocupa\u00e7\u00e3o por canal (1 a 13)</b><div style="display:grid;grid-template-columns:repeat(13,1fr);gap:4px;align-items:end;height:78px;margin-top:8px">';
+      h+='<div class="pcard"><b>Ocupacao por canal (1 a 13)</b><div style="display:grid;grid-template-columns:repeat(13,1fr);gap:4px;align-items:end;height:78px;margin-top:8px">';
       loads.forEach(c=>{
         const pct=Math.max(8,Math.round((Number(c.score||0)/maxSc)*100));
         const bg=c.own?'var(--ac)':(c.recommended?'var(--ac2)':'var(--mut)');
@@ -2644,10 +2680,20 @@ async function runWifiDiag(force){
       });
       h+='</div></div>';
     }
+    if(groups.length){
+      h+='<div class="pcard"><b>SSIDs ao alcance ('+groups.length+')</b><span>Todos os SSIDs vistos, inclusive os que nao estao configurados neste computador. "BSSIDs" maior que 1 indica mesh, repetidor ou varios pontos do mesmo nome.</span></div>';
+      h+='<div class="twrap" style="max-height:200px;overflow:auto"><table><thead><tr><th>SSID</th><th>BSSIDs</th><th>Canais</th><th>Melhor sinal</th><th>Seguranca</th></tr></thead><tbody>';
+      groups.forEach(g=>{
+        h+='<tr'+(g.own?' style="font-weight:700"':'')+'><td>'+esc(g.ssid)+(g.own?' (sua rede)':'')+'</td><td>'+g.bssids+(g.mesh_like?' (mesh/roaming)':'')+'</td><td>'+g.channels+'</td><td>'+g.best_rssi+' dBm</td><td>'+esc(g.enc)+'</td></tr>';
+      });
+      h+='</tbody></table></div>';
+    }
     if(aps.length){
-      h+='<div class="twrap" style="max-height:220px;overflow:auto"><table><thead><tr><th>SSID</th><th>Canal</th><th>Sinal</th><th>Seguran\u00e7a</th><th>BSSID</th></tr></thead><tbody>';
+      h+='<div class="pcard" style="margin-top:10px"><b>APs medidos ('+aps.length+')</b><span>Sinal, canal, criptografia e tecnologias provaveis deduzidas do beacon.</span></div>';
+      h+='<div class="twrap" style="max-height:260px;overflow:auto"><table><thead><tr><th>SSID</th><th>Canal</th><th>Sinal</th><th>Seguranca</th><th>Tecnologias provaveis</th></tr></thead><tbody>';
       aps.forEach(a=>{
-        h+='<tr'+(a.own?' style="font-weight:700"':'')+'><td>'+esc(a.ssid)+(a.own?' (sua rede)':'')+'</td><td>'+a.ch+'</td><td>'+a.rssi+' dBm ('+a.quality+'%)</td><td>'+esc(a.enc)+'</td><td style="font-family:monospace;font-size:11px">'+esc(a.bssid)+'</td></tr>';
+        const tech=Array.isArray(a.tech)?a.tech.join('; '):'';
+        h+='<tr'+(a.own?' style="font-weight:700"':'')+'><td>'+esc(a.ssid)+(a.own?' (sua rede)':'')+'<br><span style="font-family:monospace;font-size:10px;opacity:.7">'+esc(a.bssid)+'</span></td><td>'+a.ch+'</td><td>'+a.rssi+' dBm ('+a.quality+'%)</td><td>'+esc(a.enc)+'</td><td style="font-size:11px">'+esc(tech)+'</td></tr>';
       });
       h+='</tbody></table></div>';
     }
@@ -2660,9 +2706,36 @@ async function analyzeWifiWithAI(){
   if(busy){toast('Aguarde a resposta atual terminar');return}
   if(!lastWifiDiag){await runWifiDiag(false);if(!lastWifiDiag)return;}
   closeModal();
-  const prompt='Elabore um RELAT\u00d3RIO DEFENSIVO DE DIAGN\u00d3STICO E HARDENING WI-FI (seguindo Master Rules 9.6 em portugu\u00eas UTF-8 impec\u00e1vel) com base na medi\u00e7\u00e3o real 2,4 GHz feita agora pelo ESP32-S3:\n1. Avalia\u00e7\u00e3o da rede atual (pot\u00eancia RSSI, qualidade, dist\u00e2ncia estimada, criptografia atual vs WPA2/WPA3).\n2. An\u00e1lise de interfer\u00eancia e sobreposi\u00e7\u00e3o de canais 1-13 com os APs vizinhos e qual canal exato configurar no roteador.\n3. Recomenda\u00e7\u00f5es pr\u00e1ticas de seguran\u00e7a e desempenho para o roteador do usu\u00e1rio (WPA3/PMF, desativar WPS, largura 20 MHz em 2,4 GHz, isolamento de visitantes, DNS seguro).\nDados reais medidos:\n'+JSON.stringify(lastWifiDiag);
-  add('user','Diagn\u00f3stico Wi-Fi da minha rede ('+(lastWifiDiag.own&&lastWifiDiag.own.ssid||'2,4 GHz')+')');
-  const t=add('bot typing','Analisando espectro Wi-Fi, canais e seguran\u00e7a da sua rede...');
+  const pc=pcNetInfo();
+  const aps=Array.isArray(lastWifiDiag.aps)?lastWifiDiag.aps:[];
+  const groups=Array.isArray(lastWifiDiag.ssid_groups)?lastWifiDiag.ssid_groups:[];
+  const resumo=aps.map(a=>({
+    ssid:a.ssid,bssid:a.bssid,rssi:a.rssi,sinal_pct:a.quality,canal:a.ch,criptografia:a.enc,
+    oculta:!!a.hidden,distancia_m:a.distance_m,mesmo_ssid_em_bssids:a.same_ssid_bssids,
+    tecnologias:Array.isArray(a.tech)?a.tech:[]
+  }));
+  const prompt='Elabore um RELATORIO DEFENSIVO DE DIAGNOSTICO E HARDENING WI-FI (Master Rules 9.6, portugues UTF-8 impecavel) usando TODAS as medicoes reais abaixo.\n'
+    +'Contexto importante: o espectro 2,4 GHz foi medido pela antena do ESP32-S3 que esta na rede do usuario; a conexao do computador foi medida pelo navegador. Deixe essa diferenca explicita.\n'
+    +'1. Conexao deste computador (navegador): status, tipo efetivo, latencia e velocidade estimada.\n'
+    +'2. Rede em uso: potencia (RSSI), qualidade, distancia estimada, criptografia atual e nota de saude.\n'
+    +'3. Analise de TODOS os '+resumo.length+' SSIDs medidos (inclusive os que NAO estao configurados neste computador), um por um, com: nome, sinal em dBm e %, canal, criptografia, e quais tecnologias adicionais o beacon sugere (WPA3/PMF 802.11w, roaming rapido 802.11r/k/v, mesh/repetidor quando o mesmo SSID aparece em varios BSSIDs, band steering quando aparece em canais diferentes, Wi-Fi 6/AX quando aplicavel, canais fora de 1/6/11).\n'
+    +'4. Interferencia e sobreposicao de canais 1-13 e o canal exato a fixar no roteador do usuario.\n'
+    +'5. Riscos por SSID (aberta, WEP, WPA legado, WPS, PMF desligado) e o que fazer, sem qualquer instrucao ofensiva.\n'
+    +'6. Recomendacoes praticas de seguranca e desempenho para o roteador do usuario (WPA2/WPA3 misto, PMF, desativar WPS, largura 20 MHz em 2,4 GHz, rede de visitantes isolada, DNS seguro, firmware atualizado).\n'
+    +'Dados reais medidos:\n'+JSON.stringify({
+      conexao_computador:pc,
+      rede_em_uso:lastWifiDiag.own,
+      nota_saude:lastWifiDiag.score,
+      canal_recomendado:lastWifiDiag.recommended_channel,
+      motivo:lastWifiDiag.recommended_reason,
+      contagens:lastWifiDiag.counts,
+      carga_por_canal:lastWifiDiag.channel_load,
+      alertas:lastWifiDiag.alerts,
+      ssids_agrupados:groups,
+      aps:resumo
+    });
+  add('user','Diagnostico Wi-Fi da minha rede ('+(lastWifiDiag.own&&lastWifiDiag.own.ssid||'2,4 GHz')+') - '+resumo.length+' SSIDs analisados');
+  const t=add('bot typing','Analisando os '+resumo.length+' SSIDs, canais e tecnologias de cada rede...');
   busy=true;$('btn').disabled=true;
   try{
     const payload=JSON.stringify({message:prompt,model:prefs.selected_model||st.selected_model||'',client_id:CID,system_prompt:buildClientPrompt()});
@@ -2672,13 +2745,21 @@ async function analyzeWifiWithAI(){
     if(j.ok){
       lastBotReply=j.reply||'';
       add('bot',lastBotReply);
-      saveTurnToSession('Diagn\u00f3stico Wi-Fi',lastBotReply,j.model||'');
+      saveTurnToSession('Diagnostico Wi-Fi',lastBotReply,j.model||'');
     }else add('err','Erro: '+(j.error||'falha ao consultar IA'));
   }catch(e){t.remove();add('err','Falha: '+e)}
   busy=false;$('btn').disabled=false;loadStatus();
 }
+function btPinOf(d){
+  const p=d&&d.pin!==undefined&&d.pin!==null?String(d.pin).trim():'';
+  return p;
+}
+function btPinLabel(d){
+  const p=btPinOf(d);
+  return p?('PIN '+p):'PIN automatico (enviado pelo dispositivo)';
+}
 function btList(){
-  if(!netData.bluetooth)netData.bluetooth={pin:'1234',devices:[]};
+  if(!netData.bluetooth)netData.bluetooth={devices:[]};
   if(!Array.isArray(netData.bluetooth.devices))netData.bluetooth.devices=[];
   return netData.bluetooth.devices;
 }
@@ -2690,14 +2771,19 @@ function renderBluetooth(){
   box.innerHTML='';
   const dBtn=document.createElement('button');
   dBtn.className='sadd';dBtn.type='button';
-  dBtn.innerHTML='<span>&#128269; Discovery (PIN 1234)</span>';
+  dBtn.innerHTML='<span>&#128269; Discovery Bluetooth</span>';
   dBtn.onclick=discoverBluetooth;
   box.appendChild(dBtn);
   const aBtn=document.createElement('button');
   aBtn.className='sadd';aBtn.type='button';
-  aBtn.innerHTML='<span>+ Parear manual (PIN 1234)</span>';
+  aBtn.innerHTML='<span>+ Parear manual</span>';
   aBtn.onclick=()=>openBtModal();
   box.appendChild(aBtn);
+  const cBtn=document.createElement('button');
+  cBtn.className='sadd';cBtn.type='button';
+  cBtn.innerHTML='<span>&#128279; Autoconectar pareados</span>';
+  cBtn.onclick=autoConnectBt;
+  box.appendChild(cBtn);
   if(!devs.length){
     const emp=document.createElement('div');emp.className='smeta';emp.style.padding='4px 8px';
     emp.textContent='Nenhum pareado ainda';
@@ -2707,7 +2793,7 @@ function renderBluetooth(){
   devs.forEach(d=>{
     const row=document.createElement('div');
     row.className='sit';
-    row.title=(d.name||d.id)+' | PIN: '+(d.pin||'1234')+(d.battery!==undefined?' | Bateria: '+d.battery+'%':'')+' - clique para analisar';
+    row.title=(d.name||d.id)+' | '+btPinLabel(d)+(d.battery!==undefined?' | Bateria: '+d.battery+'%':'')+(d.auto_connect?' | Autoconectar: ativo':'')+' - clique para analisar';
     const dot=document.createElement('span');
     dot.className='ndot'+(d.connected?'':' off');dot.style.flex='0 0 7px';
     const sp=document.createElement('span');
@@ -2717,7 +2803,7 @@ function renderBluetooth(){
     ed.className='sdel';ed.type='button';ed.title='Editar equipamento / PIN';ed.innerHTML='&#9881;';
     ed.onclick=(ev)=>{ev.stopPropagation();openBtModal(d)};
     const del=document.createElement('button');
-    del.className='sdel';del.type='button';del.title='Desparear / remover';del.innerHTML='&times;';
+    del.className='sdel danger';del.type='button';del.title='Desparear / remover';del.innerHTML='&#128465;';
     del.onclick=(ev)=>{ev.stopPropagation();removeBtDevice(d.id)};
     row.appendChild(dot);row.appendChild(sp);row.appendChild(ed);row.appendChild(del);
     box.appendChild(row);
@@ -2727,20 +2813,22 @@ function openBtModal(dev){
   $('btAddTitle').textContent=dev?'Editar Bluetooth ('+(dev.name||dev.id)+')':'Parear / Adicionar Bluetooth';
   $('btName').value=dev?(dev.name||''):'';
   $('btId').value=dev?(dev.id||''):'';
-  $('btPin').value=(dev&&dev.pin)?dev.pin:'1234';
+  $('btPin').value=(dev&&dev.pin)?dev.pin:'';
+  $('btPin').placeholder='PIN enviado pelo dispositivo (ex.: 0000, 1234)';
   openPanel('pBtAdd');
 }
 async function saveManualBt(){
   const name=$('btName').value.trim();
   const id=$('btId').value.trim()||('bt-'+Date.now().toString(36));
-  const pin=($('btPin').value||'1234').trim()||'1234';
+  const pinRaw=($('btPin').value||'').trim();
+  const pin=pinRaw?pinRaw:null;
   if(!name){toast('Informe o nome do equipamento Bluetooth');return}
   const devs=btList();
   const idx=devs.findIndex(x=>x.id===id);
-  const obj=Object.assign({},idx>=0?devs[idx]:{},{id,name,pin,paired:true,connected:false,updated_at:new Date().toISOString()});
+  const obj=Object.assign({},idx>=0?devs[idx]:{},{id,name,pin,paired:true,connected:false,auto_connect:true,updated_at:new Date().toISOString()});
   if(idx>=0)devs[idx]=obj;else devs.push(obj);
   await saveNetworkDrive();renderBluetooth();closeModal();
-  toast('Bluetooth salvo no Drive: '+name+' (PIN '+pin+')');
+  toast('Bluetooth salvo no Drive: '+name+' ('+(pin?'PIN '+pin:'PIN automatico')+')');
 }
 async function removeBtDevice(id){
   if(!confirm('Remover este equipamento Bluetooth da lista?'))return;
@@ -2752,18 +2840,22 @@ async function discoverBluetooth(){
     toast('Navegador sem Web Bluetooth (use Chrome/Edge em HTTPS) - abrindo cadastro manual');
     openBtModal();return;
   }
-  toast('Abrindo discovery Bluetooth (se pedir PIN, use 1234)...');
+  const typed=($('btPin')&&$('btPin').value||'').trim();
+  toast('Abrindo discovery Bluetooth. Se o aparelho pedir PIN, use o PIN que ele mesmo exibe'+(typed?(' (informado: '+typed+')'):'')+'...');
   try{
     const device=await navigator.bluetooth.requestDevice({
       acceptAllDevices:true,
-      optionalServices:['battery_service','device_information','generic_access']
+      optionalServices:['battery_service','device_information','generic_access','device_name','appearance']
     });
+    const prev=btList().find(x=>x.id===device.id)||{};
     const info={
       id:device.id||('bt-'+Date.now().toString(36)),
-      name:device.name||'Dispositivo Bluetooth',
-      pin:'1234',
+      name:device.name||prev.name||'Dispositivo Bluetooth',
+      // PIN: prioriza o que o proprio dispositivo informou; o digitado e so fallback.
+      pin:prev.pin||(typed?typed:null),
       paired:true,
       connected:false,
+      auto_connect:true,
       manufacturer:'',
       model:'',
       firmware:'',
@@ -2797,6 +2889,50 @@ async function discoverBluetooth(){
     if(e&&e.name==='NotFoundError')toast('Discovery Bluetooth cancelado');
     else toast('Bluetooth: '+(e&&e.message?e.message:e));
   }
+}
+async function autoConnectBt(){
+  if(!navigator.bluetooth){
+    toast('Navegador sem Web Bluetooth (use Chrome/Edge em HTTPS)');return;
+  }
+  if(typeof navigator.bluetooth.getDevices!=='function'){
+    toast('Este navegador nao permite autoconectar sem novo pedido de permissao');return;
+  }
+  let granted=[];
+  try{granted=await navigator.bluetooth.getDevices();}
+  catch(e){toast('Falha ao listar dispositivos autorizados: '+(e&&e.message?e.message:e));return;}
+  if(!granted.length){
+    toast('Nenhum dispositivo autorizado neste navegador. Use Descobrir Bluetooth uma vez.');
+    return;
+  }
+  const devs=btList();
+  let okCount=0;
+  for(const g of granted){
+    const rec=devs.find(x=>x.id===g.id);
+    if(rec&&rec.auto_connect===false)continue;
+    let connected=false;
+    try{
+      if(g.gatt){
+        const srv=await g.gatt.connect();
+        connected=true;
+        try{
+          const bs=await srv.getPrimaryService('battery_service');
+          const bc=await bs.getCharacteristic('battery_level');
+          const bv=await bc.readValue();
+          if(rec)rec.battery=bv.getUint8(0);
+        }catch(e){}
+      }
+    }catch(e){}
+    if(rec){
+      rec.connected=connected;
+      rec.auto_connect=true;
+      rec.updated_at=new Date().toISOString();
+    }else{
+      devs.push({id:g.id,name:g.name||'Dispositivo Bluetooth',pin:null,paired:true,connected,auto_connect:true,updated_at:new Date().toISOString()});
+    }
+    if(connected)okCount++;
+  }
+  await saveNetworkDrive();renderBluetooth();
+  toast('Autoconexao: '+okCount+' de '+granted.length+' dispositivo(s) conectado(s)');
 }
 async function inspectBtDevice(id){
   if(busy){toast('Aguarde a resposta atual terminar');return}
@@ -2926,7 +3062,7 @@ function renderLibrary(){
     d.innerHTML='<div class="fl"><b>'+esc(f.name)+'</b><span>'+esc(f.mime||'')+(sz?' &middot; '+sz:'')+'</span></div>'
       +'<div class="fc">'
       +'<a class="act ghost" style="padding:5px 9px;font-size:11px;text-decoration:none" href="'+esc(f.url)+'" target="_blank" rel="noopener">Abrir</a>'
-      +'<button class="act ghost" type="button" style="padding:5px 9px;font-size:11px" onclick="deleteLibFile(\''+esc(f.id)+'\')">Excluir</button>'
+      +'<button class="act ghost danger" type="button" style="padding:5px 9px;font-size:11px" onclick="deleteLibFile(\''+esc(f.id)+'\')" data-tip="Excluir">&#128465;</button>'
       +'</div>';
     el.appendChild(d);
   });
@@ -2944,22 +3080,50 @@ async function loadLibrary(){
     }else if(el)el.innerHTML='<p class="hint">Erro: '+esc(j.error||'falha')+'</p>';
   }catch(e){if(el)el.innerHTML='<p class="hint">Falha ao listar biblioteca</p>';}
 }
+function fmtBytes(n){
+  const b=Number(n||0);
+  if(b<1024)return b+' B';
+  if(b<1048576)return Math.max(1,Math.round(b/1024))+' KB';
+  return (b/1048576).toFixed(1)+' MB';
+}
+function libProgress(txt){
+  const el=$('bibList');if(!el)return;
+  el.innerHTML='<p class="hint"><span class="spin"></span>'+esc(txt)+'</p>';
+}
 async function handleLibUpload(inp){
   const f=inp&&inp.files&&inp.files[0];if(!f)return;
   inp.value='';
   if(!drv.connected){toast('Conecte o Google Drive primeiro');return}
-  if(f.size>5500){
-    toast('Arquivo >5 KB: abrindo pasta Biblioteca no Drive para upload direto');
-    openLibraryFolder();return;
-  }
-  toast('Enviando '+f.name+' para o Drive...');
+  const mime=f.type||'application/octet-stream';
+  libProgress('Enviando '+f.name+' ('+fmtBytes(f.size)+') para CanalQb_AI/biblioteca...');
   try{
-    const txt=await f.text();
-    const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'upload_library',client_id:CID,name:f.name,mime:f.type||'text/plain',content:txt})});
+    // Arquivos minusculos cabem no buffer JSON do ESP32 (base64).
+    if(f.size>0&&f.size<=3000){
+      const buf=new Uint8Array(await f.arrayBuffer());
+      let bin='';for(let i=0;i<buf.length;i++)bin+=String.fromCharCode(buf[i]);
+      const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'upload_library',client_id:CID,name:f.name,mime:mime,content_b64:btoa(bin)})});
+      const j=await safeJson(r);
+      if(!j.ok)throw new Error(j.error||'falha ao enviar');
+      libFiles=Array.isArray(j.files)?j.files:[];if(j.folder_url)libFolderUrl=j.folder_url;
+      renderLibrary();toast('Enviado para o Drive: '+f.name);return;
+    }
+    // Arquivos maiores (imagens, PDFs, binarios): upload resumable direto do
+    // navegador para o Google Drive, sem passar o conteudo pelo ESP32.
+    const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'init_upload_library',client_id:CID,name:f.name,mime:mime,size:f.size,origin:location.origin})});
     const j=await safeJson(r);
-    if(j.ok){libFiles=j.files||[];if(j.folder_url)libFolderUrl=j.folder_url;renderLibrary();toast('Enviado para o Drive: '+f.name);}
-    else toast('Erro ao enviar: '+(j.error||'falha'));
-  }catch(e){toast('Falha no envio: '+e)}
+    if(!j.ok||!j.upload_url)throw new Error(j.error||'o Drive nao liberou a URL de upload');
+    if(j.folder_url)libFolderUrl=j.folder_url;
+    const up=await fetch(j.upload_url,{method:'PUT',headers:{'Content-Type':mime},body:f});
+    if(!up.ok){
+      const t=await up.text().catch(()=> '');
+      throw new Error('Google Drive HTTP '+up.status+(t?' '+t.slice(0,140):''));
+    }
+    await loadLibrary();
+    toast('Enviado para o Drive: '+f.name+' ('+fmtBytes(f.size)+')');
+  }catch(e){
+    renderLibrary();
+    toast('Erro ao enviar '+f.name+': '+(e&&e.message?e.message:e));
+  }
 }
 async function deleteLibFile(fid){
   if(!confirm('Mover este arquivo para a lixeira do Google Drive?'))return;
