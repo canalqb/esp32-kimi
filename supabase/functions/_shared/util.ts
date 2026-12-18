@@ -45,7 +45,14 @@ export async function authDevice(req: Request) {
   if (new Date(session.expires_at).getTime() < Date.now()) return { error: 'sessao expirada', status: 401 } as const;
   const { data: device } = await db.from('devices').select('*').eq('id', session.device_id).maybeSingle();
   if (!device) return { error: 'dispositivo nao encontrado', status: 404 } as const;
-  await db.from('device_sessions').update({ last_used_at: new Date().toISOString() }).eq('id', session.id);
+  const nowMs = Date.now();
+  const remMs = new Date(session.expires_at).getTime() - nowMs;
+  const upd: Record<string, string> = { last_used_at: new Date(nowMs).toISOString() };
+  // Renovacao deslizante: enquanto o dispositivo estiver ativo, a sessao nao expira.
+  if (remMs < 25 * 24 * 3600 * 1000) {
+    upd.expires_at = new Date(nowMs + 30 * 24 * 3600 * 1000).toISOString();
+  }
+  await db.from('device_sessions').update(upd).eq('id', session.id);
   return { device, session } as const;
 }
 

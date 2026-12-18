@@ -17,22 +17,30 @@ export function extractFolderId(raw: unknown) {
   return s;
 }
 
-async function refreshAccessToken(refreshToken: string) {
-  const res = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      client_id: Deno.env.get('GOOGLE_CLIENT_ID') || '',
-      client_secret: Deno.env.get('GOOGLE_CLIENT_SECRET') || '',
-      refresh_token: refreshToken,
-      grant_type: 'refresh_token',
-    }),
-  });
-  if (!res.ok) return null;
-  return await res.json();
+async function refreshAccessToken(refreshToken: string): Promise<{ ok: boolean; data?: any; invalid?: boolean }> {
+  try {
+    const res = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: Deno.env.get('GOOGLE_CLIENT_ID') || '',
+        client_secret: Deno.env.get('GOOGLE_CLIENT_SECRET') || '',
+        refresh_token: refreshToken,
+        grant_type: 'refresh_token',
+      }),
+    });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const invalid = res.status === 400 || res.status === 401 || j?.error === 'invalid_grant';
+      return { ok: false, invalid };
+    }
+    return { ok: true, data: j };
+  } catch (_) {
+    return { ok: false, invalid: false };
+  }
 }
 
-export async function getDriveAuth(deviceId: string, clientId = 'default') {
+export async function getDriveAuth(deviceId: string, clientId = 'default', forceRefresh = false) {
   const cid = cleanClientId(clientId);
   const { data: conn } = await db
     .from('drive_connections')
@@ -46,15 +54,37 @@ export async function getDriveAuth(deviceId: string, clientId = 'default') {
   }
 
   let access = conn.access_token || '';
-  if ((!access || new Date(conn.access_expires_at || 0).getTime() < Date.now() + 60_000) && conn.refresh_token) {
-    const t = await refreshAccessToken(conn.refresh_token);
-    if (t?.access_token) {
-      access = t.access_token;
-      await db.from('drive_connections').update({
-        access_token: access,
-        access_expires_at: new Date(Date.now() + Number(t.expires_in || 3600) * 1000).toISOString(),
-        updated_at: new Date().toISOString(),
-      }).eq('device_id', deviceId).eq('client_id', cid);
+  const expMs = new Date(conn.access_expires_at || 0).getTime();
+  // Renova preventivamente 5 min antes de vencer para a sessao do usuario nunca cair enquanto o login estiver ativo.
+  const needsRefresh = forceRefresh || !access || !Number.isFinite(expMs) || expMs < Date.now() + 5 * 60_000;
+
+  if (needsRefresh) {
+    if (conn.refresh_token) {
+      const r = await refreshAccessToken(conn.refresh_token);
+      if (r.ok && r.data?.access_token) {
+        access = r.data.access_token;
+        const newExp = new Date(Date.now() + Number(r.data.expires_in || 3600) * 1000).toISOString();
+        const upd: Record<string, unknown> = {
+          access_token: access,
+          access_expires_at: newExp,
+          updated_at: new Date().toISOString(),
+        };
+        if (r.data.refresh_token) upd.refresh_token = r.data.refresh_token;
+        await db.from('drive_connections').update(upd).eq('device_id', deviceId).eq('client_id', cid);
+        conn.access_token = access;
+        conn.access_expires_at = newExp;
+      } else if (r.invalid) {
+        // O usuario encerrou/revogou o login na conta Google: marca desconectado.
+        await db.from('drive_connections').update({
+          access_token: '',
+          updated_at: new Date().toISOString(),
+        }).eq('device_id', deviceId).eq('client_id', cid);
+        return null;
+      } else if (!access || expMs <= Date.now()) {
+        return null;
+      }
+    } else if (!access || expMs <= Date.now()) {
+      return null;
     }
   }
   if (!access) return null;

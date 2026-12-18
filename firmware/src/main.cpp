@@ -178,19 +178,37 @@ String deviceUid() {
   return String("esp32-") + mac;
 }
 
+bool deviceAuth(bool force = false);   // declaracao antecipada (usada no retry 401)
+static bool authRetryBusy = false;
+
 bool sbRequest(const char* method, const String& path, const String& body, String& out, int& code) {
-  WiFiClientSecure client;
-  client.setCACert(SUPABASE_ROOT_CA);
-  client.setTimeout(65);
-  HTTPClient http;
-  http.setTimeout(65000);
-  if (!http.begin(client, String(SB_FUNCTIONS_URL) + path)) return false;
-  http.addHeader("Content-Type", "application/json");
-  http.addHeader("apikey", SB_ANON_KEY);
-  if (deviceToken.length()) http.addHeader("Authorization", String("Bearer ") + deviceToken);
-  code = (strcmp(method, "GET") == 0) ? http.GET() : http.POST(body);
-  if (code > 0) out = http.getString();
-  http.end();
+  code = 0;
+  for (int attempt = 0; attempt < 2; attempt++) {
+    WiFiClientSecure client;
+    client.setCACert(SUPABASE_ROOT_CA);
+    client.setTimeout(65);
+    HTTPClient http;
+    http.setTimeout(65000);
+    if (!http.begin(client, String(SB_FUNCTIONS_URL) + path)) return false;
+    http.addHeader("Content-Type", "application/json");
+    http.addHeader("apikey", SB_ANON_KEY);
+    if (deviceToken.length()) http.addHeader("Authorization", String("Bearer ") + deviceToken);
+    code = (strcmp(method, "GET") == 0) ? http.GET() : http.POST(body);
+    if (code > 0) out = http.getString();
+    http.end();
+    // Sessao do dispositivo vence (30 dias): renova sozinho e repete a chamada,
+    // para o Drive nunca "expirar" do ponto de vista do usuario.
+    if (code == 401 && attempt == 0 && !authRetryBusy) {
+      Serial.println("[AUTH] sessao do dispositivo expirada; renovando token...");
+      authRetryBusy = true;
+      deviceToken = "";
+      bool ok = deviceAuth(true);
+      authRetryBusy = false;
+      if (!ok) return false;
+      continue;
+    }
+    return code > 0;
+  }
   return code > 0;
 }
 
@@ -222,7 +240,7 @@ void saveSelectedModel(const String& model) {
   }
 }
 
-bool deviceAuth(bool force = false) {
+bool deviceAuth(bool force) {
   if (!force && deviceToken.length()) return true;
   JsonDocument req;
   req["device_uid"] = deviceUid();

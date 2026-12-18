@@ -11,16 +11,30 @@ function fmtBytes(n: number) {
 }
 
 async function buildStatus(deviceId: string, adminEmail: string, clientId: string, withConfig = false) {
-  const drv = await getDriveAuth(deviceId, clientId);
+  const cid = cleanClientId(clientId);
+  let drv = await getDriveAuth(deviceId, cid);
   if (!drv) {
-    return { ok: true, client_id: clientId, connected: false, is_admin: false, account: '', folder: '', quota: '' };
+    return { ok: true, client_id: cid, connected: false, is_admin: false, account: '', folder: '', quota: '' };
   }
 
   let quota = '';
   try {
-    const r = await fetch('https://www.googleapis.com/drive/v3/about?fields=storageQuota', {
+    let r = await fetch('https://www.googleapis.com/drive/v3/about?fields=storageQuota', {
       headers: { Authorization: `Bearer ${drv.access}` },
     });
+    if (r.status === 401) {
+      // Token invalidado antes do prazo: forca renovacao via refresh_token enquanto o login do usuario estiver ativo.
+      drv = await getDriveAuth(deviceId, cid, true);
+      if (!drv) {
+        return { ok: true, client_id: cid, connected: false, is_admin: false, account: '', folder: '', quota: '' };
+      }
+      r = await fetch('https://www.googleapis.com/drive/v3/about?fields=storageQuota', {
+        headers: { Authorization: `Bearer ${drv.access}` },
+      });
+      if (r.status === 401) {
+        return { ok: true, client_id: cid, connected: false, is_admin: false, account: '', folder: '', quota: '' };
+      }
+    }
     if (r.ok) {
       const j = await r.json();
       const used = Number(j?.storageQuota?.usageInDrive || j?.storageQuota?.usage || 0);
@@ -32,10 +46,16 @@ async function buildStatus(deviceId: string, adminEmail: string, clientId: strin
   let folder = drv.conn.root_folder_id || drv.conn.folder_id || '';
   let cfgFolderId = drv.conn.config_folder_id || '';
   if (!folder || !cfgFolderId) {
-    const discovered = await discoverExistingDriveFolder(deviceId, clientId);
+    const discovered = await discoverExistingDriveFolder(deviceId, cid);
     if (discovered) {
       folder = discovered.root_folder_id;
       cfgFolderId = discovered.config_folder_id;
+    } else {
+      const ens = await ensureDriveStructure(deviceId, cid);
+      if (ens.ok) {
+        folder = ens.folder_id;
+        cfgFolderId = ens.config_folder_id;
+      }
     }
   }
   let config: unknown = null;
@@ -49,7 +69,7 @@ async function buildStatus(deviceId: string, adminEmail: string, clientId: strin
 
   return {
     ok: true,
-    client_id: clientId,
+    client_id: cid,
     connected: true,
     is_admin: isAdmin,
     account: drv.conn.account_email || '',

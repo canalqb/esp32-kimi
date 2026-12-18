@@ -355,10 +355,9 @@ body:not(.is-admin) .admin-only{display:none!important}
 
 <main>
   <header>
-    <button class="burger" onclick="sideToggle()" title="Mostrar/ocultar menu">&#9776;</button>
+    <button class="burger" onclick="sideToggle()" data-tip="Mostrar ou ocultar menu">&#9776;</button>
     <div><h1>Agente</h1><div class="sub">conversa com a IA configurada no servidor</div></div>
     <div class="spacer"></div>
-    <button class="tool ic" type="button" id="splitBtn" onclick="toggleCanvas()" data-tip="Tela dividida (preview / c&oacute;digo)" style="display:none">&#9707;</button>
   </header>
 
   <div class="banner" id="drvBanner">
@@ -380,9 +379,9 @@ body:not(.is-admin) .admin-only{display:none!important}
           <button type="button" id="cvtCode" onclick="setCanvasTab('code')">C&oacute;digo</button>
           <button type="button" id="cvtBoth" onclick="setCanvasTab('both')">Dividido</button>
         </div>
-        <button class="cb" type="button" onclick="copyCanvas()">Copiar</button>
-        <button class="cb" type="button" onclick="downloadCanvas()">&#11015; Baixar</button>
-        <button class="cb" type="button" onclick="closeCanvas()">&times;</button>
+        <button class="cb" type="button" onclick="copyCanvas()" data-tip="Copiar conte&uacute;do">&#128203;</button>
+        <button class="cb" type="button" onclick="downloadCanvas()" data-tip="Baixar arquivo">&#11015;</button>
+        <button class="cb" type="button" onclick="closeCanvas()" data-tip="Fechar Tela dividida">&times;</button>
       </div>
       <div class="cvbody" id="cvBody">
         <div class="cvpane pviz on" id="cvPrev"></div>
@@ -946,12 +945,16 @@ body:not(.is-admin) .admin-only{display:none!important}
 <div class="toast" id="toast"></div>
 <script>
 function $(id){return document.getElementById(id)}
+function ckGet(n){try{const m=document.cookie.match(new RegExp('(?:^|; )'+n+'=([^;]*)'));return m?decodeURIComponent(m[1]):''}catch(e){return ''}}
+function ckSet(n,v){try{const sec=location.protocol==='https:'?'; Secure':'';const dom=/\.canalqb\.com\.br$/i.test(location.hostname)?'; Domain=.canalqb.com.br':'';document.cookie=n+'='+encodeURIComponent(v)+'; Max-Age=34560000; Path=/; SameSite=Lax'+dom+sec}catch(e){}}
 function getCid(){
+  // Identidade do computador: cookie (sobrevive a limpeza de localStorage) + localStorage.
   try{
-    let c=localStorage.getItem('qb_cid');
-    if(!c){c='pc-'+Math.random().toString(36).slice(2,10)+Date.now().toString(36);localStorage.setItem('qb_cid',c)}
+    let c=ckGet('qb_cid')||localStorage.getItem('qb_cid');
+    if(!c){c='pc-'+Math.random().toString(36).slice(2,10)+Date.now().toString(36)}
+    localStorage.setItem('qb_cid',c);ckSet('qb_cid',c);
     return c;
-  }catch(e){return 'pc-anon'}
+  }catch(e){return ckGet('qb_cid')||'pc-anon'}
 }
 const CID=getCid();
 let st={},drv={},prefs={},toks=[],provs=[],sessions=[],projects=[],netData={consent:false,devices:[],bluetooth:{pin:'1234',devices:[]}},netScanning=false,curSessId=null,curSessTitle='',curProjId=null,curProjName='',busy=false,modelDirty=false,gateOpen=true,oauthWin=null,oauthWatch=null;
@@ -1104,23 +1107,60 @@ async function startOAuth(){
   }
   $('gAuthBtn').disabled=false;
 }
+let lastDriveCheckAt=0;
 async function checkGate(){
+  ckSet('qb_cid',CID);
+  const body=JSON.stringify({action:'check',client_id:CID,with_config:true});
   try{
-    const r=await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'check',client_id:CID,with_config:true})});
-    const j=await r.json();
+    let r=await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body});
+    if(r.status===502||r.status===504){
+      await new Promise(res=>setTimeout(res,1200));
+      r=await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body});
+    }
+    const j=await safeJson(r);
+    lastDriveCheckAt=Date.now();
     if(j.ok){
       drv=j;
       saveLocalDrive(drv);
       if(j.config&&typeof j.config==='object'){fillPrefs(j.config);saveLocalPrefs(j.config);}
       renderGate();
       if(drv.connected&&drv.folder){
-    loadLocalTree();
-    enterAgent();
+        loadLocalTree();
+        enterAgent();
+      }else if(drv.connected&&!drv.folder&&!window._autoFolder){
+        window._autoFolder=true;
+        await saveGateFolder();
+        if(!(drv.connected&&drv.folder)){gateOpen=true;$('gate').classList.remove('hide');showGateForm();}
+      }else{
+        gateOpen=true;$('gate').classList.remove('hide');showGateForm();
+      }
+    }else if(!drv.connected){
+      drv={connected:false,error:j.error||'falha ao consultar Drive'};renderGate();showGateForm();
+    }
+  }catch(e){
+    if(!drv.connected){drv={connected:false,error:'Falha ao verificar Drive: '+e};renderGate();showGateForm();}
   }
-      else if(drv.connected&&!drv.folder&&!window._autoFolder){window._autoFolder=true;saveGateFolder();}
-      else{gateOpen=true;$('gate').classList.remove('hide');showGateForm();}
-    }else if(!drv.connected){drv={connected:false,error:j.error||'falha ao consultar Drive'};renderGate();showGateForm();}
-  }catch(e){if(!drv.connected){drv={connected:false,error:'Falha ao verificar Drive: '+e};renderGate();showGateForm();}}
+}
+async function keepDriveAlive(){
+  if(gateOpen||busy||!drv.connected)return;
+  ckSet('qb_cid',CID);
+  try{
+    const r=await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'check',client_id:CID,with_config:false})});
+    if(!r.ok)return;
+    const j=await safeJson(r);
+    lastDriveCheckAt=Date.now();
+    if(j.ok){
+      if(j.connected){
+        drv=Object.assign({},drv,j,{folder:j.folder||drv.folder});
+        saveLocalDrive(drv);
+      }else{
+        // Somente desconecta se o usuario realmente encerrou/revogou o login na conta Google.
+        drv={connected:false,account:'',folder:'',quota:''};
+        saveLocalDrive(drv);
+        openGate();
+      }
+    }
+  }catch(e){}
 }
 async function saveGateFolder(){
   const v=$('gFolder').value.trim();
@@ -1320,7 +1360,7 @@ function renderMarkdownOnly(raw,msgArts){
         const aid=_arts.length;
         _arts.push({filename:'tabela_'+tblIdx+'.csv',lang:'csv',content:csv,mime:'text/csv;charset=utf-8',kind:'code'});
         msgArts.push(aid);
-        csvHtml='<div style="padding:5px 8px;background:var(--bg);border-top:1px solid var(--line);text-align:right"><button type="button" class="cb" style="border:1px solid var(--line);background:var(--card);color:var(--txt);border-radius:7px;padding:3px 8px;font-size:11px;cursor:pointer" onclick="dlArt('+aid+')">&#11015; Baixar CSV</button></div>';
+        csvHtml='<div style="padding:5px 8px;background:var(--bg);border-top:1px solid var(--line);text-align:right"><button type="button" class="cb" style="border:1px solid var(--line);background:var(--card);color:var(--txt);border-radius:7px;padding:4px 8px;font-size:12px;cursor:pointer" onclick="dlArt('+aid+')" data-tip="Baixar tabela CSV (tabela_'+tblIdx+'.csv)">&#11015;</button></div>';
       }
       out+='<div class="twrap"><table><thead><tr>'+hdr.map(c=>'<th>'+fmtInline(c)+'</th>').join('')+'</tr></thead><tbody>'
         +rows.map(r=>'<tr>'+r.map(c=>'<td>'+fmtInline(c)+'</td>').join('')+'</tr>').join('')+'</tbody></table>'+csvHtml+'</div>';
@@ -1365,7 +1405,7 @@ function renderRich(text){
       if(ch){
         _arts.push({filename:fn.endsWith('.svg')?fn:fn.replace(/\.[^.]+$/,'')+'.svg',lang:'chart',content:body,dlContent:ch.svg,svg:ch.svg,mime:'image/svg+xml;charset=utf-8',kind:'chart'});
         msgArts.push(aid);
-        html='<div class="rchart"><div class="ctit"><span>&#128202; '+esc(ch.title||'Gr\u00e1fico')+'</span><span style="display:flex;gap:6px"><button type="button" class="cb" style="border:1px solid var(--line);background:var(--bg);color:var(--txt);border-radius:7px;padding:3px 8px;font-size:11px;cursor:pointer" onclick="openCanvas('+aid+',\'prev\')">&#9707; Tela dividida</button><button type="button" class="cb" style="border:1px solid var(--line);background:var(--bg);color:var(--txt);border-radius:7px;padding:3px 8px;font-size:11px;cursor:pointer" onclick="dlArt('+aid+')">&#11015; Baixar SVG</button></span></div>'+ch.svg+'</div>';
+        html='<div class="rchart"><div class="ctit"><span>&#128202; '+esc(ch.title||'Gr\u00e1fico')+'</span><span style="display:flex;gap:6px"><button type="button" class="cb" style="border:1px solid var(--line);background:var(--bg);color:var(--txt);border-radius:7px;padding:4px 8px;font-size:12px;cursor:pointer" onclick="openCanvas('+aid+',\'prev\')" data-tip="Abrir gr\u00e1fico na Tela dividida">&#9707;</button><button type="button" class="cb" style="border:1px solid var(--line);background:var(--bg);color:var(--txt);border-radius:7px;padding:4px 8px;font-size:12px;cursor:pointer" onclick="dlArt('+aid+')" data-tip="Baixar gr\u00e1fico SVG">&#11015;</button></span></div>'+ch.svg+'</div>';
       }
     }
     if(!html){
@@ -1380,9 +1420,9 @@ function renderRich(text){
         prevHtml='<div class="rprev"><iframe class="rframe" sandbox="" style="height:240px" srcdoc="'+esc(svgDoc)+'"></iframe></div>';
       }
       html='<div class="cblk"><div class="chd"><span class="clng">'+esc(lang||'c\u00f3digo')+'</span><span class="cfn">'+esc(fn)+'</span>'
-        +'<button type="button" onclick="copyArt('+aid+')">Copiar</button>'
-        +'<button type="button" onclick="dlArt('+aid+')">&#11015; Baixar</button>'
-        +'<button type="button" class="pri" onclick="openCanvas('+aid+',\''+(kind==='code'?'code':'both')+'\')">&#9707; Tela dividida</button>'
+        +'<button type="button" onclick="copyArt('+aid+')" data-tip="Copiar '+esc(fn)+'">&#128203;</button>'
+        +'<button type="button" onclick="dlArt('+aid+')" data-tip="Baixar '+esc(fn)+'">&#11015;</button>'
+        +'<button type="button" class="pri" onclick="openCanvas('+aid+',\''+(kind==='code'?'code':'both')+'\')" data-tip="Abrir '+esc(fn)+' na Tela dividida">&#9707;</button>'
         +'</div><pre>'+esc(body)+'</pre>'+prevHtml+'</div>';
     }
     const idx=blocks.length;blocks.push(html);
@@ -1392,17 +1432,18 @@ function renderRich(text){
   rendered=rendered.replace(/@@BLK(\d+)@@/g,(_,n)=>blocks[Number(n)]||'');
   const mdId=_arts.length;
   _arts.push({filename:'resposta_'+(mdId+1)+'.md',lang:'markdown',content:String(text||''),mime:'text/markdown;charset=utf-8',kind:'md'});
+  const hasVis=msgArts.length>0||/!\[|<table|<pre/.test(rendered);
   let bar='<div class="mbar">';
   msgArts.forEach(aid=>{
     const a=_arts[aid];
-    bar+='<button type="button" class="dl" onclick="dlArt('+aid+')">&#11015; '+esc(a.filename)+'</button>';
+    bar+='<button type="button" class="dl" onclick="dlArt('+aid+')" data-tip="Baixar '+esc(a.filename)+'">&#128190;</button>';
   });
-  bar+='<button type="button" onclick="copyArt('+mdId+')">Copiar</button>';
-  bar+='<button type="button" onclick="dlArt('+mdId+')">&#11015; .md</button>';
-  bar+='<button type="button" onclick="speakText(_arts['+mdId+'].content)">&#128266; Ouvir</button>';
-  bar+='<button type="button" onclick="openCanvas('+(msgArts.length?msgArts[0]:mdId)+')">&#9707; Tela dividida</button>';
+  bar+='<button type="button" onclick="copyArt('+mdId+')" data-tip="Copiar resposta">&#128203;</button>';
+  bar+='<button type="button" onclick="dlArt('+mdId+')" data-tip="Baixar resposta (.md)">&#11015;</button>';
+  bar+='<button type="button" onclick="speakText(_arts['+mdId+'].content)" data-tip="Ouvir resposta em voz HD">&#128266;</button>';
+  if(hasVis)bar+='<button type="button" onclick="openCanvas('+(msgArts.length?msgArts[0]:mdId)+')" data-tip="Abrir na Tela dividida (Preview / C\u00f3digo)">&#9707;</button>';
   bar+='</div>';
-  return{html:'<div class="rt">'+rendered+'</div>'+bar,hasVisual:msgArts.length>0||/!\[|<table|<pre/.test(rendered)};
+  return{html:'<div class="rt">'+rendered+'</div>'+bar,hasVisual:hasVis};
 }
 function add(cls,text){
   const d=document.createElement('div');
@@ -2529,6 +2570,78 @@ async function inspectDevice(ip){
   }catch(e){t.remove();add('err','Falha na auditoria de '+ip+': '+e)}
   busy=false;$('btn').disabled=false;loadStatus();
 }
+let lastWifiDiag=null;
+function openWifiDiag(){
+  openPanel('pWifiDiag');
+  if(!lastWifiDiag)runWifiDiag(false);
+}
+async function runWifiDiag(force){
+  const box=$('wifiDiagBody');if(!box)return;
+  box.innerHTML='<p class="hint"><span class="spin"></span>Medindo canais 1 a 13 (2,4 GHz), pot\u00eancia (RSSI), criptografia (WPA2/WPA3) e APs vizinhos...</p>';
+  try{
+    const r=await qFetch('/api/wifi/diag?refresh='+(force?'1':'0'));
+    const j=await safeJson(r);
+    if(!j.ok){
+      box.innerHTML='<div class="pcard"><b>Falha no diagn\u00f3stico</b><span>'+esc(j.error||'erro ao escanear')+'</span></div>';
+      return;
+    }
+    lastWifiDiag=j;
+    const own=j.own||{},cnt=j.counts||{},loads=Array.isArray(j.channel_load)?j.channel_load:[],aps=Array.isArray(j.aps)?j.aps:[],al=Array.isArray(j.alerts)?j.alerts:[];
+    const maxSc=Math.max(1,...loads.map(x=>Number(x.score||0)));
+    let h='<div class="grp" style="margin-bottom:10px">';
+    h+='<div class="frow"><div class="fl"><b>Sua rede: '+esc(own.ssid||st.ssid||'-')+'</b><span>BSSID '+esc(own.bssid||'-')+' | Canal '+(own.channel||'-')+' | Criptografia <b>'+esc(own.enc||'-')+'</b> | ~'+(own.distance_m||1)+' m</span></div><div class="fc"><b>'+(own.rssi||0)+' dBm ('+(own.quality||0)+'% - '+esc(own.quality_label||'')+')</b></div></div>';
+    h+='<div class="frow"><div class="fl"><b>Nota de sa\u00fade &amp; seguran\u00e7a Wi-Fi</b><span>'+esc(j.recommended_reason||'')+'</span></div><div class="fc"><b>'+(j.score!==undefined?j.score:100)+'/100 | Canal ideal: '+(j.recommended_channel||'-')+'</b></div></div>';
+    h+='<div class="frow"><div class="fl"><b>Ambiente 2,4 GHz ('+(j.aps_total||aps.length)+' redes detectadas)</b><span>WPA3: '+(cnt.wpa3||0)+' | WPA2: '+(cnt.wpa2||0)+' | Abertas: '+(cnt.open||0)+' | Ocultas: '+(cnt.hidden||0)+'</span></div><div class="fc"><span class="sub">'+(j.scan_ms||0)+' ms</span></div></div>';
+    h+='</div>';
+    if(al.length){
+      al.forEach(a=>{
+        const col=a.level==='ALTO'?'#dc2626':(a.level==='MEDIO'?'#d97706':'#2563eb');
+        h+='<div class="pcard" style="border-left:3px solid '+col+'"><b>['+esc(a.level||'INFO')+']</b><span>'+esc(a.text||'')+'</span></div>';
+      });
+    }
+    if(loads.length){
+      h+='<div class="pcard"><b>Ocupa\u00e7\u00e3o por canal (1 a 13)</b><div style="display:grid;grid-template-columns:repeat(13,1fr);gap:4px;align-items:end;height:78px;margin-top:8px">';
+      loads.forEach(c=>{
+        const pct=Math.max(8,Math.round((Number(c.score||0)/maxSc)*100));
+        const bg=c.own?'var(--ac)':(c.recommended?'var(--ac2)':'var(--mut)');
+        const tip='Canal '+c.ch+': '+c.aps+' AP(s), carga '+c.score+(c.own?' (atual)':'')+(c.recommended?' (recomendado)':'');
+        h+='<div data-tip="'+esc(tip)+'" style="display:flex;flex-direction:column;align-items:center;gap:3px;height:100%;justify-content:flex-end"><div style="width:100%;height:'+pct+'%;background:'+bg+';border-radius:4px 4px 0 0;opacity:'+(c.own||c.recommended?'1':'.55')+'"></div><span style="font-size:10px;font-weight:'+(c.own||c.recommended?'700':'400')+'">'+c.ch+'</span></div>';
+      });
+      h+='</div></div>';
+    }
+    if(aps.length){
+      h+='<div class="twrap" style="max-height:220px;overflow:auto"><table><thead><tr><th>SSID</th><th>Canal</th><th>Sinal</th><th>Seguran\u00e7a</th><th>BSSID</th></tr></thead><tbody>';
+      aps.forEach(a=>{
+        h+='<tr'+(a.own?' style="font-weight:700"':'')+'><td>'+esc(a.ssid)+(a.own?' (sua rede)':'')+'</td><td>'+a.ch+'</td><td>'+a.rssi+' dBm ('+a.quality+'%)</td><td>'+esc(a.enc)+'</td><td style="font-family:monospace;font-size:11px">'+esc(a.bssid)+'</td></tr>';
+      });
+      h+='</tbody></table></div>';
+    }
+    box.innerHTML=h;
+  }catch(e){
+    box.innerHTML='<div class="pcard"><b>Erro</b><span>'+esc(String(e))+'</span></div>';
+  }
+}
+async function analyzeWifiWithAI(){
+  if(busy){toast('Aguarde a resposta atual terminar');return}
+  if(!lastWifiDiag){await runWifiDiag(false);if(!lastWifiDiag)return;}
+  closeModal();
+  const prompt='Elabore um RELAT\u00d3RIO DEFENSIVO DE DIAGN\u00d3STICO E HARDENING WI-FI (seguindo Master Rules 9.6 em portugu\u00eas UTF-8 impec\u00e1vel) com base na medi\u00e7\u00e3o real 2,4 GHz feita agora pelo ESP32-S3:\n1. Avalia\u00e7\u00e3o da rede atual (pot\u00eancia RSSI, qualidade, dist\u00e2ncia estimada, criptografia atual vs WPA2/WPA3).\n2. An\u00e1lise de interfer\u00eancia e sobreposi\u00e7\u00e3o de canais 1-13 com os APs vizinhos e qual canal exato configurar no roteador.\n3. Recomenda\u00e7\u00f5es pr\u00e1ticas de seguran\u00e7a e desempenho para o roteador do usu\u00e1rio (WPA3/PMF, desativar WPS, largura 20 MHz em 2,4 GHz, isolamento de visitantes, DNS seguro).\nDados reais medidos:\n'+JSON.stringify(lastWifiDiag);
+  add('user','Diagn\u00f3stico Wi-Fi da minha rede ('+(lastWifiDiag.own&&lastWifiDiag.own.ssid||'2,4 GHz')+')');
+  const t=add('bot typing','Analisando espectro Wi-Fi, canais e seguran\u00e7a da sua rede...');
+  busy=true;$('btn').disabled=true;
+  try{
+    const payload=JSON.stringify({message:prompt,model:prefs.selected_model||st.selected_model||'',client_id:CID,system_prompt:buildClientPrompt()});
+    let r=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:payload});
+    if(r.status===502||r.status===504){await new Promise(res=>setTimeout(res,1200));r=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:payload});}
+    const j=await safeJson(r);t.remove();
+    if(j.ok){
+      lastBotReply=j.reply||'';
+      add('bot',lastBotReply);
+      saveTurnToSession('Diagn\u00f3stico Wi-Fi',lastBotReply,j.model||'');
+    }else add('err','Erro: '+(j.error||'falha ao consultar IA'));
+  }catch(e){t.remove();add('err','Falha: '+e)}
+  busy=false;$('btn').disabled=false;loadStatus();
+}
 function btList(){
   if(!netData.bluetooth)netData.bluetooth={pin:'1234',devices:[]};
   if(!Array.isArray(netData.bluetooth.devices))netData.bluetooth.devices=[];
@@ -2919,17 +3032,21 @@ window.addEventListener('message',function(ev){
   else gMsg('gAuthMsg','Autoriza\u00e7\u00e3o n\u00e3o conclu\u00edda: '+(d.err||'cancelado'),false);
 });
 async function boot(){
-  const cachedPrefs=loadLocalPrefs();
-  if(cachedPrefs)fillPrefs(cachedPrefs);
-  initAdSense();
-  initTips();
-  renderSessions();renderProjects();renderNetwork();renderBluetooth();
-  syncToolbar();
-  // Primeira coisa ao abrir o link: garantir o Google Drive conectado e ativo.
+  try{
+    const cachedPrefs=loadLocalPrefs();
+    if(cachedPrefs)fillPrefs(cachedPrefs);
+    initAdSense();
+    initTips();
+    renderSessions();renderProjects();renderNetwork();renderBluetooth();
+    syncToolbar();
+  }catch(e){console.error('[boot-ui]',e)}
+  // Primeira coisa ao abrir o link: garantir o Google Drive conectado e ativo no login do usuario.
   gateOpen=true;
   $('gate').classList.remove('hide');
-  await loadStatus();
+  const safety=setTimeout(()=>{if(gateOpen&&!(drv.connected&&drv.folder))showGateForm()},6500);
+  loadStatus();
   await checkGate();
+  clearTimeout(safety);
   if(!(drv.connected&&drv.folder)){
     showGateForm();
     if(!drv.connected)gMsg('gAuthMsg','O Google Drive precisa estar conectado para usar o agente. Clique em "Conectar Google Drive" e autorize a sua conta.',false);
@@ -2946,6 +3063,11 @@ function startGateWatch(){
 }
 boot();
 setInterval(()=>{if(!busy&&!gateOpen&&!document.hidden)loadStatus()},12000);
+// Mantem a conexao do Google Drive renovada enquanto o login do usuario estiver ativo (evita expiracao).
+setInterval(()=>{keepDriveAlive()},600000);
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden&&!gateOpen&&drv.connected&&(Date.now()-lastDriveCheckAt)>180000)keepDriveAlive();
+});
 </script>
 </body>
 </html>

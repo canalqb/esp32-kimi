@@ -1,5 +1,5 @@
 import { db, log } from '../_shared/util.ts';
-import { discoverExistingDriveFolder } from '../_shared/drive.ts';
+import { discoverExistingDriveFolder, ensureDriveStructure } from '../_shared/drive.ts';
 
 function msg(title: string, lines: string[], status = 200) {
   const text = `${title}\n\n${lines.join('\n')}\n`;
@@ -92,7 +92,21 @@ Deno.serve(async (req) => {
     access_expires_at: expiresAt,
     updated_at: new Date().toISOString(),
   };
-  if (tok.refresh_token) payload.refresh_token = tok.refresh_token;
+  if (tok.refresh_token) {
+    payload.refresh_token = tok.refresh_token;
+  } else if (email) {
+    // Se o Google nao reenviou refresh_token (mesma conta ja autorizada), preserva o refresh_token ativo dessa conta.
+    const { data: prev } = await db
+      .from('drive_connections')
+      .select('refresh_token')
+      .eq('device_id', st.device_id)
+      .eq('account_email', email)
+      .not('refresh_token', 'is', null)
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (prev?.refresh_token) payload.refresh_token = prev.refresh_token;
+  }
 
   await db.from('drive_connections').upsert(payload, { onConflict: 'device_id,client_id' });
   // Primeiro e-mail Google conectado neste ESP32 torna-se o administrador
@@ -102,7 +116,11 @@ Deno.serve(async (req) => {
       await db.from('devices').update({ admin_email: email }).eq('id', st.device_id);
     }
   }
-  const found = await discoverExistingDriveFolder(st.device_id, cid);
+  let found = await discoverExistingDriveFolder(st.device_id, cid);
+  if (!found?.root_folder_id) {
+    const ens = await ensureDriveStructure(st.device_id, cid);
+    if (ens.ok) found = { root_folder_id: ens.folder_id, config_folder_id: ens.config_folder_id };
+  }
   await log(st.device_id, 'info', 'Google Drive autorizado', {
     email,
     client_id: cid,
