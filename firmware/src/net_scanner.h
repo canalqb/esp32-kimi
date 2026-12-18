@@ -551,7 +551,7 @@ inline String netDiscoverChunkJson(int startHost, int endHost, const String& sub
   if (subnetReq.length()) {
     uint8_t rb0, rb1, rb2;
     if (!netParseSubnetPrefix(subnetReq, rb0, rb1, rb2)) {
-      return "{\"ok\":false,\"error\":\"sub-rede invalida (use faixa privada RFC1918, ex: 192.168.1)\"}";
+      return "{\"ok\":false,\"error\":\"sub-rede inválida (use faixa privada RFC1918, ex.: 192.168.1)\"}";
     }
     b0 = rb0; b1 = rb1; b2 = rb2;
     isLocalSubnet = (b0 == myIp[0] && b1 == myIp[1] && b2 == myIp[2]);
@@ -627,7 +627,7 @@ inline String netInspectHostJson(const String& ipStr, const String& snmpComm, co
                                  int rangeStart = 0, int rangeEnd = 0) {
   IPAddress ip;
   if (!ip.fromString(ipStr) || !netIsPrivateIp(ip)) {
-    return "{\"ok\":false,\"error\":\"IP invalido ou fora da rede local privada\"}";
+    return "{\"ok\":false,\"error\":\"IP inválido ou fora da rede local privada\"}";
   }
 
   static const uint16_t PORTS[54] = {
@@ -760,16 +760,16 @@ inline String netInspectHostJson(const String& ipStr, const String& snmpComm, co
     if (p == 631 || p == 9100) hasPrint = true;
 
     if (p == 23) alerts.add("ALTO: Telnet (TCP 23) aberto sem criptografia");
-    if (p == 21) alerts.add("MEDIO: FTP (TCP 21) transmite credenciais em texto claro");
-    if (p == 445 || p == 139) alerts.add("MEDIO: Compartilhamento SMB/NetBIOS (TCP " + String(p) + ") exposto na LAN");
-    if (p == 3389) alerts.add("MEDIO: RDP (TCP 3389) aberto; verifique NLA e atualizacoes do Windows");
+    if (p == 21) alerts.add("MÉDIO: FTP (TCP 21) transmite credenciais em texto claro");
+    if (p == 445 || p == 139) alerts.add("MÉDIO: Compartilhamento SMB/NetBIOS (TCP " + String(p) + ") exposto na LAN");
+    if (p == 3389) alerts.add("MÉDIO: RDP (TCP 3389) aberto; verifique NLA e atualizações do Windows");
     if (p == 5900) alerts.add("ALTO: VNC (TCP 5900) exposto; verifique senha forte e tunelamento");
-    if (p == 1883) alerts.add("MEDIO: MQTT (TCP 1883) sem criptografia TLS");
+    if (p == 1883) alerts.add("MÉDIO: MQTT (TCP 1883) sem criptografia TLS");
     if (p == 6379 || p == 27017) alerts.add("ALTO: Banco NoSQL (TCP " + String(p) + ") exposto na rede");
-    if (p == 3306 || p == 5432 || p == 1433) alerts.add("MEDIO: Banco SQL (TCP " + String(p) + ") acessivel na rede");
-    if (p == 4444) alerts.add("ALTO: Porta 4444 aberta (comum em servicos dev ou backdoors)");
-    if (p == 6881 || p == 6882 || p == 6889 || p == 51413 || p == 9091) alerts.add("MEDIO: Porta P2P/Torrent (TCP " + String(p) + " - " + String(PNAMES[i]) + ") ativa");
-    if (p == 8291) alerts.add("INFO: MikroTik Winbox (TCP 8291) ativo; mantenha RouterOS atualizado");
+    if (p == 3306 || p == 5432 || p == 1433) alerts.add("MÉDIO: Banco SQL (TCP " + String(p) + ") acessível na rede");
+    if (p == 4444) alerts.add("ALTO: Porta 4444 aberta (comum em serviços de desenvolvimento ou acesso remoto não autorizado)");
+    if (p == 6881 || p == 6882 || p == 6889 || p == 51413 || p == 9091) alerts.add("MÉDIO: Porta P2P/Torrent (TCP " + String(p) + " - " + String(PNAMES[i]) + ") ativa");
+    if (p == 8291) alerts.add("INFO: MikroTik Winbox (TCP 8291) ativo; mantenha o RouterOS atualizado");
   }
 
   // Varredura opcional de faixa customizada de portas altas (>1000, ex: 6880..6920)
@@ -794,12 +794,12 @@ inline String netInspectHostJson(const String& ipStr, const String& snmpComm, co
 
   if (snmpOpen) {
     JsonObject uo = udpArr.add<JsonObject>(); uo["port"] = 161; uo["proto"] = "UDP"; uo["service"] = "SNMPv2c"; uo["banner"] = sysDescr;
-    if (comm == "public") alerts.add("MEDIO: SNMP v2c respondendo com community padrao 'public'");
+    if (comm == "public") alerts.add("MÉDIO: SNMP v2c respondendo com community padrão 'public'");
   }
   if (nbName.length()) { JsonObject uo = udpArr.add<JsonObject>(); uo["port"] = 137; uo["proto"] = "UDP"; uo["service"] = "NetBIOS-NS"; uo["banner"] = nbName; }
   if (udpDns) { JsonObject uo = udpArr.add<JsonObject>(); uo["port"] = 53; uo["proto"] = "UDP"; uo["service"] = "DNS"; }
   if (udpNtp) { JsonObject uo = udpArr.add<JsonObject>(); uo["port"] = 123; uo["proto"] = "UDP"; uo["service"] = "NTP"; }
-  if (authRequired) alerts.add("INFO: Servico HTTP retornou 401/403 (requer login e senha)");
+  if (authRequired) alerts.add("INFO: Serviço HTTP retornou 401/403 (requer login e senha)");
 
   doc["type"] = netGuessType(ip == WiFi.gatewayIP(), ip == myIp, vendor, hostname, "", sysDescr, hasSmb, hasHttp, hasRtsp, hasPrint);
 

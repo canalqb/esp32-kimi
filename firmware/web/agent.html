@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" type="image/x-icon" href="data:image/x-icon;base64,AAABAAEAEBAAAAEAIABoBAAAFgAAACgAAAAQAAAAIAAAAAEAIAAAAAAAQAQAAAAAAAAAAAAAAAAAAAAAAAD/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////8/r0//L59P/y+fP/8Pjx//L58//y+fT/8vn0//L59P/y+fT/8/r0////////////////////////////yOfP/2bGff9sx4P/csqH/77lxv+Fz5b/bsiD/2zIg/9tyIT/bciE/2TFfP/H6M3//////////////////////67duP+h2Kz/4PPk/9/y5P/v+fL/kdKf/6PZr//m9en/2e/e/9vw4P/K6dD/rt24//////////////////////+y37z/3vLj/3TKiP9mxXv/h9CX/9Pt2f+137//s+C8/3TKiP9+zZH/3/Lj/7LevP//////////////////////tuG//9bu3P9jxHr/bceB/3LJhv/O7NX/tN69/8rp0P/V7dv/7Pfu/7riw/+t3Lb//////////////////////63duP/Y7t3/q9y2/47Rnf+64sP/yejQ/7Tevv/I6M//ktOg/7jhwf/D5sv/q9u1///////////////////////H587/dcuK/8joz//P69X/w+bK/3HJhf+P053/yunR/8jpz//I6M7/gs6T/8bnzf////////////////////////////L59P/u9/D/7vfw/+/38f/x+fP/8Pjy/+738P/u9/D/7vfw//H58///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==">
-<title>Inteligencia CanalQb - Agente</title>
+<title>Intelig&ecirc;ncia CanalQb - Agente</title>
 <style>
 :root{--bg:#f2f6fc;--card:#fff;--line:#dde5f1;--txt:#16223d;--mut:#5d6e8e;--ac:#2563eb;--ac2:#0f9d76;--side:#101c34;--side2:#1b2947;--fs:14px}
 :root.dark{--bg:#0f172a;--card:#1e293b;--line:#334155;--txt:#f1f5f9;--mut:#94a3b8}
@@ -1529,28 +1529,25 @@ function collectPrefs(){
 }
 function buildClientPrompt(){
   const p=collectPrefs();
-  let s='Voce e o agente da Inteligencia CanalQb.';
-  if(p.lang==='pt-BR')s+=' Responda sempre em portugues brasileiro.';
+  let s='Voc\u00ea \u00e9 o gerente assistente oficial da Intelig\u00eancia CanalQb, operando estritamente sob a l\u00f3gica do Prompt Mestre (Master Rules 9.6).';
+  if(p.lang==='pt-BR')s+=' Responda estritamente em portugu\u00eas do Brasil (pt-BR) com acentua\u00e7\u00e3o UTF-8 impec\u00e1vel.';
   else if(p.lang==='en')s+=' Always reply in English.';
-  else if(p.lang==='es')s+=' Responde siempre en espanol.';
-  else s+=' Responda no mesmo idioma do usuario.';
-  if(p.tone==='direto')s+=' Seja claro e objetivo.';
-  else if(p.tone==='didatico')s+=' Explique de forma didatica, passo a passo.';
-  else if(p.tone==='tecnico')s+=' Use linguagem tecnica e detalhada.';
-  else if(p.tone==='amigavel')s+=' Use tom amigavel e acolhedor.';
-  if(p.emoji==='nenhum')s+=' Nao use emojis.';
-  else if(p.emoji==='pouco')s+=' Use emojis com moderacao.';
-  if(p.v_canal||p.v_dom||p.v_nicho){
-    s+=' Variaveis: ';
-    if(p.v_canal)s+='NOME_CANAL='+p.v_canal+'; ';
-    if(p.v_pag)s+='NOME_PAGINA='+p.v_pag+'; ';
-    if(p.v_dom)s+='DOMINIO='+p.v_dom+'; ';
-    if(p.v_nicho)s+='NICHO='+p.v_nicho+'; ';
-    if(p.v_yt)s+='URL_YOUTUBE='+p.v_yt+'; ';
-  }
-  if(p.instr)s+=' Instrucoes adicionais: '+p.instr;
+  else if(p.lang==='es')s+=' Responde siempre en espa\u00f1ol.';
+  else s+=' Responda no mesmo idioma do usu\u00e1rio com acentua\u00e7\u00e3o UTF-8 correta.';
+  if(p.tone==='direto')s+=' Voz direta, t\u00e9cnica, acess\u00edvel e humana.';
+  else if(p.tone==='didatico')s+=' Explique de forma did\u00e1tica, passo a passo.';
+  else if(p.tone==='tecnico')s+=' Use linguagem t\u00e9cnica, profunda e detalhada.';
+  else if(p.tone==='amigavel')s+=' Use tom amig\u00e1vel e acolhedor.';
+  if(p.emoji==='nenhum')s+=' N\u00e3o use emojis.';
+  else if(p.emoji==='pouco')s+=' Use emojis com modera\u00e7\u00e3o.';
+  s+=' Preced\u00eancia Master Rules 9.6: 1-Seguran\u00e7a e conformidade; 2-Verdade verificada (nunca simular sa\u00eddas, testes ou evid\u00eancias; sem evid\u00eancia use terceira pessoa ou condicional); 3-Profundidade e utilidade pr\u00e1tica (n\u00e3o-resumo: nunca condense informa\u00e7\u00e3o t\u00e9cnica); 4-Originalidade; 5-E-E-A-T. Sil\u00eancio de processo (n\u00e3o verbalize bastidores). Sem gatilho expl\u00edcito ({Crie um post}, {Crie um Widget}), n\u00e3o gere HTML completo.';
+  s+=' Vari\u00e1veis globais: NOME_CANAL='+(p.v_canal||'@CanalQb')+'; NOME_PAGINA='+(p.v_pag||'CanalQb')+'; DOMINIO='+(p.v_dom||'https://canalqb.com.br')+'; URL_BUSCA_INTERNA=https://www.canalqb.com.br/search?q=; CSS_PREFIXO=post_cqb_; CSS_WIDGET_PREFIXO=widg_cqb_; ASSINATURA=Feito com Master Rules Claude v9.6.';
+  if(p.v_nicho)s+=' NICHO='+p.v_nicho+';';
+  if(p.v_yt)s+=' URL_YOUTUBE='+p.v_yt+';';
+  if(p.v_extra)s+=' Extras: '+p.v_extra+';';
+  if(p.instr)s+=' Instru\u00e7\u00f5es adicionais: '+p.instr;
   if(curProjName)s+=' Projeto ativo no Google Drive: '+curProjName+'.';
-  s+=' Voce pode responder com Markdown rico (titulos, listas, tabelas, imagens ![alt](url)), blocos de codigo com nome de arquivo (ex: ```python:script.py), previews visuais interativos (```html ou ```svg) e graficos (```chart com JSON {"type":"bar|line|pie","title":"...","labels":[...],"values":[...]}).';
+  s+=' Voc\u00ea pode responder com Markdown rico (t\u00edtulos, listas, tabelas, imagens ![alt](url)), blocos de c\u00f3digo com nome de arquivo (ex.: ```python:script.py), previews visuais interativos (```html ou ```svg) e gr\u00e1ficos (```chart com JSON {"type":"bar|line|pie","title":"...","labels":[...],"values":[...]}).';
   return s;
 }
 async function savePrefs(silent){
@@ -1651,11 +1648,11 @@ const HD_VOICES=[
   {id:'hd:Aoede',label:'Aoede [Humana HD] - Feminina suave e natural'},
   {id:'hd:Kore',label:'Kore [Humana HD] - Feminina clara e firme'},
   {id:'hd:Leda',label:'Leda [Humana HD] - Feminina jovem e expressiva'},
-  {id:'hd:Zephyr',label:'Zephyr [Humana HD] - Feminina leve e simpatica'},
+  {id:'hd:Zephyr',label:'Zephyr [Humana HD] - Feminina leve e simp\u00e1tica'},
   {id:'hd:Puck',label:'Puck [Humana HD] - Masculina natural e animada'},
   {id:'hd:Charon',label:'Charon [Humana HD] - Masculina calma e informativa'},
   {id:'hd:Orus',label:'Orus [Humana HD] - Masculina madura e firme'},
-  {id:'hd:Fenrir',label:'Fenrir [Humana HD] - Masculina energetica'}
+  {id:'hd:Fenrir',label:'Fenrir [Humana HD] - Masculina energ\u00e9tica'}
 ];
 let curAudio=null,curAudioUrl=null,ttsAbort=null;
 function isSpeaking(){
@@ -2426,7 +2423,7 @@ async function inspectDevice(ip){
     }
     t.textContent='Coleta profunda conclu\u00edda! Gerando relat\u00f3rio completo (TCP/UDP, portas >1000, DLNA, SNMP, updates e vulnerabilidades)...';
     const fullContext={device:merged,audit:info};
-    const auditPrompt='Elabore um RELATORIO TECNICO COMPLETO E DETALHADO de auditoria de rede e seguranca para o hardware @'+netSlug(merged)+' ('+merged.ip+'). Inclua obrigatoriamente:\n1. Identificacao completa (Hostname, IP, MAC, Fabricante, Tipo de dispositivo, DLNA/UPnP, SNMP sysDescr/sysUpTime/sysLocation/sysContact).\n2. Tabela Markdown de TODAS as portas abertas TCP e UDP encontradas (incluindo portas >1000, P2P/uTorrent, admin, bancos e banners/softwares).\n3. Compartilhamentos de rede e servicos expostos (SMB, NFS, FTP, DLNA/Plex).\n4. Analise de Updates e Versoes (firmware/SO/softwares que precisam ser atualizados ou verificados).\n5. Vulnerabilidades classificadas (ALTO/MEDIO/BAIXO) e plano pratico de mitigacao.\nDados reais coletados pelo ESP32-S3:\n'+JSON.stringify(fullContext);
+    const auditPrompt='Elabore um RELAT\u00d3RIO T\u00c9CNICO DE AUDITORIA DE REDE E SEGURAN\u00c7A (defensivo, profundo e seguindo as regras Master Rules 9.6 em portugu\u00eas UTF-8 impec\u00e1vel) para o hardware @'+netSlug(merged)+' ('+merged.ip+'). Inclua obrigatoriamente:\n1. Identifica\u00e7\u00e3o completa (Hostname, IP, MAC, Fabricante, Tipo de dispositivo, DLNA/UPnP, SNMP sysDescr/sysUpTime/sysLocation/sysContact).\n2. Tabela Markdown de TODAS as portas abertas TCP e UDP encontradas (incluindo portas >1000, P2P/uTorrent, admin, bancos e banners/softwares).\n3. Compartilhamentos de rede e servi\u00e7os expostos (SMB, NFS, FTP, DLNA/Plex).\n4. An\u00e1lise profunda de Vulnerabilidades e Updates: para cada vers\u00e3o desatualizada ou servi\u00e7o exposto detectado (por exemplo, Kernel Linux antigo/EOL ou SDK UPnP antigo), explique detalhadamente POR QUE \u00e9 vulner\u00e1vel, qual o risco e impacto de seguran\u00e7a na rede e quais classes de CVEs/atualiza\u00e7\u00f5es verificar (sem instru\u00e7\u00f5es ofensivas).\n5. Plano pr\u00e1tico e priorizado de corre\u00e7\u00e3o e hardening (ALTO/M\u00c9DIO/BAIXO).\nDados reais coletados pelo ESP32-S3:\n'+JSON.stringify(fullContext);
     const payload=JSON.stringify({
       message:auditPrompt,
       model:prefs.selected_model||st.selected_model||'',
@@ -2577,7 +2574,7 @@ async function inspectBtDevice(id){
   const t=add('bot typing','Analisando equipamento Bluetooth '+(d.name||d.id)+' com o agente...');
   busy=true;$('btn').disabled=true;
   try{
-    const prompt='Analise este equipamento Bluetooth pareado pelo usuario (@'+netSlug({hostname:d.name,ip:d.id})+'), informando detalhes tecnicos, status de bateria/firmware (se disponivel), alertas de seguranca Bluetooth (incluindo uso de PIN padrao '+String(d.pin||'1234')+') e boas praticas:\n'+JSON.stringify(d);
+    const prompt='Analise defensivamente este equipamento Bluetooth pareado pelo usu\u00e1rio (@'+netSlug({hostname:d.name,ip:d.id})+') seguindo as regras Master Rules 9.6 em portugu\u00eas UTF-8 correto, informando detalhes t\u00e9cnicos, status de bateria/firmware (se dispon\u00edvel), por que o uso de PIN padr\u00e3o ('+String(d.pin||'1234')+') representa risco e boas pr\u00e1ticas de prote\u00e7\u00e3o:\n'+JSON.stringify(d);
     const r=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
       message:prompt,model:prefs.selected_model||st.selected_model||'',client_id:CID,system_prompt:buildClientPrompt()
     })});

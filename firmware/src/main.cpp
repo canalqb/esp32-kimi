@@ -335,7 +335,7 @@ String callAgent(const String& message, const String& clientId = "", const Strin
   m["content"] = message;
   if (selectedModel.length()) req["model"] = selectedModel;
   if (clientId.length()) req["client_id"] = clientId;
-  req["max_tokens"] = 2200;
+  req["max_tokens"] = 3200;
   String body, out;
   serializeJson(req, body);
   int code = 0;
@@ -1004,14 +1004,14 @@ esp_err_t httpsChatHandler(httpd_req_t* req) {
 esp_err_t httpsNetDiscoverHandler(httpd_req_t* req) {
   static char nbuf[512];
   if (!readHttpsBody(req, nbuf, sizeof(nbuf))) {
-    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido\"}");
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo inválido\"}");
   }
   JsonDocument doc;
   if (deserializeJson(doc, nbuf)) {
-    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"JSON invalido\"}");
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"JSON inválido\"}");
   }
   if (!(doc["consent"] | false)) {
-    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"permissao explicita do usuario obrigatoria\"}");
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"permissão explícita do usuário obrigatória\"}");
   }
   int st = doc["start"] | 1;
   int en = doc["end"] | 24;
@@ -1022,14 +1022,14 @@ esp_err_t httpsNetDiscoverHandler(httpd_req_t* req) {
 esp_err_t httpsNetDlnaHandler(httpd_req_t* req) {
   static char dbuf[256];
   if (!readHttpsBody(req, dbuf, sizeof(dbuf))) {
-    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido\"}");
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo inválido\"}");
   }
   JsonDocument doc;
   if (deserializeJson(doc, dbuf)) {
-    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"JSON invalido\"}");
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"JSON inválido\"}");
   }
   if (!(doc["consent"] | false)) {
-    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"permissao explicita do usuario obrigatoria\"}");
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"permissão explícita do usuário obrigatória\"}");
   }
   return sendHttpsJson(req, netDiscoverDlnaJson());
 }

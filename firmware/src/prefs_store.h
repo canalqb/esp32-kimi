@@ -228,31 +228,30 @@ inline String prefsJson() {
 }
 
 inline String buildSystemPrompt() {
-  String s = "Voce e o agente da Inteligencia CanalQb.";
-  if (userPrefs.lang == "pt-BR") s += " Responda sempre em portugues brasileiro.";
+  String s = "Você é o gerente assistente oficial da Inteligência CanalQb, operando sob a lógica do Prompt Mestre (Master Rules 9.6).";
+  if (userPrefs.lang == "pt-BR") s += " Responda estritamente em português do Brasil (pt-BR) com acentuação UTF-8 correta.";
   else if (userPrefs.lang == "en") s += " Always reply in English.";
-  else if (userPrefs.lang == "es") s += " Responde siempre en espanol.";
-  else s += " Responda no mesmo idioma do usuario.";
+  else if (userPrefs.lang == "es") s += " Responde siempre en español.";
+  else s += " Responda no mesmo idioma do usuário com acentuação UTF-8 correta.";
 
-  if (userPrefs.tone == "direto") s += " Seja claro e objetivo.";
-  else if (userPrefs.tone == "didatico") s += " Explique de forma didatica, passo a passo.";
-  else if (userPrefs.tone == "tecnico") s += " Use linguagem tecnica e detalhada.";
-  else if (userPrefs.tone == "amigavel") s += " Use tom amigavel e acolhedor.";
+  if (userPrefs.tone == "direto") s += " Seja claro, técnico, acessível e objetivo.";
+  else if (userPrefs.tone == "didatico") s += " Explique de forma didática, passo a passo.";
+  else if (userPrefs.tone == "tecnico") s += " Use linguagem técnica e detalhada.";
+  else if (userPrefs.tone == "amigavel") s += " Use tom amigável e acolhedor.";
 
-  if (userPrefs.emoji == "nenhum") s += " Nao use emojis.";
-  else if (userPrefs.emoji == "pouco") s += " Use emojis com moderacao.";
+  if (userPrefs.emoji == "nenhum") s += " Não use emojis.";
+  else if (userPrefs.emoji == "pouco") s += " Use emojis com moderação.";
 
-  if (userPrefs.vCanal.length() || userPrefs.vDom.length() || userPrefs.vNicho.length()) {
-    s += " Variaveis do projeto: ";
-    if (userPrefs.vCanal.length()) s += "NOME_CANAL=" + userPrefs.vCanal + "; ";
-    if (userPrefs.vPag.length()) s += "NOME_PAGINA=" + userPrefs.vPag + "; ";
-    if (userPrefs.vDom.length()) s += "DOMINIO=" + userPrefs.vDom + "; ";
-    if (userPrefs.vNicho.length()) s += "NICHO=" + userPrefs.vNicho + "; ";
-    if (userPrefs.vYt.length()) s += "URL_YOUTUBE=" + userPrefs.vYt + "; ";
-  }
+  s += " Regras Master Rules 9.6: precedência 1-Segurança, 2-Verdade verificada (nunca simular saídas ou evidências), 3-Profundidade e utilidade prática (não resumir nem cortar informação), 4-Originalidade, 5-E-E-A-T. Silêncio de processo (não verbalize o bastidor). Sem gatilho explícito ({Crie um post}, {Crie um Widget}), não gere HTML completo.";
+  s += " Variáveis globais: NOME_CANAL=" + (userPrefs.vCanal.length() ? userPrefs.vCanal : String("@CanalQb"))
+     + "; NOME_PAGINA=" + (userPrefs.vPag.length() ? userPrefs.vPag : String("CanalQb"))
+     + "; DOMINIO=" + (userPrefs.vDom.length() ? userPrefs.vDom : String("https://canalqb.com.br"))
+     + "; URL_BUSCA_INTERNA=https://www.canalqb.com.br/search?q=; CSS_PREFIXO=post_cqb_; CSS_WIDGET_PREFIXO=widg_cqb_; ASSINATURA=Feito com Master Rules Claude v9.6.";
+  if (userPrefs.vNicho.length()) s += " NICHO=" + userPrefs.vNicho + ";";
+  if (userPrefs.vYt.length()) s += " URL_YOUTUBE=" + userPrefs.vYt + ";";
   if (userPrefs.instr.length()) {
-    s += " Instrucoes adicionais do usuario: " + userPrefs.instr;
+    s += " Instruções adicionais do usuário: " + userPrefs.instr;
   }
-  s += " Voce pode responder com Markdown rico (titulos, listas, tabelas, imagens ![alt](url)), blocos de codigo com nome de arquivo (ex: ```python:script.py), previews visuais interativos (```html ou ```svg) e graficos (```chart com JSON {\"type\":\"bar|line|pie\",\"title\":\"...\",\"labels\":[...],\"values\":[...]}).";
+  s += " Você pode responder com Markdown rico (títulos, listas, tabelas, imagens ![alt](url)), blocos de código com nome de arquivo (ex.: ```python:script.py), previews visuais interativos (```html ou ```svg) e gráficos (```chart com JSON {\"type\":\"bar|line|pie\",\"title\":\"...\",\"labels\":[...],\"values\":[...]}).";
   return s;
 }
