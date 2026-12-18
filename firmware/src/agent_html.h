@@ -850,15 +850,25 @@ body:not(.is-admin) .admin-only{display:none!important}
     <div class="pb" id="cfGuideBody"></div>
   </div>
 
-  <div class="panel" id="pNetConsent">
-    <div class="ph"><b>Permitir Discovery na Rede Local</b><button class="x" onclick="closeModal()">fechar</button></div>
+  <div class="panel" id="pNetConsent" style="max-width:600px">
+    <div class="ph"><b>Discovery Multi-Rede &amp; DLNA/UPnP</b><button class="x" onclick="closeModal()">fechar</button></div>
     <div class="pb">
-      <div class="pcard"><b>Como funciona</b><span>Com a sua permiss&atilde;o, o ESP32-S3 vai descobrir os dispositivos ativos na sua rede local (ARP, NetBIOS e SNMP) para catalog&aacute;-los no menu <b>Rede</b> e permitir auditoria de portas, softwares e vulnerabilidades pelo agente.</span></div>
-      <div class="pcard"><b>Privacidade e Drive</b><span>A varredura ocorre apenas na sua sub-rede privada local. O invent&aacute;rio, hostnames e credenciais opcionais ficam salvos em <code>CanalQb_AI/config/config_rede.json</code> no seu Google Drive.</span></div>
+      <div class="pcard"><b>Como funciona</b><span>Com a sua permiss&atilde;o, o ESP32-S3 descobre <b>celulares, Smart TVs, roteadores, APs, switches, PCs, impressoras e c&acirc;meras</b> via <b>ARP, DLNA/UPnP (Plug-and-Play), NetBIOS, SNMP e varredura multi-sub-rede</b>.</span></div>
+      <div class="grp">
+        <div class="frow col">
+          <div class="fl"><b>Sub-redes / N&iacute;veis de rede (separadas por v&iacute;rgula)</b><span>Ex.: <code>192.168.0, 192.168.1</code> (escaneia a rede local + redes secund&aacute;rias roteadas)</span></div>
+          <div class="fc"><input class="fi" id="netSubnets" value="192.168.0, 192.168.1" placeholder="192.168.0, 192.168.1, 10.0.0"></div>
+        </div>
+        <div class="frow">
+          <div class="fl"><b>Incluir Plug-and-Play DLNA / UPnP</b><span>Descobre Smart TVs, Media Servers, Chromecast e roteadores IGD via SSDP multicast</span></div>
+          <div class="fc"><label class="sw"><input type="checkbox" id="netDoDlna" checked> Ativo</label></div>
+        </div>
+      </div>
       <div id="netScanProg" class="gmsg"></div>
       <div class="btnrow">
-        <button class="act" type="button" id="netConsentBtn" onclick="authorizeAndDiscover()">Permitir e descobrir rede</button>
-        <button class="act ghost" type="button" onclick="closeModal()">Cancelar</button>
+        <button class="act" type="button" id="netConsentBtn" onclick="authorizeAndDiscover()">Permitir e descobrir tudo</button>
+        <button class="act ghost" type="button" onclick="runDlnaOnly()">S&oacute; DLNA / UPnP r&aacute;pido</button>
+        <button class="act ghost" type="button" onclick="closeModal()">Fechar</button>
       </div>
     </div>
   </div>
@@ -867,9 +877,10 @@ body:not(.is-admin) .admin-only{display:none!important}
     <div class="ph"><b id="netAddTitle">Adicionar hardware manualmente</b><button class="x" onclick="closeModal()">fechar</button></div>
     <div class="pb">
       <div class="grp">
-        <div class="frow"><div class="fl"><b>Endere&ccedil;o IP local</b><span>Ex.: 192.168.0.1, 192.168.0.100</span></div><div class="fc" style="min-width:220px"><input class="fi" id="naIp" placeholder="192.168.0.1"></div></div>
+        <div class="frow"><div class="fl"><b>Endere&ccedil;o IP local</b><span>Ex.: 192.168.0.1 ou 192.168.1.1</span></div><div class="fc" style="min-width:220px"><input class="fi" id="naIp" placeholder="192.168.0.1"></div></div>
         <div class="frow"><div class="fl"><b>Hostname (apelido @hostname)</b><span>Nome usado no menu e no chat com @hostname</span></div><div class="fc" style="min-width:220px"><input class="fi" id="naHost" placeholder="roteador"></div></div>
         <div class="frow"><div class="fl"><b>SNMP Community (opcional)</b><span>Padr&atilde;o: public</span></div><div class="fc" style="min-width:220px"><input class="fi" id="naSnmp" placeholder="public"></div></div>
+        <div class="frow"><div class="fl"><b>Faixa extra de portas altas (&gt;1000)</b><span>Opcional (ex: <code>6880-6920</code> para uTorrent/P2P, m&aacute;x 120 portas)</span></div><div class="fc" style="min-width:220px"><input class="fi" id="naRange" placeholder="ex: 6880-6920"></div></div>
         <div class="frow"><div class="fl"><b>Login (opcional)</b><span>Usado quando o dispositivo exigir autentica&ccedil;&atilde;o</span></div><div class="fc" style="min-width:220px"><input class="fi" id="naUser" placeholder="admin"></div></div>
         <div class="frow"><div class="fl"><b>Senha (opcional)</b><span>Salva apenas no seu Google Drive (config_rede.json)</span></div><div class="fc" style="min-width:220px"><input class="fi" type="password" id="naPass" placeholder="********"></div></div>
       </div>
@@ -2173,6 +2184,9 @@ function netSlug(d){
   const raw=(d.hostname||d.ip||'host').trim();
   return raw.replace(/\s+/g,'-').replace(/[^a-zA-Z0-9._-]/g,'')||d.ip;
 }
+function netIcon(t){
+  return ({router:'&#128225;',tv:'&#128250;',mobile:'&#128241;',pc:'&#128187;',server:'&#128421;',printer:'&#128424;',camera:'&#128247;',iot:'&#128268;'}[t||'']||'&#128187;');
+}
 function renderNetwork(){
   const box=$('branchNet'),cnt=$('cntNet');
   const devs=Array.isArray(netData.devices)?netData.devices:[];
@@ -2181,9 +2195,14 @@ function renderNetwork(){
   box.innerHTML='';
   const scanBtn=document.createElement('button');
   scanBtn.className='sadd';scanBtn.type='button';
-  scanBtn.innerHTML='<span>'+(netScanning?'&#8987; Escaneando rede...':'&#128269; Descobrir rede')+'</span>';
+  scanBtn.innerHTML='<span>'+(netScanning?'&#8987; Escaneando rede...':'&#128269; Descobrir rede / N\u00edveis')+'</span>';
   scanBtn.onclick=openNetDiscovery;
   box.appendChild(scanBtn);
+  const dlnaBtn=document.createElement('button');
+  dlnaBtn.className='sadd';dlnaBtn.type='button';
+  dlnaBtn.innerHTML='<span>&#128250; Plug-and-Play DLNA/UPnP</span>';
+  dlnaBtn.onclick=runDlnaOnly;
+  box.appendChild(dlnaBtn);
   const addBtn=document.createElement('button');
   addBtn.className='sadd';addBtn.type='button';
   addBtn.innerHTML='<span>+ Adicionar IP manual</span>';
@@ -2198,20 +2217,19 @@ function renderNetwork(){
   devs.forEach(d=>{
     const row=document.createElement('div');
     row.className='sit';
-    row.title=(d.hostname||d.ip)+' ('+d.ip+(d.mac?' | '+d.mac:'')+') - clique para auditar';
-    const dot=document.createElement('span');
-    dot.className='ndot'+(d.online===false?' off':'');
-    dot.style.flex='0 0 7px';
+    row.title=(d.hostname||d.ip)+' ('+d.ip+(d.vendor?' | '+d.vendor:'')+(d.mac?' | '+d.mac:'')+') - clique para auditar';
+    const ic=document.createElement('span');
+    ic.innerHTML=netIcon(d.type);ic.style.flex='0 0 15px';ic.style.fontSize='11px';
     const sp=document.createElement('span');
     sp.textContent=d.hostname||d.ip;
     sp.onclick=()=>inspectDevice(d.ip);
     const ed=document.createElement('button');
-    ed.className='sdel';ed.type='button';ed.title='Editar IP / credenciais';ed.innerHTML='&#9881;';
+    ed.className='sdel';ed.type='button';ed.title='Editar IP / faixa de portas / credenciais';ed.innerHTML='&#9881;';
     ed.onclick=(ev)=>{ev.stopPropagation();openManualDeviceModal(d)};
     const del=document.createElement('button');
     del.className='sdel';del.type='button';del.title='Remover dispositivo';del.innerHTML='&times;';
     del.onclick=(ev)=>{ev.stopPropagation();removeNetDevice(d.ip)};
-    row.appendChild(dot);row.appendChild(sp);row.appendChild(ed);row.appendChild(del);
+    row.appendChild(ic);row.appendChild(sp);row.appendChild(ed);row.appendChild(del);
     box.appendChild(row);
   });
 }
@@ -2226,48 +2244,96 @@ function openNetDiscovery(){
   if(netScanning){toast('Varredura j\u00e1 em andamento...');return}
   gMsg('netScanProg','',false);
   $('netConsentBtn').disabled=false;
-  if(netData.consent){
-    openPanel('pNetConsent');
-    runNetworkDiscovery();
-  }else{
-    openPanel('pNetConsent');
+  const subEl=$('netSubnets');
+  if(subEl&&st.ip&&!subEl.dataset.inited){
+    const p=st.ip.split('.');
+    if(p.length===4){
+      const base=p[0]+'.'+p[1]+'.'+p[2];
+      const alt=p[0]+'.'+p[1]+'.'+(p[2]==='0'?'1':'0');
+      subEl.value=(netData.subnets&&netData.subnets.length)?netData.subnets.join(', '):(base+', '+alt);
+      subEl.dataset.inited='1';
+    }
   }
+  openPanel('pNetConsent');
 }
 function authorizeAndDiscover(){
   netData.consent=true;
   saveNetworkDrive();
   runNetworkDiscovery();
 }
+async function runDlnaOnly(){
+  if(netScanning){toast('Aguarde a varredura atual');return}
+  if(!netData.consent){openNetDiscovery();return}
+  netScanning=true;renderNetwork();
+  toast('Buscando dispositivos DLNA / UPnP (TVs, roteadores, m\u00eddia)...');
+  try{
+    const r=await qFetch('/api/net/dlna',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({consent:true})});
+    const j=await safeJson(r);
+    if(j.ok&&Array.isArray(j.devices)){
+      const byIp=new Map((netData.devices||[]).map(d=>[d.ip,d]));
+      j.devices.forEach(d=>{
+        const prev=byIp.get(d.ip)||{};
+        const hn=(d.hostname&&d.hostname!==d.ip)?d.hostname:(prev.hostname||d.ip);
+        byIp.set(d.ip,Object.assign({},prev,d,{hostname:hn,dlna:true,online:true,last_seen:new Date().toISOString()}));
+      });
+      netData.devices=Array.from(byIp.values());
+      await saveNetworkDrive();renderNetwork();
+      const msg='DLNA/UPnP: '+j.devices.length+' dispositivo(s) Plug-and-Play encontrado(s).';
+      gMsg('netScanProg',msg,true);toast(msg);
+    }else toast('DLNA: '+(j.error||'nenhum dispositivo respondeu'));
+  }catch(e){toast('Falha DLNA: '+e)}
+  netScanning=false;renderNetwork();
+}
 async function runNetworkDiscovery(){
   if(netScanning)return;
   netScanning=true;renderNetwork();
   $('netConsentBtn').disabled=true;
+  const rawSubs=($('netSubnets')?$('netSubnets').value:'').split(/[,;\s]+/).map(s=>s.trim()).filter(Boolean);
+  const subs=rawSubs.length?rawSubs:[''];
+  netData.subnets=rawSubs;
   const byIp=new Map((netData.devices||[]).map(d=>[d.ip,d]));
   let foundNow=0;
   try{
-    for(let s=1;s<=254;s+=24){
-      const e=Math.min(254,s+23);
-      gMsg('netScanProg','Escaneando faixa .'+s+' at\u00e9 .'+e+' ('+foundNow+' encontrado(s))...',true);
-      const r=await qFetch('/api/net/discover',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({consent:true,start:s,end:e})});
-      const j=await safeJson(r);
-      if(j.ok&&Array.isArray(j.devices)){
-        j.devices.forEach(d=>{
+    if(!$('netDoDlna')||$('netDoDlna').checked){
+      gMsg('netScanProg','Buscando dispositivos Plug-and-Play DLNA / UPnP (SSDP)...',true);
+      const dr=await qFetch('/api/net/dlna',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({consent:true})});
+      const dj=await safeJson(dr);
+      if(dj.ok&&Array.isArray(dj.devices)){
+        dj.devices.forEach(d=>{
           const prev=byIp.get(d.ip)||{};
-          const hn=(prev.hostname&&prev.hostname!==prev.ip)?prev.hostname:(d.hostname||d.ip);
-          byIp.set(d.ip,Object.assign({},prev,d,{hostname:hn,online:true,last_seen:new Date().toISOString()}));
+          const hn=(d.hostname&&d.hostname!==d.ip)?d.hostname:(prev.hostname||d.ip);
+          byIp.set(d.ip,Object.assign({},prev,d,{hostname:hn,dlna:true,online:true,last_seen:new Date().toISOString()}));
           foundNow++;
         });
-        netData.devices=Array.from(byIp.values());
-        renderNetwork();
+        netData.devices=Array.from(byIp.values());renderNetwork();
+      }
+    }
+    for(const sub of subs){
+      const label=sub?(sub+'.x'):'rede local';
+      for(let s=1;s<=254;s+=24){
+        const e=Math.min(254,s+23);
+        gMsg('netScanProg','Escaneando '+label+' (.'+s+' a .'+e+') | '+byIp.size+' catalogado(s)...',true);
+        const r=await qFetch('/api/net/discover',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({consent:true,start:s,end:e,subnet:sub})});
+        const j=await safeJson(r);
+        if(j.ok&&Array.isArray(j.devices)){
+          j.devices.forEach(d=>{
+            const prev=byIp.get(d.ip)||{};
+            const hn=(prev.hostname&&prev.hostname!==prev.ip)?prev.hostname:(d.hostname||d.ip);
+            byIp.set(d.ip,Object.assign({},prev,d,{hostname:hn,online:true,last_seen:new Date().toISOString()}));
+            foundNow++;
+          });
+          netData.devices=Array.from(byIp.values());
+          renderNetwork();
+        }
       }
     }
     netData.devices=Array.from(byIp.values()).sort((a,b)=>{
       const pa=String(a.ip||'').split('.').map(Number),pb=String(b.ip||'').split('.').map(Number);
-      return (pa[3]||0)-(pb[3]||0);
+      return ((pa[2]||0)-(pb[2]||0))||((pa[3]||0)-(pb[3]||0));
     });
     await saveNetworkDrive();
     renderNetwork();
-    gMsg('netScanProg','Conclu\u00eddo! '+netData.devices.length+' dispositivo(s) catalogado(s) e salvo(s) no Google Drive.',true);
+    gMsg('netScanProg','Conclu\u00eddo! '+netData.devices.length+' dispositivo(s) em '+subs.length+' n\u00edvel(is) de rede salvo(s) no Google Drive.',true);
     toast('Discovery conclu\u00eddo: '+netData.devices.length+' dispositivo(s)');
   }catch(err){
     gMsg('netScanProg','Falha durante o discovery: '+err,false);
@@ -2279,6 +2345,7 @@ function openManualDeviceModal(dev){
   $('naIp').value=dev?(dev.ip||''):'';
   $('naHost').value=dev?(dev.hostname||''):'';
   $('naSnmp').value=dev?(dev.snmp_community||'public'):'public';
+  if($('naRange'))$('naRange').value=dev?(dev.port_range||''):'';
   $('naUser').value=dev?(dev.user||''):'';
   $('naPass').value=dev?(dev.pass||''):'';
   openPanel('pNetAdd');
@@ -2288,11 +2355,12 @@ async function saveManualDevice(andInspect){
   if(!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)){toast('Informe um IP local v\u00e1lido (ex: 192.168.0.1)');return}
   const hn=$('naHost').value.trim()||ip;
   const snmp=$('naSnmp').value.trim()||'public';
+  const port_range=$('naRange')?$('naRange').value.trim():'';
   const user=$('naUser').value.trim();
   const pass=$('naPass').value;
   const devs=Array.isArray(netData.devices)?netData.devices.slice():[];
   const idx=devs.findIndex(x=>x.ip===ip);
-  const obj=Object.assign({},idx>=0?devs[idx]:{},{ip,hostname:hn,snmp_community:snmp,user,pass,manual:true,online:true});
+  const obj=Object.assign({},idx>=0?devs[idx]:{},{ip,hostname:hn,snmp_community:snmp,port_range,user,pass,manual:true,online:true});
   if(idx>=0)devs[idx]=obj;else devs.push(obj);
   netData.devices=devs;
   await saveNetworkDrive();
@@ -2310,23 +2378,27 @@ async function inspectDevice(ip){
   closeSide();closeModal();
   const dev=(netData.devices||[]).find(d=>d.ip===ip)||{ip,hostname:ip,snmp_community:'public'};
   const label=dev.hostname||dev.ip;
-  const t=add('bot typing','Auditando hardware '+label+' ('+ip+') via portas, banners, HTTP e SNMP...');
+  let rStart=0,rEnd=0;
+  const rm=String(dev.port_range||'').match(/^(\d+)\s*[-:]\s*(\d+)$/);
+  if(rm){rStart=parseInt(rm[1],10);rEnd=parseInt(rm[2],10);}
+  const t=add('bot typing','Auditando profundamente '+label+' ('+ip+'): 54 portas TCP (>1000/P2P/DLNA/DB), UDP, SNMP, banners e compartilhamentos...');
   busy=true;$('btn').disabled=true;
   try{
     const r=await qFetch('/api/net/inspect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-      ip:ip,snmp_community:dev.snmp_community||'public',user:dev.user||'',pass:dev.pass||''
+      ip:ip,snmp_community:dev.snmp_community||'public',user:dev.user||'',pass:dev.pass||'',range_start:rStart,range_end:rEnd
     })});
     const info=await safeJson(r);
     if(!info.ok){
       t.remove();add('err','Falha ao inspecionar '+ip+': '+(info.error||'erro'));
       busy=false;$('btn').disabled=false;return;
     }
-    // Atualiza cadastro no Drive com hostname/MAC/portas/SNMP reais
     const devs=Array.isArray(netData.devices)?netData.devices.slice():[];
     const idx=devs.findIndex(x=>x.ip===ip);
     const merged=Object.assign({},dev,{
       hostname:(dev.hostname&&dev.hostname!==dev.ip)?dev.hostname:(info.hostname||ip),
       mac:info.mac||dev.mac||'',
+      vendor:info.vendor||dev.vendor||'',
+      type:info.type||dev.type||'device',
       online:!!info.online,
       last_audit:info,
       last_seen:new Date().toISOString()
@@ -2335,10 +2407,11 @@ async function inspectDevice(ip){
     netData.devices=devs;
     saveNetworkDrive();renderNetwork();
     if(info.auth_required&&!dev.user){
-      toast(merged.hostname+' solicita login/senha (salve no cone engrenagem para acesso completo)');
+      toast(merged.hostname+' solicita login/senha (clique na engrenagem para salvar no Drive)');
     }
-    t.textContent='Hardware auditado! Gerando an\u00e1lise detalhada de seguran\u00e7a e SNMP com o agente...';
-    const auditPrompt='Faca uma auditoria detalhada e visual (tabela Markdown de portas/servicos, dados SNMP, softwares/banners detectados, vulnerabilidades e recomendacoes de seguranca) do hardware @'+netSlug(merged)+' ('+merged.ip+'). Dados reais coletados pelo ESP32 na LAN:\n'+JSON.stringify(info);
+    t.textContent='Coleta profunda conclu\u00edda! Gerando relat\u00f3rio completo (TCP/UDP, portas >1000, DLNA, SNMP, updates e vulnerabilidades)...';
+    const fullContext={device:merged,audit:info};
+    const auditPrompt='Elabore um RELATORIO TECNICO COMPLETO E DETALHADO de auditoria de rede e seguranca para o hardware @'+netSlug(merged)+' ('+merged.ip+'). Inclua obrigatoriamente:\n1. Identificacao completa (Hostname, IP, MAC, Fabricante, Tipo de dispositivo, DLNA/UPnP, SNMP sysDescr/sysUpTime/sysLocation/sysContact).\n2. Tabela Markdown de TODAS as portas abertas TCP e UDP encontradas (incluindo portas >1000, P2P/uTorrent, admin, bancos e banners/softwares).\n3. Compartilhamentos de rede e servicos expostos (SMB, NFS, FTP, DLNA/Plex).\n4. Analise de Updates e Versoes (firmware/SO/softwares que precisam ser atualizados ou verificados).\n5. Vulnerabilidades classificadas (ALTO/MEDIO/BAIXO) e plano pratico de mitigacao.\nDados reais coletados pelo ESP32-S3:\n'+JSON.stringify(fullContext);
     const payload=JSON.stringify({
       message:auditPrompt,
       model:prefs.selected_model||st.selected_model||'',

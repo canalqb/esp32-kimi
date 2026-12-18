@@ -1015,7 +1015,23 @@ esp_err_t httpsNetDiscoverHandler(httpd_req_t* req) {
   }
   int st = doc["start"] | 1;
   int en = doc["end"] | 24;
-  return sendHttpsJson(req, netDiscoverChunkJson(st, en));
+  String sub = doc["subnet"] | ""; sub.trim();
+  return sendHttpsJson(req, netDiscoverChunkJson(st, en, sub));
+}
+
+esp_err_t httpsNetDlnaHandler(httpd_req_t* req) {
+  static char dbuf[256];
+  if (!readHttpsBody(req, dbuf, sizeof(dbuf))) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido\"}");
+  }
+  JsonDocument doc;
+  if (deserializeJson(doc, dbuf)) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"JSON invalido\"}");
+  }
+  if (!(doc["consent"] | false)) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"permissao explicita do usuario obrigatoria\"}");
+  }
+  return sendHttpsJson(req, netDiscoverDlnaJson());
 }
 
 esp_err_t httpsNetInspectHandler(httpd_req_t* req) {
@@ -1031,7 +1047,9 @@ esp_err_t httpsNetInspectHandler(httpd_req_t* req) {
   String comm = doc["snmp_community"] | "public";
   String user = doc["user"] | "";
   String pass = doc["pass"] | "";
-  return sendHttpsJson(req, netInspectHostJson(ip, comm, user, pass));
+  int rStart = doc["range_start"] | 0;
+  int rEnd   = doc["range_end"] | 0;
+  return sendHttpsJson(req, netInspectHostJson(ip, comm, user, pass, rStart, rEnd));
 }
 
 esp_err_t httpsClearHandler(httpd_req_t* req) {
@@ -1167,6 +1185,8 @@ void startStationWeb() {
     httpd_register_uri_handler(httpsServer, &adstxt);
     httpd_uri_t ndisc = {}; ndisc.uri = "/api/net/discover"; ndisc.method = HTTP_POST; ndisc.handler = httpsNetDiscoverHandler;
     httpd_register_uri_handler(httpsServer, &ndisc);
+    httpd_uri_t ndlna = {}; ndlna.uri = "/api/net/dlna"; ndlna.method = HTTP_POST; ndlna.handler = httpsNetDlnaHandler;
+    httpd_register_uri_handler(httpsServer, &ndlna);
     httpd_uri_t ninsp = {}; ninsp.uri = "/api/net/inspect"; ninsp.method = HTTP_POST; ninsp.handler = httpsNetInspectHandler;
     httpd_register_uri_handler(httpsServer, &ninsp);
     Serial.printf("[WEB] HTTPS ativo na porta 443 (https://%s/)\n", WiFi.localIP().toString().c_str());

@@ -17,7 +17,22 @@ inline bool netIsPrivateIp(const IPAddress& ip) {
   return false;
 }
 
-inline String netCleanAscii(const String& in, size_t maxLen = 120) {
+inline bool netParseSubnetPrefix(const String& s, uint8_t& b0, uint8_t& b1, uint8_t& b2) {
+  int d1 = s.indexOf('.');
+  int d2 = s.indexOf('.', d1 + 1);
+  if (d1 <= 0 || d2 <= d1 + 1) return false;
+  int d3 = s.indexOf('.', d2 + 1);
+  int v0 = s.substring(0, d1).toInt();
+  int v1 = s.substring(d1 + 1, d2).toInt();
+  int v2 = (d3 > d2) ? s.substring(d2 + 1, d3).toInt() : s.substring(d2 + 1).toInt();
+  if (v0 < 0 || v0 > 255 || v1 < 0 || v1 > 255 || v2 < 0 || v2 > 255) return false;
+  IPAddress test((uint8_t)v0, (uint8_t)v1, (uint8_t)v2, 1);
+  if (!netIsPrivateIp(test)) return false;
+  b0 = (uint8_t)v0; b1 = (uint8_t)v1; b2 = (uint8_t)v2;
+  return true;
+}
+
+inline String netCleanAscii(const String& in, size_t maxLen = 140) {
   String out;
   out.reserve(min(in.length(), maxLen));
   for (size_t i = 0; i < in.length() && out.length() < maxLen; i++) {
@@ -31,11 +46,64 @@ inline String netCleanAscii(const String& in, size_t maxLen = 120) {
   return out;
 }
 
-// Consulta NetBIOS Node Status (UDP 137) para obter o hostname de PCs/NAS/impressoras.
+// Identifica fabricante aproximado pelos 3 primeiros octetos do MAC (OUI) + LAA (celular).
+inline String netVendorFromMac(const String& mac) {
+  if (mac.length() < 8) return "";
+  String p = mac.substring(0, 8);
+  p.toUpperCase();
+  // Bit localmente administrado (0x02 no primeiro byte) -> tipico de Android/iOS modernos (MAC privado)
+  int firstByte = (int)strtol(mac.substring(0, 2).c_str(), NULL, 16);
+  if (firstByte & 0x02) return "Dispositivo Mobile (MAC Privado)";
+
+  static const struct { const char* oui; const char* vendor; } OUIS[] = {
+    {"64:E8:33", "Espressif"}, {"24:0A:C4", "Espressif"}, {"30:AE:A4", "Espressif"}, {"EC:62:60", "Espressif"},
+    {"B8:27:EB", "Raspberry Pi"}, {"DC:A6:32", "Raspberry Pi"}, {"E4:5F:01", "Raspberry Pi"},
+    {"F0:9F:C2", "Ubiquiti"}, {"78:8A:20", "Ubiquiti"}, {"18:E8:29", "Ubiquiti"},
+    {"D4:CA:6D", "MikroTik"}, {"4C:5E:0C", "MikroTik"}, {"CC:2D:E0", "MikroTik"},
+    {"50:C7:BF", "TP-Link"}, {"C0:25:E9", "TP-Link"}, {"98:DA:C4", "TP-Link"}, {"A4:2B:B0", "TP-Link"},
+    {"00:1A:3F", "Intelbras"}, {"38:D2:69", "Intelbras"}, {"F8:E7:1E", "Intelbras"},
+    {"E8:BF:E1", "Intel/PC"}, {"00:1B:21", "Intel"}, {"3C:97:0E", "Lenovo"}, {"D4:BE:D9", "Dell"},
+    {"00:1C:B3", "Apple"}, {"F0:18:98", "Apple"}, {"A4:83:E7", "Apple"}, {"3C:22:FB", "Apple"},
+    {"00:16:32", "Samsung"}, {"CC:07:AB", "Samsung"}, {"8C:77:12", "Samsung"}, {"BC:72:B1", "Samsung"},
+    {"00:E0:91", "LG"}, {"64:BC:0C", "LG"}, {"A8:23:FE", "LG"},
+    {"00:13:A9", "Sony"}, {"FC:F1:52", "Sony"},
+    {"64:CC:2E", "Xiaomi"}, {"28:6C:07", "Xiaomi"}, {"78:11:DC", "Xiaomi"},
+    {"F4:F5:D8", "Google"}, {"54:60:09", "Google/Chromecast"},
+    {"44:65:0D", "Amazon"}, {"74:C2:46", "Amazon"},
+    {"00:11:32", "Synology"}, {"24:5E:BE", "QNAP"},
+    {"C0:56:E3", "Hikvision"}, {"3C:EF:8C", "Dahua"},
+    {"00:22:17", "Rede/Switch"}, {"00:1E:58", "D-Link"}, {"2C:4D:54", "Asus"},
+  };
+  for (size_t i = 0; i < sizeof(OUIS) / sizeof(OUIS[0]); i++) {
+    if (p == OUIS[i].oui) return String(OUIS[i].vendor);
+  }
+  return "";
+}
+
+inline String netGuessType(bool isGw, bool isSelf, const String& vendor, const String& hn, const String& dlna, const String& snmp, bool hasSmb, bool hasHttp, bool hasRtsp, bool hasPrint) {
+  if (isSelf) return "iot";
+  if (isGw) return "router";
+  String all = vendor + " " + hn + " " + dlna + " " + snmp;
+  all.toLowerCase();
+  if (all.indexOf("tv") >= 0 || all.indexOf("bravia") >= 0 || all.indexOf("webos") >= 0 || all.indexOf("tizen") >= 0 ||
+      all.indexOf("chromecast") >= 0 || all.indexOf("roku") >= 0 || all.indexOf("mediarenderer") >= 0 || all.indexOf("dlna") >= 0) return "tv";
+  if (all.indexOf("router") >= 0 || all.indexOf("gateway") >= 0 || all.indexOf("mikrotik") >= 0 ||
+      all.indexOf("ubiquiti") >= 0 || all.indexOf("tp-link") >= 0 || all.indexOf("intelbras") >= 0 ||
+      all.indexOf("switch") >= 0 || all.indexOf("access point") >= 0 || all.indexOf("ap-") >= 0) return "router";
+  if (all.indexOf("mobile") >= 0 || all.indexOf("iphone") >= 0 || all.indexOf("android") >= 0 ||
+      all.indexOf("galaxy") >= 0 || all.indexOf("xiaomi") >= 0 || all.indexOf("pixel") >= 0) return "mobile";
+  if (hasPrint || all.indexOf("printer") >= 0 || all.indexOf("epson") >= 0 || all.indexOf("hp ") >= 0 || all.indexOf("brother") >= 0) return "printer";
+  if (hasRtsp || all.indexOf("hikvision") >= 0 || all.indexOf("dahua") >= 0 || all.indexOf("camera") >= 0) return "camera";
+  if (hasSmb || all.indexOf("windows") >= 0 || all.indexOf("linux") >= 0 || all.indexOf("synology") >= 0 || all.indexOf("desktop") >= 0 || all.indexOf("intel/pc") >= 0) return "pc";
+  if (all.indexOf("espressif") >= 0 || all.indexOf("esp32") >= 0 || all.indexOf("tuya") >= 0) return "iot";
+  if (hasHttp) return "server";
+  return "device";
+}
+
+// Consulta NetBIOS Node Status (UDP 137) para obter hostname de PCs/NAS/impressoras.
 inline String netQueryNetbiosName(const IPAddress& ip) {
   WiFiUDP udp;
   if (!udp.begin(0)) return "";
-  // Pacote padrao NBSTAT (*)
   static const uint8_t req[50] = {
     0xA2, 0x48, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     0x20, 0x43, 0x4B, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41,
@@ -47,7 +115,7 @@ inline String netQueryNetbiosName(const IPAddress& ip) {
   udp.write(req, sizeof(req));
   udp.endPacket();
   uint32_t t0 = millis();
-  while (millis() - t0 < 160) {
+  while (millis() - t0 < 150) {
     int sz = udp.parsePacket();
     if (sz >= 72) {
       uint8_t buf[256];
@@ -73,12 +141,11 @@ inline String netQueryNetbiosName(const IPAddress& ip) {
   return "";
 }
 
-// Consulta SNMP v2c GetRequest (UDP 161) para um OID especifico (retorna string legivel).
+// Consulta SNMP v2c GetRequest (UDP 161) para um OID especifico.
 inline String netQuerySnmpOid(const IPAddress& ip, const String& community, const uint8_t* oidBytes, size_t oidLen) {
   String comm = community.length() ? community : String("public");
   if (comm.length() > 32) comm = comm.substring(0, 32);
 
-  // VarBind: SEQUENCE { OID, NULL }
   uint8_t vb[48];
   size_t vbLen = 0;
   vb[vbLen++] = 0x30;
@@ -90,31 +157,28 @@ inline String netQuerySnmpOid(const IPAddress& ip, const String& community, cons
   vb[vbLen++] = 0x05;
   vb[vbLen++] = 0x00;
 
-  // VarBindList: SEQUENCE { VarBind }
   uint8_t vbl[52];
   vbl[0] = 0x30;
   vbl[1] = (uint8_t)vbLen;
   memcpy(vbl + 2, vb, vbLen);
   size_t vblLen = 2 + vbLen;
 
-  // GetRequest-PDU (0xA0): request-id(1), error-status(0), error-index(0), VarBindList
   uint8_t pdu[72];
   size_t pduLen = 0;
   pdu[pduLen++] = 0xA0;
-  pdu[pduLen++] = (uint8_t)(3 + 3 + 3 + vblLen);
-  pdu[pduLen++] = 0x02; pdu[pduLen++] = 0x01; pdu[pduLen++] = 0x01; // req-id = 1
-  pdu[pduLen++] = 0x02; pdu[pduLen++] = 0x01; pdu[pduLen++] = 0x00; // err = 0
-  pdu[pduLen++] = 0x02; pdu[pduLen++] = 0x01; pdu[pduLen++] = 0x00; // idx = 0
+  pdu[pduLen++] = (uint8_t)(9 + vblLen);
+  pdu[pduLen++] = 0x02; pdu[pduLen++] = 0x01; pdu[pduLen++] = 0x01;
+  pdu[pduLen++] = 0x02; pdu[pduLen++] = 0x01; pdu[pduLen++] = 0x00;
+  pdu[pduLen++] = 0x02; pdu[pduLen++] = 0x01; pdu[pduLen++] = 0x00;
   memcpy(pdu + pduLen, vbl, vblLen);
   pduLen += vblLen;
 
-  // SNMP Message: SEQUENCE { version(1 = v2c), community, PDU }
   uint8_t pkt[128];
   size_t p = 0;
-  size_t innerLen = 3 + 2 + comm.length() + pduLen;
+  size_t innerLen = 5 + comm.length() + pduLen;
   pkt[p++] = 0x30;
   pkt[p++] = (uint8_t)innerLen;
-  pkt[p++] = 0x02; pkt[p++] = 0x01; pkt[p++] = 0x01; // SNMPv2c
+  pkt[p++] = 0x02; pkt[p++] = 0x01; pkt[p++] = 0x01;
   pkt[p++] = 0x04; pkt[p++] = (uint8_t)comm.length();
   memcpy(pkt + p, comm.c_str(), comm.length());
   p += comm.length();
@@ -128,13 +192,12 @@ inline String netQuerySnmpOid(const IPAddress& ip, const String& community, cons
   udp.endPacket();
 
   uint32_t t0 = millis();
-  while (millis() - t0 < 220) {
+  while (millis() - t0 < 200) {
     int sz = udp.parsePacket();
     if (sz > 20) {
       uint8_t buf[384];
       int n = udp.read(buf, min(sz, (int)sizeof(buf)));
       udp.stop();
-      // Localiza os bytes do OID na resposta e le o valor TLV logo apos
       for (int i = 0; i + (int)oidLen + 3 < n; i++) {
         if (buf[i] == 0x06 && buf[i + 1] == oidLen && memcmp(buf + i + 2, oidBytes, oidLen) == 0) {
           int vpos = i + 2 + oidLen;
@@ -148,16 +211,16 @@ inline String netQuerySnmpOid(const IPAddress& ip, const String& community, cons
             else if (lb == 2 && dpos + 1 < n) { vlen = (buf[dpos] << 8) | buf[dpos + 1]; dpos += 2; }
             else break;
           }
-          if (tag == 0x04 && dpos + vlen <= n) { // OCTET STRING
+          if (tag == 0x04 && dpos + vlen <= n) {
             String s;
-            for (int k = 0; k < vlen && k < 160; k++) s += (char)buf[dpos + k];
-            return netCleanAscii(s, 140);
+            for (int k = 0; k < vlen && k < 180; k++) s += (char)buf[dpos + k];
+            return netCleanAscii(s, 160);
           }
-          if (tag == 0x43 && vlen > 0 && vlen <= 4 && dpos + vlen <= n) { // TimeTicks
+          if (tag == 0x43 && vlen > 0 && vlen <= 4 && dpos + vlen <= n) {
             uint32_t ticks = 0;
             for (int k = 0; k < vlen; k++) ticks = (ticks << 8) | buf[dpos + k];
             uint32_t secs = ticks / 100;
-            return String(secs / 3600) + "h " + String((secs % 3600) / 60) + "m";
+            return String(secs / 86400) + "d " + String((secs % 86400) / 3600) + "h " + String((secs % 3600) / 60) + "m";
           }
         }
       }
@@ -169,8 +232,154 @@ inline String netQuerySnmpOid(const IPAddress& ip, const String& community, cons
   return "";
 }
 
+// Probe rapido de UDP especificos (DNS 53, NTP 123, SSDP 1900)
+inline bool netProbeUdpDns(const IPAddress& ip) {
+  WiFiUDP udp;
+  if (!udp.begin(0)) return false;
+  static const uint8_t dnsQ[] = { 0x12,0x34,0x01,0x00,0x00,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x01,'a',0x00,0x00,0x01,0x00,0x01 };
+  udp.beginPacket(ip, 53); udp.write(dnsQ, sizeof(dnsQ)); udp.endPacket();
+  uint32_t t0 = millis();
+  while (millis() - t0 < 150) { if (udp.parsePacket() > 0) { udp.stop(); return true; } delay(10); }
+  udp.stop();
+  return false;
+}
+
+inline bool netProbeUdpNtp(const IPAddress& ip) {
+  WiFiUDP udp;
+  if (!udp.begin(0)) return false;
+  uint8_t ntpQ[48]; memset(ntpQ, 0, sizeof(ntpQ)); ntpQ[0] = 0x1B;
+  udp.beginPacket(ip, 123); udp.write(ntpQ, sizeof(ntpQ)); udp.endPacket();
+  uint32_t t0 = millis();
+  while (millis() - t0 < 150) { if (udp.parsePacket() >= 48) { udp.stop(); return true; } delay(10); }
+  udp.stop();
+  return false;
+}
+
+// Extrai tag XML simples (<friendlyName>...</friendlyName>) de descricoes DLNA/UPnP.
+inline String netXmlTag(const String& xml, const String& tag) {
+  String low = xml; low.toLowerCase();
+  String open = "<" + tag; open.toLowerCase();
+  String close = "</" + tag + ">"; close.toLowerCase();
+  int a = low.indexOf(open);
+  if (a < 0) return "";
+  a = low.indexOf('>', a);
+  if (a < 0) return "";
+  int b = low.indexOf(close, a + 1);
+  if (b <= a) return "";
+  return netCleanAscii(xml.substring(a + 1, b), 80);
+}
+
+inline void netFetchUpnpXml(const String& locationUrl, String& friendly, String& manuf, String& model, String& devType) {
+  if (!locationUrl.startsWith("http://")) return;
+  String rest = locationUrl.substring(7);
+  int slash = rest.indexOf('/');
+  String hostPort = (slash >= 0) ? rest.substring(0, slash) : rest;
+  String path = (slash >= 0) ? rest.substring(slash) : "/";
+  int colon = hostPort.indexOf(':');
+  String host = (colon >= 0) ? hostPort.substring(0, colon) : hostPort;
+  uint16_t port = (colon >= 0) ? (uint16_t)hostPort.substring(colon + 1).toInt() : 80;
+  IPAddress ip;
+  if (!ip.fromString(host) || !netIsPrivateIp(ip)) return;
+
+  WiFiClient c;
+  c.setTimeout(1);
+  if (!c.connect(ip, port, 350)) return;
+  c.print("GET " + path + " HTTP/1.0\r\nHost: " + hostPort + "\r\nConnection: close\r\n\r\n");
+  String raw;
+  uint32_t t0 = millis();
+  while (millis() - t0 < 450 && raw.length() < 2600) {
+    while (c.available() && raw.length() < 2600) raw += (char)c.read();
+    if (!c.connected() && !c.available()) break;
+    delay(10);
+  }
+  c.stop();
+  if (!raw.length()) return;
+  friendly = netXmlTag(raw, "friendlyName");
+  manuf    = netXmlTag(raw, "manufacturer");
+  model    = netXmlTag(raw, "modelName");
+  devType  = netXmlTag(raw, "deviceType");
+}
+
+// Discovery Plug-and-Play DLNA / UPnP via SSDP Multicast (239.255.255.250:1900).
+inline String netDiscoverDlnaJson() {
+  WiFiUDP udp;
+  if (!udp.begin(0)) return "{\"ok\":false,\"error\":\"falha ao abrir socket UDP SSDP\"}";
+
+  IPAddress mcast(239, 255, 255, 250);
+  const char* searches[2] = {
+    "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: ssdp:all\r\n\r\n",
+    "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: urn:schemas-upnp-org:device:MediaRenderer:1\r\n\r\n"
+  };
+  for (int s = 0; s < 2; s++) {
+    udp.beginPacket(mcast, 1900);
+    udp.write((const uint8_t*)searches[s], strlen(searches[s]));
+    udp.endPacket();
+    delay(80);
+  }
+
+  struct DlnaItem { String ip; String server; String st; String loc; };
+  DlnaItem found[16];
+  int count = 0;
+
+  uint32_t t0 = millis();
+  while (millis() - t0 < 1600 && count < 16) {
+    int sz = udp.parsePacket();
+    if (sz > 20) {
+      IPAddress rip = udp.remoteIP();
+      char buf[640];
+      int n = udp.read((uint8_t*)buf, min(sz, (int)sizeof(buf) - 1));
+      buf[n] = 0;
+      String ipStr = rip.toString();
+      bool dup = false;
+      for (int i = 0; i < count; i++) if (found[i].ip == ipStr) { dup = true; break; }
+      if (!dup && netIsPrivateIp(rip)) {
+        String raw(buf), low(buf); low.toLowerCase();
+        auto hdr = [&](const char* key) -> String {
+          int k = low.indexOf(key);
+          if (k < 0) return "";
+          int eol = raw.indexOf('\n', k + strlen(key));
+          if (eol < 0) eol = raw.length();
+          return netCleanAscii(raw.substring(k + strlen(key), eol), 140);
+        };
+        found[count].ip = ipStr;
+        found[count].server = hdr("\nserver:");
+        found[count].st = hdr("\nst:");
+        found[count].loc = hdr("\nlocation:");
+        count++;
+      }
+    }
+    delay(15);
+  }
+  udp.stop();
+
+  JsonDocument doc;
+  doc["ok"] = true;
+  doc["protocol"] = "DLNA/UPnP SSDP";
+  JsonArray arr = doc["devices"].to<JsonArray>();
+  for (int i = 0; i < count; i++) {
+    String friendly, manuf, model, devType;
+    if (found[i].loc.length()) netFetchUpnpXml(found[i].loc, friendly, manuf, model, devType);
+    JsonObject o = arr.add<JsonObject>();
+    o["ip"] = found[i].ip;
+    o["online"] = true;
+    o["dlna"] = true;
+    String hn = friendly.length() ? friendly : (model.length() ? model : found[i].ip);
+    o["hostname"] = hn;
+    o["vendor"] = manuf;
+    o["model"] = model;
+    o["server"] = found[i].server;
+    o["st"] = found[i].st;
+    o["location"] = found[i].loc;
+    o["type"] = netGuessType(found[i].st.indexOf("Gateway") >= 0, false, manuf, hn, devType + " " + found[i].st + " dlna", "", false, true, false, false);
+  }
+
+  String out;
+  serializeJson(doc, out);
+  return out;
+}
+
 // Probe rapido de um conjunto de portas TCP em paralelo usando select() nao-bloqueante.
-inline void netProbePortsBatch(const IPAddress& ip, const uint16_t* ports, int count, bool* openOut, int timeoutMs = 240) {
+inline void netProbePortsBatch(const IPAddress& ip, const uint16_t* ports, int count, bool* openOut, int timeoutMs = 220) {
   int fds[8];
   int maxfd = -1;
   fd_set wfds;
@@ -221,10 +430,10 @@ inline void netProbePortsBatch(const IPAddress& ip, const uint16_t* ports, int c
 inline String netGrabTcpBanner(const IPAddress& ip, uint16_t port) {
   WiFiClient c;
   c.setTimeout(1);
-  if (!c.connect(ip, port, 350)) return "";
+  if (!c.connect(ip, port, 320)) return "";
   uint32_t t0 = millis();
   String s;
-  while (millis() - t0 < 280 && s.length() < 120) {
+  while (millis() - t0 < 250 && s.length() < 120) {
     while (c.available() && s.length() < 120) s += (char)c.read();
     if (s.length()) break;
     delay(15);
@@ -234,13 +443,13 @@ inline String netGrabTcpBanner(const IPAddress& ip, uint16_t port) {
 }
 
 inline void netInspectHttp(const IPAddress& ip, uint16_t port, const String& user, const String& pass,
-                           String& serverHdr, String& titleOut, int& httpCode, bool& authReq) {
+                           String& serverHdr, String& poweredBy, String& titleOut, int& httpCode, bool& authReq) {
   httpCode = 0;
   authReq = false;
   WiFiClient c;
   c.setTimeout(1);
-  if (!c.connect(ip, port, 400)) return;
-  String req = "GET / HTTP/1.0\r\nHost: " + ip.toString() + "\r\nUser-Agent: CanalQb-NetAudit/1.0\r\n";
+  if (!c.connect(ip, port, 380)) return;
+  String req = "GET / HTTP/1.0\r\nHost: " + ip.toString() + "\r\nUser-Agent: CanalQb-NetAudit/2.0\r\n";
   if (user.length()) {
     String creds = user + ":" + pass;
     unsigned char b64[160];
@@ -255,8 +464,8 @@ inline void netInspectHttp(const IPAddress& ip, uint16_t port, const String& use
 
   String raw;
   uint32_t t0 = millis();
-  while (millis() - t0 < 450 && raw.length() < 1400) {
-    while (c.available() && raw.length() < 1400) raw += (char)c.read();
+  while (millis() - t0 < 450 && raw.length() < 1600) {
+    while (c.available() && raw.length() < 1600) raw += (char)c.read();
     if (!c.connected() && !c.available()) break;
     delay(10);
   }
@@ -269,11 +478,15 @@ inline void netInspectHttp(const IPAddress& ip, uint16_t port, const String& use
 
   String low = raw;
   low.toLowerCase();
-  int sh = low.indexOf("\nserver:");
-  if (sh >= 0) {
-    int eol = raw.indexOf('\n', sh + 8);
-    if (eol > sh) serverHdr = netCleanAscii(raw.substring(sh + 8, eol), 80);
-  }
+  auto hdr = [&](const char* key) -> String {
+    int sh = low.indexOf(key);
+    if (sh < 0) return "";
+    int eol = raw.indexOf('\n', sh + strlen(key));
+    if (eol < 0) eol = raw.length();
+    return netCleanAscii(raw.substring(sh + strlen(key), eol), 80);
+  };
+  serverHdr = hdr("\nserver:");
+  poweredBy = hdr("\nx-powered-by:");
   int t1 = low.indexOf("<title>");
   int t2 = low.indexOf("</title>");
   if (t1 >= 0 && t2 > t1 + 7) {
@@ -323,8 +536,8 @@ inline String netMacStr(const uint8_t m[6]) {
   return String(buf);
 }
 
-// Descobre dispositivos em um intervalo da sub-rede local (ex: start=1, end=16) via ARP + nome.
-inline String netDiscoverChunkJson(int startHost, int endHost) {
+// Descobre dispositivos em qualquer sub-rede privada (local via ARP ou secundaria roteada via TCP sweep).
+inline String netDiscoverChunkJson(int startHost, int endHost, const String& subnetReq = "") {
   if (startHost < 1) startHost = 1;
   if (endHost > 254) endHost = 254;
   if (endHost < startHost) endHost = startHost;
@@ -332,19 +545,42 @@ inline String netDiscoverChunkJson(int startHost, int endHost) {
 
   IPAddress myIp = WiFi.localIP();
   IPAddress gwIp = WiFi.gatewayIP();
+  uint8_t b0 = myIp[0], b1 = myIp[1], b2 = myIp[2];
+  bool isLocalSubnet = true;
+
+  if (subnetReq.length()) {
+    uint8_t rb0, rb1, rb2;
+    if (!netParseSubnetPrefix(subnetReq, rb0, rb1, rb2)) {
+      return "{\"ok\":false,\"error\":\"sub-rede invalida (use faixa privada RFC1918, ex: 192.168.1)\"}";
+    }
+    b0 = rb0; b1 = rb1; b2 = rb2;
+    isLocalSubnet = (b0 == myIp[0] && b1 == myIp[1] && b2 == myIp[2]);
+  }
 
   ArpBatchCtx ctx;
-  ctx.b0 = myIp[0]; ctx.b1 = myIp[1]; ctx.b2 = myIp[2];
+  ctx.b0 = b0; ctx.b1 = b1; ctx.b2 = b2;
   ctx.startHost = startHost; ctx.endHost = endHost;
   memset(ctx.found, 0, sizeof(ctx.found));
 
-  tcpip_callback_with_block(netArpSendCb, &ctx, 1);
-  delay(260);
-  tcpip_callback_with_block(netArpReadCb, &ctx, 1);
+  if (isLocalSubnet) {
+    tcpip_callback_with_block(netArpSendCb, &ctx, 1);
+    delay(260);
+    tcpip_callback_with_block(netArpReadCb, &ctx, 1);
+  } else {
+    // Sub-rede secundaria roteada (ex: 192.168.1.x a partir de 192.168.0.x): probe TCP rapido em portas comuns
+    static const uint16_t QUICK_PORTS[6] = { 80, 443, 22, 445, 8080, 53 };
+    for (int h = startHost; h <= endHost; h++) {
+      IPAddress target(b0, b1, b2, (uint8_t)h);
+      bool op[6];
+      netProbePortsBatch(target, QUICK_PORTS, 6, op, 140);
+      for (int k = 0; k < 6; k++) if (op[k]) { ctx.found[h - startHost] = true; break; }
+    }
+  }
 
   JsonDocument doc;
   doc["ok"] = true;
-  doc["subnet"] = String(myIp[0]) + "." + String(myIp[1]) + "." + String(myIp[2]) + ".0/24";
+  doc["subnet"] = String(b0) + "." + String(b1) + "." + String(b2) + ".0/24";
+  doc["routed"] = !isLocalSubnet;
   doc["start"] = startHost;
   doc["end"] = endHost;
   JsonArray arr = doc["devices"].to<JsonArray>();
@@ -353,15 +589,19 @@ inline String netDiscoverChunkJson(int startHost, int endHost) {
 
   for (int h = startHost; h <= endHost; h++) {
     int idx = h - startHost;
-    IPAddress target(myIp[0], myIp[1], myIp[2], (uint8_t)h);
+    IPAddress target(b0, b1, b2, (uint8_t)h);
     bool isSelf = (target == myIp);
     if (!ctx.found[idx] && !isSelf) continue;
 
     JsonObject o = arr.add<JsonObject>();
+    String mac = isSelf ? WiFi.macAddress() : (isLocalSubnet ? netMacStr(ctx.macs[idx]) : "");
+    String vendor = netVendorFromMac(mac);
     o["ip"] = target.toString();
-    o["mac"] = isSelf ? WiFi.macAddress() : netMacStr(ctx.macs[idx]);
+    o["subnet"] = String(b0) + "." + String(b1) + "." + String(b2) + ".0/24";
+    o["mac"] = mac;
+    o["vendor"] = vendor;
     o["online"] = true;
-    o["is_gateway"] = (target == gwIp);
+    o["is_gateway"] = (target == gwIp) || (!isLocalSubnet && h == 1);
     o["is_self"] = isSelf;
 
     String hn;
@@ -370,9 +610,10 @@ inline String netDiscoverChunkJson(int startHost, int endHost) {
     } else {
       hn = netQueryNetbiosName(target);
       if (!hn.length()) hn = netQuerySnmpOid(target, "public", OID_SYSNAME, sizeof(OID_SYSNAME));
-      if (!hn.length() && target == gwIp) hn = "roteador";
+      if (!hn.length() && (target == gwIp || (!isLocalSubnet && h == 1))) hn = "roteador-" + String(b2);
     }
     o["hostname"] = hn.length() ? hn : target.toString();
+    o["type"] = netGuessType(o["is_gateway"].as<bool>(), isSelf, vendor, hn, "", "", false, false, false, false);
   }
 
   String out;
@@ -380,66 +621,95 @@ inline String netDiscoverChunkJson(int startHost, int endHost) {
   return out;
 }
 
-// Auditoria detalhada de um host da LAN: 24 portas, banners, HTTP, NetBIOS, SNMPv2c e riscos.
-inline String netInspectHostJson(const String& ipStr, const String& snmpComm, const String& httpUser, const String& httpPass) {
+// Auditoria profunda de um host: 54 portas TCP (incluindo >1000, uTorrent/P2P, DLNA, DBs, MikroTik, Plex),
+// portas UDP (DNS, NTP, NetBIOS, SNMP), banners, HTTP, SNMP detalhado e alertas de risco/updates.
+inline String netInspectHostJson(const String& ipStr, const String& snmpComm, const String& httpUser, const String& httpPass,
+                                 int rangeStart = 0, int rangeEnd = 0) {
   IPAddress ip;
   if (!ip.fromString(ipStr) || !netIsPrivateIp(ip)) {
     return "{\"ok\":false,\"error\":\"IP invalido ou fora da rede local privada\"}";
   }
 
-  static const uint16_t PORTS[24] = {
+  static const uint16_t PORTS[54] = {
+    // Servicos padrao (<1024)
     21, 22, 23, 25, 53, 80,
     110, 135, 139, 143, 443, 445,
-    554, 1883, 3306, 3389, 5432, 5900,
-    6379, 8000, 8080, 8443, 8883, 9100
+    548, 554, 631, 873, 993, 995,
+    // Portas >1000: Bancos, IoT, DLNA/UPnP, Remoto, Compartilhamentos, Admin
+    1433, 1883, 1900, 2049, 2222, 3000,
+    3306, 3389, 4444, 5000, 5001, 5357,
+    5432, 5900, 6379, 6881, 6882, 6889,
+    7000, 8000, 8008, 8009, 8080, 8081,
+    8200, 8291, 8443, 8883, 8888, 9000,
+    9091, 9100, 10000, 27017, 32400, 51413
   };
-  static const char* PNAMES[24] = {
-    "FTP", "SSH", "Telnet", "SMTP", "DNS", "HTTP",
-    "POP3", "MSRPC", "NetBIOS", "IMAP", "HTTPS", "SMB",
-    "RTSP", "MQTT", "MySQL", "RDP", "PostgreSQL", "VNC",
-    "Redis", "HTTP-Alt", "HTTP-Proxy", "HTTPS-Alt", "MQTTS", "JetDirect"
+  static const char* PNAMES[54] = {
+    "FTP", "SSH", "Telnet", "SMTP", "DNS-TCP", "HTTP",
+    "POP3", "MSRPC", "NetBIOS-SMB", "IMAP", "HTTPS", "SMB-Share",
+    "AFP-Share", "RTSP-Camera", "IPP-Printer", "Rsync", "IMAPS", "POP3S",
+    "MSSQL", "MQTT", "UPnP/DLNA", "NFS-Share", "SSH-Alt", "Web/Grafana",
+    "MySQL", "RDP", "Dev/Backdoor?", "UPnP/Synology", "Synology-HTTPS", "WSDAPI",
+    "PostgreSQL", "VNC", "Redis", "uTorrent/P2P", "uTorrent/P2P", "uTorrent/P2P",
+    "AirPlay", "HTTP-Alt", "Chromecast", "Chromecast-Cast", "HTTP-Proxy/uTorrent", "HTTP-Alt",
+    "MiniDLNA", "MikroTik-Winbox", "HTTPS-Alt", "MQTTS", "HTTP-Alt", "Portainer/Web",
+    "Transmission-Web", "JetDirect-Printer", "Webmin", "MongoDB", "Plex-DLNA", "Transmission-P2P"
   };
 
-  bool open[24];
-  for (int b = 0; b < 24; b += 6) {
-    netProbePortsBatch(ip, PORTS + b, 6, open + b, 240);
+  bool open[54];
+  for (int b = 0; b < 54; b += 6) {
+    netProbePortsBatch(ip, PORTS + b, 6, open + b, 190);
   }
 
-  // ARP lookup para MAC
-  ArpBatchCtx ctx;
-  ctx.b0 = ip[0]; ctx.b1 = ip[1]; ctx.b2 = ip[2];
-  ctx.startHost = ip[3]; ctx.endHost = ip[3];
-  memset(ctx.found, 0, sizeof(ctx.found));
-  tcpip_callback_with_block(netArpSendCb, &ctx, 1);
-  delay(80);
-  tcpip_callback_with_block(netArpReadCb, &ctx, 1);
+  // ARP lookup para MAC (se na sub-rede local)
+  IPAddress myIp = WiFi.localIP();
+  String mac;
+  bool arpAlive = false;
+  if (ip[0] == myIp[0] && ip[1] == myIp[1] && ip[2] == myIp[2]) {
+    ArpBatchCtx ctx;
+    ctx.b0 = ip[0]; ctx.b1 = ip[1]; ctx.b2 = ip[2];
+    ctx.startHost = ip[3]; ctx.endHost = ip[3];
+    memset(ctx.found, 0, sizeof(ctx.found));
+    tcpip_callback_with_block(netArpSendCb, &ctx, 1);
+    delay(80);
+    tcpip_callback_with_block(netArpReadCb, &ctx, 1);
+    arpAlive = ctx.found[0];
+    mac = (ip == myIp) ? WiFi.macAddress() : (arpAlive ? netMacStr(ctx.macs[0]) : "");
+  }
+  String vendor = netVendorFromMac(mac);
 
-  String mac = (ip == WiFi.localIP()) ? WiFi.macAddress() : (ctx.found[0] ? netMacStr(ctx.macs[0]) : "");
-
-  // SNMP v2c
-  static const uint8_t OID_SYSDESCR[]  = { 0x2B, 0x06, 0x01, 0x02, 0x01, 0x01, 0x01, 0x00 };
-  static const uint8_t OID_SYSUPTIME[] = { 0x2B, 0x06, 0x01, 0x02, 0x01, 0x01, 0x03, 0x00 };
-  static const uint8_t OID_SYSNAME[]   = { 0x2B, 0x06, 0x01, 0x02, 0x01, 0x01, 0x05, 0x00 };
+  // SNMP v2c completo (sysDescr, sysUpTime, sysContact, sysName, sysLocation)
+  static const uint8_t OID_SYSDESCR[]   = { 0x2B, 0x06, 0x01, 0x02, 0x01, 0x01, 0x01, 0x00 };
+  static const uint8_t OID_SYSUPTIME[]  = { 0x2B, 0x06, 0x01, 0x02, 0x01, 0x01, 0x03, 0x00 };
+  static const uint8_t OID_SYSCONTACT[] = { 0x2B, 0x06, 0x01, 0x02, 0x01, 0x01, 0x04, 0x00 };
+  static const uint8_t OID_SYSNAME[]    = { 0x2B, 0x06, 0x01, 0x02, 0x01, 0x01, 0x05, 0x00 };
+  static const uint8_t OID_SYSLOC[]     = { 0x2B, 0x06, 0x01, 0x02, 0x01, 0x01, 0x06, 0x00 };
   String comm = snmpComm.length() ? snmpComm : String("public");
-  String sysDescr  = netQuerySnmpOid(ip, comm, OID_SYSDESCR, sizeof(OID_SYSDESCR));
-  String sysName   = netQuerySnmpOid(ip, comm, OID_SYSNAME, sizeof(OID_SYSNAME));
-  String sysUptime = netQuerySnmpOid(ip, comm, OID_SYSUPTIME, sizeof(OID_SYSUPTIME));
+  String sysDescr   = netQuerySnmpOid(ip, comm, OID_SYSDESCR, sizeof(OID_SYSDESCR));
+  String sysName    = netQuerySnmpOid(ip, comm, OID_SYSNAME, sizeof(OID_SYSNAME));
+  String sysUptime  = netQuerySnmpOid(ip, comm, OID_SYSUPTIME, sizeof(OID_SYSUPTIME));
+  String sysContact = netQuerySnmpOid(ip, comm, OID_SYSCONTACT, sizeof(OID_SYSCONTACT));
+  String sysLoc     = netQuerySnmpOid(ip, comm, OID_SYSLOC, sizeof(OID_SYSLOC));
   bool snmpOpen = sysDescr.length() > 0 || sysName.length() > 0;
 
+  // UDP probes (NetBIOS 137, DNS 53, NTP 123)
   String nbName = netQueryNetbiosName(ip);
+  bool udpDns = netProbeUdpDns(ip);
+  bool udpNtp = netProbeUdpNtp(ip);
 
   // HTTP / Banners
-  String httpServer, httpTitle;
+  String httpServer, httpPowered, httpTitle;
   int httpCode = 0;
   bool authRequired = false;
-  if (open[5]) netInspectHttp(ip, 80, httpUser, httpPass, httpServer, httpTitle, httpCode, authRequired);
-  else if (open[20]) netInspectHttp(ip, 8080, httpUser, httpPass, httpServer, httpTitle, httpCode, authRequired);
+  if (open[5]) netInspectHttp(ip, 80, httpUser, httpPass, httpServer, httpPowered, httpTitle, httpCode, authRequired);
+  else if (open[40]) netInspectHttp(ip, 8080, httpUser, httpPass, httpServer, httpPowered, httpTitle, httpCode, authRequired);
+  else if (open[37]) netInspectHttp(ip, 8000, httpUser, httpPass, httpServer, httpPowered, httpTitle, httpCode, authRequired);
 
   JsonDocument doc;
   doc["ok"] = true;
   doc["ip"] = ip.toString();
   doc["mac"] = mac;
-  doc["online"] = ctx.found[0] || snmpOpen || nbName.length() > 0 || (ip == WiFi.localIP());
+  doc["vendor"] = vendor;
+  doc["online"] = arpAlive || snmpOpen || nbName.length() > 0 || udpDns || udpNtp || (ip == myIp);
   String hostname = sysName.length() ? sysName : (nbName.length() ? nbName : (ip == WiFi.gatewayIP() ? "roteador" : ip.toString()));
   doc["hostname"] = hostname;
   doc["netbios"] = nbName;
@@ -451,45 +721,87 @@ inline String netInspectHostJson(const String& ipStr, const String& snmpComm, co
   snmp["sysDescr"] = sysDescr;
   snmp["sysName"] = sysName;
   snmp["sysUpTime"] = sysUptime;
+  snmp["sysContact"] = sysContact;
+  snmp["sysLocation"] = sysLoc;
 
   JsonObject http = doc["http"].to<JsonObject>();
   http["status"] = httpCode;
   http["server"] = httpServer;
+  http["powered_by"] = httpPowered;
   http["title"] = httpTitle;
 
   JsonArray portsArr = doc["open_ports"].to<JsonArray>();
-  JsonArray alerts = doc["alerts"].to<JsonArray>();
+  JsonArray udpArr   = doc["udp_ports"].to<JsonArray>();
+  JsonArray shares   = doc["shared_services"].to<JsonArray>();
+  JsonArray alerts   = doc["alerts"].to<JsonArray>();
 
-  for (int i = 0; i < 24; i++) {
+  bool hasSmb = false, hasRtsp = false, hasPrint = false, hasHttp = open[5] || open[10] || open[40];
+  for (int i = 0; i < 54; i++) {
     if (!open[i]) continue;
     doc["online"] = true;
+    uint16_t p = PORTS[i];
     JsonObject po = portsArr.add<JsonObject>();
-    po["port"] = PORTS[i];
+    po["port"] = p;
+    po["proto"] = "TCP";
     po["service"] = PNAMES[i];
-    if (PORTS[i] == 21 || PORTS[i] == 22 || PORTS[i] == 23 || PORTS[i] == 25 || PORTS[i] == 554) {
-      String bn = netGrabTcpBanner(ip, PORTS[i]);
+    if (p == 21 || p == 22 || p == 23 || p == 25 || p == 554) {
+      String bn = netGrabTcpBanner(ip, p);
       if (bn.length()) po["banner"] = bn;
-    } else if ((PORTS[i] == 80 || PORTS[i] == 8080) && httpServer.length()) {
+    } else if ((p == 80 || p == 8080 || p == 8000) && httpServer.length()) {
       po["banner"] = httpServer;
     }
 
-    if (PORTS[i] == 23) alerts.add("ALTO: Telnet (porta 23) aberto sem criptografia");
-    if (PORTS[i] == 21) alerts.add("MEDIO: FTP (porta 21) transmite credenciais em texto claro");
-    if (PORTS[i] == 445 || PORTS[i] == 139) alerts.add("MEDIO: SMB/NetBIOS (porta " + String(PORTS[i]) + ") exposto na LAN");
-    if (PORTS[i] == 3389) alerts.add("MEDIO: RDP (porta 3389) aberto; verifique NLA e senha forte");
-    if (PORTS[i] == 5900) alerts.add("ALTO: VNC (porta 5900) exposto; verifique autenticacao e criptografia");
-    if (PORTS[i] == 1883) alerts.add("MEDIO: MQTT (porta 1883) sem TLS");
-    if (PORTS[i] == 6379) alerts.add("ALTO: Redis (porta 6379) exposto na rede");
-    if (PORTS[i] == 3306 || PORTS[i] == 5432) alerts.add("MEDIO: Banco de dados (porta " + String(PORTS[i]) + ") acessivel via rede");
+    if (p == 445 || p == 139) { hasSmb = true; shares.add("SMB/Windows File Sharing (TCP " + String(p) + ")"); }
+    if (p == 2049) shares.add("NFS Network Share (TCP 2049)");
+    if (p == 548) shares.add("Apple AFP Share (TCP 548)");
+    if (p == 21) shares.add("FTP File Server (TCP 21)");
+    if (p == 1900 || p == 8200 || p == 32400) shares.add("DLNA/Media Server (TCP " + String(p) + " - " + String(PNAMES[i]) + ")");
+    if (p == 554) hasRtsp = true;
+    if (p == 631 || p == 9100) hasPrint = true;
+
+    if (p == 23) alerts.add("ALTO: Telnet (TCP 23) aberto sem criptografia");
+    if (p == 21) alerts.add("MEDIO: FTP (TCP 21) transmite credenciais em texto claro");
+    if (p == 445 || p == 139) alerts.add("MEDIO: Compartilhamento SMB/NetBIOS (TCP " + String(p) + ") exposto na LAN");
+    if (p == 3389) alerts.add("MEDIO: RDP (TCP 3389) aberto; verifique NLA e atualizacoes do Windows");
+    if (p == 5900) alerts.add("ALTO: VNC (TCP 5900) exposto; verifique senha forte e tunelamento");
+    if (p == 1883) alerts.add("MEDIO: MQTT (TCP 1883) sem criptografia TLS");
+    if (p == 6379 || p == 27017) alerts.add("ALTO: Banco NoSQL (TCP " + String(p) + ") exposto na rede");
+    if (p == 3306 || p == 5432 || p == 1433) alerts.add("MEDIO: Banco SQL (TCP " + String(p) + ") acessivel na rede");
+    if (p == 4444) alerts.add("ALTO: Porta 4444 aberta (comum em servicos dev ou backdoors)");
+    if (p == 6881 || p == 6882 || p == 6889 || p == 51413 || p == 9091) alerts.add("MEDIO: Porta P2P/Torrent (TCP " + String(p) + " - " + String(PNAMES[i]) + ") ativa");
+    if (p == 8291) alerts.add("INFO: MikroTik Winbox (TCP 8291) ativo; mantenha RouterOS atualizado");
   }
+
+  // Varredura opcional de faixa customizada de portas altas (>1000, ex: 6880..6920)
+  if (rangeStart >= 1 && rangeEnd >= rangeStart && rangeEnd <= 65535) {
+    int span = min(rangeEnd - rangeStart + 1, 120);
+    for (int base = rangeStart; base < rangeStart + span; base += 6) {
+      int cnt = min(6, rangeStart + span - base);
+      uint16_t bp[6]; bool bo[6];
+      for (int k = 0; k < cnt; k++) bp[k] = (uint16_t)(base + k);
+      netProbePortsBatch(ip, bp, cnt, bo, 150);
+      for (int k = 0; k < cnt; k++) {
+        if (bo[k]) {
+          doc["online"] = true;
+          JsonObject po = portsArr.add<JsonObject>();
+          po["port"] = bp[k];
+          po["proto"] = "TCP";
+          po["service"] = "Porta-Alta-Custom";
+        }
+      }
+    }
+  }
+
   if (snmpOpen) {
-    JsonObject po = portsArr.add<JsonObject>();
-    po["port"] = 161;
-    po["service"] = "SNMP/UDP";
-    if (sysDescr.length()) po["banner"] = sysDescr;
+    JsonObject uo = udpArr.add<JsonObject>(); uo["port"] = 161; uo["proto"] = "UDP"; uo["service"] = "SNMPv2c"; uo["banner"] = sysDescr;
     if (comm == "public") alerts.add("MEDIO: SNMP v2c respondendo com community padrao 'public'");
   }
+  if (nbName.length()) { JsonObject uo = udpArr.add<JsonObject>(); uo["port"] = 137; uo["proto"] = "UDP"; uo["service"] = "NetBIOS-NS"; uo["banner"] = nbName; }
+  if (udpDns) { JsonObject uo = udpArr.add<JsonObject>(); uo["port"] = 53; uo["proto"] = "UDP"; uo["service"] = "DNS"; }
+  if (udpNtp) { JsonObject uo = udpArr.add<JsonObject>(); uo["port"] = 123; uo["proto"] = "UDP"; uo["service"] = "NTP"; }
   if (authRequired) alerts.add("INFO: Servico HTTP retornou 401/403 (requer login e senha)");
+
+  doc["type"] = netGuessType(ip == WiFi.gatewayIP(), ip == myIp, vendor, hostname, "", sysDescr, hasSmb, hasHttp, hasRtsp, hasPrint);
 
   String out;
   serializeJson(doc, out);
