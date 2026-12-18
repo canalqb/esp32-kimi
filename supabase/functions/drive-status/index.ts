@@ -17,20 +17,36 @@ async function buildStatus(deviceId: string, adminEmail: string, clientId: strin
     return { ok: true, client_id: cid, connected: false, is_admin: false, account: '', folder: '', quota: '' };
   }
 
-  let quota = '';
-  try {
-    let r = await fetch('https://www.googleapis.com/drive/v3/about?fields=storageQuota', {
-      headers: { Authorization: `Bearer ${drv.access}` },
+  let folder = drv.conn.root_folder_id || drv.conn.folder_id || '';
+  let cfgFolderId = drv.conn.config_folder_id || '';
+
+  const fetchQuota = async (token: string) => {
+    const r = await fetch('https://www.googleapis.com/drive/v3/about?fields=storageQuota', {
+      headers: { Authorization: `Bearer ${token}` },
     });
+    return r;
+  };
+
+  let quota = '';
+  let config: unknown = null;
+  try {
+    const [aboutRes, cfgInitial] = await Promise.all([
+      fetchQuota(drv.access),
+      withConfig && cfgFolderId ? readDriveJsonFile(drv.access, cfgFolderId, 'config_geral.json') : Promise.resolve(null),
+    ]);
+    let r = aboutRes;
+    config = cfgInitial;
     if (r.status === 401) {
-      // Token invalidado antes do prazo: forca renovacao via refresh_token enquanto o login do usuario estiver ativo.
       drv = await getDriveAuth(deviceId, cid, true);
       if (!drv) {
         return { ok: true, client_id: cid, connected: false, is_admin: false, account: '', folder: '', quota: '' };
       }
-      r = await fetch('https://www.googleapis.com/drive/v3/about?fields=storageQuota', {
-        headers: { Authorization: `Bearer ${drv.access}` },
-      });
+      const [retryAbout, retryCfg] = await Promise.all([
+        fetchQuota(drv.access),
+        withConfig && cfgFolderId ? readDriveJsonFile(drv.access, cfgFolderId, 'config_geral.json') : Promise.resolve(null),
+      ]);
+      r = retryAbout;
+      config = retryCfg;
       if (r.status === 401) {
         return { ok: true, client_id: cid, connected: false, is_admin: false, account: '', folder: '', quota: '' };
       }
@@ -43,8 +59,6 @@ async function buildStatus(deviceId: string, adminEmail: string, clientId: strin
     }
   } catch (_) { /* opcional */ }
 
-  let folder = drv.conn.root_folder_id || drv.conn.folder_id || '';
-  let cfgFolderId = drv.conn.config_folder_id || '';
   if (!folder || !cfgFolderId) {
     const discovered = await discoverExistingDriveFolder(deviceId, cid);
     if (discovered) {
@@ -57,10 +71,9 @@ async function buildStatus(deviceId: string, adminEmail: string, clientId: strin
         cfgFolderId = ens.config_folder_id;
       }
     }
-  }
-  let config: unknown = null;
-  if (withConfig && cfgFolderId) {
-    config = await readDriveJsonFile(drv.access, cfgFolderId, 'config_geral.json');
+    if (withConfig && cfgFolderId && !config) {
+      config = await readDriveJsonFile(drv.access, cfgFolderId, 'config_geral.json');
+    }
   }
 
   const acc = String(drv.conn.account_email || '').toLowerCase();
