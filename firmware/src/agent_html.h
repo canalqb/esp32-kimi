@@ -224,6 +224,9 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
 .tok{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:6px;margin-bottom:8px;align-items:center}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#16223d;color:#fff;font-size:12px;padding:10px 16px;border-radius:999px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:120;max-width:90vw;text-align:center}
 .toast.on{opacity:1}
+.qtip{position:fixed;z-index:200;background:#0d1729;color:#e8eefc;border:1px solid #2b3f68;border-radius:8px;padding:6px 9px;font-size:11.5px;font-weight:600;line-height:1.25;max-width:240px;opacity:0;pointer-events:none;transform:translateY(4px);transition:opacity .12s,transform .12s;box-shadow:0 8px 22px rgba(0,0,0,.45)}
+.qtip.on{opacity:1;transform:translateY(0)}
+.tool.ic{padding:8px 10px;font-size:15px;line-height:1;min-width:38px;text-align:center}
 .gate{position:fixed;inset:0;background:var(--bg);color:var(--txt);z-index:100;overflow-y:auto;padding:20px;display:flex;justify-content:center;align-items:flex-start}
 .gate.hide,.hide{display:none!important}
 body:not(.is-admin) .admin-only{display:none!important}
@@ -311,7 +314,7 @@ body:not(.is-admin) .admin-only{display:none!important}
     </div>
   </div>
 </div>
-<script>try{var _d=JSON.parse(localStorage.getItem('qb_drive')||'null');if(_d&&_d.connected&&_d.folder)document.getElementById('gate').classList.add('hide');}catch(e){}</script>
+<script>/* O gate permanece visivel ate o Drive ser confirmado: nada abre antes disso. */</script>
 
 <div class="omask" id="omask" role="dialog" aria-modal="true" aria-label="Autorizacao Google">
   <div class="obox">
@@ -355,8 +358,7 @@ body:not(.is-admin) .admin-only{display:none!important}
     <button class="burger" onclick="sideToggle()" title="Mostrar/ocultar menu">&#9776;</button>
     <div><h1>Agente</h1><div class="sub">conversa com a IA configurada no servidor</div></div>
     <div class="spacer"></div>
-    <button class="tool" type="button" id="splitBtn" onclick="toggleCanvas()" title="Abrir ou fechar Tela Dividida (Preview / C&oacute;digo)">&#9707; Tela dividida</button>
-    <button class="tool" type="button" id="mBtn" onclick="openPanel('pModels')" title="Modelo ativo">Modelo: ...</button>
+    <button class="tool ic" type="button" id="splitBtn" onclick="toggleCanvas()" data-tip="Tela dividida (preview / c&oacute;digo)" style="display:none">&#9707;</button>
   </header>
 
   <div class="banner" id="drvBanner">
@@ -402,10 +404,10 @@ body:not(.is-admin) .admin-only{display:none!important}
         <button class="send" id="btn" type="submit">Enviar</button>
       </div>
       <div class="ftools">
-        <button class="tool" type="button" onclick="openPanel('pAdd')" title="Adicionar anexo">+</button>
-        <button class="tool" type="button" id="micBtn" onclick="toggleDictation()" title="Falar e enviar automaticamente">&#127908;</button>
-        <button class="tool" type="button" id="wakeBtn" onclick="toggleWake()" title="Ativar escuta por palavra-chave CanalQb">&#128066;</button>
-        <button class="tool" type="button" id="spkBtn" onclick="toggleVoiceReply()" title="Ativar resposta por voz Humana HD">&#128266;</button>
+        <button class="tool ic" type="button" onclick="openPanel('pAdd')" data-tip="Adicionar anexo">+</button>
+        <button class="tool ic" type="button" id="micBtn" onclick="toggleDictation()" data-tip="Falar e enviar automaticamente">&#127908;</button>
+        <button class="tool ic" type="button" id="wakeBtn" onclick="toggleWake()" data-tip="Escuta por palavra-chave CanalQb">&#128066;</button>
+        <button class="tool ic" type="button" id="spkBtn" onclick="toggleVoiceReply()" data-tip="Resposta por voz Humana HD">&#128266;</button>
       </div>
     </form>
     <div class="info">
@@ -855,15 +857,15 @@ body:not(.is-admin) .admin-only{display:none!important}
   <div class="panel" id="pNetConsent" style="max-width:600px">
     <div class="ph"><b>Discovery Multi-Rede &amp; DLNA/UPnP</b><button class="x" onclick="closeModal()">fechar</button></div>
     <div class="pb">
-      <div class="pcard"><b>Como funciona</b><span>Com a sua permiss&atilde;o, o ESP32-S3 descobre <b>celulares, Smart TVs, roteadores, APs, switches, PCs, impressoras e c&acirc;meras</b> via <b>ARP, DLNA/UPnP (Plug-and-Play), NetBIOS, SNMP e varredura multi-sub-rede</b>.</span></div>
+      <div class="pcard"><b>Autom&aacute;tico e sempre ativo</b><span>Assim que o ESP32 fica dispon&iacute;vel, a busca come&ccedil;a sozinha em segundo plano (DLNA/UPnP sempre ativo, sub-redes vinculadas inclu&iacute;das) e o resultado vai para o menu <b>Rede</b> e para o seu Google Drive. O bot&atilde;o abaixo serve para <b>for&ccedil;ar</b> uma nova busca quando voc&ecirc; quiser.</span></div>
       <div class="grp">
         <div class="frow col">
           <div class="fl"><b>Sub-redes / N&iacute;veis de rede (separadas por v&iacute;rgula)</b><span>Ex.: <code>192.168.0, 192.168.1</code> (escaneia a rede local + redes secund&aacute;rias roteadas)</span></div>
           <div class="fc"><input class="fi" id="netSubnets" value="192.168.0, 192.168.1" placeholder="192.168.0, 192.168.1, 10.0.0"></div>
         </div>
         <div class="frow">
-          <div class="fl"><b>Incluir Plug-and-Play DLNA / UPnP</b><span>Descobre Smart TVs, Media Servers, Chromecast e roteadores IGD via SSDP multicast</span></div>
-          <div class="fc"><label class="sw"><input type="checkbox" id="netDoDlna" checked> Ativo</label></div>
+          <div class="fl"><b>Plug-and-Play DLNA / UPnP</b><span>Sempre ativo: Smart TVs, Media Servers, Chromecast e roteadores IGD via SSDP multicast</span></div>
+          <div class="fc"><span class="pill"><span class="dot"></span><b>Sempre ativo</b></span></div>
         </div>
       </div>
       <div id="netScanProg" class="gmsg"></div>
@@ -1066,7 +1068,9 @@ function enterAgent(){
   $('drvBanner').classList.remove('on');
   fillCfgStatus();
   loadSessions();
+  syncToolbar();
   if(location.search.includes('cfg=1'))openCfg('geral');
+  autoDiscover();
 }
 function closeOverlay(){$('omask').classList.remove('on');if(oauthWatch){clearInterval(oauthWatch);oauthWatch=null}}
 function focusPopup(){if(oauthWin&&!oauthWin.closed){try{oauthWin.focus()}catch(e){}}}
@@ -1113,6 +1117,7 @@ async function checkGate(){
     loadLocalTree();
     enterAgent();
   }
+      else if(drv.connected&&!drv.folder&&!window._autoFolder){window._autoFolder=true;saveGateFolder();}
       else{gateOpen=true;$('gate').classList.remove('hide');showGateForm();}
     }else if(!drv.connected){drv={connected:false,error:j.error||'falha ao consultar Drive'};renderGate();showGateForm();}
   }catch(e){if(!drv.connected){drv={connected:false,error:'Falha ao verificar Drive: '+e};renderGate();showGateForm();}}
@@ -1201,13 +1206,13 @@ function openCanvas(idx,tab){
     prev.innerHTML='<div class="pcard"><b>'+esc(a.filename)+'</b><span>Arquivo de c&oacute;digo ('+esc(a.lang||'texto')+'). Use a aba <b>C&oacute;digo</b> ou <b>Dividido</b> para visualizar e <b>Baixar</b> para salvar no computador.</span></div><pre style="max-height:none">'+esc(a.content)+'</pre>';
   }
   $('work').classList.add('split');
-  $('splitBtn').classList.add('on');
+  syncToolbar();
   setCanvasTab(tab||(a.kind==='code'?'code':'prev'));
 }
-function closeCanvas(){$('work').classList.remove('split');$('splitBtn').classList.remove('on')}
+function closeCanvas(){$('work').classList.remove('split');syncToolbar()}
 function toggleCanvas(){
   if($('work').classList.contains('split')){closeCanvas();return}
-  if(_curArt){$('work').classList.add('split');$('splitBtn').classList.add('on');return}
+  if(_curArt){$('work').classList.add('split');syncToolbar();return}
   if(_arts.length){openCanvas(_arts.length-1);return}
   toast('Envie um pedido de c\u00f3digo, gr\u00e1fico ou preview para abrir na Tela Dividida');
 }
@@ -1409,7 +1414,41 @@ function add(cls,text){
     d.className='msg '+cls;
     d.textContent=text;
   }
-  $('msgs').appendChild(d);$('chat').scrollTop=$('chat').scrollHeight;return d;
+  $('msgs').appendChild(d);$('chat').scrollTop=$('chat').scrollHeight;
+  if(cls==='bot')syncToolbar();
+  return d;
+}
+function hasArtifacts(){return Array.isArray(_arts)&&_arts.length>0}
+function syncToolbar(){
+  const b=$('splitBtn');if(!b)return;
+  b.style.display=hasArtifacts()?'':'none';
+  b.classList.toggle('on',$('work').classList.contains('split'));
+}
+function initTips(){
+  if($('qtip'))return;
+  const tip=document.createElement('div');tip.id='qtip';tip.className='qtip';document.body.appendChild(tip);
+  let timer=null;
+  const show=el=>{
+    let txt=el.dataset.tip||el.getAttribute('title')||'';
+    if(!txt)return;
+    if(el.getAttribute('title')){el.dataset.tip=txt;el.removeAttribute('title')}
+    tip.textContent=txt;tip.classList.add('on');
+    const r=el.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
+    let left=r.left+r.width/2-w/2;
+    left=Math.max(8,Math.min(window.innerWidth-w-8,left));
+    let top=r.top-h-8;
+    if(top<8)top=r.bottom+8;
+    tip.style.left=Math.round(left)+'px';tip.style.top=Math.round(top)+'px';
+  };
+  const hide=()=>{clearTimeout(timer);tip.classList.remove('on')};
+  const pick=e=>e.target&&e.target.closest?e.target.closest('[data-tip],[title]'):null;
+  document.addEventListener('mouseover',e=>{const el=pick(e);if(el)show(el)});
+  document.addEventListener('mouseout',e=>{if(pick(e))hide()});
+  document.addEventListener('touchstart',e=>{const el=pick(e);if(!el)return;clearTimeout(timer);timer=setTimeout(()=>show(el),1000)},{passive:true});
+  document.addEventListener('touchend',hide,{passive:true});
+  document.addEventListener('touchcancel',hide,{passive:true});
+  document.addEventListener('touchmove',hide,{passive:true});
+  window.addEventListener('scroll',hide,{passive:true});
 }
 function filterMsgs(){
   const q=$('search').value.trim().toLowerCase();let n=0;
@@ -1446,7 +1485,6 @@ async function pickModel(m){
     const j=await r.json();
     if(j.ok){
       st.selected_model=j.model;prefs.selected_model=j.model;
-      $('mBtn').textContent='Modelo: '+j.model;
       renderModels();closeModal();
       savePrefs(true);
       toast('Modelo ativo salvo no Drive: '+j.model);
@@ -1514,7 +1552,6 @@ function fillPrefs(p){
   if($('pAdsPub'))$('pAdsPub').value=prefs.ads_pub||'ca-pub-3614622181047762';
   if($('pAdsSlot'))$('pAdsSlot').value=prefs.ads_slot||'';
   initAdSense();
-  if(prefs.selected_model)$('mBtn').textContent='Modelo: '+prefs.selected_model;
   toks=Array.isArray(prefs.tokens)?prefs.tokens:[];
   renderTokens();
   applyTheme();
@@ -2070,7 +2107,6 @@ async function loadStatus(){
     if(!r.ok)return;
     const j=await r.json();st=j;
     const activeMod=prefs.selected_model||j.selected_model;
-    if(activeMod&&!modelDirty)$('mBtn').textContent='Modelo: '+activeMod;
     if(!modelDirty)syncQuickModels();
     if(j.state==='connected'){
       $('st').textContent='Online - '+(j.ssid||'');
@@ -2225,8 +2261,8 @@ function renderNetwork(){
   box.innerHTML='';
   const scanBtn=document.createElement('button');
   scanBtn.className='sadd';scanBtn.type='button';
-  scanBtn.innerHTML='<span>'+(netScanning?'&#8987; Escaneando rede...':'&#128269; Descobrir rede / N\u00edveis')+'</span>';
-  scanBtn.onclick=openNetDiscovery;
+  scanBtn.innerHTML='<span>'+(netScanning?'&#8987; Descobrindo em segundo plano...':'&#128269; For\u00e7ar nova busca na rede')+'</span>';
+  scanBtn.onclick=()=>{if(netScanning){toast('Busca j\u00e1 em andamento');return}if(netData.consent)autoDiscover(true);else openNetDiscovery()};
   box.appendChild(scanBtn);
   const dlnaBtn=document.createElement('button');
   dlnaBtn.className='sadd';dlnaBtn.type='button';
@@ -2319,18 +2355,42 @@ async function runDlnaOnly(){
   }catch(e){toast('Falha DLNA: '+e)}
   netScanning=false;renderNetwork();
 }
-async function runNetworkDiscovery(){
+function netAutoSubnets(){
+  const p=String(st.ip||'').split('.');
+  const out=[];
+  if(p.length===4){
+    out.push(p[0]+'.'+p[1]+'.'+p[2]);
+    out.push(p[0]+'.'+p[1]+'.'+(p[2]==='0'?'1':'0'));
+    if(!(p[0]==='192'&&p[1]==='168'))out.push('192.168.0');
+    else if(p[2]!=='1')out.push('192.168.1');
+  }
+  return Array.from(new Set(out)).slice(0,3);
+}
+let autoDiscoverAt=0;
+async function autoDiscover(force){
+  if(netScanning)return;
+  if(!force&&(Date.now()-autoDiscoverAt)<1800000)return;
+  autoDiscoverAt=Date.now();
+  netData.consent=true;
+  const auto=netAutoSubnets();
+  if(auto.length&&(!netData.subnets||!netData.subnets.length)){
+    netData.subnets=auto;
+    if($('netSubnets')){$('netSubnets').value=auto.join(', ');$('netSubnets').dataset.inited='1'}
+  }
+  await runNetworkDiscovery(true);
+}
+async function runNetworkDiscovery(silent){
   if(netScanning)return;
   netScanning=true;renderNetwork();
-  $('netConsentBtn').disabled=true;
+  if(!silent&&$('netConsentBtn'))$('netConsentBtn').disabled=true;
   const rawSubs=($('netSubnets')?$('netSubnets').value:'').split(/[,;\s]+/).map(s=>s.trim()).filter(Boolean);
-  const subs=rawSubs.length?rawSubs:[''];
-  netData.subnets=rawSubs;
+  const subs=rawSubs.length?rawSubs:netAutoSubnets();
+  netData.subnets=subs;
   const byIp=new Map((netData.devices||[]).map(d=>[d.ip,d]));
   let foundNow=0;
   try{
-    if(!$('netDoDlna')||$('netDoDlna').checked){
-      gMsg('netScanProg','Buscando dispositivos Plug-and-Play DLNA / UPnP (SSDP)...',true);
+    {
+      if(!silent)gMsg('netScanProg','Buscando dispositivos Plug-and-Play DLNA / UPnP (SSDP)...',true);
       const dr=await qFetch('/api/net/dlna',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({consent:true})});
       const dj=await safeJson(dr);
       if(dj.ok&&Array.isArray(dj.devices)){
@@ -2347,7 +2407,7 @@ async function runNetworkDiscovery(){
       const label=sub?(sub+'.x'):'rede local';
       for(let s=1;s<=254;s+=24){
         const e=Math.min(254,s+23);
-        gMsg('netScanProg','Escaneando '+label+' (.'+s+' a .'+e+') | '+byIp.size+' catalogado(s)...',true);
+        if(!silent)gMsg('netScanProg','Escaneando '+label+' (.'+s+' a .'+e+') | '+byIp.size+' catalogado(s)...',true);
         const r=await qFetch('/api/net/discover',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({consent:true,start:s,end:e,subnet:sub})});
         const j=await safeJson(r);
         if(j.ok&&Array.isArray(j.devices)){
@@ -2373,7 +2433,7 @@ async function runNetworkDiscovery(){
   }catch(err){
     gMsg('netScanProg','Falha durante o discovery: '+err,false);
   }
-  netScanning=false;$('netConsentBtn').disabled=false;renderNetwork();
+  netScanning=false;if($('netConsentBtn'))$('netConsentBtn').disabled=false;renderNetwork();
 }
 function openManualDeviceModal(dev){
   $('netAddTitle').textContent=dev?'Editar hardware ('+dev.ip+')':'Adicionar hardware manualmente';
@@ -2688,6 +2748,7 @@ async function newChat(){
   closeSide();
   try{await qFetch('/api/clear',{method:'POST'})}catch(e){}
   curSessId=null;curSessTitle='';
+  _arts.length=0;_curArt=null;closeCanvas();syncToolbar();
   $('msgs').innerHTML='<div class="msg bot">Nova conversa. A primeira mensagem cria automaticamente uma sess\u00e3o no seu Google Drive com o assunto para voc\u00ea retomar depois.</div>';
   $('search').value='';renderSessions();toast('Nova conversa iniciada');loadStatus();
 }
@@ -2861,11 +2922,27 @@ async function boot(){
   const cachedPrefs=loadLocalPrefs();
   if(cachedPrefs)fillPrefs(cachedPrefs);
   initAdSense();
-  const cachedDrv=loadLocalDrive();
+  initTips();
   renderSessions();renderProjects();renderNetwork();renderBluetooth();
-  if(cachedDrv){drv=cachedDrv;loadLocalTree();enterAgent();}
+  syncToolbar();
+  // Primeira coisa ao abrir o link: garantir o Google Drive conectado e ativo.
+  gateOpen=true;
+  $('gate').classList.remove('hide');
   await loadStatus();
   await checkGate();
+  if(!(drv.connected&&drv.folder)){
+    showGateForm();
+    if(!drv.connected)gMsg('gAuthMsg','O Google Drive precisa estar conectado para usar o agente. Clique em "Conectar Google Drive" e autorize a sua conta.',false);
+    startGateWatch();
+  }
+}
+function startGateWatch(){
+  if(window._gateWatch)return;
+  window._gateWatch=setInterval(()=>{
+    if(drv.connected&&drv.folder){clearInterval(window._gateWatch);window._gateWatch=null;return}
+    if(!gateOpen||busy)return;
+    checkGate();
+  },6000);
 }
 boot();
 setInterval(()=>{if(!busy&&!gateOpen&&!document.hidden)loadStatus()},12000);
