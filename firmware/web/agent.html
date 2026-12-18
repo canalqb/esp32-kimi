@@ -335,6 +335,8 @@ body:not(.is-admin) .admin-only{display:none!important}
     <div class="sbranch" id="branchProj"></div>
     <button class="it" id="navNet" data-p="pRede" onclick="toggleBranch('Net')"><span class="ic">&#127760;</span> Rede<span class="cnt" id="cntNet">0</span><span class="chev">&#9656;</span></button>
     <div class="sbranch" id="branchNet"></div>
+    <button class="it" id="navBt" data-p="pBluetooth" onclick="toggleBranch('Bt')"><span class="ic">&#5842;</span> Bluetooth<span class="cnt" id="cntBt">0</span><span class="chev">&#9656;</span></button>
+    <div class="sbranch" id="branchBt"></div>
     <button class="it" data-p="pBiblioteca" onclick="openPanel('pBiblioteca')"><span class="ic">&#128218;</span> Biblioteca</button>
   </nav>
   <div class="sfoot">
@@ -886,6 +888,22 @@ body:not(.is-admin) .admin-only{display:none!important}
     </div>
   </div>
 
+  <div class="panel" id="pBtAdd">
+    <div class="ph"><b id="btAddTitle">Parear / Adicionar Bluetooth</b><button class="x" onclick="closeModal()">fechar</button></div>
+    <div class="pb">
+      <div class="pcard"><b>PIN padr&atilde;o: 1234</b><span>Use o bot&atilde;o <b>Descobrir Bluetooth</b> para parear via r&aacute;dio (Web Bluetooth) ou cadastre manualmente abaixo. Tudo fica salvo no seu Google Drive.</span></div>
+      <div class="grp">
+        <div class="frow"><div class="fl"><b>Nome do equipamento</b><span>Ex.: Fone JBL, Caixa Som, SmartWatch</span></div><div class="fc" style="min-width:220px"><input class="fi" id="btName" placeholder="Caixa Bluetooth"></div></div>
+        <div class="frow"><div class="fl"><b>Endere&ccedil;o MAC / ID (opcional)</b><span>Ex.: AA:BB:CC:11:22:33</span></div><div class="fc" style="min-width:220px"><input class="fi" id="btId" placeholder="AA:BB:CC:11:22:33"></div></div>
+        <div class="frow"><div class="fl"><b>PIN de pareamento</b><span>Padr&atilde;o sempre <code>1234</code></span></div><div class="fc" style="min-width:220px"><input class="fi" id="btPin" value="1234" placeholder="1234"></div></div>
+      </div>
+      <div class="btnrow">
+        <button class="act" type="button" onclick="discoverBluetooth()">&#128269; Descobrir Bluetooth (PIN 1234)</button>
+        <button class="act ghost" type="button" onclick="saveManualBt()">Salvar no Drive</button>
+      </div>
+    </div>
+  </div>
+
   <div class="panel" id="pAdd">
     <div class="ph"><b>Adicionar anexo ao chat</b><button class="x" onclick="closeModal()">fechar</button></div>
     <div class="pb">
@@ -916,7 +934,7 @@ function getCid(){
   }catch(e){return 'pc-anon'}
 }
 const CID=getCid();
-let st={},drv={},prefs={},toks=[],provs=[],sessions=[],projects=[],netData={consent:false,devices:[]},netScanning=false,curSessId=null,curSessTitle='',curProjId=null,curProjName='',busy=false,modelDirty=false,gateOpen=true,oauthWin=null,oauthWatch=null;
+let st={},drv={},prefs={},toks=[],provs=[],sessions=[],projects=[],netData={consent:false,devices:[],bluetooth:{pin:'1234',devices:[]}},netScanning=false,curSessId=null,curSessTitle='',curProjId=null,curProjName='',busy=false,modelDirty=false,gateOpen=true,oauthWin=null,oauthWatch=null;
 let apiQueue=Promise.resolve();
 function qFetch(url,opt){
   const run=()=>fetch(url,opt);
@@ -2060,7 +2078,8 @@ function loadLocalTree(){
       if(Array.isArray(d.sessions))sessions=d.sessions;
       if(Array.isArray(d.projects))projects=d.projects;
       if(d.network&&Array.isArray(d.network.devices))netData=d.network;
-      renderSessions();renderProjects();renderNetwork();
+      if(!netData.bluetooth)netData.bluetooth={pin:'1234',devices:[]};
+      renderSessions();renderProjects();renderNetwork();renderBluetooth();
     }
   }catch(e){}
 }
@@ -2069,7 +2088,7 @@ function toggleBranch(kind){
   if(!btn||!box)return;
   const open=box.classList.toggle('open');
   btn.classList.toggle('exp',open);
-  if(open&&drv.connected&&((kind==='Sess'&&!sessions.length)||(kind==='Proj'&&!projects.length)||(kind==='Net'&&!(netData.devices||[]).length))){
+  if(open&&drv.connected&&((kind==='Sess'&&!sessions.length)||(kind==='Proj'&&!projects.length)||(kind==='Net'&&!(netData.devices||[]).length)||(kind==='Bt'&&!((netData.bluetooth&&netData.bluetooth.devices)||[]).length))){
     loadSessions();
   }
 }
@@ -2171,7 +2190,8 @@ async function loadSessions(){
       if(Array.isArray(j.sessions))sessions=j.sessions;
       if(Array.isArray(j.projects))projects=j.projects;
       if(j.network&&Array.isArray(j.network.devices))netData=j.network;
-      saveLocalTree();renderSessions();renderProjects();renderNetwork();
+      if(!netData.bluetooth)netData.bluetooth={pin:'1234',devices:[]};
+      saveLocalTree();renderSessions();renderProjects();renderNetwork();renderBluetooth();
     }
   }catch(e){}
 }
@@ -2429,6 +2449,144 @@ async function inspectDevice(ip){
   }catch(e){t.remove();add('err','Falha na auditoria de '+ip+': '+e)}
   busy=false;$('btn').disabled=false;loadStatus();
 }
+function btList(){
+  if(!netData.bluetooth)netData.bluetooth={pin:'1234',devices:[]};
+  if(!Array.isArray(netData.bluetooth.devices))netData.bluetooth.devices=[];
+  return netData.bluetooth.devices;
+}
+function renderBluetooth(){
+  const box=$('branchBt'),cnt=$('cntBt');
+  const devs=btList();
+  if(cnt)cnt.textContent=String(devs.length);
+  if(!box)return;
+  box.innerHTML='';
+  const dBtn=document.createElement('button');
+  dBtn.className='sadd';dBtn.type='button';
+  dBtn.innerHTML='<span>&#128269; Discovery (PIN 1234)</span>';
+  dBtn.onclick=discoverBluetooth;
+  box.appendChild(dBtn);
+  const aBtn=document.createElement('button');
+  aBtn.className='sadd';aBtn.type='button';
+  aBtn.innerHTML='<span>+ Parear manual (PIN 1234)</span>';
+  aBtn.onclick=()=>openBtModal();
+  box.appendChild(aBtn);
+  if(!devs.length){
+    const emp=document.createElement('div');emp.className='smeta';emp.style.padding='4px 8px';
+    emp.textContent='Nenhum pareado ainda';
+    box.appendChild(emp);
+    return;
+  }
+  devs.forEach(d=>{
+    const row=document.createElement('div');
+    row.className='sit';
+    row.title=(d.name||d.id)+' | PIN: '+(d.pin||'1234')+(d.battery!==undefined?' | Bateria: '+d.battery+'%':'')+' - clique para analisar';
+    const dot=document.createElement('span');
+    dot.className='ndot'+(d.connected?'':' off');dot.style.flex='0 0 7px';
+    const sp=document.createElement('span');
+    sp.textContent=(d.name||d.id)+(d.battery!==undefined?' ('+d.battery+'%)':'');
+    sp.onclick=()=>inspectBtDevice(d.id);
+    const ed=document.createElement('button');
+    ed.className='sdel';ed.type='button';ed.title='Editar equipamento / PIN';ed.innerHTML='&#9881;';
+    ed.onclick=(ev)=>{ev.stopPropagation();openBtModal(d)};
+    const del=document.createElement('button');
+    del.className='sdel';del.type='button';del.title='Desparear / remover';del.innerHTML='&times;';
+    del.onclick=(ev)=>{ev.stopPropagation();removeBtDevice(d.id)};
+    row.appendChild(dot);row.appendChild(sp);row.appendChild(ed);row.appendChild(del);
+    box.appendChild(row);
+  });
+}
+function openBtModal(dev){
+  $('btAddTitle').textContent=dev?'Editar Bluetooth ('+(dev.name||dev.id)+')':'Parear / Adicionar Bluetooth';
+  $('btName').value=dev?(dev.name||''):'';
+  $('btId').value=dev?(dev.id||''):'';
+  $('btPin').value=(dev&&dev.pin)?dev.pin:'1234';
+  openPanel('pBtAdd');
+}
+async function saveManualBt(){
+  const name=$('btName').value.trim();
+  const id=$('btId').value.trim()||('bt-'+Date.now().toString(36));
+  const pin=($('btPin').value||'1234').trim()||'1234';
+  if(!name){toast('Informe o nome do equipamento Bluetooth');return}
+  const devs=btList();
+  const idx=devs.findIndex(x=>x.id===id);
+  const obj=Object.assign({},idx>=0?devs[idx]:{},{id,name,pin,paired:true,connected:false,updated_at:new Date().toISOString()});
+  if(idx>=0)devs[idx]=obj;else devs.push(obj);
+  await saveNetworkDrive();renderBluetooth();closeModal();
+  toast('Bluetooth salvo no Drive: '+name+' (PIN '+pin+')');
+}
+async function removeBtDevice(id){
+  if(!confirm('Remover este equipamento Bluetooth da lista?'))return;
+  netData.bluetooth.devices=btList().filter(d=>d.id!==id);
+  await saveNetworkDrive();renderBluetooth();toast('Equipamento Bluetooth removido');
+}
+async function discoverBluetooth(){
+  if(!navigator.bluetooth){
+    toast('Navegador sem Web Bluetooth (use Chrome/Edge em HTTPS) - abrindo cadastro manual');
+    openBtModal();return;
+  }
+  toast('Abrindo discovery Bluetooth (se pedir PIN, use 1234)...');
+  try{
+    const device=await navigator.bluetooth.requestDevice({
+      acceptAllDevices:true,
+      optionalServices:['battery_service','device_information','generic_access']
+    });
+    const info={
+      id:device.id||('bt-'+Date.now().toString(36)),
+      name:device.name||'Dispositivo Bluetooth',
+      pin:'1234',
+      paired:true,
+      connected:false,
+      manufacturer:'',
+      model:'',
+      firmware:'',
+      updated_at:new Date().toISOString()
+    };
+    try{
+      if(device.gatt){
+        const srv=await device.gatt.connect();
+        info.connected=true;
+        try{
+          const bs=await srv.getPrimaryService('battery_service');
+          const bc=await bs.getCharacteristic('battery_level');
+          const bv=await bc.readValue();
+          info.battery=bv.getUint8(0);
+        }catch(e){}
+        try{
+          const ds=await srv.getPrimaryService('device_information');
+          const rd=async(u)=>{try{const c=await ds.getCharacteristic(u);const v=await c.readValue();return new TextDecoder().decode(v).trim();}catch(e){return ''}};
+          info.manufacturer=await rd('manufacturer_name_string');
+          info.model=await rd('model_number_string');
+          info.firmware=await rd('firmware_revision_string');
+        }catch(e){}
+      }
+    }catch(e){}
+    const devs=btList();
+    const idx=devs.findIndex(x=>x.id===info.id);
+    if(idx>=0)devs[idx]=Object.assign({},devs[idx],info);else devs.push(info);
+    await saveNetworkDrive();renderBluetooth();closeModal();
+    toast('Pareado e salvo no Drive: '+info.name+(info.battery!==undefined?' ('+info.battery+'%)':''));
+  }catch(e){
+    if(e&&e.name==='NotFoundError')toast('Discovery Bluetooth cancelado');
+    else toast('Bluetooth: '+(e&&e.message?e.message:e));
+  }
+}
+async function inspectBtDevice(id){
+  if(busy){toast('Aguarde a resposta atual terminar');return}
+  closeSide();closeModal();
+  const d=btList().find(x=>x.id===id);if(!d)return;
+  const t=add('bot typing','Analisando equipamento Bluetooth '+(d.name||d.id)+' com o agente...');
+  busy=true;$('btn').disabled=true;
+  try{
+    const prompt='Analise este equipamento Bluetooth pareado pelo usuario (@'+netSlug({hostname:d.name,ip:d.id})+'), informando detalhes tecnicos, status de bateria/firmware (se disponivel), alertas de seguranca Bluetooth (incluindo uso de PIN padrao '+String(d.pin||'1234')+') e boas praticas:\n'+JSON.stringify(d);
+    const r=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      message:prompt,model:prefs.selected_model||st.selected_model||'',client_id:CID,system_prompt:buildClientPrompt()
+    })});
+    const j=await safeJson(r);t.remove();
+    if(j.ok){lastBotReply=j.reply||'';add('bot',lastBotReply);saveTurnToSession('Bluetooth '+(d.name||d.id),lastBotReply,j.model||'');}
+    else add('err','Erro: '+(j.error||'falha'));
+  }catch(e){t.remove();add('err','Falha: '+e)}
+  busy=false;$('btn').disabled=false;
+}
 function injectNetworkMentions(text){
   const ms=String(text||'').match(/@([a-zA-Z0-9._-]+)/g);
   if(!ms||!(netData.devices||[]).length)return '';
@@ -2684,7 +2842,7 @@ async function boot(){
   if(cachedPrefs)fillPrefs(cachedPrefs);
   initAdSense();
   const cachedDrv=loadLocalDrive();
-  renderSessions();renderProjects();renderNetwork();
+  renderSessions();renderProjects();renderNetwork();renderBluetooth();
   if(cachedDrv){drv=cachedDrv;loadLocalTree();enterAgent();}
   await loadStatus();
   await checkGate();
