@@ -442,8 +442,20 @@ inline String netGrabTcpBanner(const IPAddress& ip, uint16_t port) {
   return netCleanAscii(s, 110);
 }
 
+// Cabecalhos de seguranca observados (somente leitura, sem exploracao).
+struct NetHttpSec {
+  bool hsts = false;
+  bool xfo = false;
+  bool csp = false;
+  bool xcto = false;
+  bool referrer = false;
+  bool cookieSecure = false;
+  bool serverLeaksVersion = false;
+};
+
 inline void netInspectHttp(const IPAddress& ip, uint16_t port, const String& user, const String& pass,
-                           String& serverHdr, String& poweredBy, String& titleOut, int& httpCode, bool& authReq) {
+                           String& serverHdr, String& poweredBy, String& titleOut, int& httpCode, bool& authReq,
+                           NetHttpSec* sec = nullptr) {
   httpCode = 0;
   authReq = false;
   WiFiClient c;
@@ -487,6 +499,25 @@ inline void netInspectHttp(const IPAddress& ip, uint16_t port, const String& use
   };
   serverHdr = hdr("\nserver:");
   poweredBy = hdr("\nx-powered-by:");
+  if (sec) {
+    String hsts = hdr("\nstrict-transport-security:");
+    String xfo = hdr("\nx-frame-options:");
+    String csp = hdr("\ncontent-security-policy:");
+    String xcto = hdr("\nx-content-type-options:");
+    String ref = hdr("\nreferrer-policy:");
+    String cookie = hdr("\nset-cookie:");
+    sec->hsts = hsts.length() > 0;
+    sec->xfo = xfo.length() > 0;
+    sec->csp = csp.length() > 0;
+    sec->xcto = xcto.length() > 0;
+    sec->referrer = ref.length() > 0;
+    sec->cookieSecure = cookie.indexOf("Secure") >= 0 || cookie.indexOf("secure") >= 0;
+    String srvLow = serverHdr;
+    srvLow.toLowerCase();
+    sec->serverLeaksVersion = srvLow.indexOf("apache/") >= 0 || srvLow.indexOf("nginx/") >= 0 ||
+                              srvLow.indexOf("microsoft-iis/") >= 0 || srvLow.indexOf("lighttpd/") >= 0 ||
+                              srvLow.indexOf("mini_httpd/") >= 0 || srvLow.indexOf("boa/") >= 0;
+  }
   int t1 = low.indexOf("<title>");
   int t2 = low.indexOf("</title>");
   if (t1 >= 0 && t2 > t1 + 7) {
@@ -700,9 +731,10 @@ inline String netInspectHostJson(const String& ipStr, const String& snmpComm, co
   String httpServer, httpPowered, httpTitle;
   int httpCode = 0;
   bool authRequired = false;
-  if (open[5]) netInspectHttp(ip, 80, httpUser, httpPass, httpServer, httpPowered, httpTitle, httpCode, authRequired);
-  else if (open[40]) netInspectHttp(ip, 8080, httpUser, httpPass, httpServer, httpPowered, httpTitle, httpCode, authRequired);
-  else if (open[37]) netInspectHttp(ip, 8000, httpUser, httpPass, httpServer, httpPowered, httpTitle, httpCode, authRequired);
+  NetHttpSec httpSec;
+  if (open[5]) netInspectHttp(ip, 80, httpUser, httpPass, httpServer, httpPowered, httpTitle, httpCode, authRequired, &httpSec);
+  else if (open[40]) netInspectHttp(ip, 8080, httpUser, httpPass, httpServer, httpPowered, httpTitle, httpCode, authRequired, &httpSec);
+  else if (open[37]) netInspectHttp(ip, 8000, httpUser, httpPass, httpServer, httpPowered, httpTitle, httpCode, authRequired, &httpSec);
 
   JsonDocument doc;
   doc["ok"] = true;
@@ -729,6 +761,14 @@ inline String netInspectHostJson(const String& ipStr, const String& snmpComm, co
   http["server"] = httpServer;
   http["powered_by"] = httpPowered;
   http["title"] = httpTitle;
+  JsonObject hsec = http["security_headers"].to<JsonObject>();
+  hsec["hsts"] = httpSec.hsts;
+  hsec["x_frame_options"] = httpSec.xfo;
+  hsec["content_security_policy"] = httpSec.csp;
+  hsec["x_content_type_options"] = httpSec.xcto;
+  hsec["referrer_policy"] = httpSec.referrer;
+  hsec["cookie_secure"] = httpSec.cookieSecure;
+  hsec["server_leaks_version"] = httpSec.serverLeaksVersion;
 
   JsonArray portsArr = doc["open_ports"].to<JsonArray>();
   JsonArray udpArr   = doc["udp_ports"].to<JsonArray>();
@@ -800,6 +840,13 @@ inline String netInspectHostJson(const String& ipStr, const String& snmpComm, co
   if (udpDns) { JsonObject uo = udpArr.add<JsonObject>(); uo["port"] = 53; uo["proto"] = "UDP"; uo["service"] = "DNS"; }
   if (udpNtp) { JsonObject uo = udpArr.add<JsonObject>(); uo["port"] = 123; uo["proto"] = "UDP"; uo["service"] = "NTP"; }
   if (authRequired) alerts.add("INFO: Serviço HTTP retornou 401/403 (requer login e senha)");
+  if (httpCode >= 200 && httpCode < 400) {
+    if (!httpSec.hsts) alerts.add("MÉDIO: painel web sem HSTS (Strict-Transport-Security); sessão pode ser rebaixada para HTTP");
+    if (!httpSec.xfo && !httpSec.csp) alerts.add("BAIXO: painel web sem X-Frame-Options nem CSP; suscetível a clickjacking");
+    if (!httpSec.xcto) alerts.add("BAIXO: painel web sem X-Content-Type-Options: nosniff");
+    if (httpSec.serverLeaksVersion) alerts.add("BAIXO: banner do servidor expõe versão do software (" + httpServer + "); oculte a versão");
+    if (httpSec.cookieSecure == false && httpSec.xfo == false && httpSec.csp == false) alerts.add("INFO: verifique também cookies de sessão (Secure/HttpOnly/SameSite) no painel");
+  }
 
   doc["type"] = netGuessType(ip == WiFi.gatewayIP(), ip == myIp, vendor, hostname, "", sysDescr, hasSmb, hasHttp, hasRtsp, hasPrint);
 

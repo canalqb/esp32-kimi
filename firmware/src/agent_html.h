@@ -893,6 +893,19 @@ body:not(.is-admin) .admin-only{display:none!important}
     </div>
   </div>
 
+  <div class="panel" id="pWifiDiag" style="max-width:780px">
+    <div class="ph"><b>Diagn&oacute;stico Wi-Fi da sua rede</b><button class="x" onclick="closeModal()">fechar</button></div>
+    <div class="pb">
+      <div class="pcard"><b>Somente leitura (sem invas&atilde;o)</b><span>O ESP32-S3 mede a <b>sua</b> rede e os APs vizinhos: pot&ecirc;ncia (RSSI), canal, criptografia (aberta/WEP/WPA2/WPA3), sobreposi&ccedil;&atilde;o de canais e congestionamento. N&atilde;o captura tr&aacute;fego, n&atilde;o derruba clientes e n&atilde;o testa senhas.</span></div>
+      <div id="wifiDiagBody"><p class="hint">Clique em <b>Escanear agora</b> para medir os canais 1 a 13 (leva ~3 segundos).</p></div>
+      <div class="btnrow">
+        <button class="act" type="button" onclick="runWifiDiag(true)">&#128225; Escanear agora</button>
+        <button class="act ghost" type="button" onclick="analyzeWifiWithAI()">Analisar com a IA</button>
+        <button class="act ghost" type="button" onclick="closeModal()">Fechar</button>
+      </div>
+    </div>
+  </div>
+
   <div class="panel" id="pBtAdd">
     <div class="ph"><b id="btAddTitle">Parear / Adicionar Bluetooth</b><button class="x" onclick="closeModal()">fechar</button></div>
     <div class="pb">
@@ -2225,6 +2238,11 @@ function renderNetwork(){
   addBtn.innerHTML='<span>+ Adicionar IP manual</span>';
   addBtn.onclick=()=>openManualDeviceModal();
   box.appendChild(addBtn);
+  const wifiBtn=document.createElement('button');
+  wifiBtn.className='sadd';wifiBtn.type='button';
+  wifiBtn.innerHTML='<span>&#128225; Diagn&oacute;stico Wi-Fi (pot&ecirc;ncia / canal / WPA3)</span>';
+  wifiBtn.onclick=openWifiDiag;
+  box.appendChild(wifiBtn);
   if(!devs.length){
     const emp=document.createElement('div');emp.className='smeta';emp.style.padding='4px 8px';
     emp.textContent='Nenhum hardware catalogado';

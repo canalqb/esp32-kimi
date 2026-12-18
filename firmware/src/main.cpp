@@ -14,6 +14,7 @@
 #include "supabase_ca.h"
 #include "backend_config.h"
 #include "net_scanner.h"
+#include "wifi_diag.h"
 
 // ---------------------------------------------------------------------------
 // Inteligencia CanalQb - Firmware ESP32-S3
@@ -1052,6 +1053,16 @@ esp_err_t httpsNetInspectHandler(httpd_req_t* req) {
   return sendHttpsJson(req, netInspectHostJson(ip, comm, user, pass, rStart, rEnd));
 }
 
+esp_err_t httpsWifiDiagHandler(httpd_req_t* req) {
+  bool force = true;
+  char q[96];
+  if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK) {
+    char v[8];
+    if (httpd_query_key_value(q, "refresh", v, sizeof(v)) == ESP_OK && String(v) == "0") force = false;
+  }
+  return sendHttpsJson(req, wifiDiagJson(force));
+}
+
 esp_err_t httpsClearHandler(httpd_req_t* req) {
   histClear();
   httpd_resp_set_type(req, "application/json; charset=utf-8");
@@ -1189,6 +1200,8 @@ void startStationWeb() {
     httpd_register_uri_handler(httpsServer, &ndlna);
     httpd_uri_t ninsp = {}; ninsp.uri = "/api/net/inspect"; ninsp.method = HTTP_POST; ninsp.handler = httpsNetInspectHandler;
     httpd_register_uri_handler(httpsServer, &ninsp);
+    httpd_uri_t wdiag = {}; wdiag.uri = "/api/wifi/diag"; wdiag.method = HTTP_GET; wdiag.handler = httpsWifiDiagHandler;
+    httpd_register_uri_handler(httpsServer, &wdiag);
     Serial.printf("[WEB] HTTPS ativo na porta 443 (https://%s/)\n", WiFi.localIP().toString().c_str());
     stationWebStarted = true;
   } else {

@@ -40,3 +40,7 @@ scratch_*
 
 # Saida gerada do site institucional (rode site/build_site.py para recriar)
 site/public/
+
+# Cache Python
+__pycache__/
+*.pyc
