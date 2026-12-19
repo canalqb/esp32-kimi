@@ -58,6 +58,11 @@ summary{cursor:pointer;color:#33456b;font-size:13px;font-weight:600}
 #msg.info{display:block;background:#e8f1ff;border:1px solid #b9d3ff;color:#123c7a}
 #msg.ok{display:block;background:#e6f8f1;border:1px solid #9fe0c8;color:#0b6b52}
 #msg.err{display:block;background:#fdecee;border:1px solid #f5b5bd;color:#9b1c2c}
+.qdlg{position:fixed;inset:0;background:rgba(12,22,40,.58);z-index:99;display:none;align-items:center;justify-content:center;padding:16px}
+.qdlg.on{display:flex}
+.qdlg-box{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:14px;padding:16px 18px;max-width:380px;width:100%;box-shadow:0 18px 46px rgba(0,0,0,.35)}
+.qdlg-msg{font-size:13px;line-height:1.5;margin-bottom:14px}
+.qdlg-acts{display:flex;gap:8px;justify-content:flex-end}
 .kv{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);padding:4px 0}
 .kv b{color:var(--txt);font-weight:600}
 .chk{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px;color:var(--txt)}
@@ -211,6 +216,15 @@ summary{cursor:pointer;color:#33456b;font-size:13px;font-weight:600}
   <div class="cd" id="doneCd">5</div>
   <div class="txt" id="doneMsg">O dispositivo vai reiniciar em <b>5 segundos</b>.</div>
 </div></div>
+<div class="qdlg" id="qDlg" role="dialog" aria-modal="true" onclick="if(event.target===this)qDlgClose(false)">
+  <div class="qdlg-box">
+    <div class="qdlg-msg" id="qDlgMsg"></div>
+    <div class="qdlg-acts">
+      <button class="ghost" type="button" onclick="qDlgClose(false)">Cancelar</button>
+      <button type="button" id="qDlgOk" style="background:#dc2626;color:#fff" onclick="qDlgClose(true)">Apagar e reiniciar</button>
+    </div>
+  </div>
+</div>
 
 <script>
 let nets=[];
@@ -288,8 +302,11 @@ function showSuccess(ip,ssid){
     }
   },1000);
 }
+let _qDlgRes=null;
+function qDlgClose(v){$('qDlg').classList.remove('on');const r=_qDlgRes;_qDlgRes=null;if(r)r(!!v);}
+function qConfirm(m){return new Promise(r=>{_qDlgRes=r;$('qDlgMsg').textContent=m;$('qDlg').classList.add('on');});}
 async function resetCfg(){
-  if(!confirm('Apagar a rede salva e reiniciar o ESP32? O ponto de acesso Inteligencia CanalQb voltara a ficar disponivel.'))return;
+  if(!await qConfirm('Apagar a rede salva e reiniciar o ESP32? O ponto de acesso Inteligencia CanalQb voltara a ficar disponivel.'))return;
   try{await fetch('/api/reset',{method:'POST'});msg('Rede apagada. O ESP32 esta reiniciando...','info')}catch(e){msg('Reiniciando...','info')}
 }
 async function loadStatus(){
