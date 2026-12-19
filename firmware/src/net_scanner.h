@@ -442,6 +442,33 @@ inline String netGrabTcpBanner(const IPAddress& ip, uint16_t port) {
   return netCleanAscii(s, 110);
 }
 
+// ---------------------------------------------------------------------------
+// Agente opcional do Windows (ferramentas/win-update-agent.ps1, porta 8768).
+// Devolve o JSON cru com o estado do Windows Update do equipamento auditado.
+// Sem esse agente o ESP32 nao tem como saber quais KBs estao pendentes: o
+// Windows Update so responde localmente (COM/WUA), nunca pela rede.
+// ---------------------------------------------------------------------------
+inline String netProbeWinAgent(const IPAddress& ip) {
+  WiFiClient c;
+  c.setTimeout(2);
+  if (!c.connect(ip, 8768, 500)) return "";
+  c.print("GET /win-updates HTTP/1.0\r\nHost: " + ip.toString() + ":8768\r\nConnection: close\r\n\r\n");
+  String raw;
+  uint32_t t0 = millis();
+  while (millis() - t0 < 3000 && raw.length() < 6000) {
+    while (c.available() && raw.length() < 6000) raw += (char)c.read();
+    if (!c.connected() && !c.available()) break;
+    delay(10);
+  }
+  c.stop();
+  int sep = raw.indexOf("\r\n\r\n");
+  if (sep < 0) return "";
+  String body = raw.substring(sep + 4);
+  body.trim();
+  if (!body.startsWith("{")) return "";
+  return body;
+}
+
 // Cabecalhos de seguranca observados (somente leitura, sem exploracao).
 struct NetHttpSec {
   bool hsts = false;
@@ -656,6 +683,7 @@ inline String netDiscoverChunkJson(int startHost, int endHost, const String& sub
 // portas UDP (DNS, NTP, NetBIOS, SNMP), banners, HTTP, SNMP detalhado e alertas de risco/updates.
 inline String netInspectHostJson(const String& ipStr, const String& snmpComm, const String& httpUser, const String& httpPass,
                                  int rangeStart = 0, int rangeEnd = 0) {
+  uint32_t tStart = millis();
   IPAddress ip;
   if (!ip.fromString(ipStr) || !netIsPrivateIp(ip)) {
     return "{\"ok\":false,\"error\":\"IP inválido ou fora da rede local privada\"}";
@@ -849,6 +877,40 @@ inline String netInspectHostJson(const String& ipStr, const String& snmpComm, co
   }
 
   doc["type"] = netGuessType(ip == WiFi.gatewayIP(), ip == myIp, vendor, hostname, "", sysDescr, hasSmb, hasHttp, hasRtsp, hasPrint);
+
+  // Sonda opcional de Windows Update + desempenho (porta 8765)
+  bool maybeWindows = open[7] || open[8] || open[11] || open[25] || nbName.length() > 0;
+  doc["is_windows"] = maybeWindows;
+  if (maybeWindows || arpAlive) {
+    String winRaw = netProbeWinAgent(ip);
+    if (winRaw.length()) {
+      JsonDocument wdoc;
+      if (!deserializeJson(wdoc, winRaw) && (wdoc["agent_available"] | false)) {
+        doc["is_windows"] = true;
+        doc["windows"] = wdoc.as<JsonVariant>();
+        int pcnt = wdoc["pending_count"] | -1;
+        bool reb = wdoc["reboot_pending"] | false;
+        bool up2date = wdoc["up_to_date"] | false;
+        if (pcnt > 0) {
+          alerts.add("ALTO: Windows desatualizado — " + String(pcnt) + " update(s) pendente(s)");
+        } else if (reb) {
+          alerts.add("MÉDIO: Windows aguardando reinicialização para concluir updates");
+        } else if (up2date) {
+          alerts.add("INFO: Windows 100% atualizado (0 updates pendentes)");
+        }
+        if ((wdoc["perf"]["cpu_pct"] | 0.0) >= 85.0) alerts.add("MÉDIO: Uso elevado de CPU no equipamento");
+        if ((wdoc["perf"]["ram_pct"] | 0.0) >= 85.0) alerts.add("MÉDIO: Uso elevado de memória RAM no equipamento");
+        if ((wdoc["perf"]["disk_max_pct"] | 0.0) >= 90.0) alerts.add("MÉDIO: Disco quase cheio (>=90%)");
+      }
+    } else if (maybeWindows) {
+      JsonObject wo = doc["windows"].to<JsonObject>();
+      wo["agent_available"] = false;
+      wo["note"] = "Host Windows detectado (SMB/NetBIOS/RDP), mas o agente local (TCP 8768) nao respondeu. Execute ferramentas/win-update-agent.ps1 no Windows para consultar KBs pendentes e desempenho.";
+      alerts.add("INFO: Windows detectado; execute win-update-agent.ps1 (TCP 8768) para consultar updates pendentes e desempenho");
+    }
+  }
+
+  doc["scan_ms"] = (uint32_t)(millis() - tStart);
 
   String out;
   serializeJson(doc, out);

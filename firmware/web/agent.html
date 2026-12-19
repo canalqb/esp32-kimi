@@ -2698,15 +2698,47 @@ async function removeNetDevice(ip){
   netData.devices=(netData.devices||[]).filter(d=>d.ip!==ip);
   await saveNetworkDrive();renderNetwork();toast('Dispositivo removido');
 }
+async function startAuditSession(){
+  try{await qFetch('/api/clear',{method:'POST'})}catch(e){}
+  curSessId=null;curSessTitle='';
+  _arts.length=0;_curArt=null;closeCanvas();syncToolbar();
+  $('msgs').innerHTML='';
+  renderSessions();
+}
+function buildNetAuditCharts(merged,info){
+  const tcp=(info.open_ports||[]).length,udp=(info.udp_ports||[]).length;
+  const al=info.alerts||[];
+  const alto=al.filter(a=>/^ALTO/i.test(a)).length;
+  const med=al.filter(a=>/^M[E\u00c9]DIO/i.test(a)).length;
+  const bx=al.length-alto-med;
+  const name=merged.hostname||merged.ip;
+  let out='\n\n```chart\n'+JSON.stringify({
+    type:'bar',
+    title:'Seguranca de Rede e Problemas - '+name,
+    labels:['TCP abertas','UDP ativos','Alto','Medio','Baixo/Info'],
+    values:[tcp,udp,alto,med,bx]
+  })+'\n```';
+  const w=info.windows;
+  if(w&&w.agent_available&&w.perf){
+    out+='\n\n```chart\n'+JSON.stringify({
+      type:'bar',
+      title:'Desempenho do Equipamento - '+name,
+      labels:['CPU %','RAM %','Disco Max %','Updates Pend.'],
+      values:[Number(w.perf.cpu_pct||0),Number(w.perf.ram_pct||0),Number(w.perf.disk_max_pct||0),Math.max(0,Number(w.pending_count||0))]
+    })+'\n```';
+  }
+  return out;
+}
 async function inspectDevice(ip){
   if(busy){toast('Aguarde a resposta atual terminar');return}
   closeSide();closeModal();
+  await startAuditSession();
   const dev=(netData.devices||[]).find(d=>d.ip===ip)||{ip,hostname:ip,snmp_community:'public'};
   const label=dev.hostname||dev.ip;
   let rStart=0,rEnd=0;
   const rm=String(dev.port_range||'').match(/^(\d+)\s*[-:]\s*(\d+)$/);
   if(rm){rStart=parseInt(rm[1],10);rEnd=parseInt(rm[2],10);}
-  const t=add('bot typing','Auditando profundamente '+label+' ('+ip+'): 54 portas TCP (>1000/P2P/DLNA/DB), UDP, SNMP, banners e compartilhamentos...');
+  const t=add('bot typing','Nova sess\u00e3o criada! Auditando profundamente '+label+' ('+ip+'): 54 portas TCP, UDP, SNMP, Windows Update/desempenho e seguran\u00e7a...');
   busy=true;$('btn').disabled=true;
   try{
     const r=await qFetch('/api/net/inspect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
@@ -2734,9 +2766,9 @@ async function inspectDevice(ip){
     if(info.auth_required&&!dev.user){
       toast(merged.hostname+' solicita login/senha (clique na engrenagem para salvar no Drive)');
     }
-    t.textContent='Coleta profunda conclu\u00edda! Gerando relat\u00f3rio completo (TCP/UDP, portas >1000, DLNA, SNMP, updates e vulnerabilidades)...';
+    t.textContent='Coleta conclu\u00edda! Gerando relat\u00f3rio com gr\u00e1ficos, desempenho, Windows Update e seguran\u00e7a...';
     const fullContext={device:merged,audit:info};
-    const auditPrompt='Elabore um RELAT\u00d3RIO T\u00c9CNICO DE AUDITORIA DE REDE E SEGURAN\u00c7A (defensivo, profundo e seguindo as regras Master Rules 9.6 em portugu\u00eas UTF-8 impec\u00e1vel) para o hardware @'+netSlug(merged)+' ('+merged.ip+'). Inclua obrigatoriamente:\n1. Identifica\u00e7\u00e3o completa (Hostname, IP, MAC, Fabricante, Tipo de dispositivo, DLNA/UPnP, SNMP sysDescr/sysUpTime/sysLocation/sysContact).\n2. Tabela Markdown de TODAS as portas abertas TCP e UDP encontradas (incluindo portas >1000, P2P/uTorrent, admin, bancos e banners/softwares).\n3. Compartilhamentos de rede e servi\u00e7os expostos (SMB, NFS, FTP, DLNA/Plex).\n4. An\u00e1lise profunda de Vulnerabilidades e Updates: para cada vers\u00e3o desatualizada ou servi\u00e7o exposto detectado (por exemplo, Kernel Linux antigo/EOL ou SDK UPnP antigo), explique detalhadamente POR QUE \u00e9 vulner\u00e1vel, qual o risco e impacto de seguran\u00e7a na rede e quais classes de CVEs/atualiza\u00e7\u00f5es verificar (sem instru\u00e7\u00f5es ofensivas).\n5. Plano pr\u00e1tico e priorizado de corre\u00e7\u00e3o e hardening (ALTO/M\u00c9DIO/BAIXO).\nDados reais coletados pelo ESP32-S3:\n'+JSON.stringify(fullContext);
+    const auditPrompt='Elabore um RELAT\u00d3RIO T\u00c9CNICO DE AUDITORIA DE REDE, DESEMPENHO E SEGURAN\u00c7A (defensivo, profundo e em portugu\u00eas UTF-8 impec\u00e1vel) para o hardware @'+netSlug(merged)+' ('+merged.ip+'). Inclua obrigatoriamente:\n1. Identifica\u00e7\u00e3o e Apresenta\u00e7\u00e3o de Desempenho do Equipamento (Hostname, IP, MAC, Fabricante, Tipo, tempo de varredura scan_ms, SNMP sysUpTime; se audit.windows.agent_available=true informe OS/build, uptime_hours, CPU %, RAM usada/total e uso de discos).\n2. Status do Windows Update (se is_windows=true ou audit.windows existir: informe claramente se est\u00e1 100% atualizado ou liste TODOS os updates pendentes com KB, t\u00edtulo, severidade e rein\u00edcio; se agent_available=false, explique como ativar ferramentas/win-update-agent.ps1 na porta 8768).\n3. Gr\u00e1ficos obrigat\u00f3rios usando blocos ```chart com JSON {"type":"bar"|"doughnut","title":"...","labels":[...],"values":[...]} (um gr\u00e1fico de Seguran\u00e7a/Portas/Alertas e um de Desempenho se houver m\u00e9tricas).\n4. Tabela Markdown de TODAS as portas abertas TCP/UDP, servi\u00e7os expostos, cabe\u00e7alhos HTTP e Problemas Consultados.\n5. Plano pr\u00e1tico de corre\u00e7\u00e3o e seguran\u00e7a de rede (ALTO/M\u00c9DIO/BAIXO).\nDados reais coletados pelo ESP32-S3:\n'+JSON.stringify(fullContext);
     const payload=JSON.stringify({
       message:auditPrompt,
       model:prefs.selected_model||st.selected_model||'',
@@ -2751,10 +2783,13 @@ async function inspectDevice(ip){
     const cj=await safeJson(cr);t.remove();
     if(cj.ok){
       lastBotReply=cj.reply||'';
+      if(!/```chart\b/i.test(lastBotReply))lastBotReply+=buildNetAuditCharts(merged,info);
       add('bot',lastBotReply);
       saveTurnToSession('Auditoria @'+netSlug(merged)+' ('+ip+')',lastBotReply,cj.model||'');
     }else{
-      add('bot','### Auditoria local de '+esc(merged.hostname)+' ('+ip+')\n```json:'+netSlug(merged)+'_audit.json\n'+JSON.stringify(info,null,2)+'\n```');
+      const localMd='### Auditoria local de '+esc(merged.hostname)+' ('+ip+')'+buildNetAuditCharts(merged,info)+'\n```json:'+netSlug(merged)+'_audit.json\n'+JSON.stringify(info,null,2)+'\n```';
+      add('bot',localMd);
+      saveTurnToSession('Auditoria @'+netSlug(merged)+' ('+ip+')',localMd,'local');
     }
   }catch(e){t.remove();add('err','Falha na auditoria de '+ip+': '+e)}
   busy=false;$('btn').disabled=false;loadStatus();
@@ -3087,15 +3122,30 @@ async function inspectBtDevice(id){
   if(busy){toast('Aguarde a resposta atual terminar');return}
   closeSide();closeModal();
   const d=btList().find(x=>x.id===id);if(!d)return;
-  const t=add('bot typing','Analisando equipamento Bluetooth '+(d.name||d.id)+' com o agente...');
+  await startAuditSession();
+  const t=add('bot typing','Nova sess\u00e3o criada! Auditando equipamento Bluetooth '+(d.name||d.id)+' (desempenho, problemas e seguran\u00e7a)...');
   busy=true;$('btn').disabled=true;
   try{
-    const prompt='Analise defensivamente este equipamento Bluetooth pareado pelo usu\u00e1rio (@'+netSlug({hostname:d.name,ip:d.id})+') seguindo as regras Master Rules 9.6 em portugu\u00eas UTF-8 correto, informando detalhes t\u00e9cnicos, status de bateria/firmware (se dispon\u00edvel), por que o uso de PIN padr\u00e3o ('+String(d.pin||'1234')+') representa risco e boas pr\u00e1ticas de prote\u00e7\u00e3o:\n'+JSON.stringify(d);
+    const pinTxt=d.pin?String(d.pin):'automatico (informado pelo equipamento)';
+    const prompt='Elabore uma AUDITORIA DEFENSIVA DE EQUIPAMENTO BLUETOOTH em portugu\u00eas UTF-8 impec\u00e1vel para @'+netSlug({hostname:d.name,ip:d.id})+'. Inclua obrigatoriamente:\n1. Identifica\u00e7\u00e3o e Apresenta\u00e7\u00e3o de Desempenho (bateria, conectividade, lat\u00eancia/codec, firmware se dispon\u00edvel).\n2. Problemas Consultados e Seguran\u00e7a Bluetooth (risco de PIN '+pinTxt+', pareamento, exposi\u00e7\u00e3o BLE/Classic).\n3. Pelo menos 1 gr\u00e1fico em bloco ```chart com JSON {"type":"bar","title":"...","labels":[...],"values":[...]} resumindo os indicadores de seguran\u00e7a/desempenho.\n4. Plano pr\u00e1tico de prote\u00e7\u00e3o e atualiza\u00e7\u00e3o.\nDados do equipamento:\n'+JSON.stringify(d);
     const r=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
       message:prompt,model:prefs.selected_model||st.selected_model||'',client_id:CID,system_prompt:buildClientPrompt()
     })});
     const j=await safeJson(r);t.remove();
-    if(j.ok){lastBotReply=j.reply||'';add('bot',lastBotReply);saveTurnToSession('Bluetooth '+(d.name||d.id),lastBotReply,j.model||'');}
+    if(j.ok){
+      lastBotReply=j.reply||'';
+      if(!/```chart\b/i.test(lastBotReply)){
+        const weakPin=(!d.pin||d.pin==='1234'||d.pin==='0000')?1:0;
+        lastBotReply+='\n\n```chart\n'+JSON.stringify({
+          type:'bar',
+          title:'Auditoria Bluetooth - '+(d.name||d.id),
+          labels:['Conectado','Pareado','Bateria %','Alerta PIN'],
+          values:[d.connected?100:0,d.paired?100:0,Number(d.battery||0),weakPin?100:0]
+        })+'\n```';
+      }
+      add('bot',lastBotReply);
+      saveTurnToSession('Auditoria Bluetooth '+(d.name||d.id),lastBotReply,j.model||'');
+    }
     else add('err','Erro: '+(j.error||'falha'));
   }catch(e){t.remove();add('err','Falha: '+e)}
   busy=false;$('btn').disabled=false;
