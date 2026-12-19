@@ -6,6 +6,9 @@
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
 #include <esp_https_server.h>
+#include <Update.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
 #include "wifi_store.h"
 #include "portal_html.h"
 #include "agent_html.h"
@@ -937,6 +940,79 @@ esp_err_t httpsSessionsPostHandler(httpd_req_t* req) {
   return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
 }
 
+// ---------------------------------------------------------------------------
+// Atualizacao de firmware por HTTPS (OTA), restrita ao administrador.
+// O binario chega em streaming para a particao ota_1 (min_spiffs.csv), sem
+// nunca ser carregado inteiro na RAM.
+// ---------------------------------------------------------------------------
+static bool otaAdminOk(const String& cid) {
+  if (!cid.length()) return false;
+  if (!deviceToken.length() && !deviceAuth(false)) return false;
+  JsonDocument vreq;
+  vreq["action"] = "verify_admin";
+  vreq["client_id"] = cid;
+  String vbody, vout;
+  serializeJson(vreq, vbody);
+  int code = 0;
+  bool ok = sbRequest("POST", "/drive-status", vbody, vout, code);
+  if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/drive-status", vbody, vout, code);
+  JsonDocument vres;
+  return ok && code == 200 && !deserializeJson(vres, vout) && (vres["is_admin"] | false);
+}
+
+esp_err_t httpsOtaHandler(httpd_req_t* req) {
+  String cid;
+  char q[128];
+  if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK) {
+    char v[64];
+    if (httpd_query_key_value(q, "cid", v, sizeof(v)) == ESP_OK) cid = String(v);
+  }
+  if (!otaAdminOk(cid)) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"Acesso restrito ao administrador do dispositivo\"}");
+  }
+  int total = req->content_len;
+  if (total <= 0) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"binario vazio\"}");
+  }
+  if (total > 3 * 1024 * 1024) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"binario grande demais\"}");
+  }
+  Serial.printf("[OTA] recebendo %d bytes...\n", total);
+  if (!Update.begin((size_t)total)) {
+    String e = "{\"ok\":false,\"error\":\"falha ao iniciar OTA: " + String(Update.errorString()) + "\"}";
+    return sendHttpsJson(req, e);
+  }
+  static char obuf[4096];
+  int got = 0;
+  while (got < total) {
+    int want = total - got;
+    if (want > (int)sizeof(obuf)) want = (int)sizeof(obuf);
+    int ret = httpd_req_recv(req, obuf, want);
+    if (ret == HTTPD_SOCK_ERR_TIMEOUT) continue;
+    if (ret <= 0) {
+      Update.abort();
+      Serial.printf("[OTA] falha na leitura (ret=%d) apos %d bytes\n", ret, got);
+      return sendHttpsJson(req, "{\"ok\":false,\"error\":\"falha ao ler o binario\"}");
+    }
+    if (Update.write((uint8_t*)obuf, ret) != ret) {
+      String e = "{\"ok\":false,\"error\":\"falha ao gravar: " + String(Update.errorString()) + "\"}";
+      Update.abort();
+      return sendHttpsJson(req, e);
+    }
+    got += ret;
+  }
+  if (!Update.end(true)) {
+    String e = "{\"ok\":false,\"error\":\"falha ao finalizar: " + String(Update.errorString()) + "\"}";
+    return sendHttpsJson(req, e);
+  }
+  Serial.printf("[OTA] concluido (%d bytes). Reiniciando...\n", got);
+  String ok = "{\"ok\":true,\"bytes\":" + String(got) + ",\"restarting\":true}";
+  sendHttpsJson(req, ok);
+  vTaskDelay(pdMS_TO_TICKS(600));
+  ESP.restart();
+  return ESP_OK;
+}
+
 esp_err_t httpsResetHandler(httpd_req_t* req) {
   static char rbuf[512];
   String cid = "";
@@ -1091,6 +1167,180 @@ esp_err_t httpsWifiDiagHandler(httpd_req_t* req) {
   return sendHttpsJson(req, wifiDiagJson(force));
 }
 
+// ---------------------------------------------------------------------------
+// Contexto de rede: descobre a rede DE QUEM ESTA ACESSANDO (o usuario), nao a
+// rede da placa. O IP do cliente chega pelo Cloudflare (Cf-Connecting-IP) e o
+// Caddy repassa como X-Real-Ip; sem tunel, cai no par TCP direto.
+// ---------------------------------------------------------------------------
+static String netCleanIp(const String& in) {
+  String s = in;
+  s.trim();
+  int comma = s.indexOf(',');
+  if (comma > 0) s = s.substring(0, comma);
+  s.trim();
+  if (s.startsWith("::ffff:")) s = s.substring(7);
+  if (s.startsWith("[")) {
+    int close = s.indexOf(']');
+    if (close > 0) s = s.substring(1, close);
+  } else {
+    int colon = s.indexOf(':');
+    if (colon > 0 && s.indexOf(':', colon + 1) < 0) s = s.substring(0, colon);  // ipv4:porta
+  }
+  if (!s.length() || s.length() > 45) return "";
+  for (size_t i = 0; i < s.length(); i++) {
+    char c = s[i];
+    bool ok = (c >= '0' && c <= '9') || c == '.' || c == ':' || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+    if (!ok) return "";
+  }
+  return s;
+}
+
+static String netSlash24(const String& ip) {
+  if (ip.indexOf(':') >= 0) return "";  // IPv6: sem noção de /24
+  int a = ip.indexOf('.');
+  if (a < 0) return "";
+  int b = ip.indexOf('.', a + 1);
+  if (b < 0) return "";
+  int c = ip.indexOf('.', b + 1);
+  if (c < 0) return "";
+  return ip.substring(0, c);
+}
+
+// Prefixo /64 de um IPv6 global (o roteador de casa anuncia um /64 por LAN).
+static String netV6Prefix64(const String& ip) {
+  if (ip.indexOf(':') < 0) return "";
+  String groups[8];
+  int n = 0;
+  int start = 0;
+  for (int i = 0; i <= (int)ip.length() && n < 8; i++) {
+    if (i == (int)ip.length() || ip[i] == ':') {
+      groups[n++] = ip.substring(start, i);
+      start = i + 1;
+    }
+  }
+  if (n < 2) return "";
+  String out;
+  for (int i = 0; i < 4 && i < n; i++) {
+    if (i) out += ":";
+    out += groups[i];
+  }
+  return out;
+}
+
+static bool netIsPrivate(const String& ip) {
+  if (ip.startsWith("10.")) return true;
+  if (ip.startsWith("192.168.")) return true;
+  if (ip.startsWith("172.")) {
+    int a = ip.indexOf('.');
+    int b = ip.indexOf('.', a + 1);
+    if (a > 0 && b > 0) {
+      int o = ip.substring(a + 1, b).toInt();
+      return o >= 16 && o <= 31;
+    }
+  }
+  if (ip.startsWith("127.")) return true;
+  if (ip.startsWith("fc") || ip.startsWith("fd") || ip.startsWith("FE80") || ip.startsWith("fe80")) return true;
+  return false;
+}
+
+// IP publico deste roteador (o mesmo que o Cloudflare ve quando o usuario
+// acessa de casa). Cache de 10 min; serve apenas para o selo "mesma rede".
+static String netPublicIp() {
+  static String cached;
+  static uint32_t at = 0;
+  if (cached.length() && (uint32_t)(millis() - at) < 600000UL) return cached;
+  WiFiClient plain;
+  HTTPClient http;
+  http.setTimeout(4000);
+  if (!http.begin(plain, "http://api64.ipify.org")) return cached;
+  int code = http.GET();
+  if (code == 200) {
+    String ip = netCleanIp(http.getString());
+    if (ip.length()) { cached = ip; at = millis(); }
+  }
+  http.end();
+  return cached;
+}
+
+esp_err_t httpsNetContextHandler(httpd_req_t* req) {
+  static char hbuf[160];
+  String clientIp;
+  const char* hdrs[] = {"X-Real-Ip", "CF-Connecting-IP", "X-Forwarded-For", "X-Real-IP"};
+  for (int i = 0; i < 4 && !clientIp.length(); i++) {
+    if (httpd_req_get_hdr_value_str(req, hdrs[i], hbuf, sizeof(hbuf)) == ESP_OK) {
+      clientIp = netCleanIp(String(hbuf));
+    }
+  }
+  if (!clientIp.length()) {
+    // Sem proxy: usa o par TCP da conexao (acesso direto na LAN).
+    int fd = httpd_req_to_sockfd(req);
+    struct sockaddr_storage addr;
+    socklen_t alen = sizeof(addr);
+    if (fd >= 0 && getpeername(fd, (struct sockaddr*)&addr, &alen) == 0) {
+      if (addr.ss_family == AF_INET) {
+        struct sockaddr_in* s4 = (struct sockaddr_in*)&addr;
+        clientIp = IPAddress(s4->sin_addr.s_addr).toString();
+      } else if (addr.ss_family == AF_INET6) {
+        struct sockaddr_in6* s6 = (struct sockaddr_in6*)&addr;
+        clientIp = IPAddress(s6->sin6_addr.s6_addr).toString();
+      }
+    }
+  }
+
+  String espIp = WiFi.localIP().toString();
+  String espSub = netSlash24(espIp);
+  String cliSub = netSlash24(clientIp);
+  bool cliPrivate = netIsPrivate(clientIp);
+  bool sameSubnet = cliSub.length() && espSub.length() && cliSub == espSub;
+
+  String wan = netPublicIp();
+  bool sameWan = wan.length() && clientIp.length() && wan == clientIp;
+
+  // IPv6: compara o /64 anunciado pelo roteador de casa.
+  String espV6 = WiFi.globalIPv6().toString();
+  if (espV6 == "::" || espV6.length() < 4) espV6 = "";
+  String espV6Pfx = netV6Prefix64(espV6);
+  String cliV6Pfx = netV6Prefix64(clientIp);
+  bool sameV6 = espV6Pfx.length() && cliV6Pfx.length() && espV6Pfx == cliV6Pfx;
+
+  bool same = sameSubnet || sameWan || sameV6;
+
+  JsonDocument doc;
+  doc["ok"] = true;
+  doc["client_ip"] = clientIp;
+  doc["client_subnet"] = cliSub;
+  doc["client_private"] = cliPrivate;
+  doc["esp_ip"] = espIp;
+  doc["esp_subnet"] = espSub;
+  doc["esp_mask"] = WiFi.subnetMask().toString();
+  doc["esp_ipv6"] = espV6;
+  doc["gateway"] = WiFi.gatewayIP().toString();
+  doc["ssid"] = WiFi.SSID();
+  doc["wan_ip"] = wan;
+  doc["same_wan"] = sameWan;
+  doc["same_ipv6_prefix"] = sameV6;
+  doc["same_network"] = same;
+  doc["scanner_target"] = espSub;
+
+  String note;
+  if (same) {
+    note = "Confirmado: voce esta na mesma rede deste ESP32 (" + espSub + ".x). A lista abaixo e a dos equipamentos da sua rede.";
+  } else if (!clientIp.length()) {
+    note = "Nao foi possivel identificar o IP do seu acesso. O scanner cobre a rede onde este ESP32 esta (" + espSub + ".x), que e a sua rede quando voce esta em casa.";
+  } else if (cliPrivate) {
+    note = "Seu acesso esta em " + cliSub + ".x e o ESP32 em " + espSub + ".x. O scanner alcanca apenas a rede onde ele esta plugado.";
+  } else if (cliV6Pfx.length() && !espV6Pfx.length()) {
+    note = "Nao confirmado: seu acesso chega por IPv6 e este ESP32 nao obteve IPv6 do roteador. O scanner cobre a rede onde ele esta (" + espSub + ".x).";
+  } else {
+    note = "Voce esta acessando de fora de casa (IP " + clientIp + "). O scanner alcanca somente a rede local onde este ESP32 esta (" + espSub + ".x).";
+  }
+  doc["note"] = note;
+
+  String out;
+  serializeJson(doc, out);
+  return sendHttpsJson(req, out);
+}
+
 esp_err_t httpsClearHandler(httpd_req_t* req) {
   histClear();
   httpd_resp_set_type(req, "application/json; charset=utf-8");
@@ -1162,6 +1412,10 @@ void startStationWeb() {
   conf.httpd.max_uri_handlers = 24;
   conf.httpd.max_open_sockets = 3;
   conf.httpd.stack_size = 32768;
+  // Cloudflare/cloudflared injeta muitos cabecalhos (Cf-*, Cdn-Loop,
+  // X-Forwarded-*, Cookie...). O padrao de 1024 bytes estoura e o servidor
+  // responde "Header fields are too long", por isso o buffer maior aqui.
+  conf.httpd.max_req_hdr_len = 6144;
   // Descarta sockets antigos (polls de /api/status) em vez de enfileirar
   // atras de uma resposta longa do agente.
   conf.httpd.lru_purge_enable = true;
@@ -1230,6 +1484,10 @@ void startStationWeb() {
     httpd_register_uri_handler(httpsServer, &ninsp);
     httpd_uri_t wdiag = {}; wdiag.uri = "/api/wifi/diag"; wdiag.method = HTTP_GET; wdiag.handler = httpsWifiDiagHandler;
     httpd_register_uri_handler(httpsServer, &wdiag);
+    httpd_uri_t nctx = {}; nctx.uri = "/api/net/context"; nctx.method = HTTP_GET; nctx.handler = httpsNetContextHandler;
+    httpd_register_uri_handler(httpsServer, &nctx);
+    httpd_uri_t ota = {}; ota.uri = "/api/ota"; ota.method = HTTP_POST; ota.handler = httpsOtaHandler;
+    httpd_register_uri_handler(httpsServer, &ota);
     Serial.printf("[WEB] HTTPS ativo na porta 443 (https://%s/)\n", WiFi.localIP().toString().c_str());
     stationWebStarted = true;
   } else {
@@ -1296,6 +1554,9 @@ void startStation() {
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
   WiFi.setSleep(false);
+  // IPv6 fica DESLIGADO de proposito: com SLAAC ativo o DNS passa a devolver
+  // AAAA e as conexoes de saida (Supabase/Cloudflare) caem em "connection
+  // refused" no IPv6 da operadora, derrubando o backend.
   Serial.printf("[WIFI] Conectando a rede salva '%s'...\n", profile.ssid.c_str());
   if (profile.staticIp) {
     IPAddress ip, gw, mask, d1, d2;

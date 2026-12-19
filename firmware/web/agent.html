@@ -723,7 +723,7 @@ body:not(.is-admin) .admin-only{display:none!important}
               <select id="pExtMode" onchange="renderCfYaml()">
                 <option value="cloudflare">Cloudflare Tunnel Zero Trust (remoto / token)</option>
                 <option value="cloudflare_yml">Cloudflare Tunnel local (config.yml)</option>
-                <option value="reverse">Proxy reverso (Caddy / Nginx)</option>
+                <option value="reverse">Proxy reverso em outro host (Nginx / Caddy)</option>
                 <option value="local">Somente rede local</option>
               </select>
             </div></div>
@@ -772,6 +772,11 @@ body:not(.is-admin) .admin-only{display:none!important}
             <div class="frow"><div class="fl"><b>Tempo ligado</b><span>Uptime</span></div><div class="fc"><b id="sUp">-</b></div></div>
             <div class="frow"><div class="fl"><b>Google Drive deste computador</b><span>Conta vinculada nesta sess&atilde;o</span></div><div class="fc"><b id="sDrv">-</b><button class="act ghost" onclick="disconnectDrive()">Trocar conta</button></div></div>
             <div class="frow admin-only"><div class="fl"><b>Reconfigurar Wi-Fi</b><span>Apaga a rede salva e reabre o AP Intelig&ecirc;ncia CanalQb (somente administrador)</span></div><div class="fc"><button class="act danger" onclick="resetWifi()">Reconfigurar Wi-Fi</button></div></div>
+            <div class="frow admin-only"><div class="fl"><b>Atualizar firmware por HTTPS</b><span>Envie o <code>firmware.bin</code> compilado (~1,5 MB). Grava na parti&ccedil;&atilde;o OTA e reinicia sozinho. Somente o administrador do dispositivo.</span></div><div class="fc"><input type="file" id="otaFile" accept=".bin,application/octet-stream" style="display:none" onchange="startOta(this)"><button class="act" type="button" onclick="$('otaFile').click()">Escolher firmware.bin</button></div></div>
+            <div class="admin-only" id="otaBox" style="display:none;padding:4px 2px 0">
+              <div class="gmsg" id="otaMsg"></div>
+              <div style="height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:6px"><div id="otaBar" style="height:100%;width:0;background:var(--ac);transition:width .2s"></div></div>
+            </div>
           </div>
           <p class="hint">Site: <a href="https://canalqb.com.br" target="_blank" rel="noopener">canalqb.com.br</a> &middot; <a href="https://canalqb.com.br/privacidade.html" target="_blank" rel="noopener">Privacidade</a> &middot; <a href="https://canalqb.com.br/termos.html" target="_blank" rel="noopener">Termos</a> &middot; <a href="https://canalqb.com.br/contato.html" target="_blank" rel="noopener">Contato</a></p>
           <pre class="admin-only" id="rawSt">{}</pre>
@@ -859,24 +864,38 @@ body:not(.is-admin) .admin-only{display:none!important}
     <div class="pb" id="cfGuideBody"></div>
   </div>
 
-  <div class="panel" id="pNetConsent" style="max-width:600px">
-    <div class="ph"><b>Discovery Multi-Rede &amp; DLNA/UPnP</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar">&times;</button></div>
+  <div class="panel" id="pNetConsent" style="max-width:660px">
+    <div class="ph"><b>Scanner da rede do usu&aacute;rio</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar">&times;</button></div>
     <div class="pb">
-      <div class="pcard"><b>Autom&aacute;tico e sempre ativo</b><span>Assim que o ESP32 fica dispon&iacute;vel, a busca come&ccedil;a sozinha em segundo plano (DLNA/UPnP sempre ativo, sub-redes vinculadas inclu&iacute;das) e o resultado vai para o menu <b>Rede</b> e para o seu Google Drive. O bot&atilde;o abaixo serve para <b>for&ccedil;ar</b> uma nova busca quando voc&ecirc; quiser.</span></div>
-      <div class="grp">
+      <div id="netCtxBox"><p class="hint"><span class="spin"></span>Identificando a rede do seu acesso...</p></div>
+      <div class="grp" style="margin-top:10px">
+        <div class="frow">
+          <div class="fl"><b>Scanner ativo</b><span>Ligado: varre sozinho a cada 30 min em segundo plano. Desligado: s&oacute; quando voc&ecirc; mandar.</span></div>
+          <div class="fc"><button class="act ghost" type="button" id="netToggleBtn" onclick="toggleScanner()">Ativado</button></div>
+        </div>
         <div class="frow col">
-          <div class="fl"><b>Sub-redes / N&iacute;veis de rede (separadas por v&iacute;rgula)</b><span>Ex.: <code>192.168.0, 192.168.1</code> (escaneia a rede local + redes secund&aacute;rias roteadas)</span></div>
-          <div class="fc"><input class="fi" id="netSubnets" value="192.168.0, 192.168.1" placeholder="192.168.0, 192.168.1, 10.0.0"></div>
+          <div class="fl"><b>Faixas a escanear (separadas por v&iacute;rgula)</b><span id="netSubnetsHint">Preenchido com a rede do seu acesso. Ex.: <code>192.168.0</code></span></div>
+          <div class="fc"><input class="fi" id="netSubnets" value="" placeholder="192.168.0, 192.168.1"></div>
         </div>
         <div class="frow">
-          <div class="fl"><b>Plug-and-Play DLNA / UPnP</b><span>Sempre ativo: Smart TVs, Media Servers, Chromecast e roteadores IGD via SSDP multicast</span></div>
+          <div class="fl"><b>Profundidade</b><span>R&aacute;pido: DLNA/UPnP + ARP. Completo: 254 endere&ccedil;os, portas e SNMP.</span></div>
+          <div class="fc">
+            <select class="fi" id="netDepth">
+              <option value="quick">R&aacute;pido (DLNA + ARP)</option>
+              <option value="full">Completo (254 hosts + portas)</option>
+            </select>
+          </div>
+        </div>
+        <div class="frow">
+          <div class="fl"><b>Plug-and-Play DLNA / UPnP</b><span>Smart TVs, Media Servers, Chromecast e roteadores IGD via SSDP</span></div>
           <div class="fc"><span class="pill"><span class="dot"></span><b>Sempre ativo</b></span></div>
         </div>
       </div>
       <div id="netScanProg" class="gmsg"></div>
       <div class="btnrow">
-        <button class="act" type="button" id="netConsentBtn" onclick="authorizeAndDiscover()">Permitir e descobrir tudo</button>
-        <button class="act ghost" type="button" onclick="runDlnaOnly()">S&oacute; DLNA / UPnP r&aacute;pido</button>
+        <button class="act" type="button" id="netConsentBtn" onclick="startScanner()">Iniciar varredura</button>
+        <button class="act ghost" type="button" id="netStopBtn" onclick="stopScanner()" disabled>Parar</button>
+        <button class="act ghost" type="button" onclick="runDlnaOnly()">S&oacute; DLNA / UPnP</button>
         <button class="act ghost" type="button" onclick="closeModal()" data-tip="Fechar">&times; Fechar</button>
       </div>
     </div>
@@ -2086,7 +2105,7 @@ function renderCfYaml(){
   const cn=$('eCname');if(cn)cn.textContent=host+' -> '+tid+'.cfargotunnel.com';
   const y='# Opcao A (Zero Trust / Orquestrador):\n'
     +'# one.dash.cloudflare.com -> Networks -> Tunnels -> '+tname+'\n'
-    +'# Public Hostname: '+host+' -> Service: http://127.0.0.1:8767 (proxy Caddy -> '+target+')\n\n'
+    +'# Public Hostname: '+host+' -> Service: '+target+(notls?' (noTLSVerify: true)':'')+'\n\n'
     +'# Opcao B (config.yml local):\n'
     +'tunnel: '+tid+'\n'
     +'ingress:\n'
@@ -2109,7 +2128,7 @@ function openCfGuide(){
     +'<div class="pcard"><b>1. Fixar o IP do ESP32 no roteador</b><span>Crie reserva DHCP para o MAC <code>'+esc(mac)+'</code> no IP <code>'+esc(ip)+'</code>.</span></div>'
     +'<div class="pcard"><b>2. Abrir o Cloudflare Zero Trust</b><span>Acesse <a href="https://one.dash.cloudflare.com/" target="_blank" rel="noopener">one.dash.cloudflare.com</a> &rarr; <b>Networks</b> &rarr; <b>Tunnels</b>.</span></div>'
     +'<div class="pcard"><b>3. Usar o t&uacute;nel '+esc(tname)+' ou criar um novo</b><span>Se o PC j&aacute; roda o <code>cloudflared</code> do Orquestrador, abra <b>Configure</b> no t&uacute;nel <code>'+esc(tname)+'</code>.</span></div>'
-    +'<div class="pcard"><b>4. Adicionar Public Hostname</b><span>Subdomain: <code>'+esc(sub)+'</code> | Domain: <code>'+esc(dom)+'</code> | Service: <code>http://127.0.0.1:8767</code> (Caddy proxy que limpa headers >1024B e aponta para <code>https://'+esc(ip)+':443</code>).</span></div>'
+    +'<div class="pcard"><b>4. Adicionar Public Hostname</b><span>Subdomain: <code>'+esc(sub)+'</code> | Domain: <code>'+esc(dom)+'</code> | Service: <code>https://'+esc(ip)+':443</code> com <b>No TLS Verify</b> ativado (o ESP32 usa certificado pr&oacute;prio). Nenhum proxy no PC: o t&uacute;nel fala direto com o ESP32.</span></div>'
     +'<div class="pcard"><b>5. DNS e teste</b><span>CNAME autom&aacute;tico: <code>'+esc(rawHost)+'</code> &rarr; <code>'+esc(tid)+'.cfargotunnel.com</code> (Proxied). Acesse <code>https://'+esc(rawHost)+'/</code>.</span></div>'
     +'<div class="btnrow"><button class="act" type="button" onclick="openCfg(\'ext\')">Voltar para Cloudflare</button></div>';
   openPanel('pCfGuide');
@@ -2179,6 +2198,55 @@ async function resetWifi(){
     if(j.ok)toast('Reiniciando no modo AP...');
     else toast('Bloqueado: '+(j.error||'somente administrador'));
   }catch(e){toast('Falha: '+e)}
+}
+function otaMsg(txt,bad){
+  const b=$('otaBox'),m=$('otaMsg');
+  if(b)b.style.display='block';
+  if(m){m.textContent=txt;m.style.color=bad?'#dc2626':'';}
+}
+function otaProgress(pct){
+  const bar=$('otaBar');if(bar)bar.style.width=Math.max(0,Math.min(100,pct))+'%';
+}
+function startOta(inp){
+  const f=inp&&inp.files&&inp.files[0];
+  if(!f)return;
+  inp.value='';
+  if(!drv.is_admin){toast('Acesso restrito ao administrador');return}
+  if(!/\.bin$/i.test(f.name)){toast('Selecione o arquivo firmware.bin');return}
+  if(f.size<200000){toast('Arquivo pequeno demais para ser um firmware ('+Math.round(f.size/1024)+' KB)');return}
+  if(!confirm('Gravar '+f.name+' ('+Math.round(f.size/1024)+' KB) no ESP32?\n\nO dispositivo reinicia sozinho ao final e fica offline por ~20 segundos.'))return;
+  otaMsg('Enviando '+f.name+' ('+Math.round(f.size/1024)+' KB)...',false);
+  otaProgress(0);
+  const xhr=new XMLHttpRequest();
+  xhr.open('POST','/api/ota?cid='+encodeURIComponent(CID),true);
+  xhr.setRequestHeader('Content-Type','application/octet-stream');
+  xhr.upload.onprogress=(ev)=>{
+    if(ev.lengthComputable){
+      const pct=Math.round((ev.loaded/ev.total)*100);
+      otaProgress(pct);
+      otaMsg('Enviando firmware: '+pct+'% ('+Math.round(ev.loaded/1024)+' de '+Math.round(ev.total/1024)+' KB)',false);
+    }
+  };
+  xhr.onload=()=>{
+    let j=null;try{j=JSON.parse(xhr.responseText)}catch(e){}
+    if(j&&j.ok){
+      otaProgress(100);
+      otaMsg('Firmware gravado ('+Math.round((j.bytes||f.size)/1024)+' KB). Reiniciando o ESP32...',false);
+      toast('Firmware atualizado. O ESP32 vai reiniciar.');
+      setTimeout(()=>{location.reload()},8000);
+    }else{
+      otaMsg('Falha: '+((j&&j.error)||('HTTP '+xhr.status)),true);
+      toast('Falha ao atualizar: '+((j&&j.error)||('HTTP '+xhr.status)));
+    }
+  };
+  xhr.onerror=()=>{
+    // O ESP32 reinicia no fim do upload e derruba a conexao: isso e esperado.
+    otaProgress(100);
+    otaMsg('Upload concluido. O ESP32 reiniciou para aplicar o firmware. Recarregue a pagina em ~20 s.',false);
+    toast('ESP32 reiniciando com o novo firmware...');
+    setTimeout(()=>{location.reload()},20000);
+  };
+  xhr.send(f);
 }
 async function loadStatus(){
   try{
@@ -2338,11 +2406,23 @@ function renderNetwork(){
   if(cnt)cnt.textContent=String(devs.length);
   if(!box)return;
   box.innerHTML='';
+  const ctx=document.createElement('div');
+  ctx.className='smeta';ctx.style.padding='4px 8px';
+  const tgt=(netCtx&&(netCtx.same_network?netCtx.client_subnet:netCtx.esp_subnet))||(netData.subnets&&netData.subnets[0])||'';
+  ctx.textContent=tgt?('Rede do usu\u00e1rio: '+tgt+'.x | '+(netData.consent?'scanner autom\u00e1tico ativo':'scanner manual')):'Scanner da rede do usu\u00e1rio';
+  box.appendChild(ctx);
   const scanBtn=document.createElement('button');
   scanBtn.className='sadd';scanBtn.type='button';
-  scanBtn.innerHTML='<span>'+(netScanning?'&#8987; Descobrindo em segundo plano...':'&#128269; For\u00e7ar nova busca na rede')+'</span>';
-  scanBtn.onclick=()=>{if(netScanning){toast('Busca j\u00e1 em andamento');return}if(netData.consent)autoDiscover(true);else openNetDiscovery()};
+  scanBtn.innerHTML='<span>'+(netScanning?'&#8987; Varredura em andamento...':'&#128269; Gerenciar scanner da rede')+'</span>';
+  scanBtn.onclick=()=>openNetDiscovery();
   box.appendChild(scanBtn);
+  if(netScanning){
+    const stopBtn=document.createElement('button');
+    stopBtn.className='sadd';stopBtn.type='button';
+    stopBtn.innerHTML='<span>&#9209; Parar varredura</span>';
+    stopBtn.onclick=stopScanner;
+    box.appendChild(stopBtn);
+  }
   const dlnaBtn=document.createElement('button');
   dlnaBtn.className='sadd';dlnaBtn.type='button';
   dlnaBtn.innerHTML='<span>&#128250; Plug-and-Play DLNA/UPnP</span>';
@@ -2360,7 +2440,7 @@ function renderNetwork(){
   box.appendChild(wifiBtn);
   if(!devs.length){
     const emp=document.createElement('div');emp.className='smeta';emp.style.padding='4px 8px';
-    emp.textContent='Nenhum hardware catalogado';
+    emp.textContent='Nenhum equipamento encontrado na rede do usu\u00e1rio';
     box.appendChild(emp);
     return;
   }
@@ -2390,31 +2470,90 @@ async function saveNetworkDrive(){
     await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save_network',client_id:CID,network:netData})});
   }catch(e){}
 }
-function openNetDiscovery(){
+let netCtx=null,netStop=false;
+async function loadNetContext(force){
+  if(netCtx&&!force)return netCtx;
+  try{
+    const r=await qFetch('/api/net/context');
+    const j=await safeJson(r);
+    if(j&&j.ok)netCtx=j;
+  }catch(e){}
+  return netCtx;
+}
+function renderNetCtx(){
+  const box=$('netCtxBox');if(!box)return;
+  if(!netCtx){
+    box.innerHTML='<div class="pcard"><b>Rede do seu acesso</b><span>N&atilde;o foi poss&iacute;vel identificar agora. O scanner usa a faixa alcan&ccedil;avel pelo ESP32.</span></div>';
+    return;
+  }
+  const same=!!netCtx.same_network;
+  const isV6=String(netCtx.client_ip||'').indexOf(':')>=0;
+  const confirmed=netCtx.same_wan||netCtx.same_ipv6_prefix||(netCtx.client_subnet&&netCtx.client_subnet===netCtx.esp_subnet);
+  let col,badge;
+  if(same){col='#16a34a';badge='Mesma rede';}
+  else if(!netCtx.client_ip){col='#6b7280';badge='N&atilde;o identificado';}
+  else if(netCtx.client_private){col='#d97706';badge='Outra rede local';}
+  else if(isV6&&!confirmed){col='#6b7280';badge='N&atilde;o confirmado (IPv6)';}
+  else {col='#dc2626';badge='Acesso remoto';}
+  const cli=netCtx.client_subnet?(netCtx.client_subnet+'.x'):(netCtx.client_ip||'--');
+  let h='<div class="pcard" style="border-left:3px solid '+col+'"><b>Rede do seu acesso &middot; '+badge+'</b><span>'+esc(netCtx.note||'')+'</span></div>';
+  h+='<div class="frow"><div class="fl"><b>Voc&ecirc; est&aacute; em</b><span>IP '+esc(netCtx.client_ip||'nao identificado')+(netCtx.same_wan?' &middot; mesmo IP p&uacute;blico do roteador':'')+'</span></div><div class="fc"><b>'+esc(cli)+'</b></div></div>';
+  h+='<div class="frow"><div class="fl"><b>Scanner cobre</b><span>ESP32 em '+esc(netCtx.esp_ip||'-')+' &middot; gateway '+esc(netCtx.gateway||'-')+' &middot; Wi-Fi '+esc(netCtx.ssid||'-')+'</span></div><div class="fc"><b>'+(netCtx.esp_subnet?esc(netCtx.esp_subnet)+'.x':'--')+'</b></div></div>';
+  if(isV6&&!confirmed){
+    h+='<div class="pcard"><b>Por que n&atilde;o confirmo automaticamente</b><span>Seu navegador chega pelo IPv6 p&uacute;blico da operadora e este ESP32 s&oacute; reporta o IPv4 p&uacute;blico do roteador, ent&atilde;o a compara&ccedil;&atilde;o direta n&atilde;o fecha. Na pr&aacute;tica, a varredura cobre <b>'+esc(netCtx.esp_subnet||'')+'.x</b>, que &eacute; a rede onde este ESP32 est&aacute; &mdash; a sua rede local.</span></div>';
+  }
+  box.innerHTML=h;
+}
+function syncScannerUi(){
+  const t=$('netToggleBtn');
+  if(t)t.textContent=netData.consent?'Ativado':'Desativado';
+  const s=$('netStopBtn');if(s)s.disabled=!netScanning;
+  const b=$('netConsentBtn');
+  if(b){b.disabled=netScanning;b.textContent=netScanning?'Varredura em andamento...':'Iniciar varredura';}
+  const d=$('netDepth');
+  if(d){d.value=netData.depth||'full';if(netScanning)d.disabled=true;else d.disabled=false;}
+  const sub=$('netSubnets');if(sub)sub.disabled=!!netScanning;
+}
+function readSubnets(){
+  const raw=($('netSubnets')?$('netSubnets').value:'').split(/[,;\s]+/).map(s=>s.trim()).filter(Boolean);
+  return raw.length?raw:netAutoSubnets();
+}
+async function openNetDiscovery(){
   if(netScanning){toast('Varredura j\u00e1 em andamento...');return}
   gMsg('netScanProg','',false);
-  $('netConsentBtn').disabled=false;
-  const subEl=$('netSubnets');
-  if(subEl&&st.ip&&!subEl.dataset.inited){
-    const p=st.ip.split('.');
-    if(p.length===4){
-      const base=p[0]+'.'+p[1]+'.'+p[2];
-      const alt=p[0]+'.'+p[1]+'.'+(p[2]==='0'?'1':'0');
-      subEl.value=(netData.subnets&&netData.subnets.length)?netData.subnets.join(', '):(base+', '+alt);
-      subEl.dataset.inited='1';
-    }
-  }
   openPanel('pNetConsent');
+  renderNetCtx();syncScannerUi();
+  await loadNetContext(true);
+  renderNetCtx();
+  const subEl=$('netSubnets');
+  if(subEl&&!subEl.dataset.inited){
+    const auto=(netData.subnets&&netData.subnets.length)?netData.subnets:netAutoSubnets();
+    subEl.value=auto.join(', ');
+    subEl.dataset.inited='1';
+  }
+  syncScannerUi();
 }
-function authorizeAndDiscover(){
+async function toggleScanner(){
+  netData.consent=!netData.consent;
+  await saveNetworkDrive();syncScannerUi();
+  toast(netData.consent?'Scanner autom\u00e1tico ativado':'Scanner autom\u00e1tico desativado');
+  if(netData.consent){netData.subnets=readSubnets();runNetworkDiscovery();}
+}
+async function startScanner(){
   netData.consent=true;
-  saveNetworkDrive();
+  netData.subnets=readSubnets();
+  netData.depth=($('netDepth')?$('netDepth').value:'full');
+  await saveNetworkDrive();
   runNetworkDiscovery();
+}
+function stopScanner(){
+  if(!netScanning){toast('Nenhuma varredura em andamento');return}
+  netStop=true;
+  gMsg('netScanProg','Parando ap\u00f3s o bloco atual...',true);
 }
 async function runDlnaOnly(){
   if(netScanning){toast('Aguarde a varredura atual');return}
-  if(!netData.consent){openNetDiscovery();return}
-  netScanning=true;renderNetwork();
+  netScanning=true;renderNetwork();syncScannerUi();
   toast('Buscando dispositivos DLNA / UPnP (TVs, roteadores, m\u00eddia)...');
   try{
     const r=await qFetch('/api/net/dlna',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({consent:true})});
@@ -2432,16 +2571,17 @@ async function runDlnaOnly(){
       gMsg('netScanProg',msg,true);toast(msg);
     }else toast('DLNA: '+(j.error||'nenhum dispositivo respondeu'));
   }catch(e){toast('Falha DLNA: '+e)}
-  netScanning=false;renderNetwork();
+  netScanning=false;renderNetwork();syncScannerUi();
 }
 function netAutoSubnets(){
-  const p=String(st.ip||'').split('.');
   const out=[];
-  if(p.length===4){
-    out.push(p[0]+'.'+p[1]+'.'+p[2]);
-    out.push(p[0]+'.'+p[1]+'.'+(p[2]==='0'?'1':'0'));
-    if(!(p[0]==='192'&&p[1]==='168'))out.push('192.168.0');
-    else if(p[2]!=='1')out.push('192.168.1');
+  if(netCtx){
+    if(netCtx.same_network&&netCtx.client_subnet)out.push(netCtx.client_subnet);
+    if(netCtx.esp_subnet)out.push(netCtx.esp_subnet);
+  }
+  if(!out.length){
+    const p=String(st.ip||'').split('.');
+    if(p.length===4)out.push(p[0]+'.'+p[1]+'.'+p[2]);
   }
   return Array.from(new Set(out)).slice(0,3);
 }
@@ -2449,8 +2589,9 @@ let autoDiscoverAt=0;
 async function autoDiscover(force){
   if(netScanning)return;
   if(!force&&(Date.now()-autoDiscoverAt)<1800000)return;
+  if(!force&&netData.consent===false)return;
   autoDiscoverAt=Date.now();
-  netData.consent=true;
+  await loadNetContext(false);
   const auto=netAutoSubnets();
   if(auto.length&&(!netData.subnets||!netData.subnets.length)){
     netData.subnets=auto;
@@ -2460,11 +2601,11 @@ async function autoDiscover(force){
 }
 async function runNetworkDiscovery(silent){
   if(netScanning)return;
-  netScanning=true;renderNetwork();
+  netScanning=true;netStop=false;renderNetwork();syncScannerUi();
   if(!silent&&$('netConsentBtn'))$('netConsentBtn').disabled=true;
-  const rawSubs=($('netSubnets')?$('netSubnets').value:'').split(/[,;\s]+/).map(s=>s.trim()).filter(Boolean);
-  const subs=rawSubs.length?rawSubs:netAutoSubnets();
-  netData.subnets=subs;
+  const subs=readSubnets();
+  const depth=(!silent&&$('netDepth')?$('netDepth').value:(netData.depth||'full'));
+  netData.subnets=subs;netData.depth=depth;
   const byIp=new Map((netData.devices||[]).map(d=>[d.ip,d]));
   let foundNow=0;
   try{
@@ -2482,12 +2623,15 @@ async function runNetworkDiscovery(silent){
         netData.devices=Array.from(byIp.values());renderNetwork();
       }
     }
+    const step=depth==='quick'?253:24;
     for(const sub of subs){
+      if(netStop)break;
       const label=sub?(sub+'.x'):'rede local';
-      for(let s=1;s<=254;s+=24){
+      for(let s=1;s<=254;s+=step){
+        if(netStop)break;
         while(silent&&busy)await new Promise(res=>setTimeout(res,700));
         if(silent)await new Promise(res=>setTimeout(res,140));
-        const e=Math.min(254,s+23);
+        const e=Math.min(254,s+step-1);
         if(!silent)gMsg('netScanProg','Escaneando '+label+' (.'+s+' a .'+e+') | '+byIp.size+' catalogado(s)...',true);
         const r=await qFetch('/api/net/discover',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({consent:true,start:s,end:e,subnet:sub})});
         const j=await safeJson(r);
@@ -2507,14 +2651,19 @@ async function runNetworkDiscovery(silent){
       const pa=String(a.ip||'').split('.').map(Number),pb=String(b.ip||'').split('.').map(Number);
       return ((pa[2]||0)-(pb[2]||0))||((pa[3]||0)-(pb[3]||0));
     });
+    netData.last_scan_at=new Date().toISOString();
+    netData.last_scan_count=netData.devices.length;
     await saveNetworkDrive();
     renderNetwork();
-    gMsg('netScanProg','Conclu\u00eddo! '+netData.devices.length+' dispositivo(s) em '+subs.length+' n\u00edvel(is) de rede salvo(s) no Google Drive.',true);
-    toast('Discovery conclu\u00eddo: '+netData.devices.length+' dispositivo(s)');
+    const fim=netStop?'Varredura interrompida.':'Conclu\u00eddo!';
+    gMsg('netScanProg',fim+' '+netData.devices.length+' equipamento(s) na rede do usu\u00e1rio ('+subs.map(s=>s+'.x').join(', ')+'). Salvo no Google Drive.',true);
+    toast(fim+' '+netData.devices.length+' equipamento(s)');
   }catch(err){
-    gMsg('netScanProg','Falha durante o discovery: '+err,false);
+    gMsg('netScanProg','Falha durante a varredura: '+err,false);
   }
-  netScanning=false;if($('netConsentBtn'))$('netConsentBtn').disabled=false;renderNetwork();
+  netScanning=false;netStop=false;
+  if($('netConsentBtn'))$('netConsentBtn').disabled=false;
+  renderNetwork();syncScannerUi();
 }
 function openManualDeviceModal(dev){
   $('netAddTitle').textContent=dev?'Editar hardware ('+dev.ip+')':'Adicionar hardware manualmente';
@@ -3255,6 +3404,8 @@ async function boot(){
   // 2. Consulta status do ESP32 e verifica/renova o Google Drive em segundo plano sem travar a interface.
   loadStatus();
   checkGate();
+  // Contexto de rede do usuario (IP de quem acessa) antes de qualquer varredura.
+  loadNetContext(true).then(()=>renderNetwork()).catch(()=>{});
   setTimeout(()=>{if(!netScanning)autoDiscover()},6000);
 }
 boot();
