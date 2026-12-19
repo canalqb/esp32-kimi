@@ -226,6 +226,12 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
 .tok{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:6px;margin-bottom:8px;align-items:center}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#16223d;color:#fff;font-size:12px;padding:10px 16px;border-radius:999px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:120;max-width:90vw;text-align:center}
 .toast.on{opacity:1}
+.qdlg{position:fixed;inset:0;background:rgba(12,22,40,.58);backdrop-filter:blur(2px);z-index:115;display:none;align-items:center;justify-content:center;padding:16px}
+.qdlg.on{display:flex}
+.qdlg-box{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:14px;padding:16px 18px;max-width:400px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,.45)}
+.qdlg-msg{font-size:13px;line-height:1.5;white-space:pre-line;margin-bottom:12px}
+.qdlg-in{display:none;width:100%;margin-bottom:12px}
+.qdlg-acts{display:flex;gap:8px;justify-content:flex-end}
 .qtip{position:fixed;z-index:200;background:#0d1729;color:#e8eefc;border:1px solid #2b3f68;border-radius:8px;padding:6px 9px;font-size:11.5px;font-weight:600;line-height:1.25;max-width:240px;opacity:0;pointer-events:none;transform:translateY(4px);transition:opacity .12s,transform .12s;box-shadow:0 8px 22px rgba(0,0,0,.45)}
 .qtip.on{opacity:1;transform:translateY(0)}
 .tool.ic{padding:8px 10px;font-size:15px;line-height:1;min-width:38px;text-align:center}
@@ -968,9 +974,55 @@ body:not(.is-admin) .admin-only{display:none!important}
     <button class="act ghost" type="button" onclick="closeLightbox()" data-tip="Fechar">&times; Fechar</button>
   </div>
 </div>
+<div class="qdlg" id="qDlg" role="dialog" aria-modal="true" onclick="if(event.target===this)qDlgClose(null)">
+  <div class="qdlg-box">
+    <div class="qdlg-msg" id="qDlgMsg"></div>
+    <input class="fi qdlg-in" id="qDlgIn" type="text">
+    <div class="qdlg-acts">
+      <button class="act ghost" type="button" id="qDlgCancel" onclick="qDlgClose(null)">Cancelar</button>
+      <button class="act" type="button" id="qDlgOk">Confirmar</button>
+    </div>
+  </div>
+</div>
 <div class="toast" id="toast"></div>
 <script>
 function $(id){return document.getElementById(id)}
+let _qDlgRes=null,_qDlgMode='confirm';
+function qDlgClose(val){
+  const d=$('qDlg');if(d)d.classList.remove('on');
+  const r=_qDlgRes;_qDlgRes=null;
+  if(r)r(_qDlgMode==='confirm'?!!val:(val===null?null:String(val)));
+}
+function qConfirm(msg,okTxt,danger){
+  return new Promise(res=>{
+    if(_qDlgRes)qDlgClose(null);
+    _qDlgMode='confirm';_qDlgRes=res;
+    $('qDlgMsg').textContent=msg;
+    $('qDlgIn').style.display='none';
+    const ok=$('qDlgOk');
+    ok.textContent=okTxt||'Confirmar';
+    ok.className='act'+(danger?' danger':'');
+    ok.onclick=()=>qDlgClose(true);
+    $('qDlg').classList.add('on');
+    ok.focus();
+  });
+}
+function qPrompt(msg,ph,okTxt){
+  return new Promise(res=>{
+    if(_qDlgRes)qDlgClose(null);
+    _qDlgMode='prompt';_qDlgRes=res;
+    $('qDlgMsg').textContent=msg;
+    const inp=$('qDlgIn');
+    inp.style.display='block';inp.value='';inp.placeholder=ph||'';
+    const ok=$('qDlgOk');
+    ok.textContent=okTxt||'Criar';ok.className='act';
+    ok.onclick=()=>qDlgClose(inp.value);
+    inp.onkeydown=(e)=>{if(e.key==='Enter'){e.preventDefault();qDlgClose(inp.value);}else if(e.key==='Escape'){e.preventDefault();qDlgClose(null);}};
+    $('qDlg').classList.add('on');
+    inp.focus();
+  });
+}
+document.addEventListener('keydown',(e)=>{if(e.key==='Escape'&&_qDlgRes)qDlgClose(null);});
 function ckGet(n){try{const m=document.cookie.match(new RegExp('(?:^|; )'+n+'=([^;]*)'));return m?decodeURIComponent(m[1]):''}catch(e){return ''}}
 function ckSet(n,v){try{const sec=location.protocol==='https:'?'; Secure':'';const dom=/\.canalqb\.com\.br$/i.test(location.hostname)?'; Domain=.canalqb.com.br':'';document.cookie=n+'='+encodeURIComponent(v)+'; Max-Age=34560000; Path=/; SameSite=Lax'+dom+sec}catch(e){}}
 function getCid(){
@@ -1237,7 +1289,7 @@ async function saveGateFolder(){
   }catch(e){gMsg('gFolMsg','Falha: '+e,false)}
 }
 async function disconnectDrive(){
-  if(!confirm('Desconectar a conta Google Drive deste computador?'))return;
+  if(!await qConfirm('Desconectar a conta Google Drive deste computador?','Desconectar',true))return;
   try{await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'disconnect',client_id:CID})})}catch(e){}
   try{localStorage.removeItem('qb_drive');localStorage.removeItem('qb_prefs');}catch(e){}
   drv={connected:false,account:'',folder:'',quota:''};
@@ -2191,7 +2243,7 @@ function fillCfgStatus(){
 }
 async function resetWifi(){
   if(!drv.is_admin){toast('Acesso restrito ao administrador');return}
-  if(!confirm('Apagar o Wi-Fi salvo e reabrir o portal de configura\u00e7\u00e3o?'))return;
+  if(!await qConfirm('Apagar o Wi-Fi salvo e reabrir o portal de configura\u00e7\u00e3o?','Apagar Wi-Fi',true))return;
   try{
     const r=await qFetch('/api/reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({client_id:CID})});
     const j=await safeJson(r);
@@ -2207,14 +2259,14 @@ function otaMsg(txt,bad){
 function otaProgress(pct){
   const bar=$('otaBar');if(bar)bar.style.width=Math.max(0,Math.min(100,pct))+'%';
 }
-function startOta(inp){
+async function startOta(inp){
   const f=inp&&inp.files&&inp.files[0];
   if(!f)return;
   inp.value='';
   if(!drv.is_admin){toast('Acesso restrito ao administrador');return}
   if(!/\.bin$/i.test(f.name)){toast('Selecione o arquivo firmware.bin');return}
   if(f.size<200000){toast('Arquivo pequeno demais para ser um firmware ('+Math.round(f.size/1024)+' KB)');return}
-  if(!confirm('Gravar '+f.name+' ('+Math.round(f.size/1024)+' KB) no ESP32?\n\nO dispositivo reinicia sozinho ao final e fica offline por ~20 segundos.'))return;
+  if(!await qConfirm('Gravar '+f.name+' ('+Math.round(f.size/1024)+' KB) no ESP32?\n\nO dispositivo reinicia sozinho ao final e fica offline por ~20 segundos.','Gravar firmware',false))return;
   otaMsg('Enviando '+f.name+' ('+Math.round(f.size/1024)+' KB)...',false);
   otaProgress(0);
   const xhr=new XMLHttpRequest();
@@ -2365,7 +2417,7 @@ function selectProject(id,name){
 }
 async function createProjectPrompt(){
   if(!drv.connected){toast('Conecte o Google Drive primeiro');return}
-  const name=(prompt('Nome do novo projeto (pasta em CanalQb_AI/projetos/):')||'').trim();
+  const name=((await qPrompt('Nome do novo projeto (pasta em CanalQb_AI/projetos/):','ex.: automacao-casa','Criar projeto'))||'').trim();
   if(!name)return;
   toast('Criando projeto no Drive...');
   try{
@@ -2694,7 +2746,7 @@ async function saveManualDevice(andInspect){
   if(andInspect)inspectDevice(ip);
 }
 async function removeNetDevice(ip){
-  if(!confirm('Remover '+ip+' da lista de rede?'))return;
+  if(!await qConfirm('Remover '+ip+' da lista de rede?','Remover',true))return;
   netData.devices=(netData.devices||[]).filter(d=>d.ip!==ip);
   await saveNetworkDrive();renderNetwork();toast('Dispositivo removido');
 }
@@ -3015,7 +3067,7 @@ async function saveManualBt(){
   toast('Bluetooth salvo no Drive: '+name+' ('+(pin?'PIN '+pin:'PIN automatico')+')');
 }
 async function removeBtDevice(id){
-  if(!confirm('Remover este equipamento Bluetooth da lista?'))return;
+  if(!await qConfirm('Remover este equipamento Bluetooth da lista?','Remover',true))return;
   netData.bluetooth.devices=btList().filter(d=>d.id!==id);
   await saveNetworkDrive();renderBluetooth();toast('Equipamento Bluetooth removido');
 }
@@ -3201,7 +3253,7 @@ async function openSession(sid){
   }catch(e){toast('Falha ao abrir sess\u00e3o: '+e)}
 }
 async function deleteSession(sid){
-  if(!confirm('Mover esta sess\u00e3o para a lixeira do Google Drive?'))return;
+  if(!await qConfirm('Mover esta sess\u00e3o para a lixeira do Google Drive?','Mover para lixeira',true))return;
   try{
     const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete',client_id:CID,session_id:sid})});
     const j=await r.json();
@@ -3325,7 +3377,7 @@ async function handleLibUpload(inp){
   }
 }
 async function deleteLibFile(fid){
-  if(!confirm('Mover este arquivo para a lixeira do Google Drive?'))return;
+  if(!await qConfirm('Mover este arquivo para a lixeira do Google Drive?','Mover para lixeira',true))return;
   try{
     const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete_library',client_id:CID,file_id:fid})});
     const j=await safeJson(r);
@@ -3350,7 +3402,7 @@ async function handleChatFile(inp){
 }
 async function archiveAllSessions(){
   if(!drv.connected){toast('Conecte o Drive primeiro');return}
-  if(!confirm('Mover todas as sess\u00f5es para CanalQb_AI/sessoes/arquivados/?'))return;
+  if(!await qConfirm('Mover todas as sess\u00f5es para CanalQb_AI/sessoes/arquivados/?','Arquivar todas',false))return;
   toast('Arquivando sess\u00f5es...');
   try{
     const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'archive_all',client_id:CID})});
@@ -3361,7 +3413,7 @@ async function archiveAllSessions(){
 }
 async function deleteAllSessions(){
   if(!drv.connected){toast('Conecte o Drive primeiro');return}
-  if(!confirm('Mover TODAS as sess\u00f5es para a lixeira do Google Drive?'))return;
+  if(!await qConfirm('Mover TODAS as sess\u00f5es para a lixeira do Google Drive?','Excluir todas',true))return;
   toast('Excluindo sess\u00f5es...');
   try{
     const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete_all',client_id:CID})});
