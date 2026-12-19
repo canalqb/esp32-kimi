@@ -3034,7 +3034,7 @@ async function discoverBluetooth(){
   try{
     const device=await navigator.bluetooth.requestDevice({
       acceptAllDevices:true,
-      optionalServices:['battery_service','device_information','generic_access','device_name','appearance']
+      optionalServices:['battery_service','device_information','generic_access','generic_attribute']
     });
     const prev=btList().find(x=>x.id===device.id)||{};
     const info={
