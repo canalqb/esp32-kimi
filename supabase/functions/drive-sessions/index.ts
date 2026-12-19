@@ -1,5 +1,50 @@
-import { authDevice, cors, json, log } from '../_shared/util.ts';
+import { authDevice, cors, db, json, log } from '../_shared/util.ts';
 import { cleanClientId, ensureDriveStructure, ensureSubfolder, getDriveAuth, readDriveJson, writeDriveJson } from '../_shared/drive.ts';
+
+function cleanEmails(raw: unknown): string[] {
+  const arr = Array.isArray(raw) ? raw : String(raw || '').split(/[,;\s]+/);
+  const out: string[] = [];
+  for (const item of arr) {
+    const e = String(item || '').trim().toLowerCase();
+    if (e && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) && !out.includes(e)) out.push(e);
+  }
+  return out.slice(0, 20);
+}
+
+async function listSharedProjectsForEmail(email: string) {
+  const em = String(email || '').trim().toLowerCase();
+  if (!em) return [];
+  const { data: mems, error: mErr } = await db
+    .from('shared_project_members')
+    .select('project_id, role')
+    .eq('email', em);
+  if (mErr || !mems?.length) return [];
+  const ids = mems.map((m: any) => m.project_id);
+  const [{ data: projs }, { data: allMems }] = await Promise.all([
+    db.from('shared_projects').select('id, name, owner_email, drive_folder_id, created_at').in('id', ids).order('created_at', { ascending: false }),
+    db.from('shared_project_members').select('project_id, email, role').in('project_id', ids),
+  ]);
+  return (projs || []).map((p: any) => ({
+    id: p.id,
+    name: p.name,
+    owner_email: p.owner_email,
+    drive_folder_id: p.drive_folder_id || '',
+    is_shared: true,
+    members: (allMems || []).filter((m: any) => m.project_id === p.id).map((m: any) => ({ email: m.email, role: m.role })),
+  }));
+}
+
+async function isSharedMember(projectId: string, email: string) {
+  const em = String(email || '').trim().toLowerCase();
+  if (!projectId || !em) return false;
+  const { data } = await db
+    .from('shared_project_members')
+    .select('email')
+    .eq('project_id', projectId)
+    .eq('email', em)
+    .maybeSingle();
+  return !!data;
+}
 
 function slugifyTitle(text: string) {
   const clean = text
@@ -328,17 +373,19 @@ Deno.serve(async (req) => {
   }
 
   if (action === 'list_all') {
-    const [sessFolder, projFolder, cfgFolder] = await Promise.all([
+    const myEmail = String(drv.conn.account_email || '').trim().toLowerCase();
+    const [sessFolder, projFolder, cfgFolder, sharedProjects] = await Promise.all([
       ensureSubfolder(drv.access, st.folder_id, 'sessoes'),
       ensureSubfolder(drv.access, st.folder_id, 'projetos'),
       ensureSubfolder(drv.access, st.folder_id, 'config'),
+      listSharedProjectsForEmail(myEmail),
     ]);
     const [sessions, projects, net] = await Promise.all([
       sessFolder ? listSessions(drv.access, sessFolder) : Promise.resolve([]),
       projFolder ? listProjects(drv.access, projFolder) : Promise.resolve([]),
       cfgFolder ? readDriveJson(drv.access, cfgFolder, 'config_rede.json') : Promise.resolve(null),
     ]);
-    return json({ ok: true, sessions, projects, network: net || { consent: false, devices: [] } });
+    return json({ ok: true, sessions, projects, shared_projects: sharedProjects, network: net || { consent: false, devices: [] } });
   }
 
   if (action === 'create_project') {
@@ -348,8 +395,79 @@ Deno.serve(async (req) => {
     if (!projFolder) return json({ ok: false, error: 'falha ao acessar CanalQb_AI/projetos' }, 502);
     const createdId = await ensureSubfolder(drv.access, projFolder, rawName);
     if (!createdId) return json({ ok: false, error: 'falha ao criar pasta do projeto no Drive' }, 502);
-    const projects = await listProjects(drv.access, projFolder);
-    return json({ ok: true, project: { id: createdId, name: rawName, is_folder: true }, projects });
+    const collabs = cleanEmails(body.collaborators);
+    const myEmail = String(drv.conn.account_email || '').trim().toLowerCase();
+    let sharedProject: any = null;
+    if ((collabs.length > 0 || body.shared === true) && myEmail) {
+      const { data: sp, error: spErr } = await db
+        .from('shared_projects')
+        .insert({ name: rawName, owner_email: myEmail, drive_folder_id: createdId })
+        .select('id, name, owner_email, drive_folder_id')
+        .single();
+      if (!spErr && sp) {
+        const memRows = [{ project_id: sp.id, email: myEmail, role: 'owner', added_by: myEmail }];
+        for (const em of collabs) {
+          if (em !== myEmail) memRows.push({ project_id: sp.id, email: em, role: 'member', added_by: myEmail });
+        }
+        await db.from('shared_project_members').upsert(memRows, { onConflict: 'project_id,email' });
+        sharedProject = { ...sp, is_shared: true, members: memRows.map((m) => ({ email: m.email, role: m.role })) };
+      }
+    }
+    const [projects, sharedProjects] = await Promise.all([
+      listProjects(drv.access, projFolder),
+      listSharedProjectsForEmail(myEmail),
+    ]);
+    return json({ ok: true, project: { id: createdId, name: rawName, is_folder: true }, shared_project: sharedProject, projects, shared_projects: sharedProjects });
+  }
+
+  if (action === 'shared_project_invite') {
+    const pid = String(body.project_id || '').trim();
+    const myEmail = String(drv.conn.account_email || '').trim().toLowerCase();
+    if (!(await isSharedMember(pid, myEmail))) return json({ ok: false, error: 'sem permissao neste projeto' }, 403);
+    const invites = cleanEmails(body.emails ?? body.email);
+    if (!invites.length) return json({ ok: false, error: 'informe um e-mail valido' }, 400);
+    await db.from('shared_project_members').upsert(
+      invites.map((em) => ({ project_id: pid, email: em, role: 'member', added_by: myEmail })),
+      { onConflict: 'project_id,email' },
+    );
+    const sharedProjects = await listSharedProjectsForEmail(myEmail);
+    return json({ ok: true, added: invites, shared_projects: sharedProjects });
+  }
+
+  if (action === 'shared_project_messages') {
+    const pid = String(body.project_id || '').trim();
+    const myEmail = String(drv.conn.account_email || '').trim().toLowerCase();
+    if (!(await isSharedMember(pid, myEmail))) return json({ ok: false, error: 'sem permissao neste projeto' }, 403);
+    const sinceId = Number(body.since_id || 0);
+    let q = db
+      .from('shared_project_messages')
+      .select('id, project_id, sender_email, sender_device, role, content, model, created_at')
+      .eq('project_id', pid)
+      .order('id', { ascending: true })
+      .limit(120);
+    if (sinceId > 0) q = q.gt('id', sinceId);
+    const [{ data: messages }, { data: members }] = await Promise.all([
+      q,
+      db.from('shared_project_members').select('email, role').eq('project_id', pid),
+    ]);
+    return json({ ok: true, messages: messages || [], members: members || [] });
+  }
+
+  if (action === 'shared_project_send') {
+    const pid = String(body.project_id || '').trim();
+    const myEmail = String(drv.conn.account_email || '').trim().toLowerCase();
+    if (!(await isSharedMember(pid, myEmail))) return json({ ok: false, error: 'sem permissao neste projeto' }, 403);
+    const content = String(body.content || '').trim().slice(0, 12000);
+    if (!content) return json({ ok: false, error: 'mensagem vazia' }, 400);
+    const role = body.role === 'assistant' ? 'assistant' : 'user';
+    const model = String(body.model || '').slice(0, 120);
+    const { data: msg, error: insErr } = await db
+      .from('shared_project_messages')
+      .insert({ project_id: pid, sender_email: role === 'assistant' ? 'ia@canalqb' : myEmail, sender_device: deviceId, role, content, model })
+      .select('id, project_id, sender_email, sender_device, role, content, model, created_at')
+      .single();
+    if (insErr) return json({ ok: false, error: insErr.message }, 500);
+    return json({ ok: true, message: msg });
   }
 
   const sessFolder = await ensureSubfolder(drv.access, st.folder_id, 'sessoes');

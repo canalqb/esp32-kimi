@@ -384,6 +384,14 @@ body:not(.is-admin) .admin-only{display:none!important}
 
   <div class="work" id="work">
     <div class="chat" id="chat">
+      <div class="banner hide" id="sharedProjBar" style="margin:8px 12px 0;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <span id="sharedProjInfo"><b>Projeto compartilhado</b></span>
+        <div class="bacts">
+          <label style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;cursor:pointer"><input type="checkbox" id="sharedAiOn" checked> Responder com IA</label>
+          <button type="button" class="pri" onclick="inviteSharedProject()">+ Convidar e-mail</button>
+          <button type="button" onclick="exitSharedProject()">Sair</button>
+        </div>
+      </div>
       <div class="msgs" id="msgs">
         <div class="msg bot"><div class="rt"><p>Ol&aacute;! Sou o agente da <b>Intelig&ecirc;ncia CanalQb</b>. Envie uma mensagem que eu respondo com texto rico, c&oacute;digo para download, tabelas, gr&aacute;ficos, imagens e previews interativos.</p></div></div>
       </div>
@@ -1040,7 +1048,7 @@ function getCid(){
   }catch(e){return ckGet('qb_cid')||'pc-anon'}
 }
 const CID=getCid();
-let st={},drv={},prefs={},toks=[],provs=[],sessions=[],projects=[],netData={consent:false,devices:[],bluetooth:{pin:'1234',devices:[]}},netScanning=false,curSessId=null,curSessTitle='',curProjId=null,curProjName='',busy=false,modelDirty=false,gateOpen=false,oauthWin=null,oauthWatch=null;
+let st={},drv={},prefs={},toks=[],provs=[],sessions=[],projects=[],sharedProjects=[],netData={consent:false,devices:[],bluetooth:{pin:'1234',devices:[]}},netScanning=false,curSessId=null,curSessTitle='',curProjId=null,curProjName='',curSharedProjId=null,curSharedLastId=0,sharedPollTimer=null,busy=false,modelDirty=false,gateOpen=false,oauthWin=null,oauthWatch=null;
 let apiQueue=Promise.resolve();
 function qFetch(url,opt){
   const run=()=>fetch(url,opt);
@@ -2322,7 +2330,7 @@ async function loadStatus(){
   }catch(e){$('st').textContent='Sem conex\u00e3o'}
 }
 function saveLocalTree(){
-  try{localStorage.setItem('qb_tree',JSON.stringify({cid:CID,sessions:sessions||[],projects:projects||[],network:netData||{consent:false,devices:[]},ts:Date.now()}))}catch(e){}
+  try{localStorage.setItem('qb_tree',JSON.stringify({cid:CID,sessions:sessions||[],projects:projects||[],sharedProjects:sharedProjects||[],network:netData||{consent:false,devices:[]},ts:Date.now()}))}catch(e){}
 }
 function loadLocalTree(){
   try{
@@ -2332,6 +2340,7 @@ function loadLocalTree(){
     if(d&&(!d.cid||d.cid===CID)){
       if(Array.isArray(d.sessions))sessions=d.sessions;
       if(Array.isArray(d.projects))projects=d.projects;
+      if(Array.isArray(d.sharedProjects))sharedProjects=d.sharedProjects;
       if(d.network&&Array.isArray(d.network.devices))netData=d.network;
       if(!netData.bluetooth)netData.bluetooth={devices:[]};
       renderSessions();renderProjects();renderNetwork();renderBluetooth();
@@ -2388,30 +2397,121 @@ function renderSessions(){
 }
 function renderProjects(){
   const box=$('branchProj'),cnt=$('cntProj');
-  if(cnt)cnt.textContent=String(projects.length);
+  const sharedIds=new Set((sharedProjects||[]).map(p=>p.drive_folder_id).filter(Boolean));
+  const localOnly=(projects||[]).filter(p=>!sharedIds.has(p.id));
+  const total=(sharedProjects||[]).length+localOnly.length;
+  if(cnt)cnt.textContent=String(total);
   if(!box)return;
   box.innerHTML='';
   const addBtn=document.createElement('button');
   addBtn.className='sadd';addBtn.type='button';addBtn.innerHTML='<span>+ Novo projeto</span>';
   addBtn.onclick=createProjectPrompt;
   box.appendChild(addBtn);
-  if(!projects.length){
+  if(!total){
     const emp=document.createElement('div');emp.className='smeta';emp.style.padding='4px 8px';
     emp.textContent='Nenhum projeto no Drive';
     box.appendChild(emp);
     return;
   }
-  projects.forEach(p=>{
+  (sharedProjects||[]).forEach(p=>{
     const b=document.createElement('button');
     b.type='button';
-    b.className='sit'+(p.id===curProjId?' on':'');
+    b.className='sit'+(p.id===curSharedProjId?' on':'');
+    const mc=(p.members||[]).length;
+    b.title=(p.name||'')+' ('+mc+' conta(s))';
+    b.innerHTML='<span>&#128101; '+esc(p.name||'Projeto')+' <small style="opacity:.7">('+mc+')</small></span>';
+    b.onclick=()=>openSharedProject(p);
+    box.appendChild(b);
+  });
+  localOnly.forEach(p=>{
+    const b=document.createElement('button');
+    b.type='button';
+    b.className='sit'+(p.id===curProjId&&!curSharedProjId?' on':'');
     b.title=p.name||'';
     b.innerHTML='<span>'+esc(p.name||'Projeto')+'</span>';
     b.onclick=()=>selectProject(p.id,p.name||'Projeto');
     box.appendChild(b);
   });
 }
+function stopSharedPoll(){
+  if(sharedPollTimer){clearInterval(sharedPollTimer);sharedPollTimer=null;}
+}
+function exitSharedProject(){
+  stopSharedPoll();
+  curSharedProjId=null;curSharedLastId=0;curProjId=null;curProjName='';
+  const bar=$('sharedProjBar');if(bar)bar.classList.add('hide');
+  renderProjects();
+  toast('Saiu do projeto compartilhado');
+}
+function renderSharedMsg(m){
+  const mine=m.sender_email&&drv.account&&m.sender_email.toLowerCase()===drv.account.toLowerCase();
+  if(m.role==='assistant'){
+    add('bot','**IA ('+esc(m.model||'agente')+')**\n\n'+(m.content||''));
+  }else{
+    const who=mine?'Voc\u00ea ('+m.sender_email+')':(m.sender_email||'Membro');
+    add(mine?'user':'bot','**'+esc(who)+'**\n'+(m.content||''));
+  }
+  if(Number(m.id||0)>curSharedLastId)curSharedLastId=Number(m.id||0);
+}
+async function pollSharedProject(){
+  if(!curSharedProjId||!drv.connected)return;
+  try{
+    const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      action:'shared_project_messages',client_id:CID,project_id:curSharedProjId,since_id:curSharedLastId
+    })});
+    const j=await safeJson(r);
+    if(j.ok&&Array.isArray(j.messages)&&j.messages.length){
+      j.messages.forEach(renderSharedMsg);
+    }
+  }catch(e){}
+}
+async function openSharedProject(p){
+  if(!p||!p.id)return;
+  if(curSharedProjId===p.id){exitSharedProject();return;}
+  stopSharedPoll();
+  curSharedProjId=p.id;curSharedLastId=0;
+  curProjId=p.drive_folder_id||p.id;curProjName=p.name||'Projeto';
+  curSessId=null;curSessTitle='';
+  _arts.length=0;_curArt=null;closeCanvas();syncToolbar();
+  const bar=$('sharedProjBar'),info=$('sharedProjInfo');
+  const memTxt=(p.members||[]).map(m=>m.email).join(', ');
+  if(info)info.innerHTML='<b>&#128101; '+esc(p.name||'Projeto')+'</b> &middot; <span style="font-size:11.5px;opacity:.85">'+esc(memTxt)+'</span>';
+  if(bar)bar.classList.remove('hide');
+  $('msgs').innerHTML='';
+  renderProjects();closeSide();
+  try{
+    const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      action:'shared_project_messages',client_id:CID,project_id:p.id
+    })});
+    const j=await safeJson(r);
+    if(j.ok){
+      const msgs=j.messages||[];
+      if(!msgs.length)add('bot','Projeto compartilhado **'+esc(p.name)+'** ativo. Membros: `'+esc(memTxt)+'`. Envie mensagens para conversar entre os ESP32.');
+      else msgs.forEach(renderSharedMsg);
+    }
+  }catch(e){}
+  sharedPollTimer=setInterval(pollSharedProject,6000);
+}
+async function inviteSharedProject(){
+  if(!curSharedProjId){toast('Abra um projeto compartilhado primeiro');return;}
+  const raw=((await qPrompt('E-mails para convidar (separados por v\u00edrgula):','vizinho@gmail.com','Convidar'))||'').trim();
+  if(!raw)return;
+  try{
+    const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      action:'shared_project_invite',client_id:CID,project_id:curSharedProjId,emails:raw
+    })});
+    const j=await safeJson(r);
+    if(j.ok){
+      if(Array.isArray(j.shared_projects))sharedProjects=j.shared_projects;
+      saveLocalTree();renderProjects();
+      const cur=(sharedProjects||[]).find(x=>x.id===curSharedProjId);
+      if(cur&&$('sharedProjInfo'))$('sharedProjInfo').innerHTML='<b>&#128101; '+esc(cur.name)+'</b> &middot; <span style="font-size:11.5px;opacity:.85">'+esc((cur.members||[]).map(m=>m.email).join(', '))+'</span>';
+      toast('Convidado(s): '+(j.added||[]).join(', '));
+    }else toast('Erro ao convidar: '+(j.error||'falha'));
+  }catch(e){toast('Falha: '+e)}
+}
 function selectProject(id,name){
+  exitSharedProject();
   if(curProjId===id){
     curProjId=null;curProjName='';
     renderProjects();toast('Contexto de projeto desativado');return;
@@ -2422,14 +2522,22 @@ function selectProject(id,name){
 }
 async function createProjectPrompt(){
   if(!drv.connected){toast('Conecte o Google Drive primeiro');return}
-  const name=((await qPrompt('Nome do novo projeto (pasta em CanalQb_AI/projetos/):','ex.: automacao-casa','Criar projeto'))||'').trim();
+  const name=((await qPrompt('Nome do novo projeto (pasta em CanalQb_AI/projetos/):','ex.: automacao-casa','Continuar'))||'').trim();
   if(!name)return;
-  toast('Criando projeto no Drive...');
+  let collaborators='';
+  if(await qConfirm('Deseja convidar outras contas de e-mail (outros ESP32) para trabalhar neste projeto com voc\u00ea?','Sim, convidar',false)){
+    collaborators=((await qPrompt('Digite os e-mails separados por v\u00edrgula (ex.: vizinho@gmail.com):','vizinho@gmail.com','Criar e convidar'))||'').trim();
+  }
+  toast('Criando projeto...');
   try{
-    const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'create_project',client_id:CID,name:name})});
+    const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      action:'create_project',client_id:CID,name:name,collaborators:collaborators,shared:!!collaborators
+    })});
     const j=await r.json();
     if(j.ok){
       if(Array.isArray(j.projects))projects=j.projects;
+      if(Array.isArray(j.shared_projects))sharedProjects=j.shared_projects;
+      if(j.shared_project){saveLocalTree();renderProjects();openSharedProject(j.shared_project);toast('Projeto compartilhado criado: '+name);return;}
       if(j.project){curProjId=j.project.id;curProjName=j.project.name;}
       saveLocalTree();renderProjects();
       toast('Projeto criado: '+name);
@@ -2444,6 +2552,7 @@ async function loadSessions(){
     if(j.ok){
       if(Array.isArray(j.sessions))sessions=j.sessions;
       if(Array.isArray(j.projects))projects=j.projects;
+      if(Array.isArray(j.shared_projects))sharedProjects=j.shared_projects;
       if(j.network&&Array.isArray(j.network.devices))netData=j.network;
       if(!netData.bluetooth)netData.bluetooth={devices:[]};
       saveLocalTree();renderSessions();renderProjects();renderNetwork();renderBluetooth();
@@ -3435,7 +3544,21 @@ async function send(ev){
   ev.preventDefault();
   const q=$('q');const text=q.value.trim();if(!text||busy)return;
   q.value='';q.style.height='auto';$('btn').disabled=true;busy=true;
-  add('user',text);
+  if(curSharedProjId){
+    add('user','**Voc\u00ea ('+esc(drv.account||'')+')**\n'+text);
+    try{
+      const sr=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+        action:'shared_project_send',client_id:CID,project_id:curSharedProjId,role:'user',content:text
+      })});
+      const sj=await safeJson(sr);
+      if(sj.ok&&sj.message&&Number(sj.message.id||0)>curSharedLastId)curSharedLastId=Number(sj.message.id||0);
+    }catch(e){}
+    if(!$('sharedAiOn')||!$('sharedAiOn').checked){
+      busy=false;$('btn').disabled=false;q.focus();return;
+    }
+  }else{
+    add('user',text);
+  }
   const t=add('bot typing','digitando...');
   const payload=JSON.stringify({
     message:text,
@@ -3455,7 +3578,17 @@ async function send(ev){
       lastBotReply=j.reply||'';
       add('bot',lastBotReply||'(resposta vazia)');
       if(j.model)$('meta').textContent='\u00faltimo modelo: '+j.model;
-      if(!$('pPersistMem')||$('pPersistMem').checked)saveTurnToSession(text,lastBotReply,j.model||prefs.selected_model||'');
+      if(curSharedProjId){
+        try{
+          const ar=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+            action:'shared_project_send',client_id:CID,project_id:curSharedProjId,role:'assistant',content:lastBotReply,model:j.model||prefs.selected_model||''
+          })});
+          const aj=await safeJson(ar);
+          if(aj.ok&&aj.message&&Number(aj.message.id||0)>curSharedLastId)curSharedLastId=Number(aj.message.id||0);
+        }catch(e){}
+      }else if(!$('pPersistMem')||$('pPersistMem').checked){
+        saveTurnToSession(text,lastBotReply,j.model||prefs.selected_model||'');
+      }
       if($('pAutoSpeak').checked&&lastBotReply)speakText(lastBotReply);
       if($('pNotif').checked&&document.hidden&&'Notification'in window&&Notification.permission==='granted'){
         new Notification('Intelig\u00eancia CanalQb',{body:(j.reply||'').slice(0,120)});
