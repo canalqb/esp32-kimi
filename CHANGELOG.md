@@ -1,0 +1,46 @@
+# Changelog — Inteligência CanalQb (ESP32-S3)
+
+Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
+
+## [0.8.14] — 2026-12-22
+### Adicionado
+- **Compressão gzip da interface embarcada (`build_web.py` + `main.cpp`):** `AGENT_HTML_GZ` e `SETUP_HTML_GZ` gerados em `gzip -9` determinístico (`mtime=0`) e servidos com `Content-Encoding: gzip` + `Vary: Accept-Encoding`, reduzindo drasticamente o consumo de Flash no ESP32-S3 e acelerando o carregamento web.
+- **OTA com verificação de integridade SHA-256, magic `0xE9` e versão anti-downgrade (#17 / P16):** `POST /api/ota` calcula SHA-256 em streaming via `mbedtls_sha256`, valida o byte mágico ESP32 (`0xE9`) no primeiro pacote, bloqueia downgrade quando `ver < FW_VERSION` (salvo `allow_downgrade=1`) e aborta sem gravar/reiniciar em caso de divergência de hash. Interface `#cs-sobre` calcula SHA-256 no navegador via Web Crypto API antes do envio.
+- **Som discreto ao receber resposta (P14 / U05):** opção `#pSound` habilitada em Configurações > Notificações com síntese Web Audio API (`playNotifSound`), botão **Testar som** e persistência na NVS (`prefs_store.h`) e Google Drive.
+- **Links compartilhados reais (P14):** `#cs-dados` passa a refletir dinamicamente os projetos compartilhados e pasta raiz do Drive com visualização e cópia em um clique.
+- **Criptografia em repouso dos tokens OAuth do Drive (#21 / P15):** `encryptDriveToken`/`decryptDriveToken` (AES-256-GCM, `enc:drv1:`) em `supabase/functions/_shared/secrets.ts`, aplicada em `drive-oauth-callback` e `_shared/drive.ts` com migração transparente de registros legados em texto puro.
+- **Geração e pesquisa extensa (streaming SSE + continuação automática):** `ai-router` migrado para streaming SSE interno (TTFT 18–22 s, inatividade 16–20 s, orçamento 58 s/84 s, `max_tokens: 16384` + `reasoning_effort: "low"` no Gemini 2.5, preservação parcial e cooldown curto em timeout); `main.cpp` com `max_tokens` até `8192`, timeout de `92 s` em `long_task` e corte UTF-8 seguro em `histAdd` (1500/2000 B); `agent.html` com `isLongTaskPrompt()`, continuação automática em até 2 partes extras e botão **▶ Continuar**.
+- **Documentação operacional (P8):** criados `CHANGELOG.md` e `docs/OPERATIONS.md`.
+
+### Corrigido
+- **Auditoria Bluetooth (`E01`):** `inspectBtDevice()` agora usa `system_prompt` enxuto dedicado, `ephemeral: true`, `btAuditSummary` limitado, retry automático em falha transitória e relatório local determinístico com diagnóstico real (`rota`, `HTTP`, tempo, payload e heap) caso a IA falhe.
+- **Status honesto em MCP e Skills (P13 / M08):** removida a pílula indevida `"Ativo"` em `#cs-extensoes`; exibido `"Em planejamento"` até a publicação do backend correspondente.
+- **Integridade do arquivo fonte `firmware/web/agent.html`:** restaurado o trecho final truncado a partir do `agent_html.h` íntegro (580 KB → validação `node --check` 100%).
+
+## [0.8.13] — 2026-12-21 / 2026-12-22
+- Agente local de rede `ferramentas/network-local-agent.py` (`127.0.0.1:8775`) para LAN e espectro Wi-Fi no dispositivo visitante (`same_network === false`), separado da rede de casa.
+- Chamados aceitando respostas posicionais ou rotuladas separadas por `,` ou `;`.
+- Correção do aviso COOP (`window.closed`) no popup OAuth do Google Drive.
+- Deploy ao vivo de `drive-sessions` v11 e `portal-credentials` v5 (com `@reclaimprotocol/tls` para certificados autoassinados) + portal `Almaq / TECHUB` validado ponta a ponta.
+- Criação de `docs/PLANO.md` auditado contra o código-fonte.
+
+## [0.8.12] — 2026-12-21
+- Validação prévia obrigatória em manuais locais (Knowledge API) + CanalQb antes de responder no chat, com rodapé determinístico de evidência.
+- Renomeação de sessões, projetos e chamados; título padrão de chamado com série e data.
+
+## [0.8.11] — 2026-12-21
+- Categoria **Configurações > Portais / Credenciais** com cofre AES-256-GCM no Supabase (`0010_portal_credentials.sql`, `portal-credentials`) e suporte a Nextcloud OCS/WebDAV.
+- Hardening do repositório (`.gitignore`, `.gitattributes`, `ferramentas/security-check.py`, GitHub Actions, estrutura `releases/vX.Y.Z/`).
+
+## [0.8.10] — 2026-12-21
+- Knowledge Agent local (`ferramentas/knowledge-agent.py`, FTS5 + sinônimos PT/EN + imagens) e proxy `/api/knowledge` + `/api/knowledge/image` no ESP32.
+- Inteligência de abertura de chamado com extração livre, resumo para confirmação e sugestão de manuais.
+
+## [0.8.5 – 0.8.9] — 2026-12-20 / 2026-12-21
+- Aba **Chamados** com detecção automática, consulta por série (alimentar ou novo), relatório na tela e download CSV/JSON/TXT/HTML/MD, 8 colunas padrão, alimentação pelo chat e bloqueio de duplicidade série+protocolo / série+incidente.
+
+## [0.7.0 – 0.8.4] — 2026-12-18 / 2026-12-20
+- Projetos compartilhados entre contas Google e ESP32 diferentes, seletor `qMod` com filtro, plataforma Bluetooth (`#pBtExplorer`, `bt-local-agent.py` + bleak), Inteligência de Rede (`#pNetIntel`, `win-update-agent.ps1`), conhecimento Techub e preenchimento de endereço via ViaCEP.
+
+## [0.1.0 – 0.6.9] — 2026-12-15 / 2026-12-17
+- Portal Wi-Fi AP (`Inteligencia CanalQb`), servidor HTTPS local (`CanalQb Local CA`), integração Supabase Edge Functions (`ai-router` com fallback automático, catálogo NVIDIA 12 h, heartbeat/logs), Google Drive OAuth, modal de configurações e páginas legais em `site/`.

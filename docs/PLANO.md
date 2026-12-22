@@ -1,7 +1,7 @@
 # PLANO DE IMPLEMENTAÇÃO — INTELIGÊNCIA CANALQB (ESP32)
 
 - **Endereço ao vivo:** `https://esp32.canalqb.com.br/` (LAN: `https://192.168.0.15/`)
-- **Firmware em produção:** `0.8.13` (ESP32-S3, gravado via COM3 e verificado em 22/12/2026)
+- **Firmware em produção:** `0.8.14` (ESP32-S3, gravado via COM3 e verificado ao vivo em 22/12/2026; Flash **77,2%** com gzip, `heap` ~102 KB)
 - **Fontes consolidadas:** `leitura/Reorganizeioplano.txt`, `leitura/projeto-unificado-canalqb.txt`, `leitura/solucao-anexos-agente-v2.txt` e auditoria direta do código-fonte em 22/12/2026.
 
 ## Como ler
@@ -48,7 +48,7 @@
 
 | ID | Prio | Status | Diagnóstico e evidência |
 |---|---|---|---|
-| **E01** | P0 | `[PENDENTE]` | **Auditorias de Bluetooth ("Erro: sem resposta do servidor."):** causa raiz identificada na auditoria de código (`firmware/web/agent.html` `inspectBtDevice` + `firmware/src/main.cpp`): `startAuditSession()` executa chamada TLS para `/api/sessions` logo antes do `/api/chat`, derrubando o heap livre do ESP32 (~99 KB → ~54 KB), e o `prompt` + `btAuditSummary(d)` + `buildClientPrompt()` somam payload elevado que falha no handshake TLS (`code=-1`). **Ação:** reduzir/compactar o payload de auditoria BT, registrar rota/HTTP/tempo/heap livre no erro e aguardar estabilização do heap ou chamar via rota dedicada mais enxuta. |
+| **E01** | P0 | `[VALIDAR]` | **Auditorias de Bluetooth ("Erro: sem resposta do servidor."):** corrigido no **FW 0.8.14 ao vivo** (`firmware/web/agent.html` `inspectBtDevice` + `ai-router` streaming): prompt enxuto dedicado + `ephemeral:true`, limite de 2200 chars em `btAuditSummary(d)`, retry automático e fallback local com diagnóstico real (`rota`, `HTTP`, tempo, payload e heap). Testar com pareamento Bluetooth real para encerrar como `CONCLUÍDO`. |
 | **E02** | P0 | `[CONCLUÍDO]` | **`portal-credentials` (HTTP 404):** resolvido e verificado ao vivo em 22/12/2026. Migração `0010_portal_credentials.sql` aplicada, `PORTAL_CREDENTIALS_KEY` definido, Edge Function `portal-credentials` v5 publicada (com `@reclaimprotocol/tls` para TLS autoassinado) e validada via `POST https://esp32.canalqb.com.br/api/portals` (`list`, `test` Nextcloud/OCS, `list_files` WebDAV 207, `fetch` HTTP 200). |
 | **E03** | P1 | `[PENDENTE]` | **Importação de planilhas de chamados (CSV, TSV, XLSX, Google Sheets):** não existe importador ainda em `firmware/web/agent.html`. Implementar parser RFC 4180 (tabulação, `;`, `,`, aspas e vírgulas dentro do endereço, preservando zeros à esquerda) e validar com o caso de teste de 7 colunas (`10/11/2026 \| 261110-000365 \| ...`). |
 
@@ -86,7 +86,7 @@
 | **U02** | P2 | `[PENDENTE]` | Corrigir ícone de excluir na biblioteca. |
 | **U03** | P2 | `[PENDENTE]` | Adicionar botão **"Copiar link"** ao lado de Abrir e Excluir na biblioteca. |
 | **U04** | P2 | `[PENDENTE]` | Carregar biblioteca (`#pBtAdd`/biblioteca) em segundo plano consultando o Drive. |
-| **U05** | P2 | `[PENDENTE]` | Som discreto ao receber resposta (`#cs-notif` ainda exibe `"Em breve"` em `agent.html`). |
+| **U05** | P2 | `[CONCLUÍDO]` | **Som discreto ao receber resposta:** em produção no **FW 0.8.14** (`#pSound` habilitado, `playNotifSound()` via Web Audio API, botão "Testar som", persistência em `prefs_store.h` NVS verificada em `/api/prefs`). |
 | **U06** | P1 | `[PENDENTE]` | Restringir **"Base de manuais (Knowledge API)"** (`pKbUrl`) somente para admin na UI e validar no servidor. |
 | **U07** | P1 | `[PENDENTE]` | Teclado no celular: Enter cria nova linha; somente botão envia (atualmente não há detecção mobile/coarse pointer para o Enter). |
 | **U08** | P2 | `[VALIDAR]` | Atalhos no computador (Enter, Shift+Enter, Esc, Ctrl+,) — validar em desktop. |
@@ -124,7 +124,7 @@
 
 | ID | Prio | Status | Evidência / Próximo passo |
 |---|---|---|---|
-| **MCP/Skills** | P2 | `[PENDENTE]` | `#cs-extensoes` em `agent.html` atualmente rotula MCP/Skills como `"Ativo"` sem backend real. Primeiro passo: corrigir o rótulo para honesto (`Em planejamento`/`Inativo`), depois implementar backend multiusuário, isolamento, permissões (`ALL_USERS`, `SELECTED_USERS`, `PRIVATE_ADMIN`, `DISABLED_BY_ADMIN`) e auditoria. |
+| **MCP/Skills** | P2 | `[PARCIAL]` | Rótulo indevido `"Ativo"` em `#cs-extensoes` corrigido para `"Em planejamento"` em produção no **FW 0.8.14**. Backend multiusuário, isolamento, permissões (`ALL_USERS`, `SELECTED_USERS`, `PRIVATE_ADMIN`, `DISABLED_BY_ADMIN`) e auditoria seguem pendentes. |
 
 ---
 

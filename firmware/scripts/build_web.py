@@ -1,7 +1,7 @@
 """Gera firmware/src/setup_html.h e firmware/src/agent_html.h a partir de firmware/web/*.html.
 Valida: ASCII puro, ausência de )HTML" no miolo e sintaxe JS via node --check.
 """
-import pathlib, re, subprocess, sys, tempfile
+import gzip, pathlib, re, subprocess, sys, tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
@@ -65,12 +65,24 @@ for html_name, hdr_name, sym, comment in PAGES:
                 sys.exit(1)
         finally:
             tmp_js.unlink(missing_ok=True)
+    gz = gzip.compress(text.encode("ascii"), compresslevel=9, mtime=0)
+    hex_lines = []
+    for i in range(0, len(gz), 20):
+        chunk = gz[i:i + 20]
+        hex_lines.append("  " + ",".join(f"0x{b:02x}" for b in chunk))
+    arr_body = ",\n".join(hex_lines)
     header = (
         "#pragma once\n"
-        "#include <Arduino.h>\n\n"
+        "#include <Arduino.h>\n"
+        "#include <stddef.h>\n"
+        "#include <stdint.h>\n\n"
         f"// {comment}\n"
         f"// Gerado por firmware/scripts/build_web.py a partir de firmware/web/{html_name}.\n"
-        f'static const char {sym}[] PROGMEM = R"HTML({text})HTML";\n'
+        f"// HTML compactado: {len(text)} bytes -> gzip: {len(gz)} bytes.\n"
+        f"static const size_t {sym}_GZ_LEN = {len(gz)};\n"
+        f"static const uint8_t {sym}_GZ[] PROGMEM = {{\n"
+        f"{arr_body}\n"
+        "};\n"
     )
     (SRC / hdr_name).write_text(header, encoding="utf-8", newline="\n")
-    print(f"OK {hdr_name}: {len(header)} bytes (HTML {len(text)} bytes, JS validado)")
+    print(f"OK {hdr_name}: gzip {len(gz)} bytes (HTML {len(text)} bytes, economia {len(text) - len(gz)} bytes, JS validado)")

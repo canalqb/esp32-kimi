@@ -1,7 +1,9 @@
 // ai-router: recebe um pedido do dispositivo e chama o provedor/modelo escolhido,
-// com cadeia de fallback se o provedor estiver sobrecarregado ou fora do ar.
+// com cadeia de fallback e streaming interno (timeout por TTFT + inatividade) para
+// suportar pesquisas e criacoes extensas (ex.: posts Master Rules 9.6) sem cortar
+// modelos saudaveis no meio da geracao.
 // As chaves dos provedores ficam SOMENTE aqui no servidor (secrets das Edge Functions).
-// POST { model?, agent?, messages: [{role, content}], temperature?, max_tokens? }
+// POST { model?, agent?, messages: [{role, content}], temperature?, max_tokens?, long_task? }
 import { authDevice, cors, db, json, log } from '../_shared/util.ts';
 import { decryptUserSecret } from '../_shared/secrets.ts';
 
@@ -35,14 +37,196 @@ const CHAIN = [
   'stepfun-ai/step-5-preview',
 ];
 
-const PRIMARY_TIMEOUT_MS = 12000;   // modelo escolhido pelo usuario (cai rapido se travar)
-const FALLBACK_TIMEOUT_MS = 10000;  // cada fallback subsequente
-const TOTAL_BUDGET_MS = 34000;      // limite total bem abaixo dos 65s do ESP32/Caddy
-const COOLDOWN_MS = 300000;         // 5 min sem tentar um modelo que falhou
+const COOLDOWN_ERROR_MS = 300000;   // 5 min para erro HTTP/auth/5xx
+const COOLDOWN_TIMEOUT_MS = 25000;  // 25 s para timeout (nao pune modelo saudavel por 5 min)
+const MAX_REPLY_CHARS = 48000;      // limite seguro para JSON/RAM do ESP32
+
+const LONG_TASK_RE = /\b(crie\s+um\s+post|criar\s+um\s+post|prompt\s*9\.?6|master\s*rules|artigo\s+completo|pesquisa\s+extensa|pesquisa\s+profunda|guia\s+completo|dossi[eê]|relat[oó]rio\s+completo|3000\s*palavras|texto\s+completo|manual\s+completo|documenta[cç][aã]o\s+completa|continue\s+exatamente|continuar\s+gera[cç][aã]o)\b|\{crie\s+um/i;
 
 const downUntil = new Map<string, number>();
 
 type Candidate = { provider: any; modelId: string; label: string };
+
+function detectLongTask(body: Record<string, any>, messages: any[]): { isLong: boolean; explicitLong: boolean } {
+  const explicitLong = body.long_task === true || Number(body.max_tokens || 0) > 3200;
+  if (explicitLong) return { isLong: true, explicitLong: true };
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i]?.role === 'user') {
+      const txt = String(messages[i]?.content || '');
+      if (LONG_TASK_RE.test(txt)) return { isLong: true, explicitLong: false };
+      break;
+    }
+  }
+  return { isLong: false, explicitLong: false };
+}
+
+type StreamResult = {
+  ok: boolean;
+  status: number;
+  content: string;
+  usage: any;
+  finishReason: string;
+  partial: boolean;
+  error: string;
+  timedOut: boolean;
+};
+
+async function callProviderStreaming(
+  url: string,
+  apiKey: string | undefined,
+  payload: Record<string, unknown>,
+  ttftMs: number,
+  idleMs: number,
+  deadlineMs: number,
+): Promise<StreamResult> {
+  const ctrl = new AbortController();
+  let abortReason = '';
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const resetTimer = (ms: number, reason: string) => {
+    if (timer) clearTimeout(timer);
+    const left = deadlineMs - Date.now();
+    const wait = Math.max(500, Math.min(ms, left));
+    timer = setTimeout(() => {
+      abortReason = left <= ms ? 'time_budget' : reason;
+      ctrl.abort();
+    }, wait);
+  };
+
+  let content = '';
+  let usage: any = null;
+  let finishReason = '';
+  let status = 0;
+
+  try {
+    resetTimer(ttftMs, 'ttft_timeout');
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+      },
+      body: JSON.stringify({ ...payload, stream: true }),
+      signal: ctrl.signal,
+    });
+    status = r.status;
+    const ctype = (r.headers.get('content-type') || '').toLowerCase();
+
+    if (!r.ok) {
+      const text = await r.text().catch(() => '');
+      let data: any = null;
+      try { data = JSON.parse(text); } catch (_) { data = null; }
+      const detail = typeof data?.error === 'string'
+        ? data.error
+        : (data?.error?.message || data?.message || text.slice(0, 180));
+      return { ok: false, status, content: '', usage: null, finishReason: '', partial: false, error: `HTTP ${status} - ${detail}`, timedOut: false };
+    }
+
+    // Provedor respondeu JSON direto (nao-streaming)
+    if (!ctype.includes('text/event-stream') || !r.body) {
+      const text = await r.text();
+      let data: any = null;
+      try { data = JSON.parse(text); } catch (_) { data = null; }
+      const c = String(data?.choices?.[0]?.message?.content ?? '');
+      const fr = String(data?.choices?.[0]?.finish_reason ?? '');
+      const capped = c.length > MAX_REPLY_CHARS;
+      const finalContent = capped ? c.slice(0, MAX_REPLY_CHARS) : c;
+      return {
+        ok: !!finalContent.trim(),
+        status,
+        content: finalContent,
+        usage: data?.usage ?? null,
+        finishReason: capped ? 'size_cap' : fr,
+        partial: capped || fr === 'length',
+        error: finalContent.trim() ? '' : 'resposta sem texto',
+        timedOut: false,
+      };
+    }
+
+    // Leitura SSE em streaming com reset de inatividade por chunk
+    const reader = r.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    let sizeCapped = false;
+
+    const processSseLine = (rawLine: string): boolean => {
+      const line = rawLine.trim();
+      if (!line || line.startsWith(':') || !line.startsWith('data:')) return false;
+      const dataStr = line.slice(5).trim();
+      if (dataStr === '[DONE]') return true;
+      let obj: any = null;
+      try { obj = JSON.parse(dataStr); } catch (_) { return false; }
+      if (obj?.usage) usage = obj.usage;
+      const ch = obj?.choices?.[0];
+      if (!ch) return false;
+      const delta = ch?.delta?.content;
+      if (typeof delta === 'string' && delta.length) {
+        content += delta;
+        if (content.length >= MAX_REPLY_CHARS) {
+          content = content.slice(0, MAX_REPLY_CHARS);
+          sizeCapped = true;
+          finishReason = 'size_cap';
+          return true;
+        }
+      }
+      if (ch?.finish_reason) finishReason = String(ch.finish_reason);
+      return false;
+    };
+
+    while (true) {
+      resetTimer(content.length ? idleMs : ttftMs, content.length ? 'idle_timeout' : 'ttft_timeout');
+      const { value, done } = await reader.read();
+      if (done) {
+        buf += decoder.decode();
+        if (buf.trim()) {
+          for (const rawLine of buf.split('\n')) processSseLine(rawLine);
+        }
+        break;
+      }
+      buf += decoder.decode(value, { stream: true });
+      const lines = buf.split('\n');
+      buf = lines.pop() || '';
+      let sawDone = false;
+      for (const rawLine of lines) {
+        if (processSseLine(rawLine)) {
+          sawDone = true;
+          break;
+        }
+      }
+      if (sizeCapped) {
+        try { await reader.cancel(); } catch (_) {}
+        break;
+      }
+      if (sawDone) break;
+    }
+
+    if (!content.trim()) {
+      return { ok: false, status, content: '', usage, finishReason, partial: false, error: 'resposta sem texto', timedOut: false };
+    }
+    const partial = sizeCapped || finishReason === 'length' || (!finishReason && content.length > 800);
+    return { ok: true, status, content, usage, finishReason: finishReason || (partial ? 'truncated' : 'stop'), partial, error: '', timedOut: false };
+  } catch (e) {
+    const timedOut = abortReason === 'ttft_timeout' || abortReason === 'idle_timeout' || abortReason === 'time_budget' || (e instanceof Error && e.name === 'AbortError');
+    // Preserva conteudo substancial ja gerado em vez de descartar todo o post!
+    if (content.trim().length >= 500) {
+      return {
+        ok: true,
+        status: status || 200,
+        content,
+        usage,
+        finishReason: abortReason || 'time_budget',
+        partial: true,
+        error: '',
+        timedOut,
+      };
+    }
+    const msg = abortReason
+      ? `timeout (${abortReason})`
+      : (e instanceof Error ? e.message : String(e));
+    return { ok: false, status, content: '', usage: null, finishReason: '', partial: false, error: msg, timedOut };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
@@ -59,6 +243,14 @@ Deno.serve(async (req) => {
   }
   const messages = Array.isArray(body.messages) ? body.messages : [];
   if (!messages.length) return json({ ok: false, error: 'messages e obrigatorio' }, 400);
+
+  const { isLong, explicitLong } = detectLongTask(body, messages);
+  // Orcamento seguro: 84s quando cliente envia long_task (FW 0.8.14 timeout 92s / Cloudflare 100s);
+  // 58s para clientes legados (FW 0.8.13 timeout 65s).
+  const totalBudgetMs = explicitLong ? 84000 : (isLong ? 58000 : 52000);
+  const ttftPrimaryMs = isLong ? 22000 : 18000;
+  const ttftFallbackMs = isLong ? 16000 : 14000;
+  const idleMs = isLong ? 20000 : 16000;
 
   const cid = String(body.client_id || 'default').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'default';
   const { data: providers } = await db.from('ai_providers').select('*').eq('is_active', true);
@@ -112,80 +304,85 @@ Deno.serve(async (req) => {
     return json({ ok: false, error: 'nenhum provedor/modelo disponivel no momento; tente em alguns minutos' }, 502);
   }
 
-  const payloadBase: Record<string, unknown> = { messages, stream: false };
+  const payloadBase: Record<string, unknown> = { messages };
   if (body.temperature !== undefined) payloadBase.temperature = Number(body.temperature);
-  if (body.max_tokens !== undefined) payloadBase.max_tokens = Number(body.max_tokens);
+  let maxTok = body.max_tokens !== undefined ? Number(body.max_tokens) : 3200;
+  if (!Number.isFinite(maxTok) || maxTok < 64) maxTok = 3200;
+  if (isLong && maxTok <= 3200) maxTok = 6000;
+  if (maxTok > 8192) maxTok = 8192;
+  payloadBase.max_tokens = maxTok;
   if (body.top_p !== undefined) payloadBase.top_p = Number(body.top_p);
 
   const started = Date.now();
+  const deadline = started + totalBudgetMs;
   const attempts: string[] = [];
   let lastError = 'falha desconhecida';
 
   for (let i = 0; i < candidates.length; i++) {
     const c = candidates[i];
-    const remaining = TOTAL_BUDGET_MS - (Date.now() - started);
-    if (remaining < 3500) {
+    const remaining = deadline - Date.now();
+    if (remaining < 4000) {
       lastError = 'orcamento de tempo esgotado';
       break;
     }
-    const perAttempt = Math.min(i === 0 ? PRIMARY_TIMEOUT_MS : FALLBACK_TIMEOUT_MS, remaining - 500);
+    const ttft = Math.min(i === 0 ? ttftPrimaryMs : ttftFallbackMs, remaining - 1000);
     const url = `${String(c.provider.base_url).replace(/\/+$/, '')}/chat/completions`;
     const apiKey = resolveKey(c.provider);
     const t0 = Date.now();
-    try {
-      const r = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
-        },
-        body: JSON.stringify({ ...payloadBase, model: c.modelId }),
-        signal: AbortSignal.timeout(perAttempt),
-      });
-      const text = await r.text();
-      let data: any = null;
-      try { data = JSON.parse(text); } catch (_) { data = null; }
 
-      if (!r.ok) {
-        const detail = typeof data?.error === 'string' ? data.error : (data?.message || text.slice(0, 160));
-        lastError = `${c.label}: HTTP ${r.status} - ${detail}`;
-        attempts.push(`${c.label} -> HTTP ${r.status}`);
-        downUntil.set(c.label, Date.now() + COOLDOWN_MS);
-        await log(device.id, 'warn', 'ai-router fallback', { model: c.label, status: r.status, detail: String(detail).slice(0, 300) });
-        continue;
-      }
+    const reqPayload: Record<string, unknown> = { ...payloadBase, model: c.modelId };
+    // Gemini 2.5 contabiliza tokens de pensamento (thinking) dentro de max_tokens;
+    // em tarefas extensas, amplia max_tokens e usa reasoning_effort baixo para nao cortar o texto.
+    if (c.provider.slug === 'gemini' && isLong) {
+      reqPayload.max_tokens = Math.max(Number(payloadBase.max_tokens || 6000), 16384);
+      if (/gemini-2\.5/i.test(c.modelId)) reqPayload.reasoning_effort = 'low';
+    }
 
-      const content = data?.choices?.[0]?.message?.content ?? '';
-      if (!String(content).trim()) {
-        lastError = `${c.label}: resposta sem texto`;
-        attempts.push(`${c.label} -> vazio`);
-        downUntil.set(c.label, Date.now() + COOLDOWN_MS);
-        await log(device.id, 'warn', 'ai-router fallback', { model: c.label, status: r.status, detail: 'resposta sem texto' });
-        continue;
-      }
+    const res = await callProviderStreaming(
+      url,
+      apiKey,
+      reqPayload,
+      ttft,
+      idleMs,
+      deadline - 500,
+    );
 
+    if (res.ok) {
       await log(device.id, 'info', 'ai-router ok', {
-        provider: c.provider.slug, model: c.modelId, ms: Date.now() - t0,
-        attempts, usage: data?.usage ?? null,
+        provider: c.provider.slug,
+        model: c.modelId,
+        ms: Date.now() - t0,
+        long_task: isLong,
+        partial: res.partial,
+        finish_reason: res.finishReason,
+        chars: res.content.length,
+        attempts,
+        usage: res.usage ?? null,
       });
       return json({
         ok: true,
         provider: c.provider.slug,
         model: c.modelId,
-        content,
-        usage: data?.usage ?? null,
+        content: res.content,
+        partial: res.partial,
+        finish_reason: res.finishReason || 'stop',
+        usage: res.usage ?? null,
         ms: Date.now() - started,
         attempts,
       });
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      lastError = `${c.label}: ${msg}`;
-      attempts.push(`${c.label} -> ${msg.slice(0, 60)}`);
-      downUntil.set(c.label, Date.now() + COOLDOWN_MS);
-      await log(device.id, 'warn', 'ai-router fallback', { model: c.label, error: msg.slice(0, 300) });
     }
+
+    lastError = `${c.label}: ${res.error}`;
+    attempts.push(`${c.label} -> ${res.error.slice(0, 60)}`);
+    downUntil.set(c.label, Date.now() + (res.timedOut ? COOLDOWN_TIMEOUT_MS : COOLDOWN_ERROR_MS));
+    await log(device.id, 'warn', 'ai-router fallback', {
+      model: c.label,
+      status: res.status,
+      timed_out: res.timedOut,
+      detail: res.error.slice(0, 300),
+    });
   }
 
-  await log(device.id, 'error', 'ai-router esgotou todos os modelos', { attempts, error: lastError });
+  await log(device.id, 'error', 'ai-router esgotou todos os modelos', { attempts, error: lastError, long_task: isLong });
   return json({ ok: false, error: lastError, attempts }, 502);
 });

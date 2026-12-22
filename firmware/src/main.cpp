@@ -7,6 +7,7 @@
 #include <WiFiClientSecure.h>
 #include <esp_https_server.h>
 #include <Update.h>
+#include <SHA2Builder.h>
 #include <utility>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -95,9 +96,16 @@ void printBanner() {
 // ---------------------------------------------------------------------------
 bool loadProfile(WifiProfile& p) { return store.load(p); }
 
+static String trimUtf8Safe(const String& s, size_t maxBytes) {
+  if (s.length() <= maxBytes) return s;
+  size_t n = maxBytes;
+  while (n > 0 && ((uint8_t)s[n] & 0xC0) == 0x80) n--;
+  return s.substring(0, n);
+}
+
 void histAdd(const String& pergunta, const String& resposta) {
-  histQ[histPos] = pergunta;
-  histA[histPos] = resposta;
+  histQ[histPos] = trimUtf8Safe(pergunta, 1500);
+  histA[histPos] = trimUtf8Safe(resposta, 2000);
   histPos = (histPos + 1) % MAX_TURNS;
   if (histCount < MAX_TURNS) histCount++;
 }
@@ -185,14 +193,16 @@ String deviceUid() {
 bool deviceAuth(bool force = false);   // declaracao antecipada (usada no retry 401)
 static bool authRetryBusy = false;
 
-bool sbRequest(const char* method, const String& path, const String& body, String& out, int& code) {
+bool sbRequest(const char* method, const String& path, const String& body, String& out, int& code, uint32_t timeoutMs = 65000, int maxAttempts = 3) {
   code = 0;
-  for (int attempt = 0; attempt < 3; attempt++) {
+  if (maxAttempts < 1) maxAttempts = 1;
+  uint32_t secTimeout = (timeoutMs / 1000) + 5;
+  for (int attempt = 0; attempt < maxAttempts; attempt++) {
     WiFiClientSecure client;
     client.setCACert(SUPABASE_ROOT_CA);
-    client.setTimeout(65);
+    client.setTimeout(secTimeout);
     HTTPClient http;
-    http.setTimeout(65000);
+    http.setTimeout(timeoutMs);
     if (!http.begin(client, String(SB_FUNCTIONS_URL) + path)) {
       delay(250);
       continue;
@@ -334,8 +344,13 @@ bool fetchDeviceConfig() {
   return true;
 }
 
-String callAgent(const String& message, const String& clientId = "", String customSystem = "", bool useHistory = true, bool saveHistory = true, int maxTokens = 3200) {
+bool lastReplyPartial = false;
+String lastFinishReason;
+
+String callAgent(const String& message, const String& clientId = "", String customSystem = "", bool useHistory = true, bool saveHistory = true, int maxTokens = 3200, bool longTask = false) {
   agentBusy = true;
+  lastReplyPartial = false;
+  lastFinishReason = "";
   if (!backendReady) {
     loadDeviceToken();
     if (!deviceAuth(false) && !deviceAuth(true)) {
@@ -373,14 +388,18 @@ String callAgent(const String& message, const String& clientId = "", String cust
     if (selectedModel.length()) req["model"] = selectedModel;
     if (clientId.length()) req["client_id"] = clientId;
     req["max_tokens"] = maxTokens;
+    if (longTask) req["long_task"] = true;
     serializeJson(req, body);
   }
   customSystem = "";  // libera a copia do prompt antes da conexao TLS
+  uint32_t reqTimeout = longTask ? 92000 : 65000;
+  int reqAttempts = longTask ? 1 : 2;
   int code = 0;
-  bool ok = sbRequest("POST", "/ai-router", body, out, code);
+  bool ok = sbRequest("POST", "/ai-router", body, out, code, reqTimeout, reqAttempts);
   if (ok && code == 401) {
-    if (deviceAuth(true)) ok = sbRequest("POST", "/ai-router", body, out, code);
+    if (deviceAuth(true)) ok = sbRequest("POST", "/ai-router", body, out, code, reqTimeout, reqAttempts);
   }
+  body = "";  // libera buffer de envio antes do parse de respostas extensas
   agentBusy = false;
   if (!ok) {
     queueLog("error", "ai-router sem resposta");
@@ -388,17 +407,23 @@ String callAgent(const String& message, const String& clientId = "", String cust
   }
   JsonDocument doc;
   if (deserializeJson(doc, out)) {
+    out = "";
     queueLog("error", "ai-router retornou JSON invalido");
     return String("ERRO: resposta invalida do servidor (HTTP ") + code + ").";
   }
+  out = "";
   if (code == 200 && doc["ok"].as<bool>()) {
     String content = doc["content"] | "";
     lastUsedModel = doc["model"] | selectedModel;
+    lastReplyPartial = doc["partial"] | false;
+    lastFinishReason = doc["finish_reason"] | "";
+    doc.clear();
     if (content.length() == 0) content = "(o modelo nao retornou texto; tente novamente)";
     if (saveHistory) histAdd(message, content);
     return content;
   }
   String e = doc["error"] | "falha no servidor";
+  doc.clear();
   queueLog("error", String("ai-router: ") + e.substring(0, 120));
   return String("ERRO: ") + e;
 }
@@ -443,7 +468,9 @@ void handleRoot() {
   if (portalActive) {
     server.send_P(200, "text/html; charset=utf-8", PORTAL_HTML);
   } else {
-    server.send_P(200, "text/html; charset=utf-8", AGENT_HTML);
+    server.sendHeader("Content-Encoding", "gzip");
+    server.sendHeader("Vary", "Accept-Encoding");
+    server.send_P(200, "text/html; charset=utf-8", (const char*)AGENT_HTML_GZ, AGENT_HTML_GZ_LEN);
   }
 }
 
@@ -477,18 +504,23 @@ void handleChat() {
   String cid = doc["client_id"] | "";
   String csys = doc["system_prompt"] | "";
   bool ephemeral = doc["ephemeral"] | false;
-  int maxTok = doc["max_tokens"] | 3200;
+  bool longTask = doc["long_task"] | false;
+  int maxTok = doc["max_tokens"] | (longTask ? 6400 : 3200);
   if (maxTok < 64) maxTok = 64;
-  if (maxTok > 3200) maxTok = 3200;
+  if (maxTok > 8192) maxTok = 8192;
   doc.clear();
-  String reply = callAgent(msg, cid, std::move(csys), !ephemeral, !ephemeral, maxTok);
+  String reply = callAgent(msg, cid, std::move(csys), !ephemeral, !ephemeral, maxTok, longTask);
   bool ok = !reply.startsWith("ERRO:");
   Serial.printf("[AGENTE] resposta (%s): %s\n", ok ? "ok" : "erro", reply.substring(0, 140).c_str());
   JsonDocument r;
   r["ok"] = ok;
+  r["partial"] = ok && lastReplyPartial;
+  if (ok && lastFinishReason.length()) r["finish_reason"] = lastFinishReason;
   if (ok) r["reply"] = reply; else r["error"] = reply.substring(6);
+  reply = "";
   String out;
   serializeJson(r, out);
+  r.clear();
   sendJson(200, out);
 }
 
@@ -742,7 +774,9 @@ bool refreshDriveFromBackend() {
 esp_err_t httpsRootHandler(httpd_req_t* req) {
   httpd_resp_set_type(req, "text/html; charset=utf-8");
   httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-  return httpd_resp_send(req, AGENT_HTML, HTTPD_RESP_USE_STRLEN);
+  httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
+  httpd_resp_set_hdr(req, "Vary", "Accept-Encoding");
+  return httpd_resp_send(req, (const char*)AGENT_HTML_GZ, AGENT_HTML_GZ_LEN);
 }
 
 static const char OAUTH_DONE_HTML[] PROGMEM = R"HTML(<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Concluindo...</title></head><body style="font-family:system-ui,sans-serif;padding:24px;color:#16223d">Concluindo conex&atilde;o...<script>(function(){var q=new URLSearchParams(location.search);var ok=q.get("ok")==="1",err=q.get("err")||"";if(window.opener){try{window.opener.postMessage({type:"drive-oauth",ok:ok,err:err},location.origin)}catch(e){}window.close();setTimeout(function(){location.replace("/")},600);}else{fetch("/api/drive",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"check"})}).finally(function(){location.replace("/")});}})();</script></body></html>)HTML";
@@ -798,6 +832,7 @@ esp_err_t httpsPrefsPostHandler(httpd_req_t* req) {
   }
   if (doc["rm"].is<bool>())              userPrefs.rm      = doc["rm"].as<bool>();
   if (doc["notif"].is<bool>())           userPrefs.notif   = doc["notif"].as<bool>();
+  if (doc["sound"].is<bool>())           userPrefs.sound   = doc["sound"].as<bool>();
   if (doc["tone"].is<const char*>())     userPrefs.tone    = doc["tone"].as<String>();
   if (doc["emoji"].is<const char*>())    userPrefs.emoji   = doc["emoji"].as<String>();
   if (doc["instr"].is<const char*>())    userPrefs.instr   = doc["instr"].as<String>().substring(0, 600);
@@ -991,15 +1026,85 @@ static bool otaAdminOk(const String& cid) {
   return ok && code == 200 && !deserializeJson(vres, vout) && (vres["is_admin"] | false);
 }
 
-esp_err_t httpsOtaHandler(httpd_req_t* req) {
-  String cid;
-  char q[128];
-  if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK) {
-    char v[64];
-    if (httpd_query_key_value(q, "cid", v, sizeof(v)) == ESP_OK) cid = String(v);
+static bool isHexSha256(const String& s) {
+  if (s.length() != 64) return false;
+  for (size_t i = 0; i < 64; i++) {
+    char c = s[i];
+    bool ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+    if (!ok) return false;
   }
+  return true;
+}
+
+static bool parseSemver(const String& s, int out[3]) {
+  out[0] = out[1] = out[2] = 0;
+  String t = s;
+  t.trim();
+  if (t.startsWith("v") || t.startsWith("V")) t = t.substring(1);
+  if (!t.length()) return false;
+  int idx = 0;
+  int start = 0;
+  for (int i = 0; i <= (int)t.length() && idx < 3; i++) {
+    if (i == (int)t.length() || t[i] == '.') {
+      String part = t.substring(start, i);
+      if (!part.length()) return false;
+      for (size_t j = 0; j < part.length(); j++) {
+        if (part[j] < '0' || part[j] > '9') return false;
+      }
+      out[idx++] = part.toInt();
+      start = i + 1;
+    }
+  }
+  return idx >= 2;
+}
+
+static int compareSemver(const String& a, const String& b) {
+  int va[3], vb[3];
+  if (!parseSemver(a, va) || !parseSemver(b, vb)) return 0;
+  for (int i = 0; i < 3; i++) {
+    if (va[i] != vb[i]) return va[i] < vb[i] ? -1 : 1;
+  }
+  return 0;
+}
+
+esp_err_t httpsOtaHandler(httpd_req_t* req) {
+  String cid, expectedSha, targetVer;
+  bool allowDowngrade = false;
+  char q[320];
+  if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK) {
+    char v[96];
+    if (httpd_query_key_value(q, "cid", v, sizeof(v)) == ESP_OK) cid = String(v);
+    if (httpd_query_key_value(q, "sha256", v, sizeof(v)) == ESP_OK) expectedSha = String(v);
+    if (httpd_query_key_value(q, "ver", v, sizeof(v)) == ESP_OK) targetVer = String(v);
+    if (httpd_query_key_value(q, "allow_downgrade", v, sizeof(v)) == ESP_OK) allowDowngrade = (String(v) == "1" || String(v) == "true");
+  }
+  if (!expectedSha.length()) {
+    char hbuf[96];
+    if (httpd_req_get_hdr_value_str(req, "X-OTA-SHA256", hbuf, sizeof(hbuf)) == ESP_OK) expectedSha = String(hbuf);
+  }
+  if (!targetVer.length()) {
+    char hbuf[48];
+    if (httpd_req_get_hdr_value_str(req, "X-OTA-Version", hbuf, sizeof(hbuf)) == ESP_OK) targetVer = String(hbuf);
+  }
+  expectedSha.trim();
+  expectedSha.toLowerCase();
+  targetVer.trim();
+
   if (!otaAdminOk(cid)) {
     return sendHttpsJson(req, "{\"ok\":false,\"error\":\"Acesso restrito ao administrador do dispositivo\"}");
+  }
+  if (expectedSha.length() && !isHexSha256(expectedSha)) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"SHA-256 esperado invalido (exige 64 hex)\"}");
+  }
+  if (targetVer.length()) {
+    int pv[3];
+    if (!parseSemver(targetVer, pv)) {
+      return sendHttpsJson(req, "{\"ok\":false,\"error\":\"versao OTA invalida (ex.: 0.8.14)\"}");
+    }
+    if (!allowDowngrade && compareSemver(targetVer, String(FW_VERSION)) < 0) {
+      String e = "{\"ok\":false,\"error\":\"downgrade bloqueado: versao atual " + String(FW_VERSION) + " e superior a " + targetVer + "\"}";
+      return sendHttpsJson(req, e);
+    }
   }
   int total = req->content_len;
   if (total <= 0) {
@@ -1008,11 +1113,15 @@ esp_err_t httpsOtaHandler(httpd_req_t* req) {
   if (total > 3 * 1024 * 1024) {
     return sendHttpsJson(req, "{\"ok\":false,\"error\":\"binario grande demais\"}");
   }
-  Serial.printf("[OTA] recebendo %d bytes...\n", total);
+  Serial.printf("[OTA] recebendo %d bytes (sha256=%s ver=%s)...\n",
+                total, expectedSha.length() ? "sim" : "nao", targetVer.length() ? targetVer.c_str() : "-");
   if (!Update.begin((size_t)total)) {
     String e = "{\"ok\":false,\"error\":\"falha ao iniciar OTA: " + String(Update.errorString()) + "\"}";
     return sendHttpsJson(req, e);
   }
+  SHA256Builder sha;
+  sha.begin();
+
   static char obuf[4096];
   int got = 0;
   while (got < total) {
@@ -1025,6 +1134,12 @@ esp_err_t httpsOtaHandler(httpd_req_t* req) {
       Serial.printf("[OTA] falha na leitura (ret=%d) apos %d bytes\n", ret, got);
       return sendHttpsJson(req, "{\"ok\":false,\"error\":\"falha ao ler o binario\"}");
     }
+    if (got == 0 && (uint8_t)obuf[0] != 0xE9) {
+      Update.abort();
+      Serial.printf("[OTA] cabecalho invalido: 0x%02X (esperado 0xE9)\n", (uint8_t)obuf[0]);
+      return sendHttpsJson(req, "{\"ok\":false,\"error\":\"arquivo invalido: nao e uma imagem de firmware ESP32 (magic 0xE9 ausente)\"}");
+    }
+    sha.add((const uint8_t*)obuf, (size_t)ret);
     if (Update.write((uint8_t*)obuf, ret) != ret) {
       String e = "{\"ok\":false,\"error\":\"falha ao gravar: " + String(Update.errorString()) + "\"}";
       Update.abort();
@@ -1032,12 +1147,41 @@ esp_err_t httpsOtaHandler(httpd_req_t* req) {
     }
     got += ret;
   }
+  sha.calculate();
+  String actualSha = sha.toString();
+  actualSha.toLowerCase();
+
+  bool verified = false;
+  if (expectedSha.length()) {
+    if (actualSha != expectedSha) {
+      Update.abort();
+      Serial.printf("[OTA] SHA-256 divergente! esperado=%s obtido=%s\n", expectedSha.c_str(), actualSha.c_str());
+      JsonDocument errDoc;
+      errDoc["ok"] = false;
+      errDoc["error"] = "falha de integridade SHA-256: o binario recebido nao corresponde ao hash esperado";
+      errDoc["expected_sha256"] = expectedSha;
+      errDoc["actual_sha256"] = actualSha;
+      String e;
+      serializeJson(errDoc, e);
+      return sendHttpsJson(req, e);
+    }
+    verified = true;
+  }
   if (!Update.end(true)) {
     String e = "{\"ok\":false,\"error\":\"falha ao finalizar: " + String(Update.errorString()) + "\"}";
     return sendHttpsJson(req, e);
   }
-  Serial.printf("[OTA] concluido (%d bytes). Reiniciando...\n", got);
-  String ok = "{\"ok\":true,\"bytes\":" + String(got) + ",\"restarting\":true}";
+  Serial.printf("[OTA] concluido (%d bytes, sha256=%s, verified=%s). Reiniciando...\n",
+                got, actualSha.c_str(), verified ? "true" : "false");
+  JsonDocument okDoc;
+  okDoc["ok"] = true;
+  okDoc["bytes"] = got;
+  okDoc["sha256"] = actualSha;
+  okDoc["verified"] = verified;
+  if (targetVer.length()) okDoc["version"] = targetVer;
+  okDoc["restarting"] = true;
+  String ok;
+  serializeJson(okDoc, ok);
   sendHttpsJson(req, ok);
   vTaskDelay(pdMS_TO_TICKS(600));
   ESP.restart();
@@ -1124,19 +1268,24 @@ esp_err_t httpsChatHandler(httpd_req_t* req) {
   String cid = doc["client_id"] | "";
   String csys = doc["system_prompt"] | "";
   bool ephemeral = doc["ephemeral"] | false;
-  int maxTok = doc["max_tokens"] | 3200;
+  bool longTask = doc["long_task"] | false;
+  int maxTok = doc["max_tokens"] | (longTask ? 6400 : 3200);
   if (maxTok < 64) maxTok = 64;
-  if (maxTok > 3200) maxTok = 3200;
+  if (maxTok > 8192) maxTok = 8192;
   doc.clear();
-  String reply = callAgent(msg, cid, std::move(csys), !ephemeral, !ephemeral, maxTok);
+  String reply = callAgent(msg, cid, std::move(csys), !ephemeral, !ephemeral, maxTok, longTask);
   bool ok = !reply.startsWith("ERRO:");
   Serial.printf("[AGENTE] resposta (%s): %s\n", ok ? "ok" : "erro", reply.substring(0, 140).c_str());
   JsonDocument r;
   r["ok"] = ok;
   r["model"] = lastUsedModel;
+  r["partial"] = ok && lastReplyPartial;
+  if (ok && lastFinishReason.length()) r["finish_reason"] = lastFinishReason;
   if (ok) r["reply"] = reply; else r["error"] = reply.substring(6);
+  reply = "";
   String out;
   serializeJson(r, out);
+  r.clear();
   httpd_resp_set_type(req, "application/json; charset=utf-8");
   httpd_resp_set_hdr(req, "Cache-Control", "no-store");
   return httpd_resp_sendstr(req, out.c_str());

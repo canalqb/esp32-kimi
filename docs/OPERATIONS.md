@@ -1,0 +1,80 @@
+# Manual de Operações — Inteligência CanalQb (ESP32-S3)
+
+Guia prático de operação, gravação, monitoramento, backup e recuperação do sistema em produção.
+
+## 1. Arquitetura em produção
+
+| Camada | Endereço / Local | Função |
+|---|---|---|
+| **ESP32-S3** | `https://192.168.0.15/` (LAN) · `https://esp32.canalqb.com.br/` (Cloudflare Tunnel) | Interface web HTTPS (gzip), proxy autenticado para backend e agentes locais, scanner LAN local |
+| **Supabase (`hunter`)** | Projeto `ouwaaeiqemiguqdmwnib`, schema `esp32` | Edge Functions (`ai-router`, `device-*`, `drive-*`, `portal-credentials`, `model-*`, `tts`) e PostgreSQL com RLS |
+| **Google Drive** | Pasta `CanalQb_AI/` por conta Google | Configurações, sessões, chamados, projetos e biblioteca do usuário |
+| **Knowledge Agent (opcional)** | `http://192.168.0.2:8772` (`ferramentas/iniciar-knowledge-agent.bat`) | Indexação e busca híbrida FTS5 nos manuais técnicos locais |
+| **Network Local Agent (opcional)** | `http://127.0.0.1:8775` (`ferramentas/iniciar-network-local-agent.bat`) | Varredura LAN/DLNA e espectro Wi-Fi no dispositivo cliente remoto |
+| **Bluetooth Local Agent (opcional)** | `http://127.0.0.1:8769` (`ferramentas/iniciar-bt-local-agent.bat`) | BLE/GATT nativo (`bleak`) e dispositivos pareados no Windows |
+
+## 2. Procedimento de build e gravação de firmware
+
+1. **Validar e empacotar a interface web (gzip + `node --check`):**
+   ```powershell
+   python firmware/scripts/build_web.py
+   ```
+2. **Compilar com PlatformIO:**
+   ```powershell
+   python -m platformio run -d firmware
+   ```
+3. **Gerar artefatos da release (`releases/vX.Y.Z/`):**
+   ```powershell
+   python ferramentas/novo-release-firmware.py 0.8.14
+   ```
+4. **Gravar via USB/COM3 (sem apagar NVS/Wi-Fi):**
+   ```powershell
+   python -m esptool --chip esp32s3 --port COM3 --baud 460800 --no-stub write-flash --no-compress `
+     0x0 releases\v0.8.14\bootloader.bin `
+     0x8000 releases\v0.8.14\partitions.bin `
+     0x10000 releases\v0.8.14\firmware.bin
+   ```
+   > **Regra obrigatória:** nunca executar `erase_flash`, salvo reset de fábrica intencional (apaga Wi-Fi e `dev_cfg` na NVS).
+5. **Alternativa: atualização OTA verificada por HTTPS:**
+   - Em **Configurações > Rede, diagnóstico e sobre** (somente administrador), cole o hash de `releases/vX.Y.Z/SHA256SUMS.txt` (opcional, recomendado), informe a versão e selecione `firmware.bin`.
+   - O navegador verifica magic `0xE9` e SHA-256 antes do envio; o ESP32 valida novamente o SHA-256 em streaming e aborta automaticamente sem reiniciar se houver divergência.
+
+## 3. Verificação pós-deploy (smoke test)
+
+```powershell
+# 1. Status do firmware, Wi-Fi, heap e modelos
+Invoke-RestMethod https://esp32.canalqb.com.br/api/status | ConvertTo-Json -Compress
+
+# 2. Conexão Google Drive
+Invoke-RestMethod https://esp32.canalqb.com.br/api/drive | ConvertTo-Json -Compress
+
+# 3. Portais cifrados (portal-credentials)
+Invoke-RestMethod -Method Post -Uri https://esp32.canalqb.com.br/api/portals `
+  -ContentType 'application/json' -Body '{"action":"list","client_id":"default"}' | ConvertTo-Json -Compress
+
+# 4. Sessões / Chamados (drive-sessions)
+Invoke-RestMethod -Method Post -Uri https://esp32.canalqb.com.br/api/sessions `
+  -ContentType 'application/json' -Body '{"action":"list_tickets","client_id":"default"}' | ConvertTo-Json -Compress
+```
+
+## 4. Segurança e checagem antes de commit
+
+Sempre executar antes de `git commit` / `git push`:
+```powershell
+python ferramentas/security-check.py
+```
+- Nenhum segredo (`.env`, `leitura/secrets.local.txt`, `leitura/dados_faltantes.txt`, chaves SSH/certificados) pode entrar no Git.
+- Segredos de produção residem exclusivamente em **Supabase Edge Function Secrets** (`PORTAL_CREDENTIALS_KEY`, `DRIVE_TOKEN_KEY`, `USER_KEYS_KEY`, chaves de provedores IA e OAuth Google).
+
+## 5. Diagnóstico rápido de incidentes
+
+- **HTTP 502 Bad Gateway em `esp32.canalqb.com.br`:** verificar se o ESP32 responde em `https://192.168.0.15/api/status` e se o serviço `cloudflared` está ativo. Se a placa estiver em loop de boot, regravar via COM3 com `--no-stub --no-compress` e reset físico (`EN/RST`).
+- **`Erro: sem resposta do servidor.` em chamadas consecutivas:** monitorar o campo `heap` em `/api/status`; se o heap livre cair próximo de 50 KB após uma chamada TLS pesada, aguardar 2 segundos antes da próxima requisição.
+- **Google Drive desconectado após ~7 dias:** comportamento esperado enquanto o app OAuth do Google Cloud estiver em modo *Testing*; reconectar pela interface ou publicar o app OAuth em produção.
+- **Wi-Fi Fast Scan bloqueado no Windows 11:** ativar *Configurações > Privacidade e segurança > Localização* (permitir aplicativos da área de trabalho) e executar `ferramentas/iniciar-network-local-agent.bat`.
+
+## 6. Backup e recuperação
+
+- **Backup de dados do usuário:** *Configurações > Controlar dados > Exportar JSON* + cópia automática em `Google Drive / CanalQb_AI/`.
+- **Backup do firmware:** todas as versões gravadas permanecem versionadas em `releases/vX.Y.Z/` com `SHA256SUMS.txt` e `manifest.json`.
+- **Rollback de firmware:** regravar a pasta `releases/vX.Y.Z/` anterior via `esptool --no-stub --no-compress` (ou via OTA com `allow_downgrade=1`).

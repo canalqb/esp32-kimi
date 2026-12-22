@@ -22,6 +22,7 @@ struct UserPrefs {
   int font = 14;
   bool rm = false;
   bool notif = false;
+  bool sound = false;
   String tone = "direto";
   String emoji = "pouco";
   String instr = "";
@@ -92,6 +93,7 @@ inline void loadUserPrefs() {
     userPrefs.font    = p.getInt("font", 14);
     userPrefs.rm      = p.getBool("rm", false);
     userPrefs.notif   = p.getBool("notif", false);
+    userPrefs.sound   = p.getBool("sound", false);
     userPrefs.tone    = p.getString("tone", "direto");
     userPrefs.emoji   = p.getString("emoji", "pouco");
     userPrefs.instr   = p.getString("instr", "");
@@ -145,6 +147,7 @@ inline void saveUserPrefs() {
   p.putInt("font", userPrefs.font);
   p.putBool("rm", userPrefs.rm);
   p.putBool("notif", userPrefs.notif);
+  p.putBool("sound", userPrefs.sound);
   p.putString("tone", userPrefs.tone);
   p.putString("emoji", userPrefs.emoji);
   p.putString("instr", userPrefs.instr);
@@ -211,6 +214,7 @@ inline String prefsJson() {
   p["font"]     = userPrefs.font;
   p["rm"]       = userPrefs.rm;
   p["notif"]    = userPrefs.notif;
+  p["sound"]    = userPrefs.sound;
   p["tone"]     = userPrefs.tone;
   p["emoji"]    = userPrefs.emoji;
   p["instr"]    = userPrefs.instr;

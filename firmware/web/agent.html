@@ -664,8 +664,8 @@ body:not(.is-admin) .admin-only{display:none!important}
               <div class="fc"><label class="sw"><input type="checkbox" id="pNotif"> Ativar</label></div>
             </div>
             <div class="frow">
-              <div class="fl"><b>Som discreto</b><span>Emite aviso sonoro ao receber resposta</span></div>
-              <div class="fc"><label class="sw"><input type="checkbox" id="pSound" disabled> Em breve</label></div>
+              <div class="fl"><b>Som discreto</b><span>Emite aviso sonoro suave ao receber resposta do agente</span></div>
+              <div class="fc"><label class="sw"><input type="checkbox" id="pSound"> Ativar</label><button class="act ghost" type="button" onclick="playNotifSound(true)">Testar som</button></div>
             </div>
           </div>
           <div class="btnrow">
@@ -818,7 +818,7 @@ body:not(.is-admin) .admin-only{display:none!important}
             <div class="frow"><div class="fl"><b>Arquivar todos os chats</b><span>Move as sess&otilde;es do Drive para <code>sessoes/arquivados/</code></span></div><div class="fc"><button class="act ghost" type="button" onclick="archiveAllSessions()">Arquivar todos</button></div></div>
             <div class="frow"><div class="fl"><b>Exportar dados</b><span>Baixa c&oacute;pia JSON das configura&ccedil;&otilde;es, sess&otilde;es e projetos do Drive</span></div><div class="fc"><button class="act ghost" type="button" onclick="exportAllData()">Exportar JSON</button></div></div>
             <div class="frow"><div class="fl"><b>Excluir todos os chats</b><span>Move todos os arquivos de <code>CanalQb_AI/sessoes/</code> para a lixeira</span></div><div class="fc"><button class="act danger" type="button" onclick="deleteAllSessions()">Excluir todos</button></div></div>
-            <div class="frow"><div class="fl"><b>Links compartilhados</b><span>Nenhum link compartilhado gerado pelo ESP32</span></div><div class="fc"><span class="hint" style="margin:0">0 links</span></div></div>
+            <div class="frow"><div class="fl"><b>Links compartilhados</b><span id="sharedLinksDesc">Projetos compartilhados e pastas vinculadas nesta conta</span></div><div class="fc"><span class="hint" id="sharedLinksCnt" style="margin:0">0 links</span><button class="act ghost" type="button" onclick="openSharedLinksInfo()">Ver</button></div></div>
           </div>
           <p class="hint">Pol&iacute;ticas p&uacute;blicas: <a href="https://canalqb.com.br/privacidade.html" target="_blank" rel="noopener">Privacidade</a> &middot; <a href="https://canalqb.com.br/termos.html" target="_blank" rel="noopener">Termos</a>.</p>
         </section>
@@ -938,8 +938,8 @@ body:not(.is-admin) .admin-only{display:none!important}
           <div class="grp">
             <div class="frow"><div class="fl"><b>Modelo ativo</b><span>Escolhido entre os modelos operacionais do servidor</span></div><div class="fc"><b id="cMod">-</b><button class="act ghost" onclick="openPanel('pModels')">Trocar</button></div></div>
             <div class="frow"><div class="fl"><b>Plugins</b><span>Pacotes e fun&ccedil;&otilde;es sincronizados via GitHub + Drive</span></div><div class="fc"><a class="act ghost" style="text-decoration:none" href="https://github.com/canalqb/esp32-kimi" target="_blank" rel="noopener">GitHub</a><button class="act ghost" type="button" onclick="openDriveFolder()">Drive</button></div></div>
-            <div class="frow"><div class="fl"><b>MCP</b><span>Servidores de ferramentas conectados via backend/Drive</span></div><div class="fc"><span class="pill"><span class="dot"></span>Ativo</span></div></div>
-            <div class="frow"><div class="fl"><b>Skills</b><span>Rotinas e scripts de automa&ccedil;&atilde;o no reposit&oacute;rio</span></div><div class="fc"><span class="pill"><span class="dot"></span>Ativo</span></div></div>
+            <div class="frow"><div class="fl"><b>MCP</b><span>Servidores de ferramentas via backend (backend ainda n&atilde;o publicado)</span></div><div class="fc"><span class="pill" style="opacity:.75">Em planejamento</span></div></div>
+            <div class="frow"><div class="fl"><b>Skills</b><span>Rotinas e scripts isolados no backend (motor ainda n&atilde;o publicado)</span></div><div class="fc"><span class="pill" style="opacity:.75">Em planejamento</span></div></div>
           </div>
         </section>
 
@@ -953,7 +953,7 @@ body:not(.is-admin) .admin-only{display:none!important}
             <div class="frow"><div class="fl"><b>Tempo ligado</b><span>Uptime</span></div><div class="fc"><b id="sUp">-</b></div></div>
             <div class="frow"><div class="fl"><b>Google Drive deste computador</b><span>Conta vinculada nesta sess&atilde;o</span></div><div class="fc"><b id="sDrv">-</b><button class="act ghost" onclick="disconnectDrive()">Trocar conta</button></div></div>
             <div class="frow admin-only"><div class="fl"><b>Reconfigurar Wi-Fi</b><span>Apaga a rede salva e reabre o AP Intelig&ecirc;ncia CanalQb (somente administrador)</span></div><div class="fc"><button class="act danger" onclick="resetWifi()">Reconfigurar Wi-Fi</button></div></div>
-            <div class="frow admin-only"><div class="fl"><b>Atualizar firmware por HTTPS</b><span>Envie o <code>firmware.bin</code> compilado (~1,5 MB). Grava na parti&ccedil;&atilde;o OTA e reinicia sozinho. Somente o administrador do dispositivo.</span></div><div class="fc"><input type="file" id="otaFile" accept=".bin,application/octet-stream" style="display:none" onchange="startOta(this)"><button class="act" type="button" onclick="$('otaFile').click()">Escolher firmware.bin</button></div></div>
+            <div class="frow admin-only"><div class="fl"><b>Atualizar firmware por HTTPS (OTA verificado)</b><span>Envie o <code>firmware.bin</code>. O navegador calcula o SHA-256 e o ESP32 valida integridade, magic <code>0xE9</code> e vers&atilde;o antes de gravar.</span></div><div class="fc" style="flex-wrap:wrap;gap:6px"><input type="text" id="otaVer" placeholder="Vers&atilde;o (ex.: 0.8.14)" style="width:130px"><input type="text" id="otaSha" placeholder="SHA-256 esperado (opcional, 64 hex)" style="width:240px;font-family:monospace;font-size:11px"><input type="file" id="otaFile" accept=".bin,application/octet-stream" style="display:none" onchange="startOta(this)"><button class="act" type="button" onclick="$('otaFile').click()">Escolher firmware.bin</button></div></div>
             <div class="admin-only" id="otaBox" style="display:none;padding:4px 2px 0">
               <div class="gmsg" id="otaMsg"></div>
               <div style="height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:6px"><div id="otaBar" style="height:100%;width:0;background:var(--ac);transition:width .2s"></div></div>
@@ -2123,6 +2123,7 @@ function fillPrefs(p){
   $('pFont').value=String(prefs.font||14);
   $('pRedMot').checked=!!prefs.rm;
   $('pNotif').checked=!!prefs.notif;
+  if($('pSound'))$('pSound').checked=!!prefs.sound;
   $('pVoiceRate').value=String(prefs.voice_rate||'1');
   if($('pVoicePitch'))$('pVoicePitch').value=String(prefs.voice_pitch||'1');
   $('pAutoSpeak').checked=!!prefs.voice_auto;
@@ -2161,7 +2162,7 @@ function collectPrefs(){
     theme:$('pTheme').value,accent:$('pAccent').value,
     bg:$('pBg').value.trim(),fg:$('pFg').value.trim(),
     font:parseInt($('pFont').value||'14',10),rm:!!$('pRedMot').checked,
-    notif:!!$('pNotif').checked,
+    notif:!!$('pNotif').checked,sound:$('pSound')?!!$('pSound').checked:false,
     voice_name:$('pVoice').value||'',voice_rate:$('pVoiceRate').value||'1',
     voice_pitch:$('pVoicePitch')?$('pVoicePitch').value:'1',
     voice_auto:!!$('pAutoSpeak').checked,voice_autosend:!!$('pVoiceAutoSend').checked,
@@ -2768,6 +2769,61 @@ function toggleWake(){
   syncVoiceUi();
 }
 loadVoices();if('speechSynthesis'in window){speechSynthesis.onvoiceschanged=loadVoices;}
+function playNotifSound(force){
+  if(!force&&!($('pSound')&&$('pSound').checked)&&!prefs.sound)return;
+  try{
+    const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+    const ctx=new AC();
+    const now=ctx.currentTime;
+    const playTone=(freq,start,dur,vol)=>{
+      const o=ctx.createOscillator(),g=ctx.createGain();
+      o.type='sine';o.frequency.setValueAtTime(freq,start);
+      g.gain.setValueAtTime(0.0001,start);
+      g.gain.exponentialRampToValueAtTime(vol,start+0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001,start+dur);
+      o.connect(g);g.connect(ctx.destination);
+      o.start(start);o.stop(start+dur+0.01);
+    };
+    playTone(660,now,0.11,0.06);
+    playTone(880,now+0.09,0.14,0.05);
+    setTimeout(()=>{try{ctx.close()}catch(e){}},380);
+  }catch(e){}
+}
+function getSharedLinksList(){
+  const out=[];
+  (sharedProjects||[]).forEach(p=>{
+    const url=p.drive_folder_id?('https://drive.google.com/drive/folders/'+encodeURIComponent(p.drive_folder_id)):(location.origin+'/?proj='+encodeURIComponent(p.id||''));
+    out.push({name:p.name||'Projeto compartilhado',role:p.role||'',members:Number(p.member_count||0),url:url,kind:'Projeto compartilhado'});
+  });
+  if(drv&&drv.connected&&drv.folder){
+    out.push({name:'Pasta raiz CanalQb_AI (Drive)',role:drv.is_admin?'admin':'usuario',members:1,url:'https://drive.google.com/drive/folders/'+encodeURIComponent(drv.folder),kind:'Google Drive'});
+  }
+  return out;
+}
+function renderSharedLinksInfo(){
+  const items=getSharedLinksList();
+  const cnt=$('sharedLinksCnt'),desc=$('sharedLinksDesc');
+  const spCount=(sharedProjects||[]).length;
+  if(cnt)cnt.textContent=items.length===1?'1 link':(items.length+' links');
+  if(desc){
+    desc.textContent=spCount
+      ?(spCount+' projeto(s) compartilhado(s)'+(drv&&drv.connected?' + pasta raiz do Drive':''))
+      :(drv&&drv.connected?'Nenhum projeto compartilhado ainda (pasta raiz do Drive vinculada)':'Nenhum link compartilhado gerado pelo ESP32');
+  }
+}
+async function openSharedLinksInfo(){
+  renderSharedLinksInfo();
+  const items=getSharedLinksList();
+  if(!items.length){
+    toast('Nenhum link compartilhado ativo nesta conta');
+    return;
+  }
+  const lines=items.map((it,i)=>(i+1)+'. '+it.name+' ('+it.kind+(it.members>1?', '+it.members+' membros':'')+')\n   '+it.url).join('\n\n');
+  if(await qConfirm('Links vinculados nesta conta:\n\n'+lines+'\n\nDeseja copiar todos os links para a \u00e1rea de transfer\u00eancia?','Links compartilhados',false)){
+    try{await navigator.clipboard.writeText(items.map(it=>it.name+': '+it.url).join('\n'));toast('Links copiados');}
+    catch(e){toast('N\u00e3o foi poss\u00edvel copiar');}
+  }
+}
 function reqNotif(){
   if(!('Notification'in window)){toast('Este navegador n\u00e3o suporta notifica\u00e7\u00f5es');return}
   Notification.requestPermission().then(p=>toast('Permiss\u00e3o: '+p));
@@ -2883,6 +2939,12 @@ function otaMsg(txt,bad){
 function otaProgress(pct){
   const bar=$('otaBar');if(bar)bar.style.width=Math.max(0,Math.min(100,pct))+'%';
 }
+async function calcFileSha256(file){
+  if(!window.crypto||!crypto.subtle)return '';
+  const buf=await file.arrayBuffer();
+  const digest=await crypto.subtle.digest('SHA-256',buf);
+  return Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,'0')).join('');
+}
 async function startOta(inp){
   const f=inp&&inp.files&&inp.files[0];
   if(!f)return;
@@ -2890,12 +2952,39 @@ async function startOta(inp){
   if(!drv.is_admin){toast('Acesso restrito ao administrador');return}
   if(!/\.bin$/i.test(f.name)){toast('Selecione o arquivo firmware.bin');return}
   if(f.size<200000){toast('Arquivo pequeno demais para ser um firmware ('+Math.round(f.size/1024)+' KB)');return}
-  if(!await qConfirm('Gravar '+f.name+' ('+Math.round(f.size/1024)+' KB) no ESP32?\n\nO dispositivo reinicia sozinho ao final e fica offline por ~20 segundos.','Gravar firmware',false))return;
+  const head=new Uint8Array(await f.slice(0,4).arrayBuffer());
+  if(head[0]!==0xE9){
+    otaMsg('Arquivo inv\u00e1lido: magic byte ESP32 (0xE9) ausente (obtido 0x'+Number(head[0]||0).toString(16)+').',true);
+    toast('Arquivo n\u00e3o \u00e9 um firmware ESP32 v\u00e1lido');
+    return;
+  }
+  const expSha=($('otaSha')?$('otaSha').value:'').trim().toLowerCase();
+  const ver=($('otaVer')?$('otaVer').value:'').trim();
+  if(expSha&&!/^[0-9a-f]{64}$/.test(expSha)){
+    otaMsg('SHA-256 esperado inv\u00e1lido: informe exatamente 64 caracteres hexadecimais.',true);
+    toast('SHA-256 esperado inv\u00e1lido');
+    return;
+  }
+  otaMsg('Calculando SHA-256 de '+f.name+'...',false);
+  const sha=await calcFileSha256(f);
+  if(expSha&&sha&&expSha!==sha){
+    otaMsg('SHA-256 divergente antes do envio!\nEsperado: '+expSha+'\nArquivo: '+sha,true);
+    toast('Integridade SHA-256 falhou antes do envio');
+    return;
+  }
+  const shaNote=sha?('\nSHA-256: '+sha.slice(0,16)+'...'+sha.slice(-8)+(expSha?' (conferido)':'')):'\nSHA-256: indispon\u00edvel neste contexto';
+  const verNote=ver?('\nVers\u00e3o informada: '+ver+' (atual: '+(st.fw||'?')+')'):'';
+  if(!await qConfirm('Gravar '+f.name+' ('+Math.round(f.size/1024)+' KB) no ESP32?'+verNote+shaNote+'\n\nO ESP32 valida o SHA-256 antes de confirmar e reinicia sozinho (~20 s).','Gravar firmware verificado',false))return;
   otaMsg('Enviando '+f.name+' ('+Math.round(f.size/1024)+' KB)...',false);
   otaProgress(0);
+  const qs=new URLSearchParams({cid:CID});
+  if(sha)qs.set('sha256',sha);
+  if(ver)qs.set('ver',ver);
   const xhr=new XMLHttpRequest();
-  xhr.open('POST','/api/ota?cid='+encodeURIComponent(CID),true);
+  xhr.open('POST','/api/ota?'+qs.toString(),true);
   xhr.setRequestHeader('Content-Type','application/octet-stream');
+  if(sha)xhr.setRequestHeader('X-OTA-SHA256',sha);
+  if(ver)xhr.setRequestHeader('X-OTA-Version',ver);
   xhr.upload.onprogress=(ev)=>{
     if(ev.lengthComputable){
       const pct=Math.round((ev.loaded/ev.total)*100);
@@ -2907,8 +2996,8 @@ async function startOta(inp){
     let j=null;try{j=JSON.parse(xhr.responseText)}catch(e){}
     if(j&&j.ok){
       otaProgress(100);
-      otaMsg('Firmware gravado ('+Math.round((j.bytes||f.size)/1024)+' KB). Reiniciando o ESP32...',false);
-      toast('Firmware atualizado. O ESP32 vai reiniciar.');
+      otaMsg('Firmware gravado ('+Math.round((j.bytes||f.size)/1024)+' KB'+(j.verified?', SHA-256 verificado':'')+'). Reiniciando o ESP32...',false);
+      toast('Firmware atualizado'+(j.verified?' (SHA-256 OK)':'')+'. O ESP32 vai reiniciar.');
       setTimeout(()=>{location.reload()},8000);
     }else{
       otaMsg('Falha: '+((j&&j.error)||('HTTP '+xhr.status)),true);
@@ -3031,6 +3120,7 @@ function renderSessions(){
 function renderProjects(){
   const box=$('branchProj'),cnt=$('cntProj');
   const sharedIds=new Set((sharedProjects||[]).map(p=>p.drive_folder_id).filter(Boolean));
+  try{if(typeof renderSharedLinksInfo==='function')renderSharedLinksInfo();}catch(e){}
   const localOnly=(projects||[]).filter(p=>!sharedIds.has(p.id));
   const total=(sharedProjects||[]).length+localOnly.length;
   if(cnt)cnt.textContent=String(total);
@@ -4578,11 +4668,23 @@ async function inspectBtDevice(id,auto){
   busy=true;$('btn').disabled=true;
   try{
     const pinTxt=d.pin?String(d.pin):'automatico (informado pelo equipamento)';
-    const prompt='Elabore uma AUDITORIA DEFENSIVA DE EQUIPAMENTO BLUETOOTH em portugu\u00eas UTF-8 impec\u00e1vel para @'+netSlug({hostname:d.name,ip:d.id})+'. Inclua obrigatoriamente:\n1. Identifica\u00e7\u00e3o e Apresenta\u00e7\u00e3o de Desempenho (bateria, conectividade, lat\u00eancia/codec, firmware se dispon\u00edvel).\n2. Problemas Consultados e Seguran\u00e7a Bluetooth (risco de PIN '+pinTxt+', pareamento, exposi\u00e7\u00e3o BLE/Classic).\n3. Pelo menos 1 gr\u00e1fico em bloco ```chart com JSON {"type":"bar","title":"...","labels":[...],"values":[...]} resumindo os indicadores de seguran\u00e7a/desempenho.\n4. Plano pr\u00e1tico de prote\u00e7\u00e3o e atualiza\u00e7\u00e3o.\nDados do equipamento (JSON resumido):\n'+btAuditSummary(d);
-    const r=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-      message:prompt,model:prefs.selected_model||st.selected_model||'',client_id:CID,system_prompt:buildClientPrompt()
-    })});
-    const j=await safeJson(r);t.remove();
+    const summary=String(btAuditSummary(d)||'').slice(0,2200);
+    const prompt='Elabore uma AUDITORIA DEFENSIVA DE EQUIPAMENTO BLUETOOTH em portugu\u00eas UTF-8 para @'+netSlug({hostname:d.name,ip:d.id})+'. Inclua:\n1. Identifica\u00e7\u00e3o e desempenho (bateria, conectividade, firmware se dispon\u00edvel).\n2. Seguran\u00e7a Bluetooth (risco de PIN '+pinTxt+', pareamento, exposi\u00e7\u00e3o BLE/Classic).\n3. Um gr\u00e1fico ```chart JSON {"type":"bar","title":"...","labels":[...],"values":[...]}.\n4. Plano pr\u00e1tico de prote\u00e7\u00e3o.\nN\u00e3o invente dados ausentes.\nDados:\n'+summary;
+    const btSys='Voc\u00ea \u00e9 o auditor defensivo da Intelig\u00eancia CanalQb. Responda em portugu\u00eas do Brasil (pt-BR) com base estrita nos dados Bluetooth enviados, separando fato confirmado de hip\u00f3tese e sem inventar especifica\u00e7\u00f5es.';
+    const payload=JSON.stringify({
+      message:prompt,model:prefs.selected_model||st.selected_model||'',client_id:CID,system_prompt:btSys,ephemeral:true
+    });
+    const t0=Date.now();
+    let r=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:payload});
+    let j=await safeJson(r);
+    if((r.status===502||r.status===504||(!j.ok&&/sem resposta/i.test(String(j.error||''))))){
+      t.textContent='Reconectando auditoria Bluetooth ('+(d.name||d.id)+')...';
+      await new Promise(res=>setTimeout(res,1500));
+      r=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:payload});
+      j=await safeJson(r);
+    }
+    const elapsedMs=Date.now()-t0;
+    t.remove();
     if(j.ok){
       lastBotReply=j.reply||'';
       if(!/```chart\b/i.test(lastBotReply)){
@@ -4595,12 +4697,25 @@ async function inspectBtDevice(id,auto){
         })+'\n```';
       }
       add('bot',lastBotReply);
+      playNotifSound();
       saveTurnToSession('Auditoria Bluetooth '+(d.name||d.id),lastBotReply,j.model||'');
       d.last_audit_at=netNowIso();
-      btPushHistory(d,'audit','Auditoria gerada ('+(j.model||'modelo')+')');
+      btPushHistory(d,'audit','Auditoria gerada ('+(j.model||'modelo')+', '+elapsedMs+' ms)');
+      saveNetworkDrive();
+    }else{
+      const diag='rota=/api/chat, HTTP '+(r.status||0)+', '+elapsedMs+' ms, payload='+payload.length+' B, heap='+(st&&st.heap?st.heap:'?')+' B';
+      const weakPin=(!d.pin||d.pin==='1234'||d.pin==='0000')?1:0;
+      const localMd='### Auditoria local Bluetooth \u2014 '+esc(d.name||d.id)+'\n'
+        +'> A IA n\u00e3o respondeu: **'+esc(j.error||'falha desconhecida')+'** (`'+diag+'`). Exibindo resumo local dos dados coletados.\n\n'
+        +'- **Identifica\u00e7\u00e3o:** '+esc(d.name||d.id)+' (`'+esc(d.id||'-')+'`)\n'
+        +'- **Categoria / Fabricante:** '+esc(d.category||'Desconhecido')+' / '+esc(d.manufacturer||'N\u00e3o informado')+'\n'
+        +'- **Estado:** '+(d.connected?'Conectado':'Desconectado')+' \u00b7 '+(d.paired?'Pareado':'N\u00e3o pareado')+' \u00b7 Bateria: '+(d.battery!=null?d.battery+'%':'n\u00e3o informada')+'\n'
+        +'- **PIN:** '+esc(pinTxt)+(weakPin?' (aten\u00e7\u00e3o: PIN padr\u00e3o/vazio)':'')+'\n\n'
+        +'```json:bt_audit.json\n'+summary+'\n```';
+      add('bot',localMd);
+      btPushHistory(d,'audit_error','Falha na IA ('+diag+'): '+(j.error||'falha'));
       saveNetworkDrive();
     }
-    else add('err','Erro: '+(j.error||'falha'));
   }catch(e){t.remove();add('err','Falha: '+e)}
   busy=false;$('btn').disabled=false;
 }
@@ -8073,4 +8188,1470 @@ async function finishTicket(userMsg){
   }
   if(serialOk){
     pushTicketHistory({serial:serial,ticketId:savedRec.id,driveId:savedRec.drive_id||'',title:savedRec.title,data:Object.assign({},st.data),ts:now});
-... [truncated for diff preview]
+const numMsg=ticketNumber?(' Chamado n\u00ba **'+esc(ticketNumber)+'** mantido no registro.'):' Quando tiver o n\u00famero do chamado, informe (ex.: "chamado 123456") para vincular ao registro da s\u00e9rie e acompanhar.';
+const feedHint=' Para completar dados faltantes depois (protocolo, solu\u00e7\u00e3o, data de solu\u00e7\u00e3o, incidente), envie ex.: "serie '+esc(serial)+' inserir protocolo abc".';
+add('bot',(updating?'S\u00e9rie **'+esc(serial)+'** atualizada na aba **Chamados**.':'S\u00e9rie **'+esc(serial)+'** registrada na aba **Chamados**.')+numMsg+feedHint);
+}
+ticketState=null;
+}
+async function startTicket(initialText,fromModal){
+if(!ticketEnabled()){const m='Ative o prompt de abertura de chamado em Configura\u00e7\u00f5es > Personaliza\u00e7\u00e3o.';toast(m);add('err',m);return false;}
+if(curSharedProjId)exitSharedProject();
+const raw=String(initialText||'');
+const rest=raw.replace(/^\s*(?:(?:quero|preciso|vou|pode|gostaria\s+de)\s+)?(?:\/chamado|abrir\s+(?:um\s+)?chamado|novo\s+chamado)\b[:\s-]*/i,'').trim();
+const labeled=ticketParseData(rest);
+let data=Object.assign({},labeled);
+if(rest){
+const heur=ticketHeuristicParse(rest);
+data=ticketMergeData(data,heur,false);
+const feed=ticketFeedParseFields(rest);
+if(feed&&feed.fields){
+const ff=Object.assign({},feed.fields);
+if(ff.numero_incidente){data.numero_incidente=ticketNormalizeIncident(ff.numero_incidente);delete ff.numero_incidente;}
+data=ticketMergeData(data,ff,false);
+}
+if(!data.testes){const td=ticketExtractTestsDone(rest);if(td)data.testes=td;}
+const needAI=!Object.keys(labeled).length||(Object.keys(labeled).length<2&&(ticketLooksMultiField(rest)||ticketLooksLikeMultipleValues(rest)));
+if(needAI){
+const t=add('bot typing','analisando os dados do chamado...');
+try{
+const ai=await ticketExtractAI(rest,data);
+data=ticketApplyAI(data,ai);
+}finally{if(t&&t.remove)t.remove();}
+}
+data=await ticketNormalizeData(data,true);
+}
+if(!data.contato){const dc=ticketDefaultContact();if(dc)data.contato=dc;}
+const ticketNumber=String(data.numero_incidente||'').trim();
+const createdAt=new Date().toISOString();
+ticketState={data:data,title:ticketTitle(data,createdAt),startedAt:Date.now(),ticketId:'tk_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7),createdAt:createdAt,ticketNumber:ticketNumber,kb:null,kbKey:'',awaitConfirm:false};
+const acct=esc(drv.account||'conectada');
+const dest=drv.connected?'na aba **Chamados** e no Google Drive da conta **'+acct+'** (`CanalQb_AI/chamados/`)':'na aba **Chamados** (Google Drive desconectado; salvamento local neste navegador)';
+const techubInfo='\n\n**Portal Techub:** https://portal.techub.com.br/#/user/login\n- Lexmark e Xerox: escolha **TECNOSET**.\n- Zebra do cliente: escolha **TRSERVICE**.';
+const miss=ticketMissing(data);
+const filled=TICKET_FIELDS.length-miss.length;
+const intro='Vou abrir o chamado e salvar '+dest+'. '+(miss.length?('Identifiquei '+filled+' de '+TICKET_FIELDS.length+' campos. Vou perguntar todas as informa\u00e7\u00f5es que faltam de uma vez.'):'Todos os dados foram fornecidos.')+techubInfo;
+const sc=await checkTicketSerial(data.serie);
+if(sc){
+add('bot',intro);
+add('bot',ticketSerialChoicePrompt(sc.serial,sc.existing));
+return true;
+}
+add('bot',intro);
+await ticketContinue();
+return true;
+}
+async function ticketAnswer(text){
+if(!ticketState)return false;
+const t=String(text||'').trim();
+if(ticketCommand(t)){ticketState=null;return await startTicket(t);}
+if(/^(cancelar|sair|parar|cancel)$/.test(ticketNorm(t))){
+ticketState=null;
+add('bot','Abertura de chamado cancelada.');
+return true;
+}
+if(ticketState.serialChoice){
+const choice=ticketSerialChoiceAnswer(t);
+if(!choice){
+add('bot','Responda **alimentar** para atualizar o chamado existente da s\u00e9rie ou **novo** para criar um novo chamado (ou "cancelar" para sair).');
+return true;
+}
+return await applyTicketSerialChoice(choice);
+}
+if(ticketState.awaitConfirm){
+const fold=ticketNorm(t);
+if(/^(?:confirmar|confirmo|confirmado|confirmamos|sim|s|ok|okay|pode|pode abrir|abrir|abra|gerar|gere|finalizar|finalize|yes|y)$/.test(fold)||/\b(?:confirmar|confirmo|pode abrir|abrir chamado|gerar chamado|finalizar)\b/.test(fold)){
+await finishTicket(t);
+return true;
+}
+if(/^(?:nao|n|cancelar|voltar|corrigir|editar)$/.test(fold)){
+ticketState.awaitConfirm=false;
+add('bot','Certo. Envie a corre\u00e7\u00e3o no formato **Campo: valor** (ex.: `defeito: atolamento de papel`) ou diga **cancelar** para sair.');
+return true;
+}
+const changed=await ticketApplyText(t,true);
+if(changed){
+ticketState.awaitConfirm=false;
+const sc=await checkTicketSerial(ticketState.data.serie);
+if(sc){add('bot',ticketSerialChoicePrompt(sc.serial,sc.existing));return true;}
+await ticketContinue();
+}else{
+add('bot','N\u00e3o entendi a corre\u00e7\u00e3o. Envie no formato **Campo: valor** (ex.: `tel: 11 97705-8071`) ou responda **confirmar** para abrir o chamado ou **cancelar** para sair.');
+}
+return true;
+}
+const nt=ticketNorm(t);
+if(/^(pular|nao informado|n\/a|-)$/.test(nt)){
+const miss=ticketMissing(ticketState.data);
+const f=miss.find(x=>!x.bool);
+if(f){ticketState.data[f.key]='N\u00e3o informado';ticketState.data=await ticketNormalizeData(ticketState.data,true);}
+else add('bot','N\u00e3o h\u00e1 campo de texto pendente para pular; responda Sim ou N\u00e3o para os campos pendentes.');
+}else if(/^pular tudo$/.test(nt)){
+const miss=ticketMissing(ticketState.data);
+const txt=miss.filter(x=>!x.bool);
+if(txt.length){txt.forEach(f=>{ticketState.data[f.key]='N\u00e3o informado';});ticketState.data=await ticketNormalizeData(ticketState.data,true);}
+}else{
+const changed=await ticketApplyText(t,false);
+if(!changed){
+const miss=ticketMissing(ticketState.data);
+if(miss.length){
+const f=miss[0];
+if(f.bool){
+const b=ticketStrictBool(t);
+if(b!==null){ticketState.data[f.key]=b;ticketState.data=await ticketNormalizeData(ticketState.data,true);}
+else{add('bot','Responda **Sim** ou **N\u00e3o** para '+f.label+'.');return true;}
+}else if(f.key==='tel'){
+add('bot','Informe um telefone v\u00e1lido com DDD (ex.: 11 97705-8071) ou digite **pular**.');
+return true;
+}
+}
+}
+}
+const sc=await checkTicketSerial(ticketState.data.serie);
+if(sc){
+add('bot',ticketSerialChoicePrompt(sc.serial,sc.existing));
+return true;
+}
+await ticketContinue();
+return true;
+}
+function ticketCommand(text){
+return /^\s*(?:\/chamado|abrir\s+(?:um\s+)?chamado|novo\s+chamado)\b/i.test(String(text||''));
+}
+function ticketLooksLikeRequest(text){
+const raw=String(text||'').trim();
+if(!raw)return false;
+if(ticketCommand(raw))return true;
+if(ticketFeedCommand(raw))return false;
+if(ticketNumberCommand(raw))return false;
+if(/\?\s*$/.test(raw))return false;
+const fold=ticketFold(raw);
+if(/^(qual|quais|como|onde|quando|quem|por que|porque|o que|me (?:passe|informe|diga|envie)|preciso (?:do|de|saber)|quero (?:saber|o|a)|link|portal)\b/.test(fold))return false;
+const quick=techubQuickReply(raw);
+const h=ticketHeuristicParse(raw);
+const keys=Object.keys(h);
+if(!keys.length)return false;
+if(quick&&keys.length<2)return false;
+const strong=['serie','endereco','defeito','backup','testes','contato','tel','departamento','horario','integracao','presencial'];
+const strongCount=keys.filter(k=>strong.indexOf(k)>=0).length;
+if(strongCount>=3)return true;
+if(strongCount>=2){
+const onlySerieDefeito=strongCount===2&&keys.indexOf('serie')>=0&&keys.indexOf('defeito')>=0;
+if(!onlySerieDefeito)return true;
+if(/\b(?:impressora|atolamento|atolando|papel|erro|codigo|backup|cep|endereco|rua|av|testes|chamado|contato|tel|departamento|horario|presencial|integracao|nao liga|nao imprime|sem energia|toner|cartucho)\b/.test(fold))return true;
+}
+if(/\bchamado\b/.test(fold)&&(keys.length>=2||/\b(?:abrir|abre|novo|nova|abertura|preciso|quero|vou|pode|gostaria|solicitar|solicito)\b/.test(fold)))return true;
+if(keys.indexOf('serie')>=0&&/\b(?:impressora|atolamento|atolando|papel|sem energia|nao liga|nao imprime|erro|codigo|backup|testes|endereco|cep)\b/.test(fold))return true;
+if(keys.indexOf('defeito')>=0&&/\b(?:impressora|atolamento|atolando|papel|sem energia|nao liga|nao imprime|erro|codigo|backup|testes|endereco|cep)\b/.test(fold))return true;
+if(keys.indexOf('endereco')>=0&&/\b(?:impressora|atolamento|papel|defeito|serie|backup|testes|cep|chamado)\b/.test(fold))return true;
+if(keys.indexOf('backup')>=0&&/\b(?:impressora|atolamento|papel|defeito|serie|testes|cep|endereco|chamado)\b/.test(fold))return true;
+if(keys.indexOf('testes')>=0&&/\b(?:impressora|atolamento|papel|defeito|serie|backup|cep|endereco|chamado)\b/.test(fold))return true;
+if(keys.indexOf('contato')>=0&&/\b(?:impressora|defeito|serie|tel|telefone|cep|endereco|chamado)\b/.test(fold))return true;
+if(keys.indexOf('tel')>=0&&/\b(?:impressora|defeito|serie|contato|cep|endereco|chamado)\b/.test(fold))return true;
+if(keys.indexOf('departamento')>=0&&/\b(?:impressora|defeito|serie|cep|endereco|backup|chamado)\b/.test(fold))return true;
+if(keys.indexOf('horario')>=0&&/\b(?:impressora|defeito|serie|cep|endereco|chamado)\b/.test(fold))return true;
+return false;
+}
+function ticketNumberCommand(text){
+const raw=String(text||'').trim();
+if(!raw)return null;
+const t=ticketNorm(raw);
+let m=t.match(/(?:(?:n[\u00ba\u00b0o.]*|numero)\s+(?:do\s+)?)?chamado\s*(?:(?:n[\u00ba\u00b0o.]*|numero)\s*)?[:#-]?\s*(\d{3,})/);
+if(!m)m=raw.match(/^#(\d{3,})$/);
+return m?m[1]:null;
+}
+function ticketSerialFromText(text){
+const m=String(text||'').match(/s[e\u00e9]ries?\s*(?:da\s+impressora)?\s*[:#-]?\s*([A-Za-z0-9._-]{3,})/i);
+return m?m[1].trim():'';
+}
+function ticketFoldMap(raw){
+const s=String(raw||'');
+let out='',map=[];
+for(let i=0;i<s.length;i++){
+const f=s.charAt(i).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+for(let j=0;j<f.length;j++){out+=f.charAt(j);map.push(i);}
+}
+map.push(s.length);
+return {fold:out,map:map};
+}
+function ticketFeedFieldRegex(){
+if(!ticketFeedReSrc)ticketFeedReSrc='\\b(?:'+TICKET_FEED_DEFS.map(d=>'('+d.re+')').join('|')+')(?![a-z0-9])';
+return new RegExp(ticketFeedReSrc,'g');
+}
+function ticketFeedParseFields(raw){
+const fm=ticketFoldMap(raw);
+const fold=fm.fold,map=fm.map;
+const re=ticketFeedFieldRegex();
+const hits=[];
+let m;
+while((m=re.exec(fold))){
+if(!m[0]){re.lastIndex++;continue;}
+let key='';
+for(let i=0;i<TICKET_FEED_DEFS.length;i++){if(m[i+1]!==undefined){key=TICKET_FEED_DEFS[i].key;break;}}
+if(!key)continue;
+const start=m.index,end=start+m[0].length;
+hits.push({key:key,rawStart:map[start],rawEnd:map[end]});
+}
+const fields={},empty=[];
+for(let i=0;i<hits.length;i++){
+const h=hits[i];
+const next=hits[i+1];
+const rawEnd=next?next.rawStart:String(raw||'').length;
+let val=String(raw||'').slice(h.rawEnd,rawEnd);
+val=val.replace(/^[\s,;:=#-]+/,'').replace(/[\s,;.]+$/,'').replace(/\s+(?:e|com|mais)$/i,'').trim();
+if(h.key==='numero_incidente'){
+const inc=ticketNormalizeIncident(val);
+if(!inc||!/\d/.test(inc)){continue;}
+fields.numero_incidente=inc;
+continue;
+}
+if(!val){empty.push(h.key);continue;}
+if(h.key==='backup'||h.key==='integracao'||h.key==='presencial'){
+const b=ticketBool(val);
+if(b===null){empty.push(h.key);continue;}
+fields[h.key]=b;
+continue;
+}
+if(h.key==='defeito'||h.key==='descricao'||h.key==='testes'||h.key==='solucao')val=ticketFixAccents(ticketSentenceCase(val));
+else if(h.key==='contato'||h.key==='departamento')val=ticketTitleCase(ticketFixAccents(val));
+fields[h.key]=val;
+}
+return {fields:fields,empty:empty};
+}
+function ticketFeedCommand(text){
+const raw=String(text||'').trim();
+if(!raw)return null;
+const sm=raw.match(/s[e\u00e9]ries?\s*(?:da\s+impressora\s*)?[:#-]?\s*([A-Za-z0-9._-]{3,})/i);
+if(!sm)return null;
+const serial=sm[1].trim();
+if(!ticketSerialValid(serial))return null;
+const restText=(raw.slice(0,sm.index)+' '+raw.slice(sm.index+sm[0].length)).trim();
+const hasVerb=TICKET_FEED_VERB_RE.test(ticketFold(restText));
+const parsed=ticketFeedParseFields(restText);
+const keys=Object.keys(parsed.fields);
+const optKeys=['protocolo','solucao','data_solucao','local','numero_incidente'];
+const onlyOpt=keys.length>0&&keys.every(k=>optKeys.indexOf(k)>=0);
+if(!hasVerb&&!onlyOpt)return null;
+if(!hasVerb&&keys.length===1&&keys[0]==='numero_incidente'&&ticketNumberCommand(raw))return null;
+return {serial:serial,fields:parsed.fields,empty:parsed.empty,hasVerb:hasVerb};
+}
+async function applyTicketFeed(text){
+const cmd=ticketFeedCommand(text);
+if(!cmd)return false;
+const serial=cmd.serial;
+const fields=cmd.fields||{};
+const keys=Object.keys(fields);
+if(!keys.length){
+const empty=(cmd.empty||[]).map(k=>{
+const f=TICKET_OPT_FIELDS.concat(TICKET_FIELDS).find(x=>x.key===k);
+return f?f.label:k;
+});
+const hint='Informe o campo e o valor que deseja inserir no \u00faltimo chamado da s\u00e9rie **'+esc(serial)+'**, ex.: `serie '+esc(serial)+' inserir protocolo abc`'+(empty.length?' (campo sem valor: '+esc(empty.join(', '))+')':'')+'.';
+add('bot',hint);
+return true;
+}
+let list=findTicketsBySerial(serial);
+if(!list.length&&drv.connected){
+try{await loadTickets();}catch(e){}
+list=findTicketsBySerial(serial);
+}
+if(!list.length){
+add('bot','N\u00e3o encontrei chamado salvo para a s\u00e9rie **'+esc(serial)+'** para inserir os dados. Abra o chamado primeiro (ex.: "abrir chamado s\u00e9rie '+esc(serial)+' ...") ou confira a s\u00e9rie.');
+return true;
+}
+const target=list[0];
+const now=new Date().toISOString();
+const beforeData=target.data||{};
+const newData=Object.assign({},beforeData);
+let newTicketNumber=target.ticket_number||beforeData.numero_incidente||'';
+const rawFields=Object.assign({},fields);
+const hasIncident=Object.prototype.hasOwnProperty.call(rawFields,'numero_incidente');
+if(hasIncident){
+newTicketNumber=ticketNormalizeIncident(rawFields.numero_incidente);
+newData.numero_incidente=newTicketNumber;
+delete rawFields.numero_incidente;
+}
+const normFields=await ticketNormalizeData(rawFields,false);
+Object.keys(normFields).forEach(k=>{
+const v=normFields[k];
+if(v===undefined||v===null)return;
+if(typeof v==='string'&&!v.trim())return;
+newData[k]=v;
+});
+if(newData.serie===undefined||!String(newData.serie||'').trim())newData.serie=serial;
+const script=ticketBuildScript(newData);
+const rec=normalizeTicketRecord({
+id:target.id,
+drive_id:target.drive_id||'',
+title:target.title||ticketTitle(newData,target.created_at||now),
+script:script,
+data:newData,
+serial:target.serial||serial,
+ticket_number:newTicketNumber,
+created_at:target.created_at||now,
+updated_at:now
+});
+const all=mergeTicketLists(loadLocalTickets(),tickets||[]);
+const conflict=ticketFindConflict(rec,all,[target.id,target.drive_id]);
+if(conflict){
+add('bot',ticketConflictMessage(conflict,serial));
+return true;
+}
+const labelFor=k=>{
+const allF=TICKET_FIELDS.concat(TICKET_OPT_FIELDS);
+const f=allF.find(x=>x.key===k);
+return f?f.label:(k==='numero_incidente'?'N\u00famero do Incidente':k);
+};
+const changes=[];
+Object.keys(normFields).forEach(k=>{
+const after=normFields[k];
+const before=beforeData[k];
+const emptyBefore=before===undefined||before===null||String(before).trim()===''||ticketNorm(before)==='nao informado';
+const same=!emptyBefore&&ticketNorm(before)===ticketNorm(after);
+changes.push({key:k,label:labelFor(k),before:before,after:after,kind:same?'same':(emptyBefore?'filled':'updated')});
+});
+if(hasIncident){
+const before=target.ticket_number||beforeData.numero_incidente||'';
+const emptyBefore=!String(before).trim();
+const same=!emptyBefore&&ticketNormalizeIncident(before)===newTicketNumber;
+changes.push({key:'numero_incidente',label:'N\u00famero do Incidente',before:before,after:newTicketNumber,kind:same?'same':(emptyBefore?'filled':'updated')});
+}
+const effective=changes.filter(c=>c.kind!=='same');
+if(!effective.length){
+add('bot','O \u00faltimo chamado da s\u00e9rie **'+esc(serial)+'** j\u00e1 estava com esses dados: '+changes.map(c=>'**'+esc(c.label)+':** '+esc(c.after)).join(' \u00b7 ')+'. Nada foi alterado.');
+return true;
+}
+const saved=await saveTicketRecord(rec);
+if(saved&&saved.ok===false){
+if(saved.conflict){add('bot',ticketConflictMessage(saved.conflict,serial));return true;}
+add('err','N\u00e3o foi poss\u00edvel salvar o chamado: '+esc(saved.error||'falha desconhecida'));
+return true;
+}
+const savedRec=(saved&&saved.ticket)||rec;
+const lines=effective.map(c=>{
+const aft=ticketDisplayValue(c.key,c.after);
+const bef=ticketDisplayValue(c.key,c.before);
+if(c.kind==='filled')return '- '+c.label+': '+aft+' (preenchido)';
+return '- '+c.label+': '+aft+' (atualizado; antes: '+bef+')';
+});
+const dt=ticketDateLabel(savedRec);
+const num=savedRec.ticket_number?(' \u2014 chamado n\u00ba **'+esc(savedRec.ticket_number)+'**'):'';
+add('bot','\u00daltimo chamado da s\u00e9rie **'+esc(serial)+'** atualizado (**'+esc(savedRec.title||'Chamado')+'**'+num+(dt?' \u2014 '+esc(dt):'')+'):\n'+lines.join('\n'));
+if(saved&&saved.drive){
+add('bot','Altera\u00e7\u00f5es salvas na aba **Chamados** e no Google Drive da conta **'+esc(drv.account||'conectada')+'** (`CanalQb_AI/chamados/`).');
+}else if(drv.connected){
+add('bot','Altera\u00e7\u00f5es salvas na aba **Chamados** deste navegador. N\u00e3o foi poss\u00edvel sincronizar com o Google Drive agora'+(saved&&saved.error?': '+esc(saved.error):'')+'.');
+}else{
+add('bot','Altera\u00e7\u00f5es salvas na aba **Chamados** deste navegador (Google Drive desconectado).');
+}
+pushTicketHistory({serial:serial,ticketId:savedRec.id,driveId:savedRec.drive_id||'',title:savedRec.title,data:Object.assign({},newData),ts:now});
+openChamados(savedRec.id);
+toast('Chamado da s\u00e9rie '+serial+' atualizado');
+return true;
+}
+function loadTicketHistory(){
+try{const r=localStorage.getItem('qb_ticket_history');const a=r?JSON.parse(r):[];return Array.isArray(a)?a:[]}catch(e){return []}
+}
+function saveTicketHistory(a){
+try{localStorage.setItem('qb_ticket_history',JSON.stringify((a||[]).slice(0,20)))}catch(e){}
+}
+function pushTicketHistory(entry){
+if(!entry||!entry.serial)return;
+const a=loadTicketHistory().filter(x=>!(String(x.serial||'').toUpperCase()===String(entry.serial||'').toUpperCase()&&(x.ticketId||x.sessionId||'')===(entry.ticketId||entry.sessionId||'')));
+a.unshift(entry);saveTicketHistory(a);
+}
+function loadTicketLinks(){
+try{const r=localStorage.getItem('qb_ticket_links');const o=r?JSON.parse(r):{};return o&&typeof o==='object'?o:{}}catch(e){return {}}
+}
+function saveTicketLink(num,serial,ticketId,title){
+try{
+const o=loadTicketLinks();
+o[String(num)]={serial:serial,ticketId:ticketId,title:title,ts:new Date().toISOString()};
+const keys=Object.keys(o);
+if(keys.length>50){keys.sort().slice(0,keys.length-50).forEach(k=>delete o[k]);}
+localStorage.setItem('qb_ticket_links',JSON.stringify(o));
+}catch(e){}
+}
+function buildSerialRecord(num,serial,entry){
+const d=(entry&&entry.data)||{};
+const lines=['**Chamado n\u00ba '+num+' \u2014 S\u00e9rie '+serial+'**'];
+if(d.contato)lines.push('- Contato: '+d.contato);
+if(d.tel)lines.push('- Tel.: '+d.tel);
+if(d.defeito)lines.push('- Defeito: '+d.defeito);
+if(d.descricao)lines.push('- Descri\u00e7\u00e3o: '+d.descricao);
+if(d.departamento)lines.push('- Departamento: '+d.departamento);
+if(entry&&entry.title)lines.push('- Registro: '+entry.title);
+lines.push('- Registrado em: '+new Date().toISOString());
+return lines.join('\n');
+}
+async function finishTicketLink(num,serial,entry){
+const s=String(serial||'').trim();
+if(!s){toast('S\u00e9rie inv\u00e1lida');return false;}
+const hist=loadTicketHistory();
+const e=entry||{};
+const tid=String(e.ticketId||e.sessionId||'').trim();
+const all=mergeTicketLists(loadLocalTickets(),tickets||[]);
+const serialKey=ticketKeyVal(s);
+const numKey=ticketIncidentVal(num);
+let same=null;
+if(serialKey&&numKey){
+same=all.find(x=>ticketSerialVal(x)===serialKey&&ticketIncidentOf(x)===numKey)||null;
+}
+if(same){
+saveTicketLink(num,s,same.id,same.title);
+add('bot','Chamado n\u00ba **'+num+'** j\u00e1 estava vinculado \u00e0 s\u00e9rie **'+esc(s)+'** (**'+esc(same.title||'Chamado')+'**). Nada foi alterado.');
+openChamados(same.id);
+toast('Chamado n\u00ba '+num+' j\u00e1 vinculado \u00e0 s\u00e9rie '+s);
+return true;
+}
+let target=null;
+if(tid){
+target=all.find(x=>x.id===tid||x.drive_id===tid)||null;
+}
+if(!target){
+target=all.find(x=>ticketSerialVal(x)===serialKey&&!ticketIncidentOf(x))||all.find(x=>ticketSerialVal(x)===serialKey)||null;
+}
+const now=new Date().toISOString();
+let rec;
+if(target){
+rec=normalizeTicketRecord(Object.assign({},target,{
+ticket_number:num,
+serial:target.serial||s,
+data:Object.assign({},target.data||{},e.data||{}),
+updated_at:now
+}));
+}else{
+const title=ticketTitle({serie:s},now);
+rec=normalizeTicketRecord({
+title:title,
+script:buildSerialRecord(num,s,e),
+data:Object.assign({},e.data||{},{serie:s}),
+serial:s,
+ticket_number:num,
+created_at:now,
+updated_at:now
+});
+}
+const conflict=ticketFindConflict(rec,all,[target&&target.id,target&&target.drive_id,rec.id,rec.drive_id]);
+if(conflict){
+add('bot',ticketConflictMessage(conflict,s));
+return true;
+}
+const saved=await saveTicketRecord(rec);
+if(saved&&saved.ok===false){
+if(saved.conflict){add('bot',ticketConflictMessage(saved.conflict,s));return true;}
+add('err','N\u00e3o foi poss\u00edvel salvar o chamado: '+esc(saved.error||'falha desconhecida'));
+return true;
+}
+const savedRec=(saved&&saved.ticket)||rec;
+saveTicketLink(num,s,savedRec.id,savedRec.title);
+if(e&&(e.serial||e.ticketId||e.sessionId)){
+e.ticketNumber=num;e.ticketId=savedRec.id;e.driveId=savedRec.drive_id||'';
+pushTicketHistory(e);
+}else{
+const existing=hist.find(x=>String(x.serial||'').toUpperCase()===s.toUpperCase());
+if(existing){existing.ticketNumber=num;existing.ticketId=savedRec.id;existing.driveId=savedRec.drive_id||'';pushTicketHistory(existing);}
+}
+add('bot','Chamado n\u00ba **'+num+'** vinculado \u00e0 s\u00e9rie **'+esc(s)+'**. Registro atualizado na aba **Chamados**: **'+esc(savedRec.title)+'**.');
+openChamados(savedRec.id);
+toast('Chamado n\u00ba '+num+' vinculado \u00e0 s\u00e9rie '+s+' \u2014 registro aberto na aba Chamados');
+return true;
+}
+async function linkTicketNumber(text){
+const num=ticketNumberCommand(text);
+if(!num)return false;
+if(curSharedProjId)exitSharedProject();
+const serialIn=ticketSerialFromText(text);
+const hist=loadTicketHistory();
+let entry=null;
+if(serialIn){
+entry=hist.find(x=>String(x.serial||'').toUpperCase()===serialIn.toUpperCase())||null;
+if(!entry)entry={serial:serialIn,ticketId:'',data:{},ts:new Date().toISOString()};
+}else if(hist.length){
+entry=hist[0];
+}
+if(!entry){
+ticketLinkPending={number:num};
+add('bot','Informe a s\u00e9rie do equipamento para vincular ao chamado n\u00ba '+num+'.');
+return true;
+}
+return await finishTicketLink(num,entry.serial,entry);
+}
+async function ticketLinkAnswer(text){
+if(!ticketLinkPending)return false;
+const t=String(text||'').trim();
+if(/^(cancelar|sair|parar|cancel)$/.test(ticketNorm(t))){
+ticketLinkPending=null;
+add('bot','V\u00ednculo de chamado cancelado.');
+return true;
+}
+const serial=ticketSerialFromText(t)||t.split(/\s+/)[0].replace(/[:;,.]+$/,'');
+const num=ticketLinkPending.number;
+ticketLinkPending=null;
+if(!serial){add('bot','S\u00e9rie inv\u00e1lida. Informe a s\u00e9rie do equipamento.');ticketLinkPending={number:num};return true;}
+return await finishTicketLink(num,serial,{serial:serial,ticketId:'',data:{},ts:new Date().toISOString()});
+}
+function cleanPortalTarget(s){
+let t=ticketNorm(s||'').trim();
+let prev='';
+while(t&&t!==prev){
+prev=t;
+t=t.replace(/^(?:o|a|os|as|do|da|dos|das|de|no|na|em|para|pra|portal|portais|sistema|servidor)\s+/,'').trim();
+}
+return t;
+}
+function portalRefInText(low){
+if(/\b(?:portal|portais|almaq|nextcloud|webdav)\b/.test(low))return true;
+if(typeof portals!=='undefined'&&Array.isArray(portals)){
+for(const p of portals){
+const n=ticketNorm(p.name||'');const s=String(p.slug||'').toLowerCase();
+if((n&&low.includes(n))||(s&&low.includes(s)))return true;
+}
+}
+return false;
+}
+function splitPortalAndPath(rest){
+const raw=String(rest||'').trim();
+const low=ticketNorm(raw);
+if(typeof portals!=='undefined'&&Array.isArray(portals)){
+for(const p of portals){
+const names=[ticketNorm(p.name||''),String(p.slug||'').toLowerCase()].filter(Boolean);
+for(const n of names){
+const escN=n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+const re=new RegExp('^(?:(?:o|a|do|da|de|no|na)\\s+)?(?:(?:portal|portais)\\s+)?'+escN+'(?:\\s+|$)');
+const m=low.match(re);
+if(m)return {target:n,path:raw.slice(m[0].length).trim()};
+}
+}
+}
+const cleaned=raw.replace(/^(?:(?:o|a|do|da|de|no|na)\s+)?(?:(?:portal|portais)\s+)?/i,'').trim();
+const sp=cleaned.search(/\s/);
+return {target:sp<0?cleaned:cleaned.slice(0,sp),path:sp<0?'':cleaned.slice(sp+1).trim()};
+}
+function portalOrigSlice(raw,fm,start,end){
+const n=raw.length;
+const s=fm.map[Math.max(0,Math.min(start,fm.map.length-1))];
+const e=fm.map[Math.max(0,Math.min(end,fm.map.length-1))];
+return raw.slice(Math.min(s,n),Math.min(e,n));
+}
+function portalCommand(text){
+const raw=String(text||'').trim();
+if(!raw)return null;
+const fm=ticketFoldMap(raw);
+const fold=fm.fold;
+if(!fold)return null;
+let m=raw.match(/^\/porta(?:l|is)(?:\s+(.*))?$/i);
+if(m){
+const rest=(m[1]||'').trim();
+if(!rest)return {action:'list'};
+const parts=rest.split(/\s+/);
+const verb=ticketNorm(parts[0]||'');
+const after=rest.replace(/^\S+\s*/,'').trim();
+if(/^(listar|liste|lista|arquivos|pastas|pasta|diretorio|diretorios|ls|dav|webdav)$/.test(verb)){
+let after2=after;
+if(/^(listar|liste|lista|mostrar|mostre|mostra|ver|veja)$/.test(verb)){
+const m2=after2.match(/^(?:os\s+|as\s+)?(?:arquivos|pastas|pasta|diretorio|diretorios|documentos|conteudo)\s+(.*)$/i);
+if(m2)after2=m2[1].trim();
+}
+const sp=splitPortalAndPath(after2);
+return {action:'list_files',target:sp.target,path:sp.path};
+}
+if(/^(testar|teste|testa|status|ping)$/.test(verb))return {action:'test',target:cleanPortalTarget(after)};
+if(/^(pagina|fetch|abrir-pagina)$/.test(verb)){
+const sp=splitPortalAndPath(after);
+return {action:'fetch',target:sp.target,path:sp.path};
+}
+if(/^(abrir|abra|acessar|acesse|entrar|entre|open)$/.test(verb))return {action:'open',target:cleanPortalTarget(after)};
+return {action:'open',target:cleanPortalTarget(rest)};
+}
+if(/\bchamados?\b/.test(fold))return null;
+if(/(?:portal\.techub\.com\.br|webmail|claramail|reembolso|portalmeurh|cloudtotvs|beta-portal|sistema de ponto|ponto eletronico|marcacao de ponto)/.test(fold))return null;
+const hasRef=portalRefInText(fold);
+if(!hasRef)return null;
+const bare=fold.replace(/^(?:portal|portais)\s+/,'').trim();
+if(/^(?:almaq|nextcloud|webdav)$/.test(bare))return {action:'open',target:bare};
+if(typeof portals!=='undefined'&&Array.isArray(portals)){
+const found=portals.find(p=>ticketNorm(p.name||'')===fold||String(p.slug||'').toLowerCase()===fold||ticketNorm(p.name||'')===bare||String(p.slug||'').toLowerCase()===bare);
+if(found)return {action:'open',target:found.slug||found.name};
+}
+m=fold.match(/^(?:listar|liste|lista|mostrar|mostre|mostra|ver|veja)\s+(?:os\s+|as\s+)?(?:arquivos|pastas|pasta|diretorio|diretorios|documentos|conteudo)\s+(?:do\s+|de\s+|da\s+|no\s+|na\s+)?(.+)$/);
+if(m){
+const capStart=m.index+m[0].length-m[1].length;
+const orig=portalOrigSlice(raw,fm,capStart,m.index+m[0].length);
+const sp=splitPortalAndPath(orig);
+return {action:'list_files',target:sp.target,path:sp.path};
+}
+if(/\bo que (?:tem|ha|existe)\b/.test(fold)&&hasRef){
+const tail=raw.match(/(?:^|\s)(?:no|na|do|da|em|de)\s+(.+)$/i);
+const sp=splitPortalAndPath(tail?tail[1]:raw);
+return {action:'list_files',target:sp.target||cleanPortalTarget(raw),path:sp.path};
+}
+m=fold.match(/^(?:testar|teste|testa|status|ping)\s+(?:do\s+|de\s+|da\s+|no\s+|na\s+)?(.+)$/);
+if(m)return {action:'test',target:cleanPortalTarget(m[1])};
+m=fold.match(/^(?:acessar|acesse|abrir|abra|abre|entrar|entre|conectar|conecte|open)\s+(.+)$/);
+if(m)return {action:'open',target:cleanPortalTarget(m[1])};
+m=fold.match(/^porta(?:l|is)\s+(.+)$/);
+if(m)return {action:'open',target:cleanPortalTarget(m[1])};
+return null;
+}
+async function runPortalCommand(text){
+const cmd=portalCommand(text);
+if(!cmd)return;
+if(!portals.length){
+try{
+const r=await qFetch('/api/portals',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'list',client_id:CID})});
+const j=await safeJson(r);
+if(j.ok&&Array.isArray(j.portals)){portals=j.portals;portalsMeta={ok:true,error:'',has_key:j.has_key!==false};}
+else portalsMeta={ok:false,error:j.error||'falha ao consultar portais',has_key:j.has_key!==false};
+}catch(e){portalsMeta={ok:false,error:'Falha ao consultar /api/portals: '+e,has_key:true};}
+}
+if(cmd.action==='list'){
+if(!portals.length){
+if(portalsMeta.error)add('bot','Nao foi possivel consultar os portais: '+portalsMeta.error);
+else add('bot','Nenhum portal cadastrado ainda. O administrador pode cadastrar em **Configuracoes > Portais / Credenciais**.');
+return;
+}
+const lines=portals.map(p=>'- **'+p.name+'** (`'+(p.slug||'')+'`) - '+p.url+' - login: '+(p.username||'-')+' - senha: '+(p.has_password?(p.password_hint||'********'):'nao cadastrada'));
+add('bot','**Portais cadastrados** (senhas criptografadas no banco, nunca exibidas):\n'+lines.join('\n')+'\n\nPara usar: `acessar <nome>`, `listar arquivos <nome>` ou `testar <nome>`.');
+return;
+}
+let target=cleanPortalTarget(cmd.target||'');
+if(target==='portal'||target==='portais')target='';
+let p=null;
+if(target){
+p=portals.find(x=>String(x.id||'').toLowerCase()===target||String(x.slug||'').toLowerCase()===target||ticketNorm(x.name||'')===target)||portals.find(x=>ticketNorm(x.name||'').includes(target)||String(x.slug||'').toLowerCase().includes(target));
+}else if(portals.length===1){
+p=portals[0];
+}
+if(!p){
+if(!portals.length&&portalsMeta.error){add('bot','Nao foi possivel consultar os portais: '+portalsMeta.error);return}
+if(!target&&portals.length>1){add('bot','Informe qual portal deseja usar: '+portals.map(x=>x.name+' (`'+x.slug+'`)').join(', ')+'.');return}
+const avail=portals.map(x=>x.name+' ('+x.slug+')').join(', ')||'nenhum';
+add('bot','Portal "'+(cmd.target||'')+'" nao encontrado. Portais cadastrados: '+avail+'.');
+return;
+}
+if(cmd.action==='open'){
+add('bot','Abrindo portal **'+p.name+'**: '+p.url+'\n- Login: '+(p.username||'-')+'\n- Senha: protegida no banco (nao exibida). Use `testar '+p.slug+'` para validar a conexao.');
+try{window.open(p.url,'_blank','noopener')}catch(e){}
+return;
+}
+if(cmd.action==='test'){
+const ty=add('bot typing','testando portal '+p.name+'...');
+let j=null;
+try{
+const r=await qFetch('/api/portals',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'test',client_id:CID,id:p.id})});
+j=await safeJson(r);
+}catch(e){j={ok:false,error:'Falha ao consultar /api/portals: '+e};}
+finally{if(ty&&ty.remove)ty.remove();}
+if(j&&j.ok){
+const lines=['**Teste do portal '+p.name+'**','- Acesso: OK (HTTP '+j.status+')'];
+if(j.title)lines.push('- Titulo: '+j.title);
+if(j.kind==='nextcloud'&&j.user)lines.push('- Usuario: '+(j.user.displayname||j.user.id)+(j.user.email?' <'+j.user.email+'>':''));
+if(j.kind==='nextcloud')lines.push('- WebDAV: '+(j.dav_ok?('OK ('+(j.files_count||0)+' item(ns) na raiz)'):'indisponivel'));
+if(j.authenticated===false)lines.push('- Atencao: a pagina abriu mas parece ser tela de login.');
+lines.push('- Senha: protegida no banco (nao exibida).');
+add('bot',lines.join('\n'));
+}else{
+add('bot','**Teste do portal '+p.name+'**\n- Falha: '+((j&&j.error)||'erro desconhecido')+((j&&j.tls_error)?'\n- Dica: o administrador pode marcar "Permitir certificado TLS autoassinado" em Configuracoes > Portais / Credenciais.':''));
+}
+return;
+}
+if(cmd.action==='list_files'){
+const ty=add('bot typing','listando arquivos de '+p.name+'...');
+let j=null;
+try{
+const r=await qFetch('/api/portals',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'list_files',client_id:CID,id:p.id,path:cmd.path||''})});
+j=await safeJson(r);
+}catch(e){j={ok:false,error:'Falha ao consultar /api/portals: '+e};}
+finally{if(ty&&ty.remove)ty.remove();}
+if(j&&j.ok){
+const entries=j.entries||[];
+const lines=entries.map(e=>'- '+(e.is_dir?'[Pasta] ':'[Arquivo] ')+e.name+(e.is_dir?'':' ('+portalFmtSize(e.size)+')'));
+const head='**Arquivos do portal '+p.name+'**'+(cmd.path?' / '+cmd.path:'')+' ('+(j.total||0)+' item(ns)'+(j.truncated?', exibindo '+entries.length:'')+')';
+add('bot',head+'\n'+(lines.length?lines.join('\n'):'- pasta vazia'));
+}else{
+add('bot','**Arquivos do portal '+p.name+'**\n- Falha: '+((j&&j.error)||'erro desconhecido'));
+}
+return;
+}
+if(cmd.action==='fetch'){
+const ty=add('bot typing','consultando pagina do portal '+p.name+'...');
+let j=null;
+try{
+const r=await qFetch('/api/portals',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'fetch',client_id:CID,id:p.id,path:cmd.path||''})});
+j=await safeJson(r);
+}catch(e){j={ok:false,error:'Falha ao consultar /api/portals: '+e};}
+finally{if(ty&&ty.remove)ty.remove();}
+if(j&&j.ok){
+const lines=['**Pagina do portal '+p.name+'**','- URL: '+(j.final_url||p.url),'- HTTP: '+j.status];
+if(j.title)lines.push('- Titulo: '+j.title);
+if(j.snippet)lines.push('- Trecho: '+String(j.snippet).slice(0,600));
+lines.push('- Senha: protegida no banco (nao exibida).');
+add('bot',lines.join('\n'));
+}else{
+add('bot','**Pagina do portal '+p.name+'**\n- Falha: '+((j&&j.error)||'erro desconhecido'));
+}
+}
+}
+function techubQuickReply(text){
+const raw=String(text||'').trim();
+const low=ticketNorm(raw);
+if(!low)return null;
+const hasTechub=/\btechub\b/.test(low);
+if(/(webmail|claramail|e\s*-?\s*mail|correio)/.test(low)&&(hasTechub||/webmail|claramail/.test(low))){
+return 'Link de acesso ao e-mail da Techub: https://webmail.claramail.com.br/';
+}
+if(/(sistema de ponto|ponto eletronico|marcacao de ponto|ponto)/.test(low)&&(hasTechub||/sistema de ponto|portalmeurh|cloudtotvs/.test(low))){
+return 'Sistema de ponto da Techub: https://tecnosetinformatica144050.rm.cloudtotvs.com.br/FrameHTML/web/app/RH/PortalMeuRH/#/login';
+}
+if(/reembolso/.test(low)&&(hasTechub||/solicitar reembolso|pedir reembolso|link.*reembolso/.test(low))){
+return 'Link para solicitar reembolso da Techub: https://beta-portal.techub.com.br/select-company';
+}
+if((/(link|portal|endereco|site|url)/.test(low)&&/chamado/.test(low))||/portal.*techub/.test(low)||/(preciso|quero|vou|como|onde|abrir).*chamado/.test(low)||/chamado.*(techub|impressora|lexmark|xerox|zebra)/.test(low)){
+return 'Portal de chamados da Techub: https://portal.techub.com.br/#/user/login\n- Impressoras atendidas: Lexmark, Xerox e Zebra.\n- Para Lexmark e Xerox, escolha **TECNOSET**.\n- Para impressoras Zebra do cliente, escolha **TRSERVICE**.';
+}
+if(/chamado/.test(low)&&/(lexmark|xerox|zebra|tecnoset|trservice)/.test(low)){
+return 'Portal de chamados da Techub: https://portal.techub.com.br/#/user/login\n- Para Lexmark e Xerox, escolha **TECNOSET**.\n- Para impressoras Zebra do cliente, escolha **TRSERVICE**.';
+}
+if(/(lexmark|xerox|zebra).*(tecnoset|trservice)|(tecnoset|trservice).*(lexmark|xerox|zebra)/.test(low)){
+return 'Para chamados de impressora na Techub: https://portal.techub.com.br/#/user/login\n- Lexmark e Xerox: escolha **TECNOSET**.\n- Impressoras Zebra do cliente: escolha **TRSERVICE**.';
+}
+const up=raw.toUpperCase();
+const codes=[];
+if(/\bBRXSP18\b/.test(up))codes.push('BRXSP18');
+if(/\bBRSP33\b/.test(up))codes.push('BRSP33');
+if(/\bBRSP31\b/.test(up))codes.push('BRSP31');
+if(/\bBRSP38\b/.test(up))codes.push('BRSP38');
+if(codes.length){
+const lines=[];
+if(codes.includes('BRXSP18'))lines.push('**BRXSP18** \u2014 unidade log\u00edstica Cross Docking (XD) do Mercado Livre em Santo Andr\u00e9 (SP), voltada a acelerar entregas na Grande S\u00e3o Paulo (incluindo Same Day e Next Day).\nEndere\u00e7o: Av. Ant\u00f4nio Cardoso, 319, Bang\u00fa, Santo Andr\u00e9 - SP, CEP 09280-570.');
+if(codes.includes('BRSP33')||codes.includes('BRSP31'))lines.push('**BRSP33 / BRSP31** \u2014 Centro de Distribui\u00e7\u00e3o (CD) do Mercado Livre em S\u00e3o Bernardo do Campo (SP).\nEndere\u00e7o: Rua Capivari, 200 \u2013 Bairro Batistini, S\u00e3o Bernardo do Campo - SP, CEP 09843-200.');
+if(codes.includes('BRSP38'))lines.push('**BRSP38** \u2014 Centro de Distribui\u00e7\u00e3o (CD) do Mercado Livre em S\u00e3o Bernardo do Campo (SP).\nEndere\u00e7o: R. Maria Loprete, 20 - Batistini, S\u00e3o Bernardo do Campo - SP, CEP 09850-550.');
+return lines.join('\n\n');
+}
+return null;
+}
+const KB_DEFAULT_URL='http://192.168.0.2:8772';
+let kbState={ok:null,at:0,error:''};
+function kbUrl(){
+try{
+if(typeof prefs!=='undefined'&&prefs&&prefs.kb_url)return String(prefs.kb_url).replace(/\/+$/,'');
+if(typeof localStorage!=='undefined'){const v=localStorage.getItem('qb_kb_url');if(v)return String(v).replace(/\/+$/,'');}
+}catch(e){}
+return KB_DEFAULT_URL;
+}
+function kbImageUrl(url){
+const u=String(url||'').trim();
+if(!u)return '';
+if(/^https?:\/\//i.test(u))return u;
+if(u.indexOf('/images/')===0){
+const file=u.slice('/images/'.length);
+if(typeof location!=='undefined'&&location.protocol==='https:')return '/api/knowledge/image?file='+encodeURIComponent(file)+'&kb_url='+encodeURIComponent(kbUrl());
+return kbUrl()+u;
+}
+return u;
+}
+async function kbFetchTimed(fetcher,url,opt,ms){
+let ctrl=null,timer=null;
+const o=Object.assign({},opt||{});
+try{
+if(typeof AbortController==='function'){ctrl=new AbortController();o.signal=ctrl.signal;timer=setTimeout(function(){try{ctrl.abort()}catch(e){}},ms||9000);}
+return await fetcher(url,o);
+}finally{if(timer)clearTimeout(timer);}
+}
+async function knowledgeRequest(path,body,timeoutMs){
+if(typeof window==='undefined')return null;
+const ms=timeoutMs||9000;
+const method=body?'POST':'GET';
+let proxyErr='';
+try{
+const pf=(typeof qFetch==='function')?qFetch:fetch;
+const r=await kbFetchTimed(pf,'/api/knowledge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kb_url:kbUrl(),path:path,method:method,body:body||{}})},ms);
+if(r&&r.ok){
+const j=await r.json();
+if(j&&j.ok){kbState={ok:true,at:Date.now(),error:''};return (j.data&&typeof j.data==='object'&&j.data.ok)?j.data:j;}
+proxyErr=(j&&j.error)||'';
+}else if(r){proxyErr='HTTP '+r.status;}
+}catch(e){proxyErr=String(e&&e.message?e.message:e);}
+try{
+const opt={method:method,headers:{'Content-Type':'application/json'}};
+if(method==='POST')opt.body=JSON.stringify(body||{});
+const r=await kbFetchTimed(fetch,kbUrl()+path,opt,ms);
+if(r&&r.ok){
+const j=await r.json();
+if(j&&j.ok){kbState={ok:true,at:Date.now(),error:''};return (j.data&&typeof j.data==='object'&&j.data.ok)?j.data:j;}
+const err=(j&&j.error)||'resposta invalida da base de manuais';
+kbState={ok:false,at:Date.now(),error:err};
+return j||{ok:false,error:err};
+}
+const err='HTTP '+(r?r.status:'sem resposta')+(proxyErr?' (proxy: '+proxyErr+')':'');
+kbState={ok:false,at:Date.now(),error:err};
+return {ok:false,error:err};
+}catch(e){
+const err=String(e&&e.message?e.message:e)+(proxyErr?' (proxy: '+proxyErr+')':'');
+kbState={ok:false,at:Date.now(),error:err};
+return {ok:false,error:err};
+}
+}
+async function knowledgeSearch(query,opts){
+const q=String(query||'').trim();
+if(!q)return {ok:false,error:'Consulta vazia'};
+const o=Object.assign({},opts||{});
+const ms=o.timeout_ms||12000;delete o.timeout_ms;
+const body=Object.assign({query:q,top_k:6},o);
+return await knowledgeRequest('/search',body,ms);
+}
+function knowledgeCommand(text){
+const raw=String(text||'').trim();
+if(!raw)return null;
+let m=raw.match(/^\s*\/(?:manual|manuais|kb|conhecimento|diagnostico|diagn\u00f3stico|assistente|ajuda\s+tecnica|ajuda\s+t\u00e9cnica|buscar\s+manual|consultar\s+manual)\b[\s:,-]*(.*)$/i);
+if(!m)m=raw.match(/^\s*(?:consultar|consulta|buscar|busque|pesquisar|pesquise|procurar|procure|ver|mostrar|mostre)\s+(?:nos\s+|no\s+|na\s+|o\s+|os\s+|um\s+)?(?:manuais|manual|base\s+de\s+manuais|conhecimento|kb)\b[\s:,-]*(.*)$/i);
+if(!m)m=raw.match(/^\s*(?:manual|manuais)\s*[:#-]\s*(.+)$/i);
+if(!m)m=raw.match(/^\s*(?:qual|quais|o\s+que\s+diz|me\s+(?:diga|passe|informe|mostre))\s+(?:o\s+|os\s+)?(?:manual|manuais)\b[\s:,-]*(.*)$/i);
+if(!m)m=raw.match(/^\s*(?:procedimento|procedimentos|diagnostico|diagn\u00f3stico|part\s*number|partnumber|codigo\s+da\s+peca|c\u00f3digo\s+da\s+pe\u00e7a|pecas?|pe\u00e7as?|imagem\s+do\s+manual|imagens\s+do\s+manual)\b[\s:,-]*(.*)$/i);
+if(!m)return null;
+let q=String(m[1]||'').trim().replace(/^(?:para|de|do|da|dos|das|sobre|no|na)\s+/i,'');
+return {query:q,raw:raw};
+}
+function knowledgeFormat(res,query,opts){
+const o=opts||{};
+const q=String(query||(res&&res.query)||'').trim();
+if(!res||res.ok===false){
+const err=(res&&res.error)?String(res.error):'sem resposta do servi\u00e7o de manuais';
+return '**Base de manuais indispon\u00edvel** \u2014 n\u00e3o consegui consultar o Knowledge Agent agora ('+err+').\n\nVerifique se o servi\u00e7o est\u00e1 rodando (`ferramentas/iniciar-knowledge-agent.bat`) e se a **Base de manuais (Knowledge API)** est\u00e1 configurada em Configura\u00e7\u00f5es > Personaliza\u00e7\u00e3o (padr\u00e3o `'+KB_DEFAULT_URL+'`). Em p\u00e1ginas HTTPS, o proxy `/api/knowledge` do ESP32 (FW 0.8.10+) precisa estar ativo.';
+}
+const lines=[];
+if(o.compact)lines.push('**Assistente t\u00e9cnico (manuais locais)** \u2014 '+q);
+else lines.push('**Consulta t\u00e9cnica nos manuais** \u2014 '+q);
+const eq=res.equipment||{};
+if(eq.manufacturer||eq.model)lines.push('**Equipamento identificado:** '+[eq.manufacturer,eq.model].filter(Boolean).join(' '));
+const clean=s=>String(s||'').replace(/\s+/g,' ').replace(/`/g,"'").trim();
+const cut=(s,n)=>{s=clean(s);return s.length>n?s.slice(0,n-1)+'...':s;};
+const procs=Array.isArray(res.procedures)?res.procedures:[];
+if(procs.length){
+lines.push('','**Procedimentos e trechos encontrados**');
+procs.slice(0,o.compact?3:5).forEach((p,i)=>{
+const src=[p.document,p.page?('p. '+p.page):''].filter(Boolean).join(', ');
+lines.push((i+1)+'. **'+clean(p.name||'Procedimento')+'**'+(src?' ('+src+')':'')+': '+cut(p.description,o.compact?180:260));
+});
+}
+const parts=Array.isArray(res.parts)?res.parts:[];
+if(parts.length){
+lines.push('','**Pe\u00e7as e Part Numbers encontrados**');
+const seen={};
+let n=0;
+parts.forEach(p=>{
+const pn=clean(p.part_number||'');
+const name=clean(p.name||p.original_name||'Pe\u00e7a');
+const key=(pn||'')+'|'+name;
+if(seen[key]||n>=(o.compact?4:6))return;
+seen[key]=1;n++;
+const src=[p.document,p.page?('p. '+p.page):''].filter(Boolean).join(', ');
+lines.push('- **'+name+'**'+(pn?' \u2014 Part Number: `'+pn+'`':'')+(src?' ('+src+')':''));
+});
+}
+const imgs=Array.isArray(res.images)?res.images:[];
+if(imgs.length){
+lines.push('','**Imagens dos manuais**');
+imgs.slice(0,o.compact?2:3).forEach(im=>{
+const u=kbImageUrl(im.url);
+if(!u)return;
+const cap=[im.caption,im.document,im.page?('p. '+im.page):''].filter(Boolean).join(' - ')||'Imagem do manual';
+lines.push('!['+clean(cap).replace(/[\[\]()]/g,' ')+']('+u+')');
+});
+}
+const srcs=Array.isArray(res.sources)?res.sources:[];
+if(srcs.length){
+lines.push('','**Fontes**');
+const seen={};
+srcs.slice(0,o.compact?3:5).forEach(s=>{
+const key=[s.document,s.page,s.section].join('|');
+if(seen[key])return;seen[key]=1;
+lines.push('- '+clean(s.document||'Documento')+(s.page?', p. '+s.page:'')+(s.section?' \u2014 '+cut(s.section,90):'')+(s.source_url?' ('+s.source_url+')':''));
+});
+}
+if(!procs.length&&!parts.length&&!imgs.length){
+lines.push('','Nenhum trecho relevante encontrado nos manuais indexados para essa consulta. Tente informar modelo, c\u00f3digo de erro ou nome da pe\u00e7a.');
+}
+if(o.compact){
+lines.push('','Esses testes s\u00e3o **recomenda\u00e7\u00f5es dos manuais** e n\u00e3o s\u00e3o registrados como realizados at\u00e9 voc\u00ea confirmar (ex.: "j\u00e1 fiz ...").');
+}else{
+lines.push('','**Observa\u00e7\u00e3o:** os testes acima s\u00e3o recomenda\u00e7\u00f5es baseadas nos manuais e **n\u00e3o** s\u00e3o registrados automaticamente como realizados. Para registrar testes j\u00e1 feitos, informe no chamado (ex.: "j\u00e1 fiz ...") ou use `serie XXX inserir testes ...`.');
+}
+return lines.join('\n');
+}
+async function runKnowledgeCommand(text){
+const cmd=knowledgeCommand(text);
+const q=cmd&&cmd.query?cmd.query:'';
+if(!q){
+add('bot','**Consulta t\u00e9cnica nos manuais**\nUse, por exemplo:\n- `/manual Lexmark M3350 atolamento de papel 23.04`\n- `consultar manual Zebra ZT411 erro de m\u00eddia`\n- `part number fusor Lexmark MS631`\n- `procedimento para atolamento de papel MB2236`');
+return;
+}
+const ty=add('bot typing','consultando os manuais...');
+let res=null;
+try{res=await knowledgeSearch(q,{top_k:6});}finally{if(ty&&ty.remove)ty.remove();}
+add('bot',knowledgeFormat(res,q));
+if(res&&res.ok)toast('Consulta t\u00e9cnica conclu\u00edda');else toast('Base de manuais indispon\u00edvel');
+}
+function foldSearchText(s){
+return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+}
+function cleanSearchQuery(text){
+let s=String(text||'').replace(/\s+/g,' ').trim();
+if(!s)return '';
+const strip=x=>x.replace(/^[\s"'`]+|[\s"'`?!.,;:]+$/g,'');
+s=strip(s);
+const pre=[
+/^(?:por\s+favor[, ]*)?(?:ol[\u00e1a][, ]*)?/i,
+/^(?:eu\s+)?(?:quero|queria|gostaria\s+de|preciso|precisava|necessito)\s+(?:de\s+)?(?:saber\s+)?(?:sobre\s+|a\s+respeito\s+de\s+|acerca\s+de\s+)?/i,
+/^(?:voc[\u00ea]|vc)\s+(?:pode|poderia|consegue)?\s*(?:me\s+)?(?:dizer|informar|explicar|falar|ajudar\s+a\s+entender)\s+(?:sobre\s+)?/i,
+/^(?:me\s+)?(?:diga|diz|explique|explica|informe|informa|mostre|mostra|fale\s+sobre|fala\s+sobre|conte\s+sobre|conta\s+sobre)\s+(?:sobre\s+)?/i,
+/^(?:qual|quais|o\s+que|que)\s+(?:[\u00e9e]|eh|s[\u00e3a]o|significa|quer\s+dizer)\s+(?:o\s+|a\s+|os\s+|as\s+)?/i,
+/^(?:como\s+)?(?:resolver|solucionar|corrigir|arrumar|consertar|tratar)\s+(?:o\s+|a\s+|os\s+|as\s+)?/i,
+/^(?:como\s+)?(?:funciona|funcionam)\s+(?:o\s+|a\s+|os\s+|as\s+)?/i,
+/^(?:como\s+)?(?:fazer|faz)\s+(?:para\s+|pra\s+)?/i,
+/^(?:o\s+que\s+fazer\s+(?:com|sobre|para\s+resolver)\s+)/i,
+/^(?:sobre|a\s+respeito\s+de|acerca\s+de)\s+/i,
+/^(?:o|a|os|as)\s+/i
+];
+for(let i=0;i<6;i++){
+let changed=false;
+for(const re of pre){
+const n=strip(s.replace(re,''));
+if(n!==s&&n.length>=2){s=n;changed=true;}
+}
+if(!changed)break;
+}
+s=strip(s).replace(/\s+/g,' ').trim();
+if(!s)return String(text||'').replace(/\s+/g,' ').trim().slice(0,160);
+return s.slice(0,160);
+}
+function extractErrorCodes(text){
+const out=[];
+const re=/\b(\d{2,3}[.-]\d{2})\b/g;
+let m;
+while((m=re.exec(String(text||'')))!==null){
+const c=m[1].replace('-','.');
+if(out.indexOf(c)<0)out.push(c);
+if(out.length>=4)break;
+}
+return out;
+}
+function isSmallTalk(text){
+const f=foldSearchText(text).replace(/[^a-z0-9\s]/g,' ').replace(/\s+/g,' ').trim();
+if(!f)return true;
+return /^(?:(?:oi+|ola|opa|eai|e ai|bom dia|boa tarde|boa noite)(?:\s+tudo\s+bem)?|tudo\s+bem|como\s+vai|obrigad[oa]|valeu|ok|okay|certo|entendi|blz|beleza|tchau|ate\s+mais|sim|nao)$/.test(f);
+}
+function decodeHtmlEntities(s){
+return String(s||'')
+.replace(/&#x([0-9a-f]+);/gi,(m,h)=>{try{return String.fromCharCode(parseInt(h,16))}catch(e){return m}})
+.replace(/&#(\d+);/g,(m,d)=>{try{return String.fromCharCode(parseInt(d,10))}catch(e){return m}})
+.replace(/&nbsp;/gi,' ')
+.replace(/&amp;/gi,'&')
+.replace(/&lt;/gi,'<')
+.replace(/&gt;/gi,'>')
+.replace(/&quot;/gi,'"')
+.replace(/&#39;|&apos;/gi,"'");
+}
+function htmlToPlain(s){
+let t=String(s||'');
+t=t.replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi,' ');
+t=t.replace(/<[^>]+>/g,' ');
+t=decodeHtmlEntities(t);
+return t.replace(/\s+/g,' ').trim();
+}
+function canalqbParseFeed(data,maxResults){
+const lim=Math.max(1,Math.min(10,Number(maxResults)||4));
+if(!data||typeof data!=='object'||!data.feed)return {ok:false,error:'resposta invalida do feed do CanalQb',items:[],total:0};
+const feed=data.feed;
+const total=Number((feed.openSearch$totalResults&&feed.openSearch$totalResults.$t)||0)||0;
+let raw=feed.entry||[];
+if(!Array.isArray(raw))raw=raw?[raw]:[];
+const items=[];
+for(const e of raw){
+if(items.length>=lim)break;
+if(!e||typeof e!=='object')continue;
+const title=htmlToPlain((e.title&&e.title.$t)||'');
+let link='';
+const links=Array.isArray(e.link)?e.link:[];
+for(const l of links){if(l&&l.rel==='alternate'&&l.href){link=String(l.href);break;}}
+if(!link&&e.id&&e.id.$t)link=String(e.id.$t);
+const body=htmlToPlain((e.content&&e.content.$t)||(e.summary&&e.summary.$t)||'');
+const published=String((e.published&&e.published.$t)||'');
+const snippet=body.length>220?body.slice(0,219)+'...':body;
+if(title||link)items.push({title:title||'Post do CanalQb',link:link,published:published,snippet:snippet,plain:foldSearchText(title+' '+body)});
+}
+return {ok:true,items:items,total:total};
+}
+let _cqbSeq=0;
+function canalqbSearch(query,maxResults,timeoutMs){
+return new Promise(resolve=>{
+if(typeof document==='undefined'||typeof window==='undefined'){resolve({ok:false,error:'ambiente sem navegador'});return;}
+const q=String(query||'').trim();
+if(!q){resolve({ok:false,error:'Consulta vazia'});return;}
+const lim=Math.max(1,Math.min(10,Number(maxResults)||4));
+const ms=Number(timeoutMs)||5000;
+const cb='__cqbSearch_'+(++_cqbSeq)+'_'+Date.now();
+let done=false,timer=null,script=null;
+const finish=res=>{
+if(done)return;done=true;
+if(timer)clearTimeout(timer);
+try{delete window[cb]}catch(e){try{window[cb]=undefined}catch(e2){}}
+if(script&&script.parentNode)script.parentNode.removeChild(script);
+resolve(res);
+};
+window[cb]=function(data){
+let out;
+try{out=canalqbParseFeed(data,lim);}catch(e){out={ok:false,error:String(e&&e.message?e.message:e),items:[],total:0};}
+finish(out);
+};
+timer=setTimeout(()=>finish({ok:false,error:'timeout ao consultar o CanalQb'}),ms);
+try{
+script=document.createElement('script');
+script.async=true;
+script.src='https://www.canalqb.com.br/feeds/posts/default?q='+encodeURIComponent(q)+'&alt=json-in-script&max-results='+lim+'&callback='+encodeURIComponent(cb);
+script.onerror=function(){finish({ok:false,error:'falha ao carregar a busca do CanalQb'});};
+(document.head||document.documentElement||document.body).appendChild(script);
+}catch(e){finish({ok:false,error:String(e&&e.message?e.message:e)});}
+});
+}
+function canalqbFormatContext(query,res){
+const q=String(query||'').trim();
+const searchUrl='https://www.canalqb.com.br/search?q='+encodeURIComponent(q);
+if(!res||res.ok===false){
+const err=(res&&res.error)?String(res.error):'sem resposta da busca do CanalQb';
+return {
+ok:false,count:0,
+summary:'indispon\u00edvel ('+err+')',
+context:'\n\nContexto da busca interna CanalQb ('+searchUrl+'): INDISPON\u00cdVEL ('+err+'). N\u00e3o afirme que consultou o CanalQb nem invente artigos ou links; avise o usu\u00e1rio que a busca no CanalQb n\u00e3o p\u00f4de ser conclu\u00edda.'
+};
+}
+const items=Array.isArray(res.items)?res.items:[];
+const stop={'a':1,'o':1,'e':1,'de':1,'da':1,'do':1,'das':1,'dos':1,'em':1,'na':1,'no':1,'nas':1,'nos':1,'para':1,'por':1,'com':1,'sem':1,'sobre':1,'que':1,'qual':1,'quais':1,'como':1,'onde':1,'quando':1,'porque':1,'uma':1,'um':1,'uns':1,'umas':1,'os':1,'as':1,'ao':1,'aos':1,'se':1,'me':1,'meu':1,'minha':1,'seu':1,'sua':1,'the':1,'and':1,'for':1,'with':1,'this':1,'that':1,'is':1,'are':1};
+const generic={'erro':1,'erros':1,'problema':1,'problemas':1,'defeito':1,'falha':1,'ajuda':1,'socorro':1,'duvida':1,'duvidas':1,'pergunta':1,'manual':1,'manuais':1,'codigo':1,'codigos':1,'impressora':1,'impressoras':1,'resolver':1,'solucionar':1,'corrigir':1,'fazer':1,'funciona':1,'funcionando':1,'guia':1,'dica':1,'dicas':1,'tutorial':1,'passo':1,'passos':1,'significa':1};
+const tokens=[];
+foldSearchText(q).replace(/[^a-z0-9.\s-]/g,' ').split(/\s+/).forEach(t=>{
+t=t.replace(/^[.-]+|[.-]+$/g,'');
+if(!t||t.length<2||stop[t])return;
+if(tokens.indexOf(t)<0)tokens.push(t);
+});
+const strong=tokens.filter(t=>!generic[t]);
+const checkTerms=strong.length?strong:tokens;
+const relevant=[];
+items.forEach(it=>{
+const hay=it.plain||foldSearchText((it.title||'')+' '+(it.snippet||''));
+let hit=false;
+for(const t of checkTerms){
+if(t.indexOf('.')>=0||t.indexOf('-')>=0){
+const parts=t.split(/[.-]+/).map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
+const re=new RegExp(parts.join('[.-]'),'i');
+if(re.test(hay)){hit=true;break;}
+}else if(hay.indexOf(t)>=0){hit=true;break;}
+}
+if(hit)relevant.push(it);
+});
+if(!items.length||!relevant.length){
+const detail=items.length?('a busca retornou '+items.length+' item(ns), mas nenhum relacionado a "'+q+'".'):('nenhum artigo encontrado para "'+q+'".');
+return {
+ok:true,count:0,
+summary:'sem resultado relevante',
+context:'\n\nContexto da busca interna CanalQb ('+searchUrl+'): NENHUM RESULTADO RELEVANTE \u2014 '+detail+' Informe ao usu\u00e1rio que a busca interna do CanalQb n\u00e3o trouxe resultado relevante e n\u00e3o invente artigos ou links. S\u00f3 use conhecimento geral depois de deixar claro que o CanalQb n\u00e3o retornou resultado relevante.'
+};
+}
+const lines=['\n\nContexto da busca interna CanalQb ('+searchUrl+'; resultados do feed de busca do CanalQb; use como evid\u00eancia prim\u00e1ria e cite o link quando usar):'];
+relevant.slice(0,4).forEach(it=>{
+const dt=String(it.published||'').slice(0,10);
+lines.push('- ['+(it.title||'Post do CanalQb')+']('+(it.link||searchUrl)+')'+(dt?' ('+dt+')':'')+(it.snippet?': '+String(it.snippet).replace(/\s+/g,' ').slice(0,220):''));
+});
+return {
+ok:true,count:relevant.length,
+summary:'ok ('+relevant.length+' resultado(s) relevante(s))',
+context:lines.join('\n').slice(0,2000)
+};
+}
+async function canalqbSearchContext(text){
+if(typeof window==='undefined')return {context:'',summary:'n\u00e3o executado',ok:null,count:0};
+const raw=String(text||'').trim();
+if(!raw||raw.length<2||isSmallTalk(raw))return {context:'',summary:'n\u00e3o se aplica',ok:null,count:0};
+const q=cleanSearchQuery(raw)||raw.slice(0,160);
+let res=null;
+try{res=await canalqbSearch(q,4,5000);}catch(e){res={ok:false,error:String(e&&e.message?e.message:e)};}
+return canalqbFormatContext(q,res);
+}
+function knowledgeFormatContext(raw,query,res){
+const q=String(query||(res&&res.query)||'').trim();
+const clean=s=>String(s||'').replace(/\s+/g,' ').replace(/[`|]/g,' ').trim();
+const cut=(s,n)=>{s=clean(s);return s.length>n?s.slice(0,n-1)+'...':s;};
+if(!res||res.ok===false){
+const err=(res&&res.error)?String(res.error):'sem resposta do servi\u00e7o de manuais';
+return {
+ok:false,count:0,
+summary:'indispon\u00edvel ('+err+')',
+context:'\n\nContexto dos manuais locais (consulta "'+q+'"): INDISPON\u00cdVEL ('+err+'). N\u00e3o afirme que consultou os manuais nem invente procedimentos, c\u00f3digos ou part numbers; avise o usu\u00e1rio que a base de manuais n\u00e3o p\u00f4de ser consultada.'
+};
+}
+const eq=res.equipment||{};
+const eqTxt=[eq.manufacturer,eq.model].filter(Boolean).map(clean).join(' ');
+const chunks=Array.isArray(res.chunks)?res.chunks:[];
+const procs=Array.isArray(res.procedures)?res.procedures:[];
+const parts=Array.isArray(res.parts)?res.parts:[];
+const srcs=Array.isArray(res.sources)?res.sources:[];
+const codes=extractErrorCodes(raw);
+const codeRes=codes.map(code=>new RegExp('(?:^|[^0-9a-z])'+code.replace('.','[.-]')+'(?![0-9a-z])','i'));
+const hasCode=s=>{if(!codes.length)return true;const f=foldSearchText(s);return codeRes.some(re=>re.test(f));};
+const seenChunk={};
+const seenChunkPage={};
+const chunkLines=[];
+chunks.forEach(c=>{
+if(chunkLines.length>=4)return;
+if(!hasCode([c.document,c.section,c.snippet,c.text,c.error_codes].join(' ')))return;
+const doc=clean(c.document||c.rel_path||'manual');
+const pg=c.page?('p. '+c.page):'';
+const sec=clean(c.section||'');
+const key=doc+'|'+pg+'|'+sec;
+if(seenChunk[key])return;seenChunk[key]=1;
+seenChunkPage[doc+'|'+pg]=1;
+const txt=cut(c.snippet||c.text||'',240);
+if(!txt)return;
+chunkLines.push('- ['+doc+(pg?', '+pg:'')+(sec?' \u2014 '+cut(sec,70):'')+'] '+txt);
+});
+const procLines=[];
+const seenProc={};
+procs.forEach(p=>{
+if(procLines.length>=3)return;
+if(!hasCode([p.name,p.description].join(' ')))return;
+const doc=clean(p.document||'manual');
+const pg=p.page?('p. '+p.page):'';
+const key=doc+'|'+pg;
+if(seenChunkPage[key]||seenProc[key])return;seenProc[key]=1;
+const desc=cut(p.description||'',200);
+if(!desc)return;
+procLines.push('- **'+clean(p.name||'Procedimento')+'** ('+doc+(pg?', '+pg:'')+'): '+desc);
+});
+const partLines=[];
+const seenPart={};
+parts.forEach(p=>{
+if(partLines.length>=4)return;
+if(!hasCode([p.name,p.original_name,p.part_number].join(' ')))return;
+const pn=clean(p.part_number||'');
+if(!pn)return;
+const name=clean(p.name||p.original_name||'Pe\u00e7a');
+const key=pn+'|'+name;
+if(seenPart[key])return;seenPart[key]=1;
+const doc=clean(p.document||'');
+const pg=p.page?('p. '+p.page):'';
+partLines.push('- **'+name+'** \u2014 Part Number: `'+pn+'`'+(doc?' ('+doc+(pg?', '+pg:'')+')':''));
+});
+const srcLines=[];
+const seenSrc={};
+srcs.forEach(s=>{
+if(srcLines.length>=3)return;
+const doc=clean(s.document||'Documento');
+const pg=s.page?('p. '+s.page):'';
+const sec=clean(s.section||'');
+const key=doc+'|'+pg+'|'+sec;
+if(seenSrc[key])return;seenSrc[key]=1;
+srcLines.push('- '+doc+(pg?', '+pg:'')+(sec?' \u2014 '+cut(sec,80):''));
+});
+const hay=foldSearchText([
+eqTxt,
+chunks.map(c=>[c.document,c.section,c.snippet,c.text,c.error_codes].join(' ')).join(' '),
+procs.map(p=>[p.name,p.description].join(' ')).join(' '),
+parts.map(p=>[p.name,p.original_name,p.part_number].join(' ')).join(' '),
+srcs.map(s=>[s.document,s.section].join(' ')).join(' ')
+].join(' '));
+const missing=[];
+codes.forEach((code,i)=>{
+if(!codeRes[i].test(hay))missing.push(code);
+});
+const count=chunkLines.length+procLines.length+partLines.length;
+const codeWarn=missing.length?('AVISO IMPORTANTE: o(s) c\u00f3digo(s) de erro '+missing.join(', ')+' N\u00c3O foi/foram localizado(s) nos trechos retornados dos manuais indexados. Informe isso explicitamente ao usu\u00e1rio e n\u00e3o apresente procedimentos gen\u00e9ricos como se fossem do manual.'):'';
+if(!count){
+const docs=[];
+const addDoc=d=>{const x=clean(d||'');if(x&&docs.indexOf(x)<0)docs.push(x);};
+chunks.forEach(c=>addDoc(c.document||c.rel_path));
+procs.forEach(p=>addDoc(p.document));
+srcs.forEach(s=>addDoc(s.document));
+const docLine=docs.length?(' Documentos retornados pela busca (sem o conte\u00fado solicitado): '+docs.slice(0,4).join('; ')+'.'):'';
+return {
+ok:true,count:0,
+summary:'sem trecho relevante'+(missing.length?(' (c\u00f3digo '+missing.join(', ')+' n\u00e3o localizado)'):''),
+context:'\n\nContexto dos manuais locais (consulta "'+q+'"): NENHUM TRECHO RELEVANTE encontrado nos manuais indexados.'+(eqTxt?' Equipamento identificado na base: '+eqTxt+'.':'')+(codeWarn?' '+codeWarn:'')+docLine+' Informe ao usu\u00e1rio que os manuais consultados n\u00e3o trouxeram resultado para essa consulta; n\u00e3o invente procedimentos, c\u00f3digos ou part numbers.'
+};
+}
+const lines=['\n\nContexto dos manuais locais (consulta "'+q+'"; use como evid\u00eancia documental prim\u00e1ria; cite documento e p\u00e1gina; n\u00e3o invente part numbers; testes recomendados n\u00e3o s\u00e3o testes realizados):'];
+if(eqTxt)lines.push('Equipamento identificado na base: '+eqTxt);
+if(codeWarn)lines.push(codeWarn);
+if(chunkLines.length){lines.push('Trechos dos manuais:');chunkLines.forEach(l=>lines.push(l));}
+if(procLines.length){lines.push('Procedimentos:');procLines.forEach(l=>lines.push(l));}
+if(partLines.length){lines.push('Pe\u00e7as e Part Numbers:');partLines.forEach(l=>lines.push(l));}
+if(srcLines.length){lines.push('Fontes:');srcLines.forEach(l=>lines.push(l));}
+return {
+ok:true,count:count,
+summary:'ok ('+count+' trecho(s))'+(missing.length?('; c\u00f3digo '+missing.join(', ')+' n\u00e3o localizado'):''),
+context:lines.join('\n').slice(0,2600)
+};
+}
+async function knowledgeContextForPrompt(text){
+if(typeof window==='undefined')return {context:'',summary:'n\u00e3o executado',ok:null,count:0};
+const raw=String(text||'').trim();
+if(!raw||raw.length<2||isSmallTalk(raw))return {context:'',summary:'n\u00e3o se aplica',ok:null,count:0};
+const query=cleanSearchQuery(raw)||raw.slice(0,160);
+if(kbState.ok===false&&Date.now()-kbState.at<15000){
+return knowledgeFormatContext(raw,query,{ok:false,error:kbState.error||'falha recente na base de manuais'});
+}
+const codes=extractErrorCodes(raw);
+const queries=[];
+if(codes.length)queries.push(codes.join(' '));
+if(query&&queries.indexOf(query)<0)queries.push(query);
+let bestFmt=null,bestScore=-1;
+for(const q of queries){
+let res=null;
+try{res=await knowledgeSearch(q,{top_k:4,timeout_ms:4500});}catch(e){res={ok:false,error:String(e&&e.message?e.message:e)};}
+const fmt=knowledgeFormatContext(raw,q,res);
+if(fmt.ok===false)return fmt;
+const docs=((res&&res.chunks)||[]).length+((res&&res.procedures)||[]).length+((res&&res.sources)||[]).length;
+const score=fmt.count*1000+docs;
+if(score>bestScore){bestScore=score;bestFmt=fmt;}
+if(fmt.count>0)break;
+}
+return bestFmt||knowledgeFormatContext(raw,query,{ok:false,error:'sem resposta do servi\u00e7o de manuais'});
+}
+function trimPromptContext(s,max){
+const t=String(s||'');
+const lim=Math.max(0,Number(max)||0);
+if(t.length<=lim)return t;
+if(lim<80)return '';
+let cut=t.slice(0,lim-3);
+const nl=cut.lastIndexOf('\n');
+if(nl>lim*0.55)cut=cut.slice(0,nl);
+return cut.replace(/\s+$/,'')+'...';
+}
+async function send(ev){
+ev.preventDefault();
+const q=$('q');const text=q.value.trim();if(!text||busy)return;
+const tCmd=ticketCommand(text);
+const tRep=tCmd?false:ticketReportRequest(text);
+const tFeed=(tCmd||tRep||ticketLinkPending||curSharedProjId)?null:ticketFeedCommand(text);
+const tNum=(tCmd||tRep||tFeed)?null:ticketNumberCommand(text);
+const pCmd=(!ticketState&&!ticketLinkPending&&!curSharedProjId&&!tCmd&&!tRep&&!tFeed&&!tNum)?portalCommand(text):null;
+const kCmd=(!ticketState&&!ticketLinkPending&&!curSharedProjId&&!tCmd&&!tRep&&!tFeed&&!tNum&&!pCmd)?knowledgeCommand(text):null;
+const tLooks=(!ticketState&&!tNum&&!tFeed&&!ticketLinkPending&&!tCmd&&!tRep&&!kCmd&&!pCmd&&!curSharedProjId)?ticketLooksLikeRequest(text):false;
+const tQuick=(!ticketState&&!tNum&&!tFeed&&!ticketLinkPending&&!tCmd&&!tLooks&&!tRep&&!kCmd&&!pCmd&&!curSharedProjId)?techubQuickReply(text):null;
+if(ticketState||tNum||tFeed||ticketLinkPending||tCmd||tLooks||tQuick||tRep||kCmd||pCmd){
+q.value='';q.style.height='auto';add('user',text);
+busy=true;$('btn').disabled=true;
+try{
+if(tRep){ticketState=null;ticketLinkPending=null;await startTicketReport(text);}
+else if(tFeed){ticketState=null;ticketLinkPending=null;await applyTicketFeed(text);}
+else if(ticketState)await ticketAnswer(text);
+else if(tNum)await linkTicketNumber(text);
+else if(ticketLinkPending)await ticketLinkAnswer(text);
+else if(pCmd)await runPortalCommand(text);
+else if(tCmd||tLooks)await startTicket(text);
+else if(kCmd)await runKnowledgeCommand(text);
+else if(tQuick){add('bot',tQuick);await saveTurnToSession(text,tQuick,'sistema');}
+}catch(e){add('err','Falha no atendimento: '+e);}
+busy=false;$('btn').disabled=false;q.focus();loadStatus();
+return;
+}
+q.value='';q.style.height='auto';$('btn').disabled=true;busy=true;
+if(curSharedProjId){
+add('user','**Voc\u00ea ('+esc(drv.account||'')+')**\n'+text);
+try{
+const sr=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+action:'shared_project_send',client_id:CID,project_id:curSharedProjId,role:'user',content:text
+})});
+const sj=await safeJson(sr);
+if(sj.ok&&sj.message&&Number(sj.message.id||0)>curSharedLastId)curSharedLastId=Number(sj.message.id||0);
+}catch(e){}
+if(!$('sharedAiOn')||!$('sharedAiOn').checked){
+busy=false;$('btn').disabled=false;q.focus();return;
+}
+}else{
+add('user',text);
+}
+const t=add('bot typing','validando manuais e CanalQb...');
+let kr={context:'',summary:'n\u00e3o executado',ok:null,count:0};
+let sr={context:'',summary:'n\u00e3o executado',ok:null,count:0};
+try{
+const pair=await Promise.all([
+knowledgeContextForPrompt(text).catch(e=>({context:'',summary:'indispon\u00edvel ('+String(e&&e.message?e.message:e)+')',ok:false,count:0})),
+canalqbSearchContext(text).catch(e=>({context:'',summary:'indispon\u00edvel ('+String(e&&e.message?e.message:e)+')',ok:false,count:0}))
+]);
+kr=pair[0]||kr;sr=pair[1]||sr;
+}catch(e){}
+const kbCtx0=(kr&&kr.context)||'';
+const siteCtx0=(sr&&sr.context)||'';
+const validationLine=((kr&&kr.ok!==null)||(sr&&sr.ok!==null))
+?('\n\n---\n**Valida\u00e7\u00e3o pr\u00e9via:** Manuais: '+((kr&&kr.summary)||'n\u00e3o executado')+' \u00b7 CanalQb: '+((sr&&sr.summary)||'n\u00e3o executado'))
+:'';
+const basePrompt=buildClientPrompt();
+let netCtx=injectNetworkMentions(text);
+if(netCtx.length>1200)netCtx=trimPromptContext(netCtx,1200);
+const MAX_SYS=4700;
+let kbCtx=kbCtx0;
+let siteCtx=siteCtx0;
+const remaining=Math.max(0,MAX_SYS-basePrompt.length-netCtx.length);
+if(kbCtx.length+siteCtx.length>remaining){
+const kbMax=Math.min(kbCtx.length,Math.max(0,Math.floor(remaining*0.65)));
+const siteMax=Math.max(0,remaining-kbMax);
+kbCtx=trimPromptContext(kbCtx,kbMax);
+siteCtx=trimPromptContext(siteCtx,siteMax);
+}
+const LONG_TASK_PROMPT_RE=/\b(crie\s+um\s+post|criar\s+um\s+post|prompt\s*9\.?6|master\s*rules|artigo\s+completo|pesquisa\s+extensa|pesquisa\s+profunda|guia\s+completo|dossi[e\u00ea]|relat[o\u00f3]rio\s+completo|3000\s*palavras|texto\s+completo|manual\s+completo|documenta[c\u00e7][a\u00e3]o\s+completa|continue\s+exatamente)\b|\{crie\s+um/i;
+function isLongTaskPrompt(txt){return LONG_TASK_PROMPT_RE.test(String(txt||''));}
+function continueLongReply(){
+  const q=$('q');if(!q||busy)return;
+  q.value='Continue exatamente de onde parou na resposta anterior, mantendo o mesmo formato e sem repetir o que j\u00e1 foi escrito.';
+  send({preventDefault:()=>{}});
+}
+const payloadObj={
+message:text,
+model:prefs.selected_model||st.selected_model||'',
+client_id:CID,
+system_prompt:basePrompt+netCtx+kbCtx+siteCtx
+};
+const longTask=isLongTaskPrompt(text);
+if(longTask){
+payloadObj.long_task=true;
+payloadObj.max_tokens=6400;
+t.textContent='gerando conte\u00fado extenso (pode levar at\u00e9 90 s)...';
+}
+const payload=JSON.stringify(payloadObj);
+try{
+let r=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:payload});
+if(r.status===502||r.status===504){
+t.textContent='reconectando ao agente...';
+await new Promise(res=>setTimeout(res,1200));
+r=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:payload});
+}
+const j=await safeJson(r);
+if(j.ok){
+let rawReply=j.reply||'';
+let stillPartial=!!j.partial;
+let usedModel=j.model||'';
+// Continuacao automatica (ate 2 partes extras) quando resposta extensa for interrompida por tempo/tamanho
+if(stillPartial&&rawReply.length>=400){
+for(let part=2;part<=3&&stillPartial;part++){
+t.textContent='continuando gera\u00e7\u00e3o extensa (parte '+part+')...';
+const tail=rawReply.slice(-1100);
+const contPayload=JSON.stringify({
+message:'Continue exatamente a partir do ponto onde o texto abaixo foi interrompido, sem repetir trechos anteriores e mantendo a mesma estrutura at\u00e9 concluir:\n\n[TRECHO FINAL J\u00c1 ESCRITO]\n'+tail,
+model:usedModel||prefs.selected_model||st.selected_model||'',
+client_id:CID,
+system_prompt:basePrompt,
+ephemeral:true,
+long_task:true,
+max_tokens:6400
+});
+try{
+const cr=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:contPayload});
+const cj=await safeJson(cr);
+if(cj.ok&&cj.reply&&String(cj.reply).trim()){
+rawReply+='\n\n'+String(cj.reply).trim();
+stillPartial=!!cj.partial;
+if(cj.model)usedModel=cj.model;
+}else{break;}
+}catch(e){break;}
+}
+}
+t.remove();
+const partialNote=stillPartial?'\n\n> *Conte\u00fado extenso pausado pelo limite de tamanho/tempo. Clique em **Continuar** ou digite "continuar" para prosseguir.*':'';
+lastBotReply=(rawReply||'(resposta vazia)')+partialNote+validationLine;
+const botEl=add('bot',lastBotReply);
+if(stillPartial&&botEl){
+try{
+const bar=botEl.querySelector('.mbar');
+if(bar){
+const cb=document.createElement('button');
+cb.type='button';cb.textContent='\u25b6 Continuar';
+cb.setAttribute('data-tip','Continuar gera\u00e7\u00e3o de onde parou');
+cb.onclick=continueLongReply;
+bar.appendChild(cb);
+}
+}catch(e){}
+}
+if(usedModel)$('meta').textContent='\u00faltimo modelo: '+usedModel;
+if(curSharedProjId){
+try{
+const ar=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+action:'shared_project_send',client_id:CID,project_id:curSharedProjId,role:'assistant',content:lastBotReply,model:j.model||prefs.selected_model||''
+})});
+const aj=await safeJson(ar);
+if(aj.ok&&aj.message&&Number(aj.message.id||0)>curSharedLastId)curSharedLastId=Number(aj.message.id||0);
+}catch(e){}
+}else if(!$('pPersistMem')||$('pPersistMem').checked){
+saveTurnToSession(text,lastBotReply,j.model||prefs.selected_model||'');
+}
+if($('pAutoSpeak').checked&&rawReply)speakText(rawReply);
+playNotifSound();
+if($('pNotif').checked&&document.hidden&&'Notification'in window&&Notification.permission==='granted'){
+new Notification('Intelig\u00eancia CanalQb',{body:rawReply.slice(0,120)});
+}
+}else{t.remove();add('err','Erro: '+(j.error||'falha desconhecida'));}
+}catch(e){t.remove();add('err','Falha ao falar com o ESP32: '+e)}
+busy=false;$('btn').disabled=false;q.focus();loadStatus();
+}
+$('q').addEventListener('keydown',function(e){
+const sendEnter=($('pEnter').value||'send')==='send';
+if(e.key==='Enter'){
+if(sendEnter&&!e.shiftKey){e.preventDefault();send(e)}
+else if(!sendEnter&&(e.ctrlKey||e.metaKey)){e.preventDefault();send(e)}
+}
+});
+$('q').addEventListener('input',function(){this.style.height='auto';this.style.height=Math.min(this.scrollHeight,140)+'px';updateAtMenu()});
+$('q').addEventListener('blur',function(){setTimeout(()=>{const m=$('atMenu');if(m)m.classList.remove('on')},150)});
+document.addEventListener('keydown',function(e){
+if(e.key==='Escape'){if($('mask').classList.contains('on'))closeModal();if(gateOpen)closeGate();}
+if((e.ctrlKey||e.metaKey)&&e.key===','){e.preventDefault();openCfg('geral')}
+});
+window.addEventListener('message',function(ev){
+if(ev.origin!==location.origin)return;
+const d=ev.data||{};
+if(d.type!=='drive-oauth')return;
+oauthClosePopup();closeOverlay();
+if(d.ok)checkGate();
+else{toast('Autoriza\u00e7\u00e3o n\u00e3o conclu\u00edda: '+(d.err||'cancelado'));gMsg('gAuthMsg','Autoriza\u00e7\u00e3o n\u00e3o conclu\u00edda: '+(d.err||'cancelado'),false);}
+});
+async function boot(){
+// 1. Carrega o template principal imediatamente (0 ms), sem nunca bloquear o funcionamento do ESP32.
+try{
+gateOpen=false;
+$('gate').classList.add('hide');
+const cachedPrefs=loadLocalPrefs();
+if(cachedPrefs)fillPrefs(cachedPrefs);
+const cachedDrv=loadLocalDrive();
+if(cachedDrv){
+drv=cachedDrv;
+loadLocalTree();
+applyAdminUi();
+syncDriveBanner(false);
+}else{
+syncDriveBanner(true);
+}
+initAdSense();
+initTips();
+tickets=mergeTicketLists(loadLocalTickets(),tickets);renderTickets();
+renderSessions();renderProjects();renderNetwork();renderBluetooth();
+btInitAvailability();
+syncToolbar();
+if(location.search.includes('cfg=1'))openCfg('geral');
+}catch(e){console.error('[boot-ui]',e)}
+// 2. Consulta status do ESP32 e verifica/renova o Google Drive em segundo plano sem travar a interface.
+loadStatus();
+checkGate();
+// Contexto de rede do usuario (IP de quem acessa) antes de qualquer varredura.
+loadNetContext(true).then(()=>renderNetwork()).catch(()=>{});
+setTimeout(()=>{if(!netScanning)autoDiscover()},6000);
+}
+boot();
+setInterval(()=>{if(!busy&&!document.hidden)loadStatus()},12000);
+// Mantem a conexao do Google Drive renovada enquanto o login do usuario estiver ativo (evita expiracao).
+setInterval(()=>{keepDriveAlive()},600000);
+document.addEventListener('visibilitychange',()=>{
+if(!document.hidden&&drv.connected&&(Date.now()-lastDriveCheckAt)>180000)keepDriveAlive();
+});
+</script>
+</body>
+</html>

@@ -1,4 +1,5 @@
 import { db } from './util.ts';
+import { decryptDriveToken, encryptDriveToken, isEncryptedDriveToken } from './secrets.ts';
 
 const SUBFOLDERS = ['config', 'sessoes', 'chamados', 'projetos', 'biblioteca', 'plugins', 'mcp', 'skill'];
 
@@ -94,25 +95,32 @@ export async function getDriveAuth(deviceId: string, clientId = 'default', force
     return null;
   }
 
-  let access = conn.access_token || '';
+  let access = await decryptDriveToken(conn.access_token);
+  const refreshPlain = await decryptDriveToken(conn.refresh_token);
   const expMs = new Date(conn.access_expires_at || 0).getTime();
   // Renova preventivamente 5 min antes de vencer para a sessao do usuario nunca cair enquanto o login estiver ativo.
   const needsRefresh = forceRefresh || !access || !Number.isFinite(expMs) || expMs < Date.now() + 5 * 60_000;
 
   if (needsRefresh) {
-    if (conn.refresh_token) {
-      const r = await refreshAccessToken(conn.refresh_token);
+    if (refreshPlain) {
+      const r = await refreshAccessToken(refreshPlain);
       if (r.ok && r.data?.access_token) {
         access = r.data.access_token;
         const newExp = new Date(Date.now() + Number(r.data.expires_in || 3600) * 1000).toISOString();
         const upd: Record<string, unknown> = {
-          access_token: access,
+          access_token: await encryptDriveToken(access),
           access_expires_at: newExp,
           updated_at: new Date().toISOString(),
         };
-        if (r.data.refresh_token) upd.refresh_token = r.data.refresh_token;
+        if (r.data.refresh_token) {
+          upd.refresh_token = await encryptDriveToken(String(r.data.refresh_token));
+        } else if (conn.refresh_token && !isEncryptedDriveToken(conn.refresh_token)) {
+          // Migra token legado em texto puro para AES-256-GCM ao renovar.
+          upd.refresh_token = await encryptDriveToken(refreshPlain);
+        }
         await db.from('drive_connections').update(upd).eq('device_id', deviceId).eq('client_id', cid);
-        conn.access_token = access;
+        conn.access_token = upd.access_token as string;
+        if (upd.refresh_token) conn.refresh_token = upd.refresh_token as string;
         conn.access_expires_at = newExp;
       } else if (r.invalid) {
         // O usuario encerrou/revogou o login na conta Google: marca desconectado.

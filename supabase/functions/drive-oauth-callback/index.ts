@@ -1,5 +1,6 @@
 import { db, log } from '../_shared/util.ts';
 import { discoverExistingDriveFolder, ensureDriveStructure, sanitizeReturnUrl } from '../_shared/drive.ts';
+import { encryptDriveToken } from '../_shared/secrets.ts';
 
 function msg(title: string, lines: string[], status = 200) {
   const text = `${title}\n\n${lines.join('\n')}\n`;
@@ -87,12 +88,12 @@ Deno.serve(async (req) => {
     client_id: cid,
     account_email: email,
     scope: tok.scope || 'https://www.googleapis.com/auth/drive.file',
-    access_token: tok.access_token,
+    access_token: await encryptDriveToken(String(tok.access_token || '')),
     access_expires_at: expiresAt,
     updated_at: new Date().toISOString(),
   };
   if (tok.refresh_token) {
-    payload.refresh_token = tok.refresh_token;
+    payload.refresh_token = await encryptDriveToken(String(tok.refresh_token));
   } else if (email) {
     // Se o Google nao reenviou refresh_token (mesma conta ja autorizada), preserva o refresh_token ativo dessa conta.
     const { data: prev } = await db
@@ -104,7 +105,7 @@ Deno.serve(async (req) => {
       .order('updated_at', { ascending: false })
       .limit(1)
       .maybeSingle();
-    if (prev?.refresh_token) payload.refresh_token = prev.refresh_token;
+    if (prev?.refresh_token) payload.refresh_token = await encryptDriveToken(String(prev.refresh_token));
   }
 
   await db.from('drive_connections').upsert(payload, { onConflict: 'device_id,client_id' });
