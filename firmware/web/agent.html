@@ -1138,8 +1138,8 @@ body:not(.is-admin) .admin-only{display:none!important}
           <div class="fc"><button class="act ghost" type="button" id="netToggleBtn" onclick="toggleScanner()">Ativado</button></div>
         </div>
         <div class="frow col">
-          <div class="fl"><b>Faixas a escanear (separadas por v&iacute;rgula)</b><span id="netSubnetsHint">Rede atual medida pelo dispositivo (agente local) ou rede de casa do ESP32. Ex.: <code>192.168.0</code></span></div>
-          <div class="fc"><input class="fi" id="netSubnets" value="" placeholder="192.168.0, 192.168.1"></div>
+          <div class="fl"><b>Faixas / CIDR a escanear (separadas por v&iacute;rgula, m&aacute;x. /22)</b><span id="netSubnetsHint">Aceita prefixo <code>192.168.0</code> ou CIDR RFC1918 at&eacute; <code>/22</code> (ex.: <code>192.168.0.0/24</code>). Bloqueia <code>127/8</code> e IPs p&uacute;blicos.</span></div>
+          <div class="fc"><input class="fi" id="netSubnets" value="" placeholder="192.168.0, 192.168.0.0/24"></div>
         </div>
         <div class="frow">
           <div class="fl"><b>Profundidade</b><span>R&aacute;pido: DLNA/UPnP + ARP. Completo: 254 endere&ccedil;os, portas e SNMP.</span></div>
@@ -1159,6 +1159,7 @@ body:not(.is-admin) .admin-only{display:none!important}
       <div class="btnrow">
         <button class="act" type="button" id="netConsentBtn" onclick="startScanner()">Iniciar varredura</button>
         <button class="act ghost" type="button" id="netStopBtn" onclick="stopScanner()" disabled>Parar</button>
+        <button class="act ghost" type="button" id="netLayerCBtn" onclick="runBrowserLayerCScan()">Sondar pelo navegador (Camada C)</button>
         <button class="act ghost" type="button" onclick="runDlnaOnly()">S&oacute; DLNA / UPnP</button>
         <button class="act ghost" type="button" id="netAgentBtn" onclick="refreshNetAgent()" style="display:none">Verificar agente local</button>
         <button class="act ghost" type="button" id="netHomeScanBtn" onclick="startHomeScan()" style="display:none">Escanear rede de casa (ESP32)</button>
@@ -1190,6 +1191,19 @@ body:not(.is-admin) .admin-only{display:none!important}
     <div class="pb">
       <div class="pcard"><b>Somente leitura (sem invas&atilde;o)</b><span>Duas medi&ccedil;&otilde;es independentes: <b>(1)</b> a conex&atilde;o <b>deste computador</b>, onde voc&ecirc; est&aacute; logado, lida pelo pr&oacute;prio navegador (status, tipo efetivo, lat&ecirc;ncia e velocidade estimada); <b>(2)</b> o espectro Wi-Fi da rede onde voc&ecirc; est&aacute;, medido pelo <b>agente local no dispositivo que est&aacute; acessando</b> quando voc&ecirc; est&aacute; em outra rede &mdash; e pela antena do <b>ESP32-S3</b> quando voc&ecirc; est&aacute; na mesma rede de casa. Mostra os SSIDs ao alcance, pot&ecirc;ncia (RSSI), canal, criptografia (aberta/WEP/WPA2/WPA3) e tecnologias prov&aacute;veis (PMF/802.11w, roaming 802.11r/k/v, mesh/repetidor, band steering). N&atilde;o captura tr&aacute;fego, n&atilde;o derruba clientes e n&atilde;o testa senhas.</span></div>
       <div id="wifiDiagBody"><p class="hint">Clique em <b>Escanear agora</b> para medir a rede onde voc&ecirc; est&aacute; (leva ~3 segundos).</p></div>
+      <div class="pcard" id="wifiRoamCard" style="margin-top:10px">
+        <b>Capacidades de Fast Roaming Wi-Fi (802.11r / 802.11k / 802.11v)</b>
+        <span>Captura exclusivamente passiva de Beacons/Probe Responses no ESP32-S3 (<b>2,4 GHz</b>, r&aacute;dio &uacute;nico): MDIE (ID 54), RM Capabilities (ID 70) e Extended Capabilities (ID 127, bit 19). &ldquo;N&atilde;o anunciado&rdquo; n&atilde;o prova que esteja desativado no controlador; redes 5/6 GHz ficam fora do alcance do chip.</span>
+        <div class="btnrow" style="margin-top:8px">
+          <select class="fi" id="wifiRoamMode" style="max-width:290px">
+            <option value="compat">Modo Compatibilidade (canal atual, sem queda)</option>
+            <option value="full">Modo Completo (canais 1-11 em 2,4 GHz &mdash; pode oscilar)</option>
+          </select>
+          <button class="act" type="button" id="wifiRoamBtn" onclick="runWifiRoamingScan()">&#128246; Analisar Roaming</button>
+          <button class="act ghost" type="button" onclick="loadWifiRoamingResults()">Carregar &uacute;ltima</button>
+        </div>
+        <div id="wifiRoamBody" style="margin-top:8px"><p class="hint">Clique em <b>Analisar Roaming</b> para inspecionar os IEs 802.11r/k/v dos APs em 2,4 GHz.</p></div>
+      </div>
       <div class="btnrow">
         <button class="act" type="button" onclick="runWifiDiag(true)">&#128225; Escanear agora</button>
         <button class="act ghost" type="button" onclick="analyzeWifiWithAI()">Analisar com a IA</button>
@@ -1233,6 +1247,7 @@ body:not(.is-admin) .admin-only{display:none!important}
       <div id="niBody"></div>
       <div class="btnrow">
         <button class="act ghost" type="button" onclick="niRefreshAll()">&#128260; Atualizar dados</button>
+        <button class="act ghost" type="button" onclick="exportNetworkCsv()">&#11015; Exportar CSV</button>
         <button class="act ghost" type="button" onclick="openNetDiscovery()">&#128269; Abrir scanner</button>
         <button class="act ghost" type="button" onclick="closeModal()" data-tip="Fechar">&times; Fechar</button>
       </div>
@@ -3784,7 +3799,132 @@ async function startHomeScan(){
 function stopScanner(){
   if(!netScanning){toast('Nenhuma varredura em andamento');return}
   netStop=true;
-  gMsg('netScanProg','Parando ap\u00f3s o bloco atual...',true);
+  if(netBrowserAbort){try{netBrowserAbort.abort();}catch(e){}}
+  gMsg('netScanProg','Parando varredura...',true);
+}
+let netBrowserAbort=null;
+function netIsPrivateOctets(o){
+  if(!o||o.length!==4)return false;
+  if(o.some(n=>!Number.isInteger(n)||n<0||n>255))return false;
+  if(o[0]===127||o[0]===0||o[0]>=224)return false;
+  if(o[0]===169&&o[1]===254)return false;
+  if(o[0]===10)return true;
+  if(o[0]===192&&o[1]===168)return true;
+  if(o[0]===172&&o[1]>=16&&o[1]<=31)return true;
+  return false;
+}
+function netExpandCidrIps(raw){
+  const s=String(raw||'').trim();
+  if(!s)return {ok:false,error:'Informe uma faixa RFC1918 (ex.: 192.168.0 ou 192.168.0.0/24)'};
+  let ipPart=s,prefix=24;
+  if(s.indexOf('/')>=0){
+    const sp=s.split('/');
+    ipPart=sp[0].trim();
+    if(!/^\d+$/.test((sp[1]||'').trim()))return {ok:false,error:'Prefixo CIDR inv\u00e1lido'};
+    prefix=parseInt(sp[1].trim(),10);
+    if(prefix<22||prefix>30)return {ok:false,error:'CIDR rejeitado: use entre /22 e /30 (m\u00e1ximo 1022 hosts)'};
+  }
+  const segs=ipPart.split('.').map(x=>x.trim());
+  if(segs.length===3)segs.push('0');
+  if(segs.length!==4||segs.some(x=>!/^\d+$/.test(x)))return {ok:false,error:'Endere\u00e7o IP/sub-rede inv\u00e1lido'};
+  const oct=segs.map(x=>parseInt(x,10));
+  if(oct[0]===127)return {ok:false,error:'Faixa loopback 127.0.0.0/8 bloqueada'};
+  if(!netIsPrivateOctets(oct))return {ok:false,error:'Apenas faixas privadas RFC1918 s\u00e3o permitidas (10/8, 172.16/12, 192.168/16)'};
+  const ipInt=(((oct[0]<<24)|(oct[1]<<16)|(oct[2]<<8)|oct[3])>>>0);
+  const mask=(prefix===0?0:(0xFFFFFFFF<<(32-prefix)))>>>0;
+  const net=(ipInt&mask)>>>0;
+  const bcast=(net|(~mask>>>0))>>>0;
+  const ips=[];
+  for(let cur=net+1;cur<bcast;cur++){
+    ips.push(((cur>>>24)&255)+'.'+((cur>>>16)&255)+'.'+((cur>>>8)&255)+'.'+(cur&255));
+  }
+  const base=((net>>>24)&255)+'.'+((net>>>16)&255)+'.'+((net>>>8)&255)+'.'+(net&255)+'/'+prefix;
+  return {ok:true,cidr:base,ips:ips};
+}
+async function netProbeHostBrowser(ip,ports,timeoutMs,masterSig){
+  for(let i=0;i<ports.length;i++){
+    if(masterSig&&masterSig.aborted)return {ip:ip,state:'cancelado',port:0,ms:0};
+    const port=ports[i];
+    const ac=new AbortController();
+    const onAbort=()=>{try{ac.abort();}catch(e){}};
+    if(masterSig)masterSig.addEventListener('abort',onAbort,{once:true});
+    const t0=performance.now();
+    const tm=setTimeout(()=>ac.abort(),timeoutMs);
+    try{
+      await fetch('http://'+ip+':'+port+'/',{mode:'no-cors',cache:'no-store',signal:ac.signal});
+      clearTimeout(tm);
+      if(masterSig)masterSig.removeEventListener('abort',onAbort);
+      return {ip:ip,state:'respondeu',port:port,ms:Math.round(performance.now()-t0)};
+    }catch(e){
+      clearTimeout(tm);
+      if(masterSig)masterSig.removeEventListener('abort',onAbort);
+      const dt=Math.round(performance.now()-t0);
+      if(!ac.signal.aborted&&dt<Math.max(120,Math.floor(timeoutMs*0.45))){
+        return {ip:ip,state:'recusada',port:port,ms:dt};
+      }
+    }
+  }
+  return {ip:ip,state:'sem-resposta',port:0,ms:timeoutMs};
+}
+async function runBrowserLayerCScan(){
+  if(netScanning){toast('J\u00e1 existe uma varredura em andamento');return}
+  const subs=($('netSubnets')?$('netSubnets').value:'').split(/[,;\s]+/).map(s=>s.trim()).filter(Boolean);
+  const first=subs[0]||(netAutoSubnets()[0]||'192.168.0.0/24');
+  const exp=netExpandCidrIps(first);
+  if(!exp.ok){gMsg('netScanProg',exp.error,true);toast(exp.error);return}
+  const isHttps=location.protocol==='https:';
+  const warnMsg=(isHttps?'Aviso: em p\u00e1gina HTTPS o navegador pode bloquear sondagens HTTP (mixed content / Local Network Access). ':'')
+    +'Sondagem Camada C (somente navegador) em '+exp.cidr+' ('+exp.ips.length+' IPs). O navegador n\u00e3o l\u00ea ARP nem ICMP; "Sem resposta" n\u00e3o prova que o host esteja offline. Prosseguir?';
+  if(!await qConfirm(warnMsg,'Sondagem pelo navegador (Camada C)',false))return;
+  netScanning=true;netStop=false;netBrowserAbort=new AbortController();
+  syncScannerUi();
+  if($('netStopBtn'))$('netStopBtn').disabled=false;
+  const ports=[80,8080];
+  const conc=32;
+  const timeoutMs=850;
+  let done=0,alive=0,refused=0,idx=0;
+  const scope=netIsRemote()?'client':'esp32';
+  const targetList=scope==='client'?(netData.client_devices=netData.client_devices||[]):(netData.devices=netData.devices||[]);
+  const byIp=new Map(targetList.map(d=>[d.ip,d]));
+  const prevByKey=new Map(targetList.map(d=>[netDevKey(d),Object.assign({},d)]));
+  const scanStartIso=netNowIso();
+  const worker=async()=>{
+    while(idx<exp.ips.length&&!netStop){
+      const ip=exp.ips[idx++];
+      const res=await netProbeHostBrowser(ip,ports,timeoutMs,netBrowserAbort.signal);
+      done++;
+      if(res.state==='respondeu'||res.state==='recusada'){
+        if(res.state==='respondeu')alive++;else refused++;
+        const m=netMergeFound(byIp,{
+          ip:ip,hostname:ip,online:true,subnet:exp.cidr,
+          type:res.port===80||res.port===8080?'server':'device',
+          open_ports:res.state==='respondeu'?[{port:res.port,proto:'TCP',service:'HTTP'}]:[],
+          probe_state:res.state,probe_ms:res.ms
+        },'browser-layer-c',prevByKey);
+        if(m)m.network_scope=scope;
+      }
+      if(done%16===0||done===exp.ips.length){
+        gMsg('netScanProg','Camada C ('+exp.cidr+'): '+done+'/'+exp.ips.length+' IPs \u2014 '+alive+' respondeu, '+refused+' recusou/ind\u00edcio'+(netStop?' (parando...)':''),true);
+      }
+    }
+  };
+  try{
+    const pool=[];
+    for(let w=0;w<Math.min(conc,exp.ips.length);w++)pool.push(worker());
+    await Promise.all(pool);
+    const mergedList=Array.from(byIp.values());
+    if(scope==='client'){netData.client_devices=mergedList;netData.client_last_scan_at=scanStartIso;}
+    else{netData.devices=mergedList;netData.last_scan_at=scanStartIso;}
+    netNormalize();renderNetwork();renderNetIntel();
+    gMsg('netScanProg',(netStop?'Varredura Camada C cancelada':'Varredura Camada C conclu\u00edda')+' em '+exp.cidr+': '+done+' IPs testados, '+alive+' respondeu HTTP, '+refused+' recusada/ind\u00edcio, '+(done-alive-refused)+' sem resposta.',true);
+    saveNetworkDrive();
+  }catch(e){
+    gMsg('netScanProg','Falha na Camada C: '+e,true);
+  }finally{
+    netScanning=false;netStop=false;netBrowserAbort=null;
+    syncScannerUi();
+    if($('netStopBtn'))$('netStopBtn').disabled=true;
+  }
 }
 async function runDlnaOnly(){
   if(netScanning){toast('Aguarde a varredura atual');return}
@@ -4165,6 +4305,96 @@ async function inspectDevice(ip){
   busy=false;$('btn').disabled=false;loadStatus();
 }
 let lastWifiDiag=null,lastWifiDiagSource='',clientWifiDiag=null,clientWifiAt=0;
+let lastWifiRoaming=null,wifiRoamFilter='ALL';
+function roamCapBadge(v){
+  const s=String(v||'INDETERMINADO').toUpperCase();
+  if(s==='ANUNCIADO')return '<span class="ni-badge on">Anunciado</span>';
+  if(s==='NAO_ANUNCIADO')return '<span class="ni-badge off">N\u00e3o anunciado</span>';
+  return '<span class="ni-badge" style="opacity:.75">Indeterminado</span>';
+}
+function renderWifiRoaming(data){
+  const box=$('wifiRoamBody');if(!box)return;
+  if(!data||!data.ok){
+    box.innerHTML='<p class="hint">Falha ao consultar Fast Roaming: '+esc((data&&data.error)||'sem dados')+'</p>';
+    return;
+  }
+  const aps=Array.isArray(data.aps)?data.aps:[];
+  const sum=data.summary||{};
+  const grps=Array.isArray(data.ssid_groups)?data.ssid_groups:[];
+  const f=wifiRoamFilter||'ALL';
+  const filt=aps.filter(a=>f==='ALL'||String(a.wifi_roaming_status||'')===f);
+  let h='<div class="ni-grid" style="margin:6px 0">'
+    +'<div class="ni-stat"><b>'+(sum.total_aps||0)+'</b><span>APs (2,4 GHz)</span></div>'
+    +'<div class="ni-stat"><b>'+(sum.completo||0)+'</b><span>Completo (r+k+v)</span></div>'
+    +'<div class="ni-stat"><b>'+(sum.parcial||0)+'</b><span>Parcial</span></div>'
+    +'<div class="ni-stat"><b>'+(sum.nao_anunciado||0)+'</b><span>N\u00e3o anunciado</span></div>'
+    +'<div class="ni-stat"><b>'+(sum.indeterminado||0)+'</b><span>Indeterminado</span></div>'
+    +'</div>';
+  h+='<div class="btnrow" style="margin:6px 0;flex-wrap:wrap">';
+  [['ALL','Todos'],['COMPLETO','Completo'],['PARCIAL','Parcial'],['NAO_ANUNCIADO','N\u00e3o anunciado'],['INDETERMINADO','Indeterminado']].forEach(pair=>{
+    h+='<button class="act '+(f===pair[0]?'':'ghost')+'" type="button" style="padding:4px 10px;font-size:12px" onclick="wifiRoamFilter=\''+pair[0]+'\';renderWifiRoaming(lastWifiRoaming)">'+pair[1]+'</button>';
+  });
+  h+='</div>';
+  const diffs=grps.filter(g=>g.inconsistent);
+  if(diffs.length){
+    h+='<div class="pcard" style="border-color:var(--warn,#eab308)"><b>Diverg\u00eancia entre APs do mesmo SSID</b><span>'
+      +diffs.map(g=>esc(g.ssid)+' ('+g.bssid_count+' BSSIDs com capacidades r/k/v ou MDID diferentes)').join('; ')
+      +'</span></div>';
+  }
+  if(!filt.length){
+    h+='<p class="hint">'+(aps.length?'Nenhum AP corresponde ao filtro selecionado.':'Nenhum Beacon/Probe Response capturado ainda. Clique em Analisar Roaming.')+'</p>';
+  }else{
+    h+='<div class="ni-tbl"><table><thead><tr><th>SSID</th><th>BSSID</th><th>Canal / Banda</th><th>RSSI</th><th>802.11r</th><th>802.11k</th><th>802.11v</th><th>Status</th><th>MDID</th><th>M\u00e9todo / Conf.</th></tr></thead><tbody>';
+    filt.forEach(a=>{
+      h+='<tr>'
+        +'<td><b>'+esc(a.wifi_ssid||'<oculto>')+'</b></td>'
+        +'<td style="font-family:monospace;font-size:11px">'+esc(a.wifi_bssid||'-')+'</td>'
+        +'<td>Ch '+esc(String(a.wifi_channel||'-'))+' ('+esc(String(a.wifi_frequency||'-'))+' MHz)</td>'
+        +'<td>'+esc(String(a.rssi))+' dBm</td>'
+        +'<td>'+roamCapBadge(a.wifi_80211r)+'</td>'
+        +'<td>'+roamCapBadge(a.wifi_80211k)+(a.neighbor_report?' <small>(NR)</small>':'')+'</td>'
+        +'<td>'+roamCapBadge(a.wifi_80211v)+'</td>'
+        +'<td><b>'+esc(a.wifi_roaming_status||'-')+'</b></td>'
+        +'<td style="font-family:monospace;font-size:11px">'+esc(a.wifi_mobility_domain||'-')+'</td>'
+        +'<td>'+esc(a.wifi_detection_method||'-')+' ('+esc(a.wifi_detection_confidence||'-')+')</td>'
+        +'</tr>';
+    });
+    h+='</tbody></table></div>';
+  }
+  h+='<p class="hint" style="margin-top:6px">\u00daltima varredura: modo <b>'+esc(data.mode||'-')+'</b> \u00b7 '+esc(String(data.scan_ms||0))+' ms \u00b7 '+esc(String(data.frames_captured||0))+' quadros \u00b7 UDP porta '+esc(String(data.udp_port||4210))+'. '+esc(data.limitations||'')+'</p>';
+  box.innerHTML=h;
+}
+async function loadWifiRoamingResults(){
+  try{
+    const r=await qFetch('/api/wifi/roaming/results',{cache:'no-store'});
+    const j=await safeJson(r);
+    lastWifiRoaming=j;
+    renderWifiRoaming(j);
+  }catch(e){
+    const box=$('wifiRoamBody');
+    if(box)box.innerHTML='<p class="hint">Falha ao carregar resultados de roaming: '+esc(String(e))+'</p>';
+  }
+}
+async function runWifiRoamingScan(){
+  const mode=($('wifiRoamMode')?$('wifiRoamMode').value:'compat')||'compat';
+  if(mode==='full'){
+    if(!await qConfirm('O Modo Completo percorre os canais 1 a 11 em 2,4 GHz (~2,7 s) e pode causar uma breve oscila\u00e7\u00e3o na conex\u00e3o Wi-Fi do ESP32.\n\nDeseja prosseguir?','An\u00e1lise completa 2,4 GHz',false))return;
+  }
+  const btn=$('wifiRoamBtn'),box=$('wifiRoamBody');
+  if(btn)btn.disabled=true;
+  if(box)box.innerHTML='<p class="hint"><span class="spin"></span>Capturando Beacons/Probe Responses passivamente ('+(mode==='full'?'canais 1-11':'canal atual')+')...</p>';
+  try{
+    const r=await qFetch('/api/wifi/roaming/scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:mode,duration_ms:2500})});
+    const j=await safeJson(r);
+    lastWifiRoaming=j;
+    renderWifiRoaming(j);
+    if(j&&j.ok)toast('Roaming analisado: '+((j.summary&&j.summary.total_aps)||0)+' AP(s) em 2,4 GHz');
+  }catch(e){
+    if(box)box.innerHTML='<p class="hint">Falha na varredura de roaming: '+esc(String(e))+'</p>';
+  }finally{
+    if(btn)btn.disabled=false;
+  }
+}
 async function openWifiDiag(){
   openPanel('pWifiDiag');
   await loadNetContext(true);
@@ -4954,7 +5184,35 @@ function niApplyAudit(ip,dev,info,scope){
   return merged;
 }
 function niFindDev(ip){return netActiveDevices().find(d=>d.ip===ip)||null}
-function niStatusBadge(d){return d&&d.online?'<span class="ni-badge on">online</span>':'<span class="ni-badge off">offline</span>'}
+function niStatusBadge(d){return d&&d.online?'<span class="ni-badge on">Respondeu</span>':'<span class="ni-badge off">Sem resposta</span>'}
+let niDevSort='ip';
+function niIpNum(ip){
+  const p=String(ip||'').split('.');
+  if(p.length!==4)return 0;
+  return (((+p[0]||0)<<24)|((+p[1]||0)<<16)|((+p[2]||0)<<8)|(+p[3]||0))>>>0;
+}
+function exportNetworkCsv(){
+  const devs=netActiveDevices();
+  if(!devs.length){toast('Nenhum dispositivo na rede para exportar');return false;}
+  const hdr=['Estado','IP','MAC','Hostname','Fabricante','SO','Tipo','Classificacao','Confianca_%','Portas_TCP','Origem','Escopo','Primeira_vez','Ultima_vez'];
+  const rows=devs.map(d=>{
+    const cls=d.classification||{};
+    const ports=(d.open_ports||[]).map(p=>typeof p==='object'?p.port:p).filter(Boolean).join(',');
+    return [
+      d.online?'Respondeu':'Sem resposta',
+      d.ip||'',d.mac||'',d.hostname||'',d.manufacturer||d.vendor||'',
+      d.operating_system||d.os_guess||'',d.device_type||d.type||'',
+      cls.label||'',cls.confidence!=null?String(cls.confidence):'',
+      ports,d.source||'',d.network_scope||netCurrentScope(),
+      d.first_seen||'',d.last_seen||''
+    ];
+  });
+  const csv='\uFEFF'+[hdr].concat(rows).map(r=>r.map(c=>'"'+String(c==null?'':c).replace(/"/g,'""')+'"').join(';')).join('\r\n')+'\r\n';
+  const stamp=new Date().toISOString().replace(/[-:T]/g,'').slice(0,14);
+  downloadBlob('inventario_rede_'+stamp+'.csv',csv,'text/csv;charset=utf-8');
+  toast('CSV exportado ('+devs.length+' dispositivo(s))');
+  return true;
+}
 function niBars(items){
   const max=Math.max(1,...items.map(x=>x.value));
   return '<div style="display:flex;flex-direction:column;gap:5px;margin:8px 0">'+items.map(x=>'<div style="display:flex;align-items:center;gap:8px;font-size:11.5px"><span style="flex:0 0 130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(x.label)+'</span><span style="flex:1;height:9px;background:var(--bg);border:1px solid var(--line);border-radius:999px;overflow:hidden"><i style="display:block;height:100%;width:'+Math.round((x.value/max)*100)+'%;background:'+(x.color||'var(--ac)')+'"></i></span><b style="flex:0 0 34px;text-align:right">'+esc(String(x.value))+'</b></div>').join('')+'</div>';
@@ -5140,8 +5398,8 @@ function renderNetIntel(){
     const noAgent=devs.filter(d=>!d.agent_installed).length;
     h+='<div class="ni-grid">';
     h+='<div class="ni-stat"><b>'+devs.length+'</b><span>Total de dispositivos</span></div>';
-    h+='<div class="ni-stat"><b>'+online+'</b><span>Dispon\u00edveis</span></div>';
-    h+='<div class="ni-stat"><b>'+offline+'</b><span>Indispon\u00edveis</span></div>';
+    h+='<div class="ni-stat"><b>'+online+'</b><span>Responderam</span></div>';
+    h+='<div class="ni-stat"><b>'+offline+'</b><span>Sem resposta</span></div>';
     h+='<div class="ni-stat"><b>'+unknown+'</b><span>Desconhecidos</span></div>';
     h+='<div class="ni-stat"><b>'+invComplete+'</b><span>Invent\u00e1rio completo</span></div>';
     h+='<div class="ni-stat"><b>'+noAgent+'</b><span>Sem agente</span></div>';
@@ -5156,7 +5414,13 @@ function renderNetIntel(){
   } else if(niTabName==='devices'){
     const q=String(niDevFilter||'').toLowerCase();
     const filt=devs.filter(d=>!q||[d.ip,d.mac,d.hostname,d.manufacturer,d.vendor,d.operating_system,d.os_guess,d.device_type,d.type,(d.classification&&d.classification.label)||''].join(' ').toLowerCase().indexOf(q)>=0);
-    h+='<div class="lib-bar"><input class="fi" style="max-width:240px" id="niDevFilter" placeholder="Pesquisar IP, MAC, hostname, SO..." value="'+esc(niDevFilter||'')+'" onchange="niDevFilter=this.value;renderNetIntel()"><span class="lib-sp"></span><span class="hint" style="margin:0">'+filt.length+' de '+devs.length+'</span></div>';
+    filt.sort((a,b)=>{
+      if(niDevSort==='name')return String(a.hostname||a.ip||'').localeCompare(String(b.hostname||b.ip||''));
+      if(niDevSort==='type')return String((a.classification&&a.classification.label)||a.type||'').localeCompare(String((b.classification&&b.classification.label)||b.type||''));
+      if(niDevSort==='state')return (b.online?1:0)-(a.online?1:0)||niIpNum(a.ip)-niIpNum(b.ip);
+      return niIpNum(a.ip)-niIpNum(b.ip);
+    });
+    h+='<div class="lib-bar"><input class="fi" style="max-width:220px" id="niDevFilter" placeholder="Pesquisar IP, MAC, hostname, SO..." value="'+esc(niDevFilter||'')+'" oninput="niDevFilter=this.value;renderNetIntel()"><select class="fi" style="max-width:150px" onchange="niDevSort=this.value;renderNetIntel()"><option value="ip"'+(niDevSort==='ip'?' selected':'')+'>Ordenar: IP</option><option value="name"'+(niDevSort==='name'?' selected':'')+'>Ordenar: Nome</option><option value="type"'+(niDevSort==='type'?' selected':'')+'>Ordenar: Tipo</option><option value="state"'+(niDevSort==='state'?' selected':'')+'>Ordenar: Estado</option></select><button class="act ghost" type="button" onclick="exportNetworkCsv()">&#11015; CSV</button><span class="lib-sp"></span><span class="hint" style="margin:0">'+filt.length+' de '+devs.length+'</span></div>';
     h+='<div class="ni-tbl"><table><thead><tr><th>Estado</th><th>IP</th><th>MAC</th><th>Hostname</th><th>Fabricante</th><th>SO</th><th>Tipo / Classifica\u00e7\u00e3o</th><th>\u00daltima identifica\u00e7\u00e3o</th></tr></thead><tbody>';
     filt.forEach(d=>{
       const cls=d.classification||{label:d.device_type||d.type||'Desconhecido',confidence:0};

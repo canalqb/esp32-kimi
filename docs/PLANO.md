@@ -1,7 +1,7 @@
 # PLANO DE IMPLEMENTAÇÃO — INTELIGÊNCIA CANALQB (ESP32)
 
 - **Endereço ao vivo:** `https://esp32.canalqb.com.br/` (LAN: `https://192.168.0.15/`)
-- **Firmware em produção:** `0.8.14` (ESP32-S3, gravado via COM3 e verificado ao vivo em 22/12/2026; Flash **77,2%** com gzip, `heap` ~102 KB)
+- **Firmware em produção:** `0.8.15` (ESP32-S3, gravado via COM3 e verificado ao vivo em 22/12/2026; Flash **78,1%** com gzip, `heap` ~98 KB)
 - **Fontes consolidadas:** `leitura/Reorganizeioplano.txt`, `leitura/projeto-unificado-canalqb.txt`, `leitura/solucao-anexos-agente-v2.txt` e auditoria direta do código-fonte em 22/12/2026.
 
 ## Como ler

@@ -20,6 +20,7 @@
 #include "backend_config.h"
 #include "net_scanner.h"
 #include "wifi_diag.h"
+#include "wifi_roaming.h"
 
 // ---------------------------------------------------------------------------
 // Inteligencia CanalQb - Firmware ESP32-S3
@@ -1291,21 +1292,44 @@ esp_err_t httpsChatHandler(httpd_req_t* req) {
   return httpd_resp_sendstr(req, out.c_str());
 }
 
+static uint32_t netScanWinStart = 0;
+static int netScanWinCount = 0;
+static uint32_t netScanLastMs = 0;
+
 esp_err_t httpsNetDiscoverHandler(httpd_req_t* req) {
   static char nbuf[512];
   if (!readHttpsBody(req, nbuf, sizeof(nbuf))) {
-    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo inválido\"}");
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo inv\u00e1lido\"}");
   }
   JsonDocument doc;
   if (deserializeJson(doc, nbuf)) {
-    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"JSON inválido\"}");
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"JSON inv\u00e1lido\"}");
   }
   if (!(doc["consent"] | false)) {
-    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"permissão explícita do usuário obrigatória\"}");
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"permiss\u00e3o expl\u00edcita do usu\u00e1rio obrigat\u00f3ria\"}");
   }
+  // Rate limit de varredura (S7): protege ESP32 contra flood de requisicoes
+  uint32_t nowMs = millis();
+  if (netScanWinStart == 0 || (nowMs - netScanWinStart) >= 60000UL) {
+    netScanWinStart = nowMs;
+    netScanWinCount = 0;
+  }
+  if ((nowMs - netScanLastMs) < 100 || netScanWinCount >= 90) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"limite de taxa de varredura excedido; aguarde alguns segundos\"}");
+  }
+  netScanLastMs = nowMs;
+  netScanWinCount++;
+
   int st = doc["start"] | 1;
   int en = doc["end"] | 24;
   String sub = doc["subnet"] | ""; sub.trim();
+  if (st == 1) {
+    char cip[64] = {0};
+    if (httpd_req_get_hdr_value_str(req, "Cf-Connecting-IP", cip, sizeof(cip)) != ESP_OK) {
+      httpd_req_get_hdr_value_str(req, "X-Real-Ip", cip, sizeof(cip));
+    }
+    queueLog("info", String("net_scan subnet=") + (sub.length() ? sub : String("local")) + " by=" + (cip[0] ? String(cip) : String("lan")));
+  }
   return sendHttpsJson(req, netDiscoverChunkJson(st, en, sub));
 }
 
@@ -1350,6 +1374,26 @@ esp_err_t httpsWifiDiagHandler(httpd_req_t* req) {
     if (httpd_query_key_value(q, "refresh", v, sizeof(v)) == ESP_OK && String(v) == "0") force = false;
   }
   return sendHttpsJson(req, wifiDiagJson(force));
+}
+
+esp_err_t httpsWifiRoamingScanHandler(httpd_req_t* req) {
+  static char rbuf[256];
+  bool fullMode = false;
+  uint32_t dur = 2500;
+  if (req->content_len > 0 && readHttpsBody(req, rbuf, sizeof(rbuf))) {
+    JsonDocument doc;
+    if (!deserializeJson(doc, rbuf)) {
+      String mode = doc["mode"] | "compat";
+      fullMode = (mode == "full");
+      dur = doc["duration_ms"] | 2500;
+    }
+  }
+  queueLog("info", String("wifi_roaming_scan mode=") + (fullMode ? "full" : "compat"));
+  return sendHttpsJson(req, wifiRoamingRunScan(fullMode, dur));
+}
+
+esp_err_t httpsWifiRoamingResultsHandler(httpd_req_t* req) {
+  return sendHttpsJson(req, wifiRoamingResultsJson());
 }
 
 // ---------------------------------------------------------------------------
@@ -1941,6 +1985,10 @@ void startStationWeb() {
     httpd_register_uri_handler(httpsServer, &ninsp);
     httpd_uri_t wdiag = {}; wdiag.uri = "/api/wifi/diag"; wdiag.method = HTTP_GET; wdiag.handler = httpsWifiDiagHandler;
     httpd_register_uri_handler(httpsServer, &wdiag);
+    httpd_uri_t wroam = {}; wroam.uri = "/api/wifi/roaming/scan"; wroam.method = HTTP_POST; wroam.handler = httpsWifiRoamingScanHandler;
+    httpd_register_uri_handler(httpsServer, &wroam);
+    httpd_uri_t wroamres = {}; wroamres.uri = "/api/wifi/roaming/results"; wroamres.method = HTTP_GET; wroamres.handler = httpsWifiRoamingResultsHandler;
+    httpd_register_uri_handler(httpsServer, &wroamres);
     httpd_uri_t nctx = {}; nctx.uri = "/api/net/context"; nctx.method = HTTP_GET; nctx.handler = httpsNetContextHandler;
     httpd_register_uri_handler(httpsServer, &nctx);
     httpd_uri_t ota = {}; ota.uri = "/api/ota"; ota.method = HTTP_POST; ota.handler = httpsOtaHandler;
@@ -2155,6 +2203,10 @@ void loop() {
     queueLog("warn", "sem rede por 60s; portal reaberto");
     startPortal();
     return;
+  }
+
+  if (now == WL_CONNECTED) {
+    wifiRoamingPollUdp();
   }
 
   if (now == WL_CONNECTED && millis() - lastHeartbeat > 300000) {

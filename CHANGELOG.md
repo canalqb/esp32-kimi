@@ -2,6 +2,12 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.15] — 2026-12-22
+### Adicionado
+- **Migração `0009_network_intelligence.sql` aplicada no Supabase (P9):** criadas as 6 tabelas `esp32.net_*` (`net_devices`, `net_device_inventory`, `net_device_metrics`, `net_device_events`, `net_device_agents`, `net_integrations`) com RLS restrito a `service_role`.
+- **Wi-Fi Fast Roaming passivo 802.11r/k/v (`W1–W8`):** novo módulo `firmware/src/wifi_roaming.h` com captura promíscua passiva de Beacons/Probe Responses via fila FreeRTOS (MDIE ID 54, FTIE ID 55, RM Enabled Capabilities ID 70 + Neighbor Report, Extended Capabilities ID 127 bit 19), enum tri-estado (`ANUNCIADO`/`NAO_ANUNCIADO`/`INDETERMINADO`), agrupamento por SSID com alerta de divergência, Modo Compatibilidade (canal atual, sem queda) e Modo Completo (canais 1–11 em 2,4 GHz), rotas `POST /api/wifi/roaming/scan` e `GET /api/wifi/roaming/results`, painel dedicado em `#pWifiDiag` e comando UDP porta `4210` (`WIFI_ROAMING_SCAN`).
+- **Scanner do visitante (`S2` / `S4` / `S6` / `S7`):** validação estrita de CIDR RFC1918 até `/22` com bloqueio explícito de `127/8`, `169.254/16` e IPs públicos em `net_scanner.h`; rate limit e log de auditoria em `httpsNetDiscoverHandler`; sondagem Camada C no navegador (`runBrowserLayerCScan`, pool 32 conexões, timeout 850 ms, `AbortController`/Parar); ordenação, filtro em tempo real, exportação CSV (`exportNetworkCsv`) e rótulo honesto `"Sem resposta"` em `#pNetIntel`.
+
 ## [0.8.14] — 2026-12-22
 ### Adicionado
 - **Compressão gzip da interface embarcada (`build_web.py` + `main.cpp`):** `AGENT_HTML_GZ` e `SETUP_HTML_GZ` gerados em `gzip -9` determinístico (`mtime=0`) e servidos com `Content-Encoding: gzip` + `Vary: Accept-Encoding`, reduzindo drasticamente o consumo de Flash no ESP32-S3 e acelerando o carregamento web.

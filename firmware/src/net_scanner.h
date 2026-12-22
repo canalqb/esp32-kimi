@@ -9,27 +9,74 @@
 #include <lwip/tcpip.h>
 #include <mbedtls/base64.h>
 
-// Valida que o IP pertence a rede privada local (RFC1918), impedindo varredura externa.
+// Valida que o IP pertence a rede privada local (RFC1918), impedindo varredura externa,
+// loopback (127/8), link-local (169.254/16) ou multicast/broadcast.
 inline bool netIsPrivateIp(const IPAddress& ip) {
+  if (ip[0] == 127 || ip[0] == 0 || ip[0] >= 224) return false;
+  if (ip[0] == 169 && ip[1] == 254) return false;
   if (ip[0] == 10) return true;
   if (ip[0] == 192 && ip[1] == 168) return true;
   if (ip[0] == 172 && ip[1] >= 16 && ip[1] <= 31) return true;
   return false;
 }
 
-inline bool netParseSubnetPrefix(const String& s, uint8_t& b0, uint8_t& b1, uint8_t& b2) {
-  int d1 = s.indexOf('.');
-  int d2 = s.indexOf('.', d1 + 1);
-  if (d1 <= 0 || d2 <= d1 + 1) return false;
-  int d3 = s.indexOf('.', d2 + 1);
-  int v0 = s.substring(0, d1).toInt();
-  int v1 = s.substring(d1 + 1, d2).toInt();
-  int v2 = (d3 > d2) ? s.substring(d2 + 1, d3).toInt() : s.substring(d2 + 1).toInt();
-  if (v0 < 0 || v0 > 255 || v1 < 0 || v1 > 255 || v2 < 0 || v2 > 255) return false;
+// Valida sub-rede ou CIDR (S2): aceita "a.b.c" (/24) ou "a.b.c.d/prefix" com
+// prefixo entre /22 e /30 (max 1022 hosts), estritamente RFC1918, sem 127/8.
+inline bool netValidateCidr(const String& raw, uint8_t& b0, uint8_t& b1, uint8_t& b2, int& prefixOut, String& errOut) {
+  String s = raw;
+  s.trim();
+  prefixOut = 24;
+  int slash = s.indexOf('/');
+  String ipPart = s;
+  if (slash >= 0) {
+    ipPart = s.substring(0, slash);
+    String pStr = s.substring(slash + 1);
+    pStr.trim();
+    if (!pStr.length()) { errOut = "CIDR invalido: prefixo ausente"; return false; }
+    for (size_t i = 0; i < pStr.length(); i++) {
+      if (pStr[i] < '0' || pStr[i] > '9') { errOut = "CIDR invalido: prefixo nao numerico"; return false; }
+    }
+    prefixOut = pStr.toInt();
+    if (prefixOut < 22 || prefixOut > 30) {
+      errOut = "CIDR rejeitado: prefixo deve estar entre /22 e /30 (maximo /22)";
+      return false;
+    }
+  }
+  int d1 = ipPart.indexOf('.');
+  int d2 = ipPart.indexOf('.', d1 + 1);
+  if (d1 <= 0 || d2 <= d1 + 1) { errOut = "sub-rede invalida (use ex.: 192.168.0 ou 192.168.0.0/24)"; return false; }
+  int d3 = ipPart.indexOf('.', d2 + 1);
+  int v0 = ipPart.substring(0, d1).toInt();
+  int v1 = ipPart.substring(d1 + 1, d2).toInt();
+  int v2 = (d3 > d2) ? ipPart.substring(d2 + 1, d3).toInt() : ipPart.substring(d2 + 1).toInt();
+  int v3 = (d3 > d2) ? ipPart.substring(d3 + 1).toInt() : 0;
+  if (v0 < 0 || v0 > 255 || v1 < 0 || v1 > 255 || v2 < 0 || v2 > 255 || v3 < 0 || v3 > 255) {
+    errOut = "octeto IP fora da faixa 0..255";
+    return false;
+  }
+  if (v0 == 127) { errOut = "faixa loopback 127.0.0.0/8 bloqueada"; return false; }
+  if (v0 == 169 && v1 == 254) { errOut = "faixa link-local 169.254.0.0/16 bloqueada"; return false; }
   IPAddress test((uint8_t)v0, (uint8_t)v1, (uint8_t)v2, 1);
-  if (!netIsPrivateIp(test)) return false;
+  if (!netIsPrivateIp(test)) {
+    errOut = "IP publico ou reservado rejeitado (apenas RFC1918: 10/8, 172.16/12, 192.168/16)";
+    return false;
+  }
+  // Garante que o fim do bloco /22 ou /23 tambem permanece em RFC1918
+  int span24 = (prefixOut < 24) ? (1 << (24 - prefixOut)) : 1;
+  uint8_t base2 = (uint8_t)(v2 & ~(span24 - 1));
+  IPAddress endTest((uint8_t)v0, (uint8_t)v1, (uint8_t)(base2 + span24 - 1), 254);
+  if (!netIsPrivateIp(endTest)) {
+    errOut = "bloco CIDR excede limite da rede privada RFC1918";
+    return false;
+  }
   b0 = (uint8_t)v0; b1 = (uint8_t)v1; b2 = (uint8_t)v2;
   return true;
+}
+
+inline bool netParseSubnetPrefix(const String& s, uint8_t& b0, uint8_t& b1, uint8_t& b2) {
+  int pfx = 24;
+  String err;
+  return netValidateCidr(s, b0, b1, b2, pfx, err);
 }
 
 inline String netCleanAscii(const String& in, size_t maxLen = 140) {
@@ -650,8 +697,15 @@ inline String netDiscoverChunkJson(int startHost, int endHost, const String& sub
 
   if (subnetReq.length()) {
     uint8_t rb0, rb1, rb2;
-    if (!netParseSubnetPrefix(subnetReq, rb0, rb1, rb2)) {
-      return "{\"ok\":false,\"error\":\"sub-rede inválida (use faixa privada RFC1918, ex.: 192.168.1)\"}";
+    int pfx = 24;
+    String cidrErr;
+    if (!netValidateCidr(subnetReq, rb0, rb1, rb2, pfx, cidrErr)) {
+      JsonDocument ed;
+      ed["ok"] = false;
+      ed["error"] = cidrErr.length() ? cidrErr : String("sub-rede invalida (use RFC1918, max /22)");
+      String es;
+      serializeJson(ed, es);
+      return es;
     }
     b0 = rb0; b1 = rb1; b2 = rb2;
     isLocalSubnet = (b0 == myIp[0] && b1 == myIp[1] && b2 == myIp[2]);
