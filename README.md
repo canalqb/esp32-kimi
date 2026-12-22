@@ -51,3 +51,12 @@ platformio run -d firmware -t upload   # porta COM3
 - Nenhum token de provedor no firmware: apenas URL das funcoes, `anon key` publica e a CA do Supabase.
 - Arquivos `leitura/secrets.local.txt`, `leitura/dados_faltantes.txt`, `firmware/certs/` e `firmware/src/certs.h` sao ignorados pelo Git.
 - Detalhes em [docs/SECURITY.md](docs/SECURITY.md).
+
+## Seguranca e releases
+
+- Politica, auditoria e pendencias: [docs/SECURITY.md](docs/SECURITY.md).
+- Verificacao automatica de segredos: `python ferramentas/security-check.py` (tambem roda no GitHub Actions em `.github/workflows/security-check.yml`).
+- Releases de firmware (binarios, SHA-256, manifesto e notas): [releases/README.md](releases/README.md) e [docs/RELEASES.md](docs/RELEASES.md).
+- Release atual: [v0.8.11](releases/v0.8.11/RELEASE_NOTES.md).
+- Portais/credenciais do admin: [docs/PORTAL_CREDENTIALS.md](docs/PORTAL_CREDENTIALS.md).
+- Knowledge Agent local: [docs/KNOWLEDGE_AGENT.md](docs/KNOWLEDGE_AGENT.md).

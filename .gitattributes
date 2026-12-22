@@ -1,0 +1,24 @@
+# Mantem os arquivos de texto com o estilo de cada plataforma (nao normaliza
+# PROJETO.md/agent.html existentes) e marca binarios para o Git nao tentar diff.
+*.bin binary
+*.ico binary
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.zip binary
+*.gz binary
+*.7z binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.eot binary
+*.sh text eol=lf
+*.py text eol=lf
+*.ts text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+PROJETO.md text eol=crlf

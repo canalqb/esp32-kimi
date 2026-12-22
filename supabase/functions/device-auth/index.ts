@@ -1,8 +1,27 @@
 // device-auth: registra/atualiza o dispositivo e emite um token de sessao.
-// POST { device_uid, mac?, firmware_version?, hardware_info? }
+// POST { device_uid, mac?, firmware_version?, hardware_info?, enroll_code? }
+//
+// Endurecimento:
+// - Dispositivo ja cadastrado: exige o mesmo MAC salvo no banco (impede que
+//   apenas o device_uid publico seja usado para reivindicar o dispositivo).
+// - Novo dispositivo: exige DEVICE_ENROLL_CODE (secret do backend). Sem ele,
+//   o registro de novos dispositivos fica fechado por padrao.
 import { cors, db, json, log, randomToken, sha256Hex } from '../_shared/util.ts';
 
 const SESSION_DAYS = 30;
+
+function normMac(raw: unknown): string {
+  return String(raw || '').toLowerCase().replace(/[^0-9a-f]/g, '');
+}
+
+function safeEqual(a: string, b: string): boolean {
+  const aa = new TextEncoder().encode(a);
+  const bb = new TextEncoder().encode(b);
+  if (aa.length !== bb.length) return false;
+  let diff = 0;
+  for (let i = 0; i < aa.length; i++) diff |= aa[i] ^ bb[i];
+  return diff === 0;
+}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
@@ -18,10 +37,43 @@ Deno.serve(async (req) => {
   const uid = String(body.device_uid || '').trim().toLowerCase();
   if (!uid || uid.length < 6 || uid.length > 64) return json({ ok: false, error: 'device_uid invalido' }, 400);
 
+  const rawMac = body.mac ? String(body.mac) : '';
+  const mac = normMac(rawMac);
+  if (rawMac && mac.length !== 12) return json({ ok: false, error: 'mac invalido' }, 400);
+  const enrollCode = String(body.enroll_code || '').trim();
+  const expectedCode = Deno.env.get('DEVICE_ENROLL_CODE') || '';
+
+  const { data: existing } = await db
+    .from('devices')
+    .select('id, mac')
+    .eq('device_uid', uid)
+    .maybeSingle();
+
+  if (existing) {
+    const storedMac = normMac(existing.mac);
+    if (storedMac) {
+      if (storedMac !== mac) {
+        return json({ ok: false, error: 'dispositivo ja registrado com outro MAC' }, 403);
+      }
+    } else {
+      // Dispositivo legado sem MAC salvo: exige o codigo de provisionamento para vincular.
+      if (!expectedCode || !safeEqual(enrollCode, expectedCode)) {
+        return json({ ok: false, error: 'codigo de provisionamento obrigatorio para vincular MAC' }, 403);
+      }
+    }
+  } else {
+    if (!expectedCode) {
+      return json({ ok: false, error: 'registro de novo dispositivo desabilitado (configure DEVICE_ENROLL_CODE no servidor)' }, 403);
+    }
+    if (!safeEqual(enrollCode, expectedCode)) {
+      return json({ ok: false, error: 'codigo de provisionamento invalido' }, 403);
+    }
+  }
+
   const now = new Date().toISOString();
   const deviceRow = {
     device_uid: uid,
-    mac: body.mac ? String(body.mac).toLowerCase() : null,
+    mac: mac || null,
     model: body.model ? String(body.model) : 'ESP32-S3',
     firmware_version: body.firmware_version ? String(body.firmware_version) : null,
     hardware_info: body.hardware_info ?? {},

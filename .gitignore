@@ -23,6 +23,9 @@ sdkconfig.old
 *.map
 *.log
 
+# Releases de firmware: binarios versionados somente em releases/v*/
+!releases/**/*.bin
+
 # Referencias locais pesadas (nao fazem parte do codigo)
 referencias/
 
@@ -37,6 +40,7 @@ leitura.txt
 
 # Arquivos temporarios de teste
 scratch_*
+scratch/
 
 # Saida gerada do site institucional (rode site/build_site.py para recriar)
 site/public/
@@ -44,3 +48,28 @@ site/public/
 # Cache Python
 __pycache__/
 *.pyc
+
+# Base de conhecimento local (indice, imagens extraidas e cache) - nao versionar
+technical-knowledge-data/
+# Manuais tecnicos originais - manter fora do GitHub (documentos internos)
+manuais/
+
+# Artefatos locais sensiveis (chaves WIF, PDFs, bancos, backups, chaves SSH)
+wifs_*.txt
+generate_wifs.py
+wif_generation_artifact.md
+*.pdf
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.local
+id_rsa*
+id_ed25519*
+*.bak
+*.bak-*

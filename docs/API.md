@@ -66,13 +66,15 @@ Base: `https://ouwaaeiqemiguqdmwnib.supabase.co/functions/v1`
 
 | Funcao | Metodo | Descricao |
 |---|---|---|
-| `device-auth` | POST | `{device_uid, mac, firmware_version, hardware_info}` -> `{ok, device_id, device_uid, token, expires_at, config_url}` |
+| `device-auth` | POST | `{device_uid, mac, firmware_version, hardware_info, enroll_code?}` -> `{ok, device_id, device_uid, token, expires_at, config_url}` (dispositivo existente exige o mesmo MAC; novo dispositivo exige `DEVICE_ENROLL_CODE`) |
 | `device-config` | GET (Bearer token) | Configuracoes, agentes, comandos pendentes, catalogo de modelos e estado da sincronizacao |
 | `model-catalog` | GET | Lista de modelos ativos |
-| `model-sync` | POST | Forca sincronizacao do catalogo NVIDIA NIM |
+| `model-sync` | POST (Bearer token) | Forca sincronizacao do catalogo NVIDIA NIM |
 | `ai-router` | POST (Bearer token) | `{model?, messages, temperature?, max_tokens?, top_p?}` -> `{ok, provider, model, content, usage, ms}` |
+| `device-keys` | GET/POST (Bearer token) | Lista/salva/remove chaves de provedores do usuario (cifradas em AES-256-GCM no servidor; Drive recebe apenas metadados) |
+| `tts` | POST | Sintese de voz HD via Gemini (autenticacao pendente; exige mudanca no frontend/firmware) |
 
-Todas as chamadas exigem o header `apikey` (anon key). As autenticadas exigem `Authorization: Bearer <token do dispositivo>`.
+Todas as chamadas exigem o header `apikey` (anon key). As autenticadas (`device-config`, `model-catalog`, `model-sync`, `ai-router`, `device-keys`, `device-heartbeat`, `drive-*`, `portal-credentials`) exigem `Authorization: Bearer <token do dispositivo>`.
 
 ### Endpoints HTTPS no dispositivo
 
@@ -99,6 +101,7 @@ Todas as chamadas exigem o header `apikey` (anon key). As autenticadas exigem `A
 - `GET /api/drive` — retorna estado do Google Drive (`connected`, `skip`, `account`, `folder`, `quota`, `error`) + resumo de rede/firmware.
 - `POST /api/drive` — aceita `{"skip": true|false}`, `{"folder": "<url ou id>"}`, `{"action": "start"}` (chama `drive-oauth-start` no Supabase) ou `{"action": "check"}` (chama `drive-status`).
 - `POST /api/token` — `{"action": "add", "name", "link", "value"}` ou `{"action": "del", "index"}`; grava na NVS (`toks`) e retorna apenas os valores mascarados.
+- `GET /api/net/context` — contexto de rede do acesso: `same_network`, `client_ip`, `client_subnet`, `client_private`, `esp_ip`, `esp_subnet`, `esp_mask`, `esp_ipv6`, `gateway`, `ssid`, `wan_ip`, `same_wan`, `same_ipv6_prefix`, `scanner_target`, `scanner_source` (`esp32` ou `client-local-agent`), `scanner_note` e `note`. Quando `same_network=false`, o frontend usa o agente local (`ferramentas/network-local-agent.py`, `127.0.0.1:8775`) no dispositivo cliente para LAN/Wi-Fi/DLNA/inspect e não varre a rede de casa pelo ESP32.
 
 ### Edge Functions do Google Drive (codigo pronto em `supabase/functions/`, pendente deploy)
 

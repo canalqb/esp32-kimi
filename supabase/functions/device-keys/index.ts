@@ -1,5 +1,6 @@
 import { authDevice, cors, db, json, log } from '../_shared/util.ts';
 import { cleanClientId, ensureDriveStructure, getDriveAuth, upsertDriveJsonFile } from '../_shared/drive.ts';
+import { encryptUserSecret } from '../_shared/secrets.ts';
 
 const KEY_ENV: Record<string, string> = {
   nvidia_nim: 'NVIDIA_API_KEY',
@@ -63,7 +64,7 @@ async function syncModelsFileToDrive(deviceId: string, clientId: string) {
     .eq('status', 'active');
   const { data: creds } = await db
     .from('user_model_credentials')
-    .select('provider_id, encrypted_key, key_hint, updated_at')
+    .select('provider_id, key_hint, updated_at')
     .eq('user_id', deviceId)
     .eq('client_id', clientId)
     .eq('is_active', true);
@@ -88,7 +89,7 @@ async function syncModelsFileToDrive(deviceId: string, clientId: string) {
         nome: p.name,
         base_url: p.base_url,
         auth_type: p.auth_type,
-        api_key: c?.encrypted_key || '',
+        has_key: !!c,
         key_hint: c?.key_hint || '',
         modelos: modsByProv.get(p.id) || [],
       };
@@ -179,12 +180,18 @@ Deno.serve(async (req) => {
   if (apiKey.length < 6) return json({ ok: false, error: 'chave/token muito curta' }, 400);
 
   const hint = maskKey(apiKey);
+  let encryptedKey = '';
+  try {
+    encryptedKey = await encryptUserSecret(apiKey);
+  } catch (_) {
+    return json({ ok: false, error: 'falha ao criptografar chave no servidor' }, 500);
+  }
   const { error } = await db.from('user_model_credentials').upsert(
     {
       user_id: deviceId,
       client_id: cid,
       provider_id: prov.id,
-      encrypted_key: apiKey,
+      encrypted_key: encryptedKey,
       key_hint: hint,
       is_active: true,
       updated_at: new Date().toISOString(),
@@ -195,7 +202,7 @@ Deno.serve(async (req) => {
 
   const sync = await syncModelsFileToDrive(deviceId, cid);
   if (!sync.ok) return json({ ok: false, error: sync.error }, 502);
-  await log(deviceId, 'info', `chave salva no Drive (config_modelos.json): ${slug} (${hint})`, { client_id: cid });
+  await log(deviceId, 'info', `chave salva no servidor e metadados sincronizados no Drive (config_modelos.json): ${slug} (${hint})`, { client_id: cid });
   return json({
     ok: true,
     client_id: cid,

@@ -1,5 +1,5 @@
 import { authDevice, cors, db, json, log, randomToken } from '../_shared/util.ts';
-import { cleanClientId } from '../_shared/drive.ts';
+import { cleanClientId, sanitizeReturnUrl } from '../_shared/drive.ts';
 
 const SCOPES = [
   'https://www.googleapis.com/auth/drive',
@@ -25,8 +25,11 @@ Deno.serve(async (req) => {
   let cid = 'default';
   try {
     const body = await req.json();
-    const ru = typeof body?.return_url === 'string' ? body.return_url.trim() : '';
-    if (ru.startsWith('https://') || ru.startsWith('http://')) returnUrl = ru.slice(0, 240);
+    const rawRu = typeof body?.return_url === 'string' ? body.return_url.trim() : '';
+    if (rawRu) {
+      returnUrl = sanitizeReturnUrl(rawRu);
+      if (!returnUrl) return json({ ok: false, error: 'return_url nao permitido' }, 400);
+    }
     cid = cleanClientId(body?.client_id);
   } catch (_) { /* corpo vazio */ }
 

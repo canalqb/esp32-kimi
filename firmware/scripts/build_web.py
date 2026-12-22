@@ -7,6 +7,30 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
 SRC = ROOT / "src"
 
+def compact_html(text: str) -> str:
+    """Remove a indentacao inicial das linhas fora de <pre>/<textarea>.
+
+    HTML/CSS/JS nao dependem dessa indentacao; o agente.html nao usa template
+    literals multi-linha nem continuacao de linha com barra invertida. Isso
+    reduz o tamanho embutido no firmware (flash) sem alterar o comportamento.
+    """
+    out = []
+    in_pre = False
+    for line in text.split("\n"):
+        low = line.lower()
+        if in_pre:
+            out.append(line)
+            if "</pre>" in low or "</textarea>" in low:
+                in_pre = False
+            continue
+        if re.search(r"<pre[\s>]", low) or re.search(r"<textarea[\s>]", low):
+            out.append(line)
+            if "</pre>" not in low and "</textarea>" not in low:
+                in_pre = True
+            continue
+        out.append(line.lstrip(" \t"))
+    return "\n".join(out)
+
 PAGES = [
     ("setup.html", "setup_html.h", "SETUP_HTML",
      "Pagina de GATE do Google Drive (servida em / antes do Drive conectado)."),
@@ -16,6 +40,7 @@ PAGES = [
 
 for html_name, hdr_name, sym, comment in PAGES:
     text = (WEB / html_name).read_text(encoding="utf-8")
+    text = compact_html(text)
     # Garante ASCII puro (acentos devem ser entidades HTML ou \uXXXX no JS)
     non_ascii = [(i + 1, ch) for i, ch in enumerate(text) if ord(ch) > 127]
     if non_ascii:

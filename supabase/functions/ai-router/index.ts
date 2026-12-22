@@ -3,6 +3,7 @@
 // As chaves dos provedores ficam SOMENTE aqui no servidor (secrets das Edge Functions).
 // POST { model?, agent?, messages: [{role, content}], temperature?, max_tokens? }
 import { authDevice, cors, db, json, log } from '../_shared/util.ts';
+import { decryptUserSecret } from '../_shared/secrets.ts';
 
 const KEY_ENV: Record<string, string> = {
   nvidia_nim: 'NVIDIA_API_KEY',
@@ -68,8 +69,14 @@ Deno.serve(async (req) => {
     .eq('user_id', device.id)
     .eq('client_id', cid)
     .eq('is_active', true);
+  const userKeyEntries = await Promise.all(
+    (userCreds || []).map(async (c: any) => {
+      const key = await decryptUserSecret(c.encrypted_key);
+      return [c.provider_id, key] as [string, string];
+    }),
+  );
   const userKeyByProv = new Map<string, string>(
-    (userCreds || []).map((c: any) => [c.provider_id, String(c.encrypted_key || '')]),
+    userKeyEntries.filter(([, key]) => !!key),
   );
   const provBySlug = new Map<string, any>((providers || []).map((p: any) => [p.slug, p]));
   const provById = new Map<string, any>((providers || []).map((p: any) => [p.id, p]));

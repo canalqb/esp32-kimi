@@ -1,0 +1,182 @@
+# PLANO DE IMPLEMENTAÇÃO — INTELIGÊNCIA CANALQB (ESP32)
+
+- **Endereço ao vivo:** `https://esp32.canalqb.com.br/` (LAN: `https://192.168.0.15/`)
+- **Firmware em produção:** `0.8.13` (ESP32-S3, gravado via COM3 e verificado em 22/12/2026)
+- **Fontes consolidadas:** `leitura/Reorganizeioplano.txt`, `leitura/projeto-unificado-canalqb.txt`, `leitura/solucao-anexos-agente-v2.txt` e auditoria direta do código-fonte em 22/12/2026.
+
+## Como ler
+
+**Status**
+- `[CONCLUÍDO]` — implementado e confirmado por teste de aceite / verificação ao vivo
+- `[PARCIAL]` — parte entregue e verificada; faltam itens específicos
+- `[VALIDAR]` — existe no código/interface; exige teste dedicado de aceite
+- `[PENDENTE]` — ainda não implementado
+- `[DECIDIR]` — exige escolha arquitetural ou de política antes de programar
+
+**Prioridade:** `P0` erro ou segurança · `P1` essencial · `P2` importante · `P3` refinamento
+
+---
+
+## 0. Regras permanentes do projeto
+
+- **R01 GitHub:** código, scripts, módulos, páginas, templates e documentação (`canalqb/esp32-kimi`).
+- **R02 Banco de dados (Supabase `hunter`, schema `esp32`):** dados operacionais, permissões, auditoria, metadados e credenciais compartilhadas cifradas.
+- **R03 Google Drive:** configurações, preferências, histórico e arquivos de cada usuário, isolados por conta/ID (nunca por nome).
+- **R04 ESP32:** ponte leve (Flash já em **97,2%** — 1.934.352 B / 1.966.080 B no FW 0.8.13). Funcionalidades pesadas e páginas públicas devem ficar fora do firmware (GitHub/Cloudflare Pages/Supabase).
+- **R05 Segredos:** nenhuma senha, token ou chave no repositório (validado por `ferramentas/security-check.py` e `.github/workflows/security-check.yml`).
+- **R06 Permissões:** validadas no servidor (backend/Edge Functions), nunca apenas escondendo botões.
+- **R07 Resiliência:** serviço indisponível não pode sobrescrever configuração válida por vazia.
+- **R08 Segurança operacional:** verificar se já existe antes de criar; backup antes de migrar; nunca usar `erase_flash` sem reset intencional.
+- **R09 Idioma padrão:** português brasileiro (`pt-BR`).
+- **R10 Evidência:** repetição aumenta relevância, mas não transforma hipótese em fato.
+
+---
+
+## 1. Decisões arquiteturais (D01–D05)
+
+| ID | Status | Resumo e evidência atual no código |
+|---|---|---|
+| **D01** | `[PARCIAL]` | **Varredura da rede do dispositivo visitante:** Opção A (agente local opcional) **já implementada no FW 0.8.13** com `ferramentas/network-local-agent.py` (`127.0.0.1:8775`, somente leitura, Windows/Linux/macOS, CORS allowlist + PNA + token opcional). Falta decidir se haverá detecção avançada de invasores/spoofing (N04) e autorização formal por rede. |
+| **D02** | `[PARCIAL]` | **Armazenamento de credenciais:** Compartilhadas pelo admin **já implementadas no Supabase** (`esp32.portal_credentials` + AES-256-GCM com `PORTAL_CREDENTIALS_KEY` + Edge Function `portal-credentials` v5 ao vivo; o ESP32 atua apenas como proxy autenticado). Pessoais cifradas no Drive do usuário ainda pendentes (M07/A03). |
+| **D03** | `[DECIDIR]` | **WhatsApp:** recomenda-se **WhatsApp Business Platform (Cloud API)** com webhook no Supabase. Aguardando decisão/credenciais antes de iniciar M05. |
+| **D04** | `[DECIDIR]` | **Anúncios fixos (AdSense):** `ca-pub-3614622181047762` já existe em `firmware/web/agent.html` e `/ads.txt` em `firmware/src/main.cpp`. Confirmar remoção de edição pela UI e conformidade com políticas do AdSense em telas autenticadas/ferramentas. |
+| **D05** | `[DECIDIR]` | **Histórico:** hoje a RAM do ESP32 mantém 6 trocas (`main.cpp`) e o Drive salva sessões via `drive-sessions`. Decidir se amplia contexto local para 10 trocas em `localStorage` mantendo a RAM do ESP32 enxuta (recomendado por conta do heap ~54 KB). |
+
+---
+
+## M01. Correção de erros
+
+| ID | Prio | Status | Diagnóstico e evidência |
+|---|---|---|---|
+| **E01** | P0 | `[PENDENTE]` | **Auditorias de Bluetooth ("Erro: sem resposta do servidor."):** causa raiz identificada na auditoria de código (`firmware/web/agent.html` `inspectBtDevice` + `firmware/src/main.cpp`): `startAuditSession()` executa chamada TLS para `/api/sessions` logo antes do `/api/chat`, derrubando o heap livre do ESP32 (~99 KB → ~54 KB), e o `prompt` + `btAuditSummary(d)` + `buildClientPrompt()` somam payload elevado que falha no handshake TLS (`code=-1`). **Ação:** reduzir/compactar o payload de auditoria BT, registrar rota/HTTP/tempo/heap livre no erro e aguardar estabilização do heap ou chamar via rota dedicada mais enxuta. |
+| **E02** | P0 | `[CONCLUÍDO]` | **`portal-credentials` (HTTP 404):** resolvido e verificado ao vivo em 22/12/2026. Migração `0010_portal_credentials.sql` aplicada, `PORTAL_CREDENTIALS_KEY` definido, Edge Function `portal-credentials` v5 publicada (com `@reclaimprotocol/tls` para TLS autoassinado) e validada via `POST https://esp32.canalqb.com.br/api/portals` (`list`, `test` Nextcloud/OCS, `list_files` WebDAV 207, `fetch` HTTP 200). |
+| **E03** | P1 | `[PENDENTE]` | **Importação de planilhas de chamados (CSV, TSV, XLSX, Google Sheets):** não existe importador ainda em `firmware/web/agent.html`. Implementar parser RFC 4180 (tabulação, `;`, `,`, aspas e vírgulas dentro do endereço, preservando zeros à esquerda) e validar com o caso de teste de 7 colunas (`10/11/2026 \| 261110-000365 \| ...`). |
+
+---
+
+## M02. Login, OAuth e páginas públicas
+
+| ID | Prio | Status | Evidência / Próximo passo |
+|---|---|---|---|
+| **L01** | P1 | `[PENDENTE]` | Autorização incremental (`include_granted_scopes=true`) em `supabase/functions/drive-oauth-start/index.ts`. |
+| **L02** | P2 | `[PENDENTE]` | Associar conta de faturamento no Google Cloud (ação manual no console GCP). |
+| **L03** | P1 | `[PARCIAL]` | Páginas institucionais já geradas em `site/` (`site/pages/*.html`, `site/build_site.py`: Início, Sobre, Privacidade, Cookies, Termos, Aviso legal, Contato, 404). Falta publicar/rotear em `https://esp32.canalqb.com.br/{pagina}` (preferencialmente via GitHub/Cloudflare Pages sem inflar a flash do ESP32). |
+| **L04** | P1 | `[PENDENTE]` | Corrigir links no "Sobre" e tela de consentimento OAuth; verificar domínio no Search Console. |
+| **L05** | P1 | `[PARCIAL]` | `agent.html` possui lógica de desconexão do Drive (`drvDisconnect`), mas falta botão visível **"Sair"** (OAuth Google) posicionado logo abaixo de `#openCfgBtn` que encerra sessão e limpa tokens locais. |
+| **L06** | P2 | `[PARCIAL]` | Nome/e-mail Google já previstos no OAuth (falta deploy de `drive-oauth-callback` com `name`/`account_name` e campo manual/opcional de telefone). |
+
+---
+
+## M03. Rede, IPv4/IPv6 e segurança da rede local
+
+| ID | Prio | Status | Evidência / Próximo passo |
+|---|---|---|---|
+| **N01** | P1 | `[PARCIAL]` | `firmware/src/main.cpp` já possui referências parciais a IPv6; validar obtenção de IPv6 do roteador no ESP32-S3 e comparação dual-stack IPv4/IPv6 em `/api/net/context`. |
+| **N02** | P1 | `[CONCLUÍDO]` | **Faixa do computador de acesso (não do ESP32):** implementado no FW 0.8.13 via `ferramentas/network-local-agent.py` + detecção `same_network === false` em `agent.html`, separando `client_devices` de `devices` (rede de casa). |
+| **N03** | P1 | `[PENDENTE]` | Varredura automática nos dois tipos (IPv4 e IPv6) sem exigir confirmação extra (manter consentimento legal/autorização por rede). |
+| **N04** | P2 | `[DECIDIR]` | Detecção de invasores, sniffing e spoofing (avaliar NetAlertX, arpwatch, Nmap, Scapy, Suricata, Zeek no agente local). |
+
+---
+
+## M04. Interface e usabilidade
+
+| ID | Prio | Status | Evidência / Próximo passo |
+|---|---|---|---|
+| **U01** | P2 | `[PENDENTE]` | Aumentar em 25% a largura do modal de varredura. |
+| **U02** | P2 | `[PENDENTE]` | Corrigir ícone de excluir na biblioteca. |
+| **U03** | P2 | `[PENDENTE]` | Adicionar botão **"Copiar link"** ao lado de Abrir e Excluir na biblioteca. |
+| **U04** | P2 | `[PENDENTE]` | Carregar biblioteca (`#pBtAdd`/biblioteca) em segundo plano consultando o Drive. |
+| **U05** | P2 | `[PENDENTE]` | Som discreto ao receber resposta (`#cs-notif` ainda exibe `"Em breve"` em `agent.html`). |
+| **U06** | P1 | `[PENDENTE]` | Restringir **"Base de manuais (Knowledge API)"** (`pKbUrl`) somente para admin na UI e validar no servidor. |
+| **U07** | P1 | `[PENDENTE]` | Teclado no celular: Enter cria nova linha; somente botão envia (atualmente não há detecção mobile/coarse pointer para o Enter). |
+| **U08** | P2 | `[VALIDAR]` | Atalhos no computador (Enter, Shift+Enter, Esc, Ctrl+,) — validar em desktop. |
+| **U09** | P2 | `[PENDENTE]` | Pasta de sessões (`CanalQb_AI/sessoes/`) clicável para troca com validação prévia de acesso. |
+| **U10** | P2 | `[VALIDAR]` | Deixar explícito em "Limpar agora" que limpa apenas as 6 trocas da RAM e mantém o histórico do Drive. |
+
+---
+
+## M05. WhatsApp
+
+| ID | Prio | Status | Evidência / Próximo passo |
+|---|---|---|---|
+| **W01–W03** | P2 | `[DECIDIR]` | Cadastrar número via WhatsApp Cloud API (D03), allowlist do segundo telefone autorizado, gatilho `"Agente"` / `"CanalQb"` criando sessão e ignorando desconhecidos. |
+
+---
+
+## M06. Memória persistente entre sessões
+
+| ID | Prio | Status | Evidência / Próximo passo |
+|---|---|---|---|
+| **MEM1–MEM6** | P2 | `[PENDENTE]` | Estrutura persistente de memória (índice SQLite/Supabase + arquivos por usuário no Drive), captura sem duplicação, recuperação pré-resposta, controles de privacidade ("não memorize isso", sem senhas, isolamento por usuário). |
+
+---
+
+## M07. Portais e credenciais
+
+| ID | Prio | Status | Evidência / Próximo passo |
+|---|---|---|---|
+| **Portais compartilhados (Admin)** | P1 | `[CONCLUÍDO]` | Implementado e validado ao vivo (`esp32.portal_credentials` + `esp32.portal_access_logs`, AES-256-GCM com `PORTAL_CREDENTIALS_KEY`, `portal-credentials` v5, `#cs-portais` no FW 0.8.13, portal `Almaq / TECHUB` testado em OCS/WebDAV). |
+| **Credenciais pessoais** | P1 | `[PENDENTE]` | Fluxo de credenciais pessoais cifradas no Drive do usuário (com campo seguro dedicado, nunca passando em texto puro para histórico/log/modelo). |
+
+---
+
+## M08. MCP e Skills
+
+| ID | Prio | Status | Evidência / Próximo passo |
+|---|---|---|---|
+| **MCP/Skills** | P2 | `[PENDENTE]` | `#cs-extensoes` em `agent.html` atualmente rotula MCP/Skills como `"Ativo"` sem backend real. Primeiro passo: corrigir o rótulo para honesto (`Em planejamento`/`Inativo`), depois implementar backend multiusuário, isolamento, permissões (`ALL_USERS`, `SELECTED_USERS`, `PRIVATE_ADMIN`, `DISABLED_BY_ADMIN`) e auditoria. |
+
+---
+
+## M09. Voz em português brasileiro
+
+| ID | Prio | Status | Evidência / Próximo passo |
+|---|---|---|---|
+| **V01–V05** | P1–P3 | `[PENDENTE]` | Nenhum dicionário fonético (`CanalQb` → `Canal Quê Bê`) ou normalizador PT-BR (moeda, datas, horas, siglas) existe ainda no frontend/TTS. Manter texto original para tela e texto normalizado separado para áudio (V04). |
+
+---
+
+## M10. Localização, fuso e horário
+
+| ID | Prio | Status | Evidência / Próximo passo |
+|---|---|---|---|
+| **G01–G05** | P1–P3 | `[PENDENTE]` | `Intl.DateTimeFormat().resolvedOptions().timeZone` ainda não enviado ao backend (`agent.html`). Implementar contexto de fuso IANA e ferramentas `get_user_context` / `get_user_local_time` baseadas em UTC. |
+
+---
+
+## M11. Arquitetura, configurações e anexos (`solucao-anexos-agente-v2.txt`)
+
+| ID | Prio | Status | Evidência / Próximo passo |
+|---|---|---|---|
+| **A01** | P1 | `[CONCLUÍDO]` | Diagnóstico concluído (código em `firmware/`, `supabase/`, `ferramentas/`, `site/`; dados operacionais em Supabase schema `esp32`; dados de usuário no Drive `CanalQb_AI/`). |
+| **A02–A05** | P1–P2 | `[PENDENTE]` | `CONFIGURATION_MANAGER` único, chaves individuais cifradas (`P24`: publicar endurecimento de `device-keys`/`ai-router`/`drive-oauth-*`/`device-auth`/`model-sync` com `USER_KEYS_KEY` e `DEVICE_ENROLL_CODE`), migração com backup. |
+| **Anexos Ctrl+V + Menu `+`** | P1 | `[PENDENTE]` | Especificação e protótipo validado em `leitura/solucao-anexos-agente-v2.txt` (`anexos.css`, `anexos.js` — Ctrl+V global, drag-and-drop, prévia modal, captura de tela, texto longo > 4000 chars → `.txt`, menu `+` acessível, progresso + cancelamento). **Atenção:** como a flash do ESP32 está em **97,2%**, o envio de arquivos deve ir direto ao backend (Supabase/agente local) e o front deve ser servido de forma compacta ou externa (ver R04). |
+
+---
+
+## M12. Monetização (AdSense)
+
+| ID | Prio | Status | Evidência / Próximo passo |
+|---|---|---|---|
+| **S01–S05** | P1–P3 | `[VALIDAR]` | `ca-pub-3614622181047762` presente em `agent.html` e `/ads.txt` presente em `main.cpp`. Validar exibição apenas em domínio público HTTPS (S02), `/ads.txt` ao vivo (S03), remover edição pela UI (S01/D04) e cobrir consentimento/Política de Privacidade (S05). |
+
+---
+
+## M13. Preview Manager
+
+| ID | Prio | Status | Evidência / Próximo passo |
+|---|---|---|---|
+| **P01–P05** | P0–P2 | `[PENDENTE]` | Integrar com `solucao-anexos-agente-v2.txt`: prévia ao colar link ou anexar arquivo (imagem, vídeo, áudio, PDF, TXT/MD, código com detecção de linguagem), proteção SSRF/isolamento HTML-SVG e limites de tamanho/tempo. |
+
+---
+
+## Próxima ordem de execução recomendada
+
+1. **Etapa 1 (P0/P1 — Erros imediatos):**
+   - **E01:** corrigir `"Erro: sem resposta do servidor."` nas auditorias Bluetooth (compactar payload, liberar heap / diagnosticar rota, HTTP e heap).
+   - **E03:** implementar importação de planilhas de chamados (CSV/TSV/XLSX) validada no caso de teste de 7 colunas.
+   - **Alerta de Flash (97,2%):** antes de adicionar novos blocos grandes em `agent.html` (como `solucao-anexos-agente-v2.txt` ou M13), definir estratégia de espaço (minificação mais forte no `build_web.py`, servir assets estáticos via GitHub/Cloudflare Pages ou particionamento).
+2. **Etapa 2 (Decisões D01–D05 + Segurança P24):** confirmar D03/D04/D05 e publicar endurecimento já pronto no repositório (`device-keys`, `ai-router`, `model-sync`, `device-auth`, `drive-oauth-*`).
+3. **Etapa 3 (Login e páginas L01–L06):** botão Sair (`L05`), escopo incremental (`L01`) e publicação das páginas legais de `site/` (`L03`/`L04`).
+4. **Etapa 4 (Ajustes rápidos U01–U10, G01–G02, V01–V04 + Anexos v2):** correções rápidas de UX, fuso IANA, pronúncia `Canal Quê Bê` e integração de `solucao-anexos-agente-v2.txt`.
+5. **Etapas 5–9:** M06 (Memória), M13 (Preview Manager), M08 (MCP/Skills reais), M03/W1–W9 (Fast Roaming / IPv6), M05 (WhatsApp), M12 (AdSense).

@@ -1,5 +1,5 @@
 import { db, log } from '../_shared/util.ts';
-import { discoverExistingDriveFolder, ensureDriveStructure } from '../_shared/drive.ts';
+import { discoverExistingDriveFolder, ensureDriveStructure, sanitizeReturnUrl } from '../_shared/drive.ts';
 
 function msg(title: string, lines: string[], status = 200) {
   const text = `${title}\n\n${lines.join('\n')}\n`;
@@ -10,14 +10,13 @@ function msg(title: string, lines: string[], status = 200) {
 }
 
 function redirectBack(returnUrl: string | null | undefined, params: Record<string, string>) {
-  if (!returnUrl || (!returnUrl.startsWith('https://') && !returnUrl.startsWith('http://'))) {
-    return null;
-  }
-  const sep = returnUrl.includes('?') ? '&' : '?';
+  const safe = sanitizeReturnUrl(returnUrl);
+  if (!safe) return null;
+  const sep = safe.includes('?') ? '&' : '?';
   const qs = new URLSearchParams(params).toString();
   return new Response(null, {
     status: 302,
-    headers: { Location: `${returnUrl}${sep}${qs}`, 'Cache-Control': 'no-store' },
+    headers: { Location: `${safe}${sep}${qs}`, 'Cache-Control': 'no-store' },
   });
 }
 
@@ -119,7 +118,7 @@ Deno.serve(async (req) => {
   let found = await discoverExistingDriveFolder(st.device_id, cid);
   if (!found?.root_folder_id) {
     const ens = await ensureDriveStructure(st.device_id, cid);
-    if (ens.ok) found = { root_folder_id: ens.folder_id, config_folder_id: ens.config_folder_id };
+    if (ens.ok) found = { folder_id: ens.folder_id, root_folder_id: ens.folder_id, config_folder_id: ens.config_folder_id };
   }
   await log(st.device_id, 'info', 'Google Drive autorizado', {
     email,

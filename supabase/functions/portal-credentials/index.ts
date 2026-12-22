@@ -1,0 +1,396 @@
+import { authDevice, cors, db, json, log } from '../_shared/util.ts';
+import { cleanClientId, getDriveAuth } from '../_shared/drive.ts';
+import {
+  decryptPortalPassword,
+  encryptPortalPassword,
+  nextcloudDavList,
+  nextcloudOcsUser,
+  portalFetch,
+  portalTest,
+  type PortalConfig,
+  validatePortalUrl,
+} from '../_shared/portal.ts';
+
+function slugifyPortalName(text: string) {
+  return (
+    String(text || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .toLowerCase()
+      .slice(0, 48) || 'portal'
+  );
+}
+
+function normText(s: unknown) {
+  return String(s || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+function sanitizePortal(row: any) {
+  return {
+    id: row.id,
+    name: row.name,
+    slug: row.slug,
+    url: row.url,
+    username: row.username || '',
+    has_password: !!row.password_ciphertext,
+    password_hint: row.password_hint || (row.password_ciphertext ? '********' : ''),
+    allow_self_signed: !!row.allow_self_signed,
+    kind: row.kind || 'auto',
+    is_active: !!row.is_active,
+    shared: row.shared !== false,
+    created_at: row.created_at || '',
+    updated_at: row.updated_at || '',
+  };
+}
+
+function portalFromRow(row: any): PortalConfig {
+  return {
+    id: row.id,
+    name: row.name,
+    slug: row.slug,
+    url: row.url,
+    username: row.username || '',
+    allow_self_signed: !!row.allow_self_signed,
+    kind: row.kind || 'auto',
+  };
+}
+
+async function isAdminFor(deviceId: string, adminEmail: string, clientId: string) {
+  if (!adminEmail) return false;
+  const drv = await getDriveAuth(deviceId, clientId);
+  const acc = String(drv?.conn?.account_email || '').toLowerCase();
+  return !!acc && acc === adminEmail.toLowerCase();
+}
+
+async function findPortalRow(deviceId: string, body: Record<string, any>) {
+  const id = String(body.id || '').trim();
+  if (id) {
+    const { data } = await db
+      .from('portal_credentials')
+      .select('*')
+      .eq('id', id)
+      .eq('device_id', deviceId)
+      .maybeSingle();
+    return data || null;
+  }
+  const wanted = normText(body.slug || body.name || '');
+  if (!wanted) return null;
+  const { data } = await db
+    .from('portal_credentials')
+    .select('*')
+    .eq('device_id', deviceId)
+    .order('name');
+  const rows = data || [];
+  return (
+    rows.find((r: any) => normText(r.slug) === wanted) ||
+    rows.find((r: any) => normText(r.name) === wanted) ||
+    rows.find((r: any) => normText(r.name).includes(wanted)) ||
+    null
+  );
+}
+
+async function decryptRowPassword(row: any) {
+  if (!row.password_ciphertext) return '';
+  const secret = Deno.env.get('PORTAL_CREDENTIALS_KEY') || '';
+  if (!secret) throw new Error('PORTAL_CREDENTIALS_KEY nao configurado no servidor');
+  return await decryptPortalPassword(secret, row.password_ciphertext, row.password_iv || '');
+}
+
+async function logAccess(
+  deviceId: string,
+  portalId: string,
+  action: string,
+  ok: boolean,
+  statusCode: number,
+  error: string,
+  clientId: string,
+) {
+  try {
+    await db.from('portal_access_logs').insert({
+      device_id: deviceId,
+      portal_id: portalId || null,
+      action,
+      ok,
+      status_code: statusCode || 0,
+      error: String(error || '').slice(0, 300),
+      client_id: clientId,
+    });
+  } catch (_) {
+    /* auditoria nunca derruba a requisicao */
+  }
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+
+  const auth = await authDevice(req);
+  if ('error' in auth) return json({ ok: false, error: auth.error }, auth.status);
+  const deviceId = auth.device.id;
+  const adminEmail = String(auth.device.admin_email || '');
+  const hasKey = !!Deno.env.get('PORTAL_CREDENTIALS_KEY');
+
+  try {
+    if (req.method === 'GET') {
+      const u = new URL(req.url);
+      const cid = cleanClientId(u.searchParams.get('cid') || req.headers.get('x-client-id'));
+      const isAdmin = await isAdminFor(deviceId, adminEmail, cid);
+      const { data, error } = await db
+        .from('portal_credentials')
+        .select('*')
+        .eq('device_id', deviceId)
+        .eq('is_active', true)
+        .order('name');
+      if (error) return json({ ok: false, error: 'Falha ao consultar portais no banco' }, 500);
+      return json({
+        ok: true,
+        client_id: cid,
+        is_admin: isAdmin,
+        has_key: hasKey,
+        portals: (data || []).map(sanitizePortal),
+      });
+    }
+
+    if (req.method !== 'POST') return json({ ok: false, error: 'metodo nao suportado' }, 405);
+
+    let body: Record<string, any> = {};
+    try {
+      body = await req.json();
+    } catch (_) {
+      return json({ ok: false, error: 'JSON invalido' }, 400);
+    }
+    const action = String(body.action || 'list').trim().toLowerCase();
+    const cid = cleanClientId(body.client_id || req.headers.get('x-client-id'));
+
+    if (action === 'list') {
+      const isAdmin = await isAdminFor(deviceId, adminEmail, cid);
+      let q = db.from('portal_credentials').select('*').eq('device_id', deviceId);
+      if (!(isAdmin && body.include_inactive === true)) q = q.eq('is_active', true);
+      const { data, error } = await q.order('name');
+      if (error) return json({ ok: false, error: 'Falha ao consultar portais no banco' }, 500);
+      return json({
+        ok: true,
+        client_id: cid,
+        is_admin: isAdmin,
+        has_key: hasKey,
+        portals: (data || []).map(sanitizePortal),
+      });
+    }
+
+    if (action === 'get') {
+      const row = await findPortalRow(deviceId, body);
+      if (!row) return json({ ok: false, error: 'Portal nao encontrado' }, 404);
+      return json({ ok: true, portal: sanitizePortal(row) });
+    }
+
+    if (action === 'save') {
+      const isAdmin = await isAdminFor(deviceId, adminEmail, cid);
+      if (!isAdmin) return json({ ok: false, error: 'Acesso restrito ao administrador do dispositivo' }, 403);
+      if (!hasKey) {
+        return json(
+          { ok: false, error: 'Configure o segredo PORTAL_CREDENTIALS_KEY no Supabase antes de salvar credenciais.' },
+          500,
+        );
+      }
+      const name = String(body.name || '').trim().slice(0, 80);
+      if (!name) return json({ ok: false, error: 'Nome do portal obrigatorio' }, 400);
+      const urlCheck = await validatePortalUrl(String(body.url || ''));
+      if (!urlCheck.ok || !urlCheck.url) return json({ ok: false, error: urlCheck.error || 'URL invalida' }, 400);
+      const username = String(body.username || '').trim().slice(0, 120);
+      const rawPass = body.password === undefined || body.password === null ? '' : String(body.password);
+      if (rawPass.length > 500) return json({ ok: false, error: 'Senha muito longa' }, 400);
+      const allowSelfSigned = body.allow_self_signed === true;
+      const kindRaw = String(body.kind || 'auto').trim().toLowerCase();
+      const kind = ['auto', 'nextcloud', 'generic'].includes(kindRaw) ? kindRaw : 'auto';
+      const isActive = body.is_active !== false;
+      const id = String(body.id || '').trim();
+
+      let existing: any = null;
+      if (id) {
+        const { data } = await db
+          .from('portal_credentials')
+          .select('*')
+          .eq('id', id)
+          .eq('device_id', deviceId)
+          .maybeSingle();
+        if (!data) return json({ ok: false, error: 'Portal nao encontrado' }, 404);
+        existing = data;
+      }
+
+      let slug = String(body.slug || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9-]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 48);
+      const slugExplicit = !!slug;
+      if (existing && !slugExplicit) slug = existing.slug;
+      if (!slug) slug = slugifyPortalName(name);
+
+      if (!existing) {
+        let candidate = slug;
+        let n = 1;
+        while (true) {
+          const { data: conflict } = await db
+            .from('portal_credentials')
+            .select('id')
+            .eq('device_id', deviceId)
+            .eq('slug', candidate)
+            .maybeSingle();
+          if (!conflict) {
+            slug = candidate;
+            break;
+          }
+          if (slugExplicit) return json({ ok: false, error: 'Ja existe um portal com esse apelido (slug)' }, 409);
+          n += 1;
+          candidate = `${slug.slice(0, 44)}-${n}`;
+          if (n > 50) return json({ ok: false, error: 'Nao foi possivel gerar um apelido unico' }, 409);
+        }
+      } else if (slug !== existing.slug) {
+        const { data: conflict } = await db
+          .from('portal_credentials')
+          .select('id')
+          .eq('device_id', deviceId)
+          .eq('slug', slug)
+          .neq('id', existing.id)
+          .maybeSingle();
+        if (conflict) return json({ ok: false, error: 'Ja existe um portal com esse apelido (slug)' }, 409);
+      }
+
+      let ciphertext = existing?.password_ciphertext || '';
+      let iv = existing?.password_iv || '';
+      let hint = existing?.password_hint || (ciphertext ? '********' : '');
+      if (body.clear_password === true) {
+        ciphertext = '';
+        iv = '';
+        hint = '';
+      } else if (rawPass.length) {
+        const encRes = await encryptPortalPassword(Deno.env.get('PORTAL_CREDENTIALS_KEY')!, rawPass);
+        ciphertext = encRes.ciphertext;
+        iv = encRes.iv;
+        hint = '********';
+      }
+
+      const payload = {
+        device_id: deviceId,
+        name,
+        slug,
+        url: urlCheck.url,
+        username,
+        password_ciphertext: ciphertext,
+        password_iv: iv,
+        password_hint: hint,
+        kind,
+        allow_self_signed: allowSelfSigned,
+        is_active: isActive,
+        shared: true,
+        created_by: existing?.created_by || String(adminEmail || ''),
+        updated_at: new Date().toISOString(),
+      };
+
+      let saved: any = null;
+      if (existing) {
+        const { data, error } = await db
+          .from('portal_credentials')
+          .update(payload)
+          .eq('id', existing.id)
+          .eq('device_id', deviceId)
+          .select('*')
+          .single();
+        if (error) return json({ ok: false, error: 'Falha ao atualizar portal no banco' }, 500);
+        saved = data;
+      } else {
+        const { data, error } = await db.from('portal_credentials').insert(payload).select('*').single();
+        if (error) return json({ ok: false, error: 'Falha ao salvar portal no banco' }, 500);
+        saved = data;
+      }
+
+      await log(deviceId, 'info', `portal salvo no banco: ${slug}`, {
+        portal_id: saved.id,
+        allow_self_signed: allowSelfSigned,
+      });
+      return json({ ok: true, portal: sanitizePortal(saved), message: 'Portal salvo com senha criptografada no banco' });
+    }
+
+    if (action === 'delete') {
+      const isAdmin = await isAdminFor(deviceId, adminEmail, cid);
+      if (!isAdmin) return json({ ok: false, error: 'Acesso restrito ao administrador do dispositivo' }, 403);
+      const id = String(body.id || '').trim();
+      if (!id) return json({ ok: false, error: 'ID do portal obrigatorio' }, 400);
+      const { error } = await db.from('portal_credentials').delete().eq('id', id).eq('device_id', deviceId);
+      if (error) return json({ ok: false, error: 'Falha ao excluir portal' }, 500);
+      await log(deviceId, 'info', 'portal excluido do banco', { portal_id: id });
+      return json({ ok: true, deleted: true });
+    }
+
+    if (action === 'test') {
+      const row = await findPortalRow(deviceId, body);
+      if (!row) return json({ ok: false, error: 'Portal nao encontrado' }, 404);
+      if (!hasKey) return json({ ok: false, error: 'PORTAL_CREDENTIALS_KEY nao configurado no servidor' }, 500);
+      let password = '';
+      try {
+        password = await decryptRowPassword(row);
+      } catch (_) {
+        return json(
+          { ok: false, error: 'Falha ao descriptografar a senha do portal. Verifique PORTAL_CREDENTIALS_KEY.' },
+          500,
+        );
+      }
+      const result = await portalTest(portalFromRow(row), password);
+      await logAccess(deviceId, row.id, 'test', !!result.ok, Number(result.status || 0), String(result.error || ''), cid);
+      return json({ ...result, portal: sanitizePortal(row) });
+    }
+
+    if (action === 'list_files' || action === 'dav_list') {
+      const row = await findPortalRow(deviceId, body);
+      if (!row) return json({ ok: false, error: 'Portal nao encontrado' }, 404);
+      if (!hasKey) return json({ ok: false, error: 'PORTAL_CREDENTIALS_KEY nao configurado no servidor' }, 500);
+      let password = '';
+      try {
+        password = await decryptRowPassword(row);
+      } catch (_) {
+        return json(
+          { ok: false, error: 'Falha ao descriptografar a senha do portal. Verifique PORTAL_CREDENTIALS_KEY.' },
+          500,
+        );
+      }
+      let username = String(row.username || '').trim();
+      if (!username) {
+        const ocs = await nextcloudOcsUser(portalFromRow(row), password);
+        if (ocs.ok && ocs.user?.id) username = ocs.user.id;
+      }
+      const path = String(body.path || '').trim();
+      const result = await nextcloudDavList(portalFromRow(row), password, path, username);
+      await logAccess(deviceId, row.id, 'list_files', !!result.ok, Number(result.status || 0), String(result.error || ''), cid);
+      return json({ ...result, portal: sanitizePortal(row) });
+    }
+
+    if (action === 'fetch') {
+      const row = await findPortalRow(deviceId, body);
+      if (!row) return json({ ok: false, error: 'Portal nao encontrado' }, 404);
+      if (!hasKey) return json({ ok: false, error: 'PORTAL_CREDENTIALS_KEY nao configurado no servidor' }, 500);
+      let password = '';
+      try {
+        password = await decryptRowPassword(row);
+      } catch (_) {
+        return json(
+          { ok: false, error: 'Falha ao descriptografar a senha do portal. Verifique PORTAL_CREDENTIALS_KEY.' },
+          500,
+        );
+      }
+      const result = await portalFetch(portalFromRow(row), password, String(body.path || ''));
+      await logAccess(deviceId, row.id, 'fetch', !!result.ok, Number(result.status || 0), String(result.error || ''), cid);
+      return json({ ...result, portal: sanitizePortal(row) });
+    }
+
+    return json({ ok: false, error: 'acao invalida' }, 400);
+  } catch (e) {
+    await log(deviceId, 'error', 'erro na funcao portal-credentials', { error: String((e as any)?.message || e).slice(0, 200) });
+    return json({ ok: false, error: 'Erro interno ao processar portais' }, 500);
+  }
+});

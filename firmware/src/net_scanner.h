@@ -46,14 +46,19 @@ inline String netCleanAscii(const String& in, size_t maxLen = 140) {
   return out;
 }
 
+// Verifica bit LAA (2o digito hex em 2, 6, A, E) indicando MAC privado/aleatorio.
+inline bool netIsRandomMac(const String& mac) {
+  if (mac.length() < 2) return false;
+  int firstByte = (int)strtol(mac.substring(0, 2).c_str(), NULL, 16);
+  return (firstByte & 0x02) != 0;
+}
+
 // Identifica fabricante aproximado pelos 3 primeiros octetos do MAC (OUI) + LAA (celular).
 inline String netVendorFromMac(const String& mac) {
   if (mac.length() < 8) return "";
   String p = mac.substring(0, 8);
   p.toUpperCase();
-  // Bit localmente administrado (0x02 no primeiro byte) -> tipico de Android/iOS modernos (MAC privado)
-  int firstByte = (int)strtol(mac.substring(0, 2).c_str(), NULL, 16);
-  if (firstByte & 0x02) return "Dispositivo Mobile (MAC Privado)";
+  if (netIsRandomMac(mac)) return "Dispositivo Mobile (MAC Privado)";
 
   static const struct { const char* oui; const char* vendor; } OUIS[] = {
     {"64:E8:33", "Espressif"}, {"24:0A:C4", "Espressif"}, {"30:AE:A4", "Espressif"}, {"EC:62:60", "Espressif"},
@@ -63,12 +68,13 @@ inline String netVendorFromMac(const String& mac) {
     {"50:C7:BF", "TP-Link"}, {"C0:25:E9", "TP-Link"}, {"98:DA:C4", "TP-Link"}, {"A4:2B:B0", "TP-Link"},
     {"00:1A:3F", "Intelbras"}, {"38:D2:69", "Intelbras"}, {"F8:E7:1E", "Intelbras"},
     {"E8:BF:E1", "Intel/PC"}, {"00:1B:21", "Intel"}, {"3C:97:0E", "Lenovo"}, {"D4:BE:D9", "Dell"},
-    {"00:1C:B3", "Apple"}, {"F0:18:98", "Apple"}, {"A4:83:E7", "Apple"}, {"3C:22:FB", "Apple"},
-    {"00:16:32", "Samsung"}, {"CC:07:AB", "Samsung"}, {"8C:77:12", "Samsung"}, {"BC:72:B1", "Samsung"},
+    {"00:1C:B3", "Apple"}, {"F0:18:98", "Apple"}, {"A4:83:E7", "Apple"}, {"3C:22:FB", "Apple"}, {"DC:A9:04", "Apple"}, {"AC:BC:32", "Apple"},
+    {"00:16:32", "Samsung"}, {"CC:07:AB", "Samsung"}, {"8C:77:12", "Samsung"}, {"BC:72:B1", "Samsung"}, {"D0:22:BE", "Samsung"}, {"50:01:BB", "Samsung"},
     {"00:E0:91", "LG"}, {"64:BC:0C", "LG"}, {"A8:23:FE", "LG"},
     {"00:13:A9", "Sony"}, {"FC:F1:52", "Sony"},
-    {"64:CC:2E", "Xiaomi"}, {"28:6C:07", "Xiaomi"}, {"78:11:DC", "Xiaomi"},
-    {"F4:F5:D8", "Google"}, {"54:60:09", "Google/Chromecast"},
+    {"64:CC:2E", "Xiaomi"}, {"28:6C:07", "Xiaomi"}, {"78:11:DC", "Xiaomi"}, {"50:64:2B", "Xiaomi"}, {"98:FA:E3", "Xiaomi"},
+    {"40:78:6A", "Motorola"}, {"EC:88:92", "Motorola"}, {"F4:F5:24", "Motorola"},
+    {"F4:F5:D8", "Google"}, {"54:60:09", "Google/Chromecast"}, {"3C:5A:B4", "Google"},
     {"44:65:0D", "Amazon"}, {"74:C2:46", "Amazon"},
     {"00:11:32", "Synology"}, {"24:5E:BE", "QNAP"},
     {"C0:56:E3", "Hikvision"}, {"3C:EF:8C", "Dahua"},
@@ -78,6 +84,42 @@ inline String netVendorFromMac(const String& mac) {
     if (p == OUIS[i].oui) return String(OUIS[i].vendor);
   }
   return "";
+}
+
+// Estima SO e confianca (0..100) para inventario de celulares na rede.
+inline void netIdentifyMobile(const String& mac, const String& vendor, const String& hn, bool hasSmb,
+                              String& osOut, int& confOut, String& sigOut) {
+  osOut = "";
+  confOut = 0;
+  sigOut = "";
+  bool rnd = netIsRandomMac(mac);
+  String v = vendor; v.toLowerCase();
+  String h = hn; h.toLowerCase();
+  auto addSig = [&](const char* s, int pts) {
+    if (sigOut.length()) sigOut += "; ";
+    sigOut += s;
+    confOut += pts;
+  };
+  if (rnd) addSig("MAC privado (LAA)", 35);
+  if (h.indexOf("iphone") >= 0 || h.indexOf("ipad") >= 0) {
+    osOut = "iOS"; addSig("Hostname Apple/iOS", 50);
+  } else if (h.indexOf("galaxy") >= 0 || h.indexOf("android") >= 0 || h.indexOf("redmi") >= 0 ||
+             h.indexOf("poco") >= 0 || h.indexOf("moto") >= 0 || h.indexOf("pixel") >= 0) {
+    osOut = "Android"; addSig("Hostname Android", 50);
+  }
+  if (v.indexOf("apple") >= 0) {
+    if (!osOut.length()) osOut = "iOS / Apple";
+    addSig("OUI Apple", 45);
+  } else if (v.indexOf("samsung") >= 0 || v.indexOf("xiaomi") >= 0 || v.indexOf("motorola") >= 0 || v.indexOf("google") >= 0) {
+    if (!osOut.length()) osOut = "Android";
+    addSig("OUI Android", 40);
+  }
+  if (rnd && !osOut.length()) osOut = "iOS / Android (MAC privado)";
+  if (hasSmb && !rnd) {
+    if (!osOut.length()) osOut = "Windows / PC";
+    addSig("SMB ativo", 30);
+  }
+  if (confOut > 100) confOut = 100;
 }
 
 inline String netGuessType(bool isGw, bool isSelf, const String& vendor, const String& hn, const String& dlna, const String& snmp, bool hasSmb, bool hasHttp, bool hasRtsp, bool hasPrint) {
@@ -455,8 +497,8 @@ inline String netProbeWinAgent(const IPAddress& ip) {
   c.print("GET /win-updates HTTP/1.0\r\nHost: " + ip.toString() + ":8768\r\nConnection: close\r\n\r\n");
   String raw;
   uint32_t t0 = millis();
-  while (millis() - t0 < 3000 && raw.length() < 6000) {
-    while (c.available() && raw.length() < 6000) raw += (char)c.read();
+  while (millis() - t0 < 3500 && raw.length() < 12000) {
+    while (c.available() && raw.length() < 12000) raw += (char)c.read();
     if (!c.connected() && !c.available()) break;
     delay(10);
   }
@@ -672,6 +714,13 @@ inline String netDiscoverChunkJson(int startHost, int endHost, const String& sub
     }
     o["hostname"] = hn.length() ? hn : target.toString();
     o["type"] = netGuessType(o["is_gateway"].as<bool>(), isSelf, vendor, hn, "", "", false, false, false, false);
+    String osGuess, mobSig;
+    int mobConf = 0;
+    netIdentifyMobile(mac, vendor, hn, false, osGuess, mobConf, mobSig);
+    o["mac_random"] = netIsRandomMac(mac);
+    if (osGuess.length()) o["os_guess"] = osGuess;
+    if (mobConf > 0) o["confidence"] = mobConf;
+    if (mobSig.length()) o["signals"] = mobSig;
   }
 
   String out;
@@ -679,7 +728,7 @@ inline String netDiscoverChunkJson(int startHost, int endHost, const String& sub
   return out;
 }
 
-// Auditoria profunda de um host: 54 portas TCP (incluindo >1000, uTorrent/P2P, DLNA, DBs, MikroTik, Plex),
+// Auditoria profunda de um host: 60 portas TCP (incluindo >1000, uTorrent/P2P, DLNA, DBs, MikroTik, Plex, WinRM, Zabbix),
 // portas UDP (DNS, NTP, NetBIOS, SNMP), banners, HTTP, SNMP detalhado e alertas de risco/updates.
 inline String netInspectHostJson(const String& ipStr, const String& snmpComm, const String& httpUser, const String& httpPass,
                                  int rangeStart = 0, int rangeEnd = 0) {
@@ -689,7 +738,7 @@ inline String netInspectHostJson(const String& ipStr, const String& snmpComm, co
     return "{\"ok\":false,\"error\":\"IP inválido ou fora da rede local privada\"}";
   }
 
-  static const uint16_t PORTS[54] = {
+  static const uint16_t PORTS[60] = {
     // Servicos padrao (<1024)
     21, 22, 23, 25, 53, 80,
     110, 135, 139, 143, 443, 445,
@@ -700,9 +749,11 @@ inline String netInspectHostJson(const String& ipStr, const String& snmpComm, co
     5432, 5900, 6379, 6881, 6882, 6889,
     7000, 8000, 8008, 8009, 8080, 8081,
     8200, 8291, 8443, 8883, 8888, 9000,
-    9091, 9100, 10000, 27017, 32400, 51413
+    9091, 9100, 10000, 27017, 32400, 51413,
+    // Integracoes corporativas: WinRM, Zabbix, paineis alternativos
+    5985, 5986, 8043, 10050, 10051, 10080
   };
-  static const char* PNAMES[54] = {
+  static const char* PNAMES[60] = {
     "FTP", "SSH", "Telnet", "SMTP", "DNS-TCP", "HTTP",
     "POP3", "MSRPC", "NetBIOS-SMB", "IMAP", "HTTPS", "SMB-Share",
     "AFP-Share", "RTSP-Camera", "IPP-Printer", "Rsync", "IMAPS", "POP3S",
@@ -711,11 +762,12 @@ inline String netInspectHostJson(const String& ipStr, const String& snmpComm, co
     "PostgreSQL", "VNC", "Redis", "uTorrent/P2P", "uTorrent/P2P", "uTorrent/P2P",
     "AirPlay", "HTTP-Alt", "Chromecast", "Chromecast-Cast", "HTTP-Proxy/uTorrent", "HTTP-Alt",
     "MiniDLNA", "MikroTik-Winbox", "HTTPS-Alt", "MQTTS", "HTTP-Alt", "Portainer/Web",
-    "Transmission-Web", "JetDirect-Printer", "Webmin", "MongoDB", "Plex-DLNA", "Transmission-P2P"
+    "Transmission-Web", "JetDirect-Printer", "Webmin", "MongoDB", "Plex-DLNA", "Transmission-P2P",
+    "WinRM-HTTP", "WinRM-HTTPS", "Web-Alt2", "Zabbix-Agent", "Zabbix-Server", "HTTP-Alt3"
   };
 
-  bool open[54];
-  for (int b = 0; b < 54; b += 6) {
+  bool open[60];
+  for (int b = 0; b < 60; b += 6) {
     netProbePortsBatch(ip, PORTS + b, 6, open + b, 190);
   }
 
@@ -804,7 +856,7 @@ inline String netInspectHostJson(const String& ipStr, const String& snmpComm, co
   JsonArray alerts   = doc["alerts"].to<JsonArray>();
 
   bool hasSmb = false, hasRtsp = false, hasPrint = false, hasHttp = open[5] || open[10] || open[40];
-  for (int i = 0; i < 54; i++) {
+  for (int i = 0; i < 60; i++) {
     if (!open[i]) continue;
     doc["online"] = true;
     uint16_t p = PORTS[i];
@@ -838,6 +890,9 @@ inline String netInspectHostJson(const String& ipStr, const String& snmpComm, co
     if (p == 4444) alerts.add("ALTO: Porta 4444 aberta (comum em serviços de desenvolvimento ou acesso remoto não autorizado)");
     if (p == 6881 || p == 6882 || p == 6889 || p == 51413 || p == 9091) alerts.add("MÉDIO: Porta P2P/Torrent (TCP " + String(p) + " - " + String(PNAMES[i]) + ") ativa");
     if (p == 8291) alerts.add("INFO: MikroTik Winbox (TCP 8291) ativo; mantenha o RouterOS atualizado");
+    if (p == 5985 || p == 5986) alerts.add("INFO: WinRM (TCP " + String(p) + ") ativo; use somente com autenticacao forte" + (p == 5985 ? " e prefira HTTPS (5986)" : " e certificado confiavel"));
+    if (p == 10050 || p == 10051) alerts.add("INFO: Zabbix (TCP " + String(p) + ") ativo; monitore credenciais e acesso");
+    if (p == 8043 || p == 10080) alerts.add("INFO: Painel web alternativo (TCP " + String(p) + ") ativo; verifique autenticacao e TLS");
   }
 
   // Varredura opcional de faixa customizada de portas altas (>1000, ex: 6880..6920)
@@ -877,6 +932,13 @@ inline String netInspectHostJson(const String& ipStr, const String& snmpComm, co
   }
 
   doc["type"] = netGuessType(ip == WiFi.gatewayIP(), ip == myIp, vendor, hostname, "", sysDescr, hasSmb, hasHttp, hasRtsp, hasPrint);
+  String osGuess, mobSig;
+  int mobConf = 0;
+  netIdentifyMobile(mac, vendor, hostname, hasSmb, osGuess, mobConf, mobSig);
+  doc["mac_random"] = netIsRandomMac(mac);
+  if (osGuess.length()) doc["os_guess"] = osGuess;
+  if (mobConf > 0) doc["confidence"] = mobConf;
+  if (mobSig.length()) doc["signals"] = mobSig;
 
   // Sonda opcional de Windows Update + desempenho (porta 8765)
   bool maybeWindows = open[7] || open[8] || open[11] || open[25] || nbName.length() > 0;

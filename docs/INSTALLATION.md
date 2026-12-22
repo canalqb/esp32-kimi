@@ -34,8 +34,11 @@ npx supabase@latest functions deploy model-sync    --project-ref ouwaaeiqemiguqd
 npx supabase@latest functions deploy ai-router     --project-ref ouwaaeiqemiguqdmwnib --no-verify-jwt --yes
 ```
 
-Segredos: `NVIDIA_API_KEY`, `GEMINI_API_KEY`, `OLLAMA_CLOUD_KEY`, `TOKENROUTER_API_KEY`.
-A migracao inicial esta em `supabase/migrations/0001_init.sql`.
+Segredos: `NVIDIA_API_KEY`, `GEMINI_API_KEY`, `OLLAMA_CLOUD_KEY`, `TOKENROUTER_API_KEY`, `DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY`, `DEEPINFRA_API_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `PORTAL_CREDENTIALS_KEY`.
+Recomendados apos o endurecimento: `USER_KEYS_KEY`, `DEVICE_ENROLL_CODE`, `OAUTH_ALLOWED_ORIGINS` (opcional).
+Demais funcoes (`device-heartbeat`, `device-keys`, `drive-oauth-start`, `drive-oauth-callback`, `drive-status`, `drive-sessions`, `portal-credentials`, `tts`) seguem o mesmo comando de deploy.
+A migracao inicial esta em `supabase/migrations/0001_init.sql`; as migracoes 0008-0010 estao em `supabase/migrations/`.
+Antes de commitar/pushar, rode `python ferramentas/security-check.py` (ver `docs/SECURITY.md`).
 
 ## 5. Uso
 

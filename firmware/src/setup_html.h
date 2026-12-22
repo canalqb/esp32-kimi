@@ -62,71 +62,71 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
 </head>
 <body>
 <div class="wrap">
-  <div class="top">
-    <div class="logo">Qb</div>
-    <div><b>Intelig&ecirc;ncia CanalQb</b><span id="netInfo">verificando a rede...</span></div>
-    <div class="grow"></div>
-    <span class="pill" id="pill"><span class="dot"></span><span id="pillTxt">Drive n&atilde;o conectado</span></span>
-  </div>
+<div class="top">
+<div class="logo">Qb</div>
+<div><b>Intelig&ecirc;ncia CanalQb</b><span id="netInfo">verificando a rede...</span></div>
+<div class="grow"></div>
+<span class="pill" id="pill"><span class="dot"></span><span id="pillTxt">Drive n&atilde;o conectado</span></span>
+</div>
 
-  <h1>Conectar o Google Drive</h1>
-  <p class="lead">O Wi-Fi j&aacute; est&aacute; configurado. Antes de abrir o agente, autorize o acesso ao Drive: &eacute; l&aacute; que ficam as sess&otilde;es, os projetos, a biblioteca e as suas configura&ccedil;&otilde;es.</p>
+<h1>Conectar o Google Drive</h1>
+<p class="lead">O Wi-Fi j&aacute; est&aacute; configurado. Antes de abrir o agente, autorize o acesso ao Drive: &eacute; l&aacute; que ficam as sess&otilde;es, os projetos, a biblioteca e as suas configura&ccedil;&otilde;es.</p>
 
-  <div class="step" id="s1">
-    <div class="n">1</div>
-    <div class="body">
-      <b>Autorizar a conta Google</b>
-      <p>O Google vai pedir permiss&atilde;o para <b>ver, criar e excluir os arquivos que este aplicativo criar</b> (escopo <code>drive.file</code>). O ESP32 n&atilde;o recebe nem guarda esse token: ele fica no servidor.</p>
-      <div class="row">
-        <button class="btn" id="bAuth" onclick="startAuth()">Conectar Google Drive</button>
-        <button class="btn ghost" id="bCheck" onclick="checkNow()">Verificar conex&atilde;o</button>
-      </div>
-      <p class="msg hide" id="authErr"></p>
-    </div>
-  </div>
+<div class="step" id="s1">
+<div class="n">1</div>
+<div class="body">
+<b>Autorizar a conta Google</b>
+<p>O Google vai pedir permiss&atilde;o para <b>ver, criar e excluir os arquivos que este aplicativo criar</b> (escopo <code>drive.file</code>). O ESP32 n&atilde;o recebe nem guarda esse token: ele fica no servidor.</p>
+<div class="row">
+<button class="btn" id="bAuth" onclick="startAuth()">Conectar Google Drive</button>
+<button class="btn ghost" id="bCheck" onclick="checkNow()">Verificar conex&atilde;o</button>
+</div>
+<p class="msg hide" id="authErr"></p>
+</div>
+</div>
 
-  <div class="step" id="s2">
-    <div class="n">2</div>
-    <div class="body">
-      <b>Informar a pasta do Drive</b>
-      <p>Cole o link da pasta (ou s&oacute; o ID). Dentro dela o sistema cria <code>CanalQb_AI/</code> com <code>config/</code>, <code>sessoes/</code>, <code>projetos/</code> e <code>biblioteca/</code>.</p>
-      <div class="row">
-        <input type="text" id="folder" placeholder="https://drive.google.com/drive/folders/..." autocomplete="off" spellcheck="false">
-        <button class="btn" onclick="saveFolder()">Salvar pasta</button>
-      </div>
-      <p class="msg hide" id="folderMsg"></p>
-    </div>
-  </div>
+<div class="step" id="s2">
+<div class="n">2</div>
+<div class="body">
+<b>Informar a pasta do Drive</b>
+<p>Cole o link da pasta (ou s&oacute; o ID). Dentro dela o sistema cria <code>CanalQb_AI/</code> com <code>config/</code>, <code>sessoes/</code>, <code>projetos/</code> e <code>biblioteca/</code>.</p>
+<div class="row">
+<input type="text" id="folder" placeholder="https://drive.google.com/drive/folders/..." autocomplete="off" spellcheck="false">
+<button class="btn" onclick="saveFolder()">Salvar pasta</button>
+</div>
+<p class="msg hide" id="folderMsg"></p>
+</div>
+</div>
 
-  <div class="step" id="s3">
-    <div class="n">3</div>
-    <div class="body">
-      <b>Abrir o agente</b>
-      <p id="s3txt">Dispon&iacute;vel depois que a conta e a pasta estiverem conectadas.</p>
-      <div class="row"><button class="btn" id="bOpen" onclick="location.href='/'" disabled>Abrir o agente</button></div>
-    </div>
-  </div>
+<div class="step" id="s3">
+<div class="n">3</div>
+<div class="body">
+<b>Abrir o agente</b>
+<p id="s3txt">Dispon&iacute;vel depois que a conta e a pasta estiverem conectadas.</p>
+<div class="row"><button class="btn" id="bOpen" onclick="location.href='/'" disabled>Abrir o agente</button></div>
+</div>
+</div>
 
-  <div class="card warn">
-    <b>Google Drive obrigat&oacute;rio</b>
-    <p>Todas as configura&ccedil;&otilde;es (modelos, chaves de API, Cloudflare, sess&otilde;es, projetos e biblioteca) s&atilde;o salvas na pasta <code>CanalQb_AI/</code> do seu Google Drive. A p&aacute;gina do agente s&oacute; &eacute; liberada ap&oacute;s concluir os passos 1 e 2.</p>
-  </div>
+<div class="card warn">
+<b>Google Drive obrigat&oacute;rio</b>
+<p>Todas as configura&ccedil;&otilde;es (modelos, chaves de API, Cloudflare, sess&otilde;es, projetos e biblioteca) s&atilde;o salvas na pasta <code>CanalQb_AI/</code> do seu Google Drive. A p&aacute;gina do agente s&oacute; &eacute; liberada ap&oacute;s concluir os passos 1 e 2.</p>
+</div>
 
-  <details>
-    <summary>Diagn&oacute;stico da conex&atilde;o</summary>
+<details>
+<summary>Diagn&oacute;stico da conex&atilde;o</summary>
     <pre id="raw">carregando...</pre>
-  </details>
+</details>
 </div>
 
 <div class="omask" id="omask" role="dialog" aria-modal="true" aria-label="Autorizacao Google">
-  <div class="obox">
-    <b><span class="spin"></span>Autorizando no Google Drive...</b>
-    <p>Conclua o acesso na janela do Google. Assim que voc&ecirc; aprovar, ela fecha sozinha e esta tela atualiza automaticamente.</p>
-    <div class="row">
-      <button class="btn" onclick="focusPopup()">Trazer janela para frente</button>
-      <button class="btn ghost" onclick="cancelOAuth()">Cancelar</button>
-    </div>
-  </div>
+<div class="obox">
+<b><span class="spin"></span>Autorizando no Google Drive...</b>
+<p>Conclua o acesso na janela do Google. Assim que voc&ecirc; aprovar, ela fecha sozinha e esta tela atualiza automaticamente.</p>
+<div class="row">
+<button class="btn" onclick="focusPopup()">Trazer janela para frente</button>
+<button class="btn ghost" onclick="cancelOAuth()">Cancelar</button>
+</div>
+</div>
 </div>
 
 <script>
@@ -135,112 +135,112 @@ let st={},busy=false,oauthWin=null,oauthWatch=null;
 function hide(id){$(id).classList.add('hide')}
 function show(id,txt,ok){const e=$(id);e.textContent=txt;e.className='msg'+(ok?' ok':'');e.classList.remove('hide')}
 function render(){
-  const d=st.drive||{},s=st.status||{};
-  $('raw').textContent=JSON.stringify(st,null,2);
-  const ok=!!d.connected;
-  $('pill').className='pill'+(ok?' ok':'');
-  $('pillTxt').textContent=ok?('Drive conectado'+(d.account?' ('+d.account+')':'')):'Drive n\u00e3o conectado';
-  $('s1').className='step'+(ok?' done':'');
-  $('s2').className='step'+(d.folder?' done':'');
-  $('s3').className='step'+(ok&&d.folder?' done':'');
-  if(d.folder&&!$('folder').value)$('folder').value=d.folder;
-  $('bOpen').disabled=!(ok&&d.folder);
-  if(ok&&d.folder)$('s3txt').textContent='Conta '+(d.account||'autorizada')+' e pasta '+d.folder+' conectadas.';
-  else if(ok)$('s3txt').textContent='Conta '+(d.account||'autorizada')+' conectada. Falta informar a pasta do Drive (passo 2).';
-  else $('s3txt').textContent='Dispon\u00edvel depois que a conta e a pasta estiverem conectadas.';
-  if(d.error)show('authErr',d.error,false);
-  else if(ok)show('authErr','Conta autorizada: '+(d.account||'Google Drive')+(d.quota?' ('+d.quota+')':''),true);
-  else hide('authErr');
-  $('netInfo').textContent=(s.ssid?s.ssid+' - ':'')+(s.ip||'')+(s.fw?' - fw '+s.fw:'');
+const d=st.drive||{},s=st.status||{};
+$('raw').textContent=JSON.stringify(st,null,2);
+const ok=!!d.connected;
+$('pill').className='pill'+(ok?' ok':'');
+$('pillTxt').textContent=ok?('Drive conectado'+(d.account?' ('+d.account+')':'')):'Drive n\u00e3o conectado';
+$('s1').className='step'+(ok?' done':'');
+$('s2').className='step'+(d.folder?' done':'');
+$('s3').className='step'+(ok&&d.folder?' done':'');
+if(d.folder&&!$('folder').value)$('folder').value=d.folder;
+$('bOpen').disabled=!(ok&&d.folder);
+if(ok&&d.folder)$('s3txt').textContent='Conta '+(d.account||'autorizada')+' e pasta '+d.folder+' conectadas.';
+else if(ok)$('s3txt').textContent='Conta '+(d.account||'autorizada')+' conectada. Falta informar a pasta do Drive (passo 2).';
+else $('s3txt').textContent='Dispon\u00edvel depois que a conta e a pasta estiverem conectadas.';
+if(d.error)show('authErr',d.error,false);
+else if(ok)show('authErr','Conta autorizada: '+(d.account||'Google Drive')+(d.quota?' ('+d.quota+')':''),true);
+else hide('authErr');
+$('netInfo').textContent=(s.ssid?s.ssid+' - ':'')+(s.ip||'')+(s.fw?' - fw '+s.fw:'');
 }
 async function load(){
-  try{const r=await fetch('/api/drive',{cache:'no-store'});st=await r.json()}
-  catch(e){st={drive:{error:'falha ao falar com o ESP32: '+e}}}
-  render();
+try{const r=await fetch('/api/drive',{cache:'no-store'});st=await r.json()}
+catch(e){st={drive:{error:'falha ao falar com o ESP32: '+e}}}
+render();
 }
 async function post(body){
-  const r=await fetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  return await r.json();
+const r=await fetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+return await r.json();
 }
 function closeOverlay(){
-  $('omask').classList.remove('on');
-  if(oauthWatch){clearInterval(oauthWatch);oauthWatch=null}
+$('omask').classList.remove('on');
+if(oauthWatch){clearInterval(oauthWatch);oauthWatch=null}
 }
 function focusPopup(){
-  if(oauthWin&&!oauthWin.closed){try{oauthWin.focus()}catch(e){}}
+if(oauthWin&&!oauthWin.closed){try{oauthWin.focus()}catch(e){}}
 }
 function cancelOAuth(){
-  if(oauthWin&&!oauthWin.closed){try{oauthWin.close()}catch(e){}}
-  oauthWin=null;closeOverlay();
+if(oauthWin&&!oauthWin.closed){try{oauthWin.close()}catch(e){}}
+oauthWin=null;closeOverlay();
 }
 function openCenteredPopup(){
-  const w=520,h=660;
-  const left=Math.max(0,Math.round((window.screenX||0)+(window.outerWidth-w)/2));
-  const top=Math.max(0,Math.round((window.screenY||0)+(window.outerHeight-h)/2));
-  return window.open('about:blank','canalqb_oauth','popup=yes,width='+w+',height='+h+',left='+left+',top='+top+',resizable=yes,scrollbars=yes');
+const w=520,h=660;
+const left=Math.max(0,Math.round((window.screenX||0)+(window.outerWidth-w)/2));
+const top=Math.max(0,Math.round((window.screenY||0)+(window.outerHeight-h)/2));
+return window.open('about:blank','canalqb_oauth','popup=yes,width='+w+',height='+h+',left='+left+',top='+top+',resizable=yes,scrollbars=yes');
 }
 async function startAuth(){
-  if(busy)return;
-  busy=true;$('bAuth').disabled=true;hide('authErr');
-  oauthWin=openCenteredPopup();
-  try{
-    const j=await post({action:'start'});
-    if(j.ok&&j.auth_url){
-      if(oauthWin&&!oauthWin.closed){
-        oauthWin.location.href=j.auth_url;
-        oauthWin.focus();
-        $('omask').classList.add('on');
-        if(oauthWatch)clearInterval(oauthWatch);
-        oauthWatch=setInterval(function(){
-          if(!oauthWin||oauthWin.closed){
-            oauthWin=null;closeOverlay();checkNow();
-          }
-        },800);
-      }else{
-        location.href=j.auth_url;
-      }
-    }else{
-      if(oauthWin&&!oauthWin.closed)oauthWin.close();
-      oauthWin=null;closeOverlay();
-      show('authErr','N\u00e3o foi poss\u00edvel iniciar o login: '+(j.error||'erro desconhecido'),false);
-    }
-  }catch(e){
-    if(oauthWin&&!oauthWin.closed)oauthWin.close();
-    oauthWin=null;closeOverlay();
-    show('authErr','Falha ao falar com o ESP32: '+e,false);
-  }
-  $('bAuth').disabled=false;busy=false;
+if(busy)return;
+busy=true;$('bAuth').disabled=true;hide('authErr');
+oauthWin=openCenteredPopup();
+try{
+const j=await post({action:'start'});
+if(j.ok&&j.auth_url){
+if(oauthWin&&!oauthWin.closed){
+oauthWin.location.href=j.auth_url;
+oauthWin.focus();
+$('omask').classList.add('on');
+if(oauthWatch)clearInterval(oauthWatch);
+oauthWatch=setInterval(function(){
+if(!oauthWin||oauthWin.closed){
+oauthWin=null;closeOverlay();checkNow();
+}
+},800);
+}else{
+location.href=j.auth_url;
+}
+}else{
+if(oauthWin&&!oauthWin.closed)oauthWin.close();
+oauthWin=null;closeOverlay();
+show('authErr','N\u00e3o foi poss\u00edvel iniciar o login: '+(j.error||'erro desconhecido'),false);
+}
+}catch(e){
+if(oauthWin&&!oauthWin.closed)oauthWin.close();
+oauthWin=null;closeOverlay();
+show('authErr','Falha ao falar com o ESP32: '+e,false);
+}
+$('bAuth').disabled=false;busy=false;
 }
 async function checkNow(){
-  if(busy)return;busy=true;
-  try{
-    const j=await post({action:'check'});
-    if(!j.ok)show('authErr','Verifica\u00e7\u00e3o falhou: '+(j.error||'erro desconhecido'),false);
-    else if(!j.connected)show('authErr','Conta ainda n\u00e3o autorizada.',false);
-  }catch(e){show('authErr','Falha ao falar com o ESP32: '+e,false)}
-  busy=false;await load();
+if(busy)return;busy=true;
+try{
+const j=await post({action:'check'});
+if(!j.ok)show('authErr','Verifica\u00e7\u00e3o falhou: '+(j.error||'erro desconhecido'),false);
+else if(!j.connected)show('authErr','Conta ainda n\u00e3o autorizada.',false);
+}catch(e){show('authErr','Falha ao falar com o ESP32: '+e,false)}
+busy=false;await load();
 }
 async function saveFolder(){
-  const v=$('folder').value.trim();
-  show('folderMsg','Validando e criando estrutura CanalQb_AI/ no Google Drive...',true);
-  try{
-    const j=await post({folder:v||'root'});
-    if(j.ok){
-      let txt='Pasta CanalQb_AI configurada: '+(j.folder||v);
-      if(j.note)txt+=' - '+j.note;
-      show('folderMsg',txt,true);
-      await load();
-    }else show('folderMsg','N\u00e3o salvou: '+(j.error||'erro desconhecido'),false);
-  }catch(e){show('folderMsg','Falha ao falar com o ESP32: '+e,false)}
+const v=$('folder').value.trim();
+show('folderMsg','Validando e criando estrutura CanalQb_AI/ no Google Drive...',true);
+try{
+const j=await post({folder:v||'root'});
+if(j.ok){
+let txt='Pasta CanalQb_AI configurada: '+(j.folder||v);
+if(j.note)txt+=' - '+j.note;
+show('folderMsg',txt,true);
+await load();
+}else show('folderMsg','N\u00e3o salvou: '+(j.error||'erro desconhecido'),false);
+}catch(e){show('folderMsg','Falha ao falar com o ESP32: '+e,false)}
 }
 window.addEventListener('message',function(ev){
-  if(ev.origin!==location.origin)return;
-  const d=ev.data||{};
-  if(d.type!=='drive-oauth')return;
-  if(oauthWin&&!oauthWin.closed){try{oauthWin.close()}catch(e){}}
-  oauthWin=null;closeOverlay();
-  if(d.ok)checkNow();
-  else show('authErr','Autoriza\u00e7\u00e3o n\u00e3o conclu\u00edda: '+(d.err||'cancelado'),false);
+if(ev.origin!==location.origin)return;
+const d=ev.data||{};
+if(d.type!=='drive-oauth')return;
+if(oauthWin&&!oauthWin.closed){try{oauthWin.close()}catch(e){}}
+oauthWin=null;closeOverlay();
+if(d.ok)checkNow();
+else show('authErr','Autoriza\u00e7\u00e3o n\u00e3o conclu\u00edda: '+(d.err||'cancelado'),false);
 });
 load();
 setInterval(function(){if(!busy&&!oauthWin)load()},5000);

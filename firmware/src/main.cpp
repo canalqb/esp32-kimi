@@ -7,6 +7,7 @@
 #include <WiFiClientSecure.h>
 #include <esp_https_server.h>
 #include <Update.h>
+#include <utility>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include "wifi_store.h"
@@ -199,7 +200,7 @@ bool sbRequest(const char* method, const String& path, const String& body, Strin
     http.addHeader("Content-Type", "application/json");
     http.addHeader("apikey", SB_ANON_KEY);
     if (deviceToken.length()) http.addHeader("Authorization", String("Bearer ") + deviceToken);
-    code = (strcmp(method, "GET") == 0) ? http.GET() : http.POST(body);
+    code = (strcmp(method, "GET") == 0) ? http.GET() : http.POST((uint8_t*)body.c_str(), body.length());
     if (code > 0) out = http.getString();
     http.end();
     // Sessao do dispositivo vence (30 dias): renova sozinho e repete a chamada,
@@ -333,7 +334,7 @@ bool fetchDeviceConfig() {
   return true;
 }
 
-String callAgent(const String& message, const String& clientId = "", const String& customSystem = "") {
+String callAgent(const String& message, const String& clientId = "", String customSystem = "", bool useHistory = true, bool saveHistory = true, int maxTokens = 3200) {
   agentBusy = true;
   if (!backendReady) {
     loadDeviceToken();
@@ -348,28 +349,33 @@ String callAgent(const String& message, const String& clientId = "", const Strin
       if (fetchDeviceConfig()) backendReady = true;
     }
   }
-  JsonDocument req;
-  JsonArray msgs = req["messages"].to<JsonArray>();
-  JsonObject sys = msgs.add<JsonObject>();
-  sys["role"] = "system";
-  sys["content"] = customSystem.length() ? customSystem : buildSystemPrompt();
-  for (int i = 0; i < histCount; i++) {
-    int idx = (histPos - histCount + i + MAX_TURNS) % MAX_TURNS;
-    JsonObject u = msgs.add<JsonObject>();
-    u["role"] = "user";
-    u["content"] = histQ[idx];
-    JsonObject a = msgs.add<JsonObject>();
-    a["role"] = "assistant";
-    a["content"] = histA[idx];
-  }
-  JsonObject m = msgs.add<JsonObject>();
-  m["role"] = "user";
-  m["content"] = message;
-  if (selectedModel.length()) req["model"] = selectedModel;
-  if (clientId.length()) req["client_id"] = clientId;
-  req["max_tokens"] = 3200;
   String body, out;
-  serializeJson(req, body);
+  {
+    JsonDocument req;
+    JsonArray msgs = req["messages"].to<JsonArray>();
+    JsonObject sys = msgs.add<JsonObject>();
+    sys["role"] = "system";
+    sys["content"] = customSystem.length() ? customSystem : buildSystemPrompt();
+    if (useHistory) {
+      for (int i = 0; i < histCount; i++) {
+        int idx = (histPos - histCount + i + MAX_TURNS) % MAX_TURNS;
+        JsonObject u = msgs.add<JsonObject>();
+        u["role"] = "user";
+        u["content"] = histQ[idx];
+        JsonObject a = msgs.add<JsonObject>();
+        a["role"] = "assistant";
+        a["content"] = histA[idx];
+      }
+    }
+    JsonObject m = msgs.add<JsonObject>();
+    m["role"] = "user";
+    m["content"] = message;
+    if (selectedModel.length()) req["model"] = selectedModel;
+    if (clientId.length()) req["client_id"] = clientId;
+    req["max_tokens"] = maxTokens;
+    serializeJson(req, body);
+  }
+  customSystem = "";  // libera a copia do prompt antes da conexao TLS
   int code = 0;
   bool ok = sbRequest("POST", "/ai-router", body, out, code);
   if (ok && code == 401) {
@@ -389,7 +395,7 @@ String callAgent(const String& message, const String& clientId = "", const Strin
     String content = doc["content"] | "";
     lastUsedModel = doc["model"] | selectedModel;
     if (content.length() == 0) content = "(o modelo nao retornou texto; tente novamente)";
-    histAdd(message, content);
+    if (saveHistory) histAdd(message, content);
     return content;
   }
   String e = doc["error"] | "falha no servidor";
@@ -470,7 +476,12 @@ void handleChat() {
   Serial.printf("[AGENTE] pergunta: %s\n", msg.c_str());
   String cid = doc["client_id"] | "";
   String csys = doc["system_prompt"] | "";
-  String reply = callAgent(msg, cid, csys);
+  bool ephemeral = doc["ephemeral"] | false;
+  int maxTok = doc["max_tokens"] | 3200;
+  if (maxTok < 64) maxTok = 64;
+  if (maxTok > 3200) maxTok = 3200;
+  doc.clear();
+  String reply = callAgent(msg, cid, std::move(csys), !ephemeral, !ephemeral, maxTok);
   bool ok = !reply.startsWith("ERRO:");
   Serial.printf("[AGENTE] resposta (%s): %s\n", ok ? "ok" : "erro", reply.substring(0, 140).c_str());
   JsonDocument r;
@@ -926,7 +937,7 @@ esp_err_t httpsKeysPostHandler(httpd_req_t* req) {
 }
 
 esp_err_t httpsSessionsPostHandler(httpd_req_t* req) {
-  static char sbuf[8192];
+  static char sbuf[24576];
   if (!readHttpsBody(req, sbuf, sizeof(sbuf))) {
     return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido\"}");
   }
@@ -937,6 +948,26 @@ esp_err_t httpsSessionsPostHandler(httpd_req_t* req) {
   bool ok = sbRequest("POST", "/drive-sessions", String(sbuf), out, code);
   if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/drive-sessions", String(sbuf), out, code);
   if (!ok) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
+  return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
+}
+
+// Portais e credenciais compartilhadas (Edge Function portal-credentials).
+// A senha fica criptografada no banco e nunca trafega de volta para o navegador.
+esp_err_t httpsPortalsPostHandler(httpd_req_t* req) {
+  static char pbuf[4096];
+  if (!readHttpsBody(req, pbuf, sizeof(pbuf))) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido\"}");
+  }
+  if (!deviceToken.length() && !deviceAuth(false)) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"dispositivo nao autenticado no servidor\"}");
+  }
+  String out; int code = 0;
+  bool ok = sbRequest("POST", "/portal-credentials", String(pbuf), out, code);
+  if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/portal-credentials", String(pbuf), out, code);
+  if (!ok) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
+  if (code == 404 && out.indexOf("\"ok\"") < 0) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"endpoint portal-credentials ainda nao publicado no servidor (HTTP 404)\"}");
+  }
   return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
 }
 
@@ -1092,7 +1123,12 @@ esp_err_t httpsChatHandler(httpd_req_t* req) {
   Serial.printf("[AGENTE] pergunta (https): %s\n", msg.c_str());
   String cid = doc["client_id"] | "";
   String csys = doc["system_prompt"] | "";
-  String reply = callAgent(msg, cid, csys);
+  bool ephemeral = doc["ephemeral"] | false;
+  int maxTok = doc["max_tokens"] | 3200;
+  if (maxTok < 64) maxTok = 64;
+  if (maxTok > 3200) maxTok = 3200;
+  doc.clear();
+  String reply = callAgent(msg, cid, std::move(csys), !ephemeral, !ephemeral, maxTok);
   bool ok = !reply.startsWith("ERRO:");
   Serial.printf("[AGENTE] resposta (%s): %s\n", ok ? "ok" : "erro", reply.substring(0, 140).c_str());
   JsonDocument r;
@@ -1321,6 +1357,7 @@ esp_err_t httpsNetContextHandler(httpd_req_t* req) {
   doc["same_ipv6_prefix"] = sameV6;
   doc["same_network"] = same;
   doc["scanner_target"] = espSub;
+  doc["scanner_source"] = same ? "esp32" : "client-local-agent";
 
   String note;
   if (same) {
@@ -1335,6 +1372,13 @@ esp_err_t httpsNetContextHandler(httpd_req_t* req) {
     note = "Voce esta acessando de fora de casa (IP " + clientIp + "). O scanner alcanca somente a rede local onde este ESP32 esta (" + espSub + ".x).";
   }
   doc["note"] = note;
+  String scannerNote;
+  if (same) {
+    scannerNote = "Voce esta na mesma rede do ESP32; o scanner do ESP32 pode ser usado.";
+  } else {
+    scannerNote = "O scanner do ESP32 cobre apenas a rede de casa (" + espSub + ".x). Para analisar a rede onde voce esta, use o agente local no dispositivo que esta acessando (ferramentas/network-local-agent.py, porta 8775).";
+  }
+  doc["scanner_note"] = scannerNote;
 
   String out;
   serializeJson(doc, out);
@@ -1401,6 +1445,268 @@ esp_err_t httpsStatusHandler(httpd_req_t* req) {
   return httpd_resp_send(req, j.c_str(), j.length());
 }
 
+static const char* KB_DEFAULT_BASE = "http://192.168.0.2:8772";
+
+static String kbErrJson(const String& msg) {
+  JsonDocument r;
+  r["ok"] = false;
+  r["error"] = msg;
+  String out;
+  serializeJson(r, out);
+  return out;
+}
+
+static String kbBaseFromDoc(JsonDocument& doc) {
+  String base = doc["kb_url"] | "";
+  base.trim();
+  while (base.endsWith("/")) base.remove(base.length() - 1);
+  if (!base.length()) base = KB_DEFAULT_BASE;
+  return base;
+}
+
+// So permite a base de manuais em IP privado via HTTP (LAN), evitando SSRF.
+static bool kbHostAllowed(const String& base) {
+  if (!base.startsWith("http://")) return false;
+  String rest = base.substring(7);
+  if (!rest.length() || rest.indexOf('/') >= 0 || rest.indexOf('@') >= 0 ||
+      rest.indexOf('?') >= 0 || rest.indexOf('#') >= 0) return false;
+  String host = rest;
+  int colon = rest.indexOf(':');
+  if (colon >= 0) {
+    host = rest.substring(0, colon);
+    String ps = rest.substring(colon + 1);
+    if (!ps.length() || ps.length() > 5) return false;
+    for (int i = 0; i < (int)ps.length(); i++) {
+      if (ps[i] < '0' || ps[i] > '9') return false;
+    }
+    long port = ps.toInt();
+    if (port < 1 || port > 65535) return false;
+  }
+  if (!host.length() || host.length() > 15) return false;
+  for (int i = 0; i < (int)host.length(); i++) {
+    char c = host[i];
+    if (!((c >= '0' && c <= '9') || c == '.')) return false;
+  }
+  int a = 0, b = 0, c = 0, d = 0;
+  char extra = 0;
+  if (sscanf(host.c_str(), "%d.%d.%d.%d%c", &a, &b, &c, &d, &extra) != 4) return false;
+  if (a < 0 || a > 255 || b < 0 || b > 255 || c < 0 || c > 255 || d < 0 || d > 255) return false;
+  return netIsPrivate(host);
+}
+
+static bool kbPathAllowed(const String& path) {
+  if (!path.length() || path[0] != '/') return false;
+  if (path.indexOf("..") >= 0 || path.indexOf('?') >= 0 || path.indexOf('#') >= 0 || path.indexOf('\\') >= 0) return false;
+  static const char* allowed[] = {
+    "/search", "/status", "/health", "/statistics", "/documents",
+    "/equipment", "/parts", "/procedures", "/images"
+  };
+  for (int i = 0; i < 9; i++) {
+    if (path == allowed[i]) return true;
+  }
+  return false;
+}
+
+static String kbUrlDecode(const String& s) {
+  String out;
+  out.reserve(s.length());
+  for (int i = 0; i < (int)s.length(); i++) {
+    char c = s[i];
+    if (c == '+') { out += ' '; continue; }
+    if (c == '%' && i + 2 < (int)s.length()) {
+      char h1 = s[i + 1], h2 = s[i + 2];
+      int v1 = (h1 >= '0' && h1 <= '9') ? h1 - '0' : (h1 >= 'a' && h1 <= 'f') ? h1 - 'a' + 10 : (h1 >= 'A' && h1 <= 'F') ? h1 - 'A' + 10 : -1;
+      int v2 = (h2 >= '0' && h2 <= '9') ? h2 - '0' : (h2 >= 'a' && h2 <= 'f') ? h2 - 'a' + 10 : (h2 >= 'A' && h2 <= 'F') ? h2 - 'A' + 10 : -1;
+      if (v1 >= 0 && v2 >= 0) {
+        out += (char)((v1 << 4) | v2);
+        i += 2;
+        continue;
+      }
+    }
+    out += c;
+  }
+  return out;
+}
+
+static bool kbForward(const String& base, const String& path, const String& method,
+                      const String& payload, String& out, int& code, String& err) {
+  code = 0;
+  err = "";
+  out = "";
+  WiFiClient plain;
+  HTTPClient http;
+  http.setTimeout(9000);
+  String url = base + path;
+  if (!http.begin(plain, url)) {
+    err = "nao foi possivel iniciar conexao com a base de manuais em " + base;
+    return false;
+  }
+  http.addHeader("Content-Type", "application/json");
+  if (method == "GET") code = http.GET();
+  else code = http.POST(payload);
+  if (code > 0) out = http.getString();
+  else err = "base de manuais sem resposta em " + base + " (" + http.errorToString(code) + ")";
+  http.end();
+  return code > 0;
+}
+
+static bool kbHandleRequestJson(const String& body, String& out, String& err) {
+  JsonDocument doc;
+  if (deserializeJson(doc, body)) {
+    err = "JSON invalido";
+    return false;
+  }
+  String base = kbBaseFromDoc(doc);
+  if (!kbHostAllowed(base)) {
+    err = "kb_url deve apontar para um IP privado HTTP (ex.: http://192.168.0.2:8772)";
+    return false;
+  }
+  String path = doc["path"] | "/search";
+  path.trim();
+  if (!kbPathAllowed(path)) {
+    err = "rota da base de manuais nao permitida";
+    return false;
+  }
+  String method = doc["method"] | "";
+  method.trim();
+  method.toUpperCase();
+  if (method != "GET") method = "POST";
+  String payload = "{}";
+  if (doc["body"].is<JsonObject>()) {
+    payload = "";
+    serializeJson(doc["body"], payload);
+  }
+  int code = 0;
+  if (!kbForward(base, path, method, payload, out, code, err)) return false;
+  if (code != 200) {
+    err = String("base de manuais respondeu HTTP ") + code;
+    if (out.length() && out.length() < 300) err += " (" + out + ")";
+    return false;
+  }
+  if (!out.length()) {
+    err = "resposta vazia da base de manuais";
+    return false;
+  }
+  return true;
+}
+
+esp_err_t httpsKnowledgeHandler(httpd_req_t* req) {
+  static char kbuf[4096];
+  if (!readHttpsBody(req, kbuf, sizeof(kbuf))) {
+    return sendHttpsJson(req, kbErrJson("corpo invalido ou grande demais"));
+  }
+  String out, err;
+  if (!kbHandleRequestJson(String(kbuf), out, err)) {
+    return sendHttpsJson(req, kbErrJson(err));
+  }
+  return sendHttpsJson(req, out);
+}
+
+esp_err_t httpsKnowledgeImageHandler(httpd_req_t* req) {
+  String file, kb = "";
+  char q[512];
+  if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK) {
+    char v[256];
+    if (httpd_query_key_value(q, "file", v, sizeof(v)) == ESP_OK) file = kbUrlDecode(String(v));
+    if (httpd_query_key_value(q, "kb_url", v, sizeof(v)) == ESP_OK) kb = kbUrlDecode(String(v));
+  }
+  if (!file.length() || file.length() > 128 || file.indexOf("..") >= 0) {
+    return sendHttpsJson(req, kbErrJson("arquivo de imagem invalido"));
+  }
+  for (int i = 0; i < (int)file.length(); i++) {
+    char c = file[i];
+    bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+              (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-';
+    if (!ok) return sendHttpsJson(req, kbErrJson("arquivo de imagem invalido"));
+  }
+  String base = kb;
+  base.trim();
+  while (base.endsWith("/")) base.remove(base.length() - 1);
+  if (!base.length()) base = KB_DEFAULT_BASE;
+  if (!kbHostAllowed(base)) {
+    return sendHttpsJson(req, kbErrJson("kb_url deve apontar para um IP privado HTTP"));
+  }
+
+  WiFiClient plain;
+  HTTPClient http;
+  http.setTimeout(9000);
+  if (!http.begin(plain, base + "/images/" + file)) {
+    return sendHttpsJson(req, kbErrJson("nao foi possivel conectar a base de manuais"));
+  }
+  int code = http.GET();
+  if (code != 200) {
+    http.end();
+    return sendHttpsJson(req, kbErrJson("imagem nao encontrada na base de manuais"));
+  }
+
+  String ct = "application/octet-stream";
+  String fl = file;
+  fl.toLowerCase();
+  if (fl.endsWith(".png")) ct = "image/png";
+  else if (fl.endsWith(".jpg") || fl.endsWith(".jpeg")) ct = "image/jpeg";
+  else if (fl.endsWith(".gif")) ct = "image/gif";
+  else if (fl.endsWith(".webp")) ct = "image/webp";
+  httpd_resp_set_type(req, ct.c_str());
+  httpd_resp_set_hdr(req, "Cache-Control", "public, max-age=3600");
+  httpd_resp_set_hdr(req, "Connection", "close");
+
+  WiFiClient* stream = http.getStreamPtr();
+  static char ibuf[2048];
+  int remaining = http.getSize();
+  uint32_t last = millis();
+  bool sentAny = false;
+  while (stream) {
+    int avail = stream->available();
+    if (avail > 0) {
+      int want = avail;
+      if (want > (int)sizeof(ibuf)) want = (int)sizeof(ibuf);
+      if (remaining > 0 && want > remaining) want = remaining;
+      int n = stream->read((uint8_t*)ibuf, want);
+      if (n <= 0) break;
+      if (httpd_resp_send_chunk(req, ibuf, n) != ESP_OK) {
+        http.end();
+        return ESP_FAIL;
+      }
+      sentAny = true;
+      last = millis();
+      if (remaining > 0) {
+        remaining -= n;
+        if (remaining == 0) break;
+      }
+    } else {
+      if (remaining == 0) break;
+      if (!stream->connected()) break;
+      if (millis() - last > 8000) break;
+      delay(5);
+    }
+  }
+  http.end();
+  if (!sentAny) {
+    httpd_resp_set_status(req, "502 Bad Gateway");
+    httpd_resp_set_type(req, "application/json; charset=utf-8");
+    return httpd_resp_sendstr(req, kbErrJson("imagem vazia na base de manuais").c_str());
+  }
+  httpd_resp_send_chunk(req, NULL, 0);
+  return ESP_OK;
+}
+
+void handleKnowledge() {
+  if (portalActive) {
+    sendJson(400, kbErrJson("base de manuais indisponivel no modo de configuracao"));
+    return;
+  }
+  if (!server.hasArg("plain")) {
+    sendJson(400, kbErrJson("corpo vazio"));
+    return;
+  }
+  String out, err;
+  if (!kbHandleRequestJson(server.arg("plain"), out, err)) {
+    sendJson(200, kbErrJson(err));
+    return;
+  }
+  sendJson(200, out);
+}
+
 void startStationWeb() {
   if (stationWebStarted) return;
   // Modo estacao: somente HTTPS na porta 443 (sem HTTP na porta 80)
@@ -1409,7 +1715,7 @@ void startStationWeb() {
   conf.servercert_len = strlen(DEVICE_CERT_PEM) + 1;
   conf.prvtkey_pem = (const uint8_t*)DEVICE_KEY_PEM;
   conf.prvtkey_len = strlen(DEVICE_KEY_PEM) + 1;
-  conf.httpd.max_uri_handlers = 24;
+  conf.httpd.max_uri_handlers = 32;
   conf.httpd.max_open_sockets = 3;
   conf.httpd.stack_size = 32768;
   // Cloudflare/cloudflared injeta muitos cabecalhos (Cf-*, Cdn-Loop,
@@ -1474,6 +1780,8 @@ void startStationWeb() {
     httpd_register_uri_handler(httpsServer, &kpost);
     httpd_uri_t spost = {}; spost.uri = "/api/sessions"; spost.method = HTTP_POST; spost.handler = httpsSessionsPostHandler;
     httpd_register_uri_handler(httpsServer, &spost);
+    httpd_uri_t portpost = {}; portpost.uri = "/api/portals"; portpost.method = HTTP_POST; portpost.handler = httpsPortalsPostHandler;
+    httpd_register_uri_handler(httpsServer, &portpost);
     httpd_uri_t adstxt = {}; adstxt.uri = "/ads.txt"; adstxt.method = HTTP_GET; adstxt.handler = httpsAdsTxtHandler;
     httpd_register_uri_handler(httpsServer, &adstxt);
     httpd_uri_t ndisc = {}; ndisc.uri = "/api/net/discover"; ndisc.method = HTTP_POST; ndisc.handler = httpsNetDiscoverHandler;
@@ -1488,6 +1796,10 @@ void startStationWeb() {
     httpd_register_uri_handler(httpsServer, &nctx);
     httpd_uri_t ota = {}; ota.uri = "/api/ota"; ota.method = HTTP_POST; ota.handler = httpsOtaHandler;
     httpd_register_uri_handler(httpsServer, &ota);
+    httpd_uri_t kb = {}; kb.uri = "/api/knowledge"; kb.method = HTTP_POST; kb.handler = httpsKnowledgeHandler;
+    httpd_register_uri_handler(httpsServer, &kb);
+    httpd_uri_t kbimg = {}; kbimg.uri = "/api/knowledge/image"; kbimg.method = HTTP_GET; kbimg.handler = httpsKnowledgeImageHandler;
+    httpd_register_uri_handler(httpsServer, &kbimg);
     Serial.printf("[WEB] HTTPS ativo na porta 443 (https://%s/)\n", WiFi.localIP().toString().c_str());
     stationWebStarted = true;
   } else {
@@ -1510,6 +1822,7 @@ void registerRoutes() {
   server.on("/", HTTP_GET, handleRoot);
   server.on("/config", HTTP_GET, handleConfig);
   server.on("/api/chat", HTTP_POST, handleChat);
+  server.on("/api/knowledge", HTTP_POST, handleKnowledge);
   server.on("/api/scan", HTTP_GET, handleScan);
   server.on("/api/status", HTTP_GET, handleStatus);
   server.on("/api/connect", HTTP_POST, handleConnect);

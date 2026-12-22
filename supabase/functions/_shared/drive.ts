@@ -1,10 +1,51 @@
 import { db } from './util.ts';
 
-const SUBFOLDERS = ['config', 'sessoes', 'projetos', 'biblioteca', 'plugins', 'mcp', 'skill'];
+const SUBFOLDERS = ['config', 'sessoes', 'chamados', 'projetos', 'biblioteca', 'plugins', 'mcp', 'skill'];
 
 export function cleanClientId(raw: unknown) {
   const s = String(raw || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
   return s || 'default';
+}
+
+function isLocalHost(host: string): boolean {
+  const h = host.toLowerCase();
+  if (h === 'localhost' || h === '127.0.0.1' || h === '::1' || h === '[::1]') return true;
+  if (h === 'esp32.local' || h.endsWith('.local')) return true;
+  if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(h)) return true;
+  if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h)) return true;
+  if (/^172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}$/.test(h)) return true;
+  if (/^169\.254\.\d{1,3}\.\d{1,3}$/.test(h)) return true;
+  return false;
+}
+
+/**
+ * Valida o return_url do OAuth do Drive para impedir open redirect.
+ * Permitido: HTTPS em esp32.canalqb.com.br, hosts locais/privados (HTTP ou HTTPS)
+ * e origens extras configuradas em OAUTH_ALLOWED_ORIGINS (lista separada por virgula).
+ */
+export function sanitizeReturnUrl(raw: unknown): string {
+  const s = String(raw || '').trim();
+  if (!s || s.length > 240 || /[\r\n\t]/.test(s)) return '';
+  let u: URL;
+  try {
+    u = new URL(s);
+  } catch (_) {
+    return '';
+  }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return '';
+  if (u.username || u.password) return '';
+  const host = u.hostname.toLowerCase();
+  const origin = u.origin.toLowerCase();
+  const allowEnv = (Deno.env.get('OAUTH_ALLOWED_ORIGINS') || '')
+    .split(',')
+    .map((x) => x.trim().toLowerCase())
+    .filter(Boolean);
+  const envAllowed = allowEnv.some((a) => a === origin || a === host || (a.startsWith('*.') && host.endsWith(a.slice(1))));
+  const local = isLocalHost(host);
+  const trusted = local || host === 'esp32.canalqb.com.br' || envAllowed;
+  if (!trusted) return '';
+  if (u.protocol === 'http:' && !local && !envAllowed) return '';
+  return u.toString().slice(0, 240);
 }
 
 export function extractFolderId(raw: unknown) {
@@ -153,13 +194,13 @@ export async function readDriveJsonFile(access: string, parentFolderId: string, 
   }
 }
 
-export async function upsertDriveJsonFile(
+export async function upsertDriveTextFile(
   access: string,
   parentFolderId: string,
   filename: string,
-  data: unknown,
+  content: string,
+  mimeType = 'text/plain',
 ) {
-  const content = JSON.stringify(data, null, 2);
   const existingId = await findChild(access, filename, parentFolderId);
   const boundary = 'canalqb_boundary_7f9a2c';
 
@@ -170,7 +211,7 @@ export async function upsertDriveJsonFile(
         method: 'PATCH',
         headers: {
           Authorization: `Bearer ${access}`,
-          'Content-Type': 'application/json; charset=utf-8',
+          'Content-Type': `${mimeType}; charset=utf-8`,
         },
         body: content,
       },
@@ -183,14 +224,14 @@ export async function upsertDriveJsonFile(
   const meta = JSON.stringify({
     name: filename,
     parents: [parentFolderId],
-    mimeType: 'application/json',
+    mimeType,
   });
   const multipart =
     `--${boundary}\r\n` +
     `Content-Type: application/json; charset=UTF-8\r\n\r\n` +
     `${meta}\r\n` +
     `--${boundary}\r\n` +
-    `Content-Type: application/json; charset=UTF-8\r\n\r\n` +
+    `Content-Type: ${mimeType}; charset=UTF-8\r\n\r\n` +
     `${content}\r\n` +
     `--${boundary}--`;
 
@@ -208,6 +249,15 @@ export async function upsertDriveJsonFile(
   if (!r.ok) return { ok: false, error: `Drive POST HTTP ${r.status}` };
   const j = await r.json();
   return { ok: true, id: j.id, name: j.name };
+}
+
+export async function upsertDriveJsonFile(
+  access: string,
+  parentFolderId: string,
+  filename: string,
+  data: unknown,
+) {
+  return upsertDriveTextFile(access, parentFolderId, filename, JSON.stringify(data, null, 2), 'application/json');
 }
 
 export const readDriveJson = readDriveJsonFile;
