@@ -147,10 +147,14 @@ void sendJson(int code, const String& body) {
   server.send(code, "application/json; charset=utf-8", body);
 }
 
-String statusJson() {
+static void adminCacheSet(const String& cid, bool val);
+static bool adminKnownCached(const String& cid);
+
+String statusJson(bool includeHome = true) {
+  const bool showHome = includeHome || portalActive;
   JsonDocument doc;
   doc["model"] = "ESP32-S3";
-  doc["mac"] = WiFi.macAddress();
+  if (showHome) doc["mac"] = WiFi.macAddress();
   doc["fw"] = fwVersion();
   doc["uptime"] = millis() / 1000;
   doc["heap"] = ESP.getFreeHeap();
@@ -159,7 +163,8 @@ String statusJson() {
   doc["selected_model"] = selectedModel;
   doc["last_model"] = lastUsedModel;
   doc["turns"] = histCount;
-  doc["cfg_debug"] = lastConfigDebug;
+  if (showHome) doc["cfg_debug"] = lastConfigDebug;
+  doc["home_restricted"] = !showHome;
   JsonArray mods = doc["models"].to<JsonArray>();
   for (int i = 0; i < availableModelCount; i++) mods.add(availableModels[i]);
   if (portalActive) {
@@ -168,13 +173,17 @@ String statusJson() {
     doc["ip"] = WiFi.softAPIP().toString();
   } else if (WiFi.status() == WL_CONNECTED) {
     doc["state"] = "connected";
-    doc["ssid"] = WiFi.SSID();
-    doc["ip"] = WiFi.localIP().toString();
-    doc["rssi"] = WiFi.RSSI();
+    if (showHome) {
+      doc["ssid"] = WiFi.SSID();
+      doc["ip"] = WiFi.localIP().toString();
+      doc["rssi"] = WiFi.RSSI();
+    }
   } else {
     doc["state"] = "connecting";
-    doc["ssid"] = profile.ssid;
-    doc["ip"] = "";
+    if (showHome) {
+      doc["ssid"] = profile.ssid;
+      doc["ip"] = "";
+    }
   }
   String out;
   serializeJson(doc, out);
@@ -937,10 +946,16 @@ esp_err_t httpsDrivePostHandler(httpd_req_t* req) {
     return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
   }
   if (act == "check" || act == "setup_folder" || act == "save_config" || act == "save_cloudflare" || act == "disconnect") {
+    String cid = doc["client_id"] | "";
     String sout; int code = 0;
     bool ok = sbRequest("POST", "/drive-status", String(dbuf), sout, code);
     if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/drive-status", String(dbuf), sout, code);
     if (!ok) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
+    if (cid.length()) {
+      if (act == "disconnect") adminCacheSet(cid, false);
+      else if (sout.indexOf("\"is_admin\":true") >= 0 || sout.indexOf("\"is_admin\": true") >= 0) adminCacheSet(cid, true);
+      else if (sout.indexOf("\"is_admin\":false") >= 0 || sout.indexOf("\"is_admin\": false") >= 0) adminCacheSet(cid, false);
+    }
     return sendHttpsJson(req, sout.length() ? sout : "{\"ok\":false,\"error\":\"resposta vazia\"}");
   }
   return sendHttpsJson(req, "{\"ok\":false,\"error\":\"acao invalida\"}");
@@ -1021,10 +1036,67 @@ static bool otaAdminOk(const String& cid) {
   String vbody, vout;
   serializeJson(vreq, vbody);
   int code = 0;
-  bool ok = sbRequest("POST", "/drive-status", vbody, vout, code);
-  if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/drive-status", vbody, vout, code);
+  bool ok = sbRequest("POST", "/drive-status", vbody, vout, code, 8000, 2);
+  if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/drive-status", vbody, vout, code, 8000, 2);
   JsonDocument vres;
   return ok && code == 200 && !deserializeJson(vres, vout) && (vres["is_admin"] | false);
+}
+
+// Cache curto (8 slots) da verificacao de administrador para evitar chamadas
+// TLS repetidas ao Supabase em endpoints de rede/OTA/KB e permitir que
+// /api/status mascare dados da rede de casa sem latencia extra.
+struct AdminCacheSlot {
+  String cid;
+  bool val = false;
+  uint32_t at = 0;
+};
+static AdminCacheSlot adminCache[8];
+static uint8_t adminCacheNext = 0;
+
+static void adminCacheSet(const String& cid, bool val) {
+  String c = cid;
+  c.trim();
+  if (!c.length()) return;
+  uint32_t now = millis();
+  for (int i = 0; i < 8; i++) {
+    if (adminCache[i].cid == c) {
+      adminCache[i].val = val;
+      adminCache[i].at = now;
+      return;
+    }
+  }
+  adminCache[adminCacheNext].cid = c;
+  adminCache[adminCacheNext].val = val;
+  adminCache[adminCacheNext].at = now;
+  adminCacheNext = (adminCacheNext + 1) & 7;
+}
+
+static bool adminKnownCached(const String& cid) {
+  String c = cid;
+  c.trim();
+  if (!c.length()) return false;
+  uint32_t now = millis();
+  for (int i = 0; i < 8; i++) {
+    if (adminCache[i].cid == c && (uint32_t)(now - adminCache[i].at) < 1200000UL) {
+      return adminCache[i].val;
+    }
+  }
+  return false;
+}
+
+static bool adminOkCached(const String& cid) {
+  String c = cid;
+  c.trim();
+  if (!c.length()) return false;
+  uint32_t now = millis();
+  for (int i = 0; i < 8; i++) {
+    if (adminCache[i].cid == c && (uint32_t)(now - adminCache[i].at) < 120000UL) {
+      return adminCache[i].val;
+    }
+  }
+  bool ok = otaAdminOk(c);
+  adminCacheSet(c, ok);
+  return ok;
 }
 
 static bool isHexSha256(const String& s) {
@@ -1308,6 +1380,10 @@ esp_err_t httpsNetDiscoverHandler(httpd_req_t* req) {
   if (!(doc["consent"] | false)) {
     return sendHttpsJson(req, "{\"ok\":false,\"error\":\"permiss\u00e3o expl\u00edcita do usu\u00e1rio obrigat\u00f3ria\"}");
   }
+  String cid = doc["cid"] | "";
+  if (!adminOkCached(cid)) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"Acesso restrito ao administrador do dispositivo\"}");
+  }
   // Rate limit de varredura (S7): protege ESP32 contra flood de requisicoes
   uint32_t nowMs = millis();
   if (netScanWinStart == 0 || (nowMs - netScanWinStart) >= 60000UL) {
@@ -1345,6 +1421,10 @@ esp_err_t httpsNetDlnaHandler(httpd_req_t* req) {
   if (!(doc["consent"] | false)) {
     return sendHttpsJson(req, "{\"ok\":false,\"error\":\"permissão explícita do usuário obrigatória\"}");
   }
+  String cid = doc["cid"] | "";
+  if (!adminOkCached(cid)) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"Acesso restrito ao administrador do dispositivo\"}");
+  }
   return sendHttpsJson(req, netDiscoverDlnaJson());
 }
 
@@ -1363,15 +1443,25 @@ esp_err_t httpsNetInspectHandler(httpd_req_t* req) {
   String pass = doc["pass"] | "";
   int rStart = doc["range_start"] | 0;
   int rEnd   = doc["range_end"] | 0;
+  String cid = doc["cid"] | "";
+  if (!adminOkCached(cid)) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"Acesso restrito ao administrador do dispositivo\"}");
+  }
   return sendHttpsJson(req, netInspectHostJson(ip, comm, user, pass, rStart, rEnd));
 }
 
 esp_err_t httpsWifiDiagHandler(httpd_req_t* req) {
   bool force = true;
-  char q[96];
+  String cid;
+  char q[192];
   if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK) {
     char v[8];
     if (httpd_query_key_value(q, "refresh", v, sizeof(v)) == ESP_OK && String(v) == "0") force = false;
+    char c[96];
+    if (httpd_query_key_value(q, "cid", c, sizeof(c)) == ESP_OK) cid = String(c);
+  }
+  if (!adminOkCached(cid)) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"Acesso restrito ao administrador do dispositivo\"}");
   }
   return sendHttpsJson(req, wifiDiagJson(force));
 }
@@ -1380,19 +1470,33 @@ esp_err_t httpsWifiRoamingScanHandler(httpd_req_t* req) {
   static char rbuf[256];
   bool fullMode = false;
   uint32_t dur = 2500;
+  String cid;
   if (req->content_len > 0 && readHttpsBody(req, rbuf, sizeof(rbuf))) {
     JsonDocument doc;
     if (!deserializeJson(doc, rbuf)) {
       String mode = doc["mode"] | "compat";
       fullMode = (mode == "full");
       dur = doc["duration_ms"] | 2500;
+      cid = doc["cid"] | "";
     }
+  }
+  if (!adminOkCached(cid)) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"Acesso restrito ao administrador do dispositivo\"}");
   }
   queueLog("info", String("wifi_roaming_scan mode=") + (fullMode ? "full" : "compat"));
   return sendHttpsJson(req, wifiRoamingRunScan(fullMode, dur));
 }
 
 esp_err_t httpsWifiRoamingResultsHandler(httpd_req_t* req) {
+  String cid;
+  char q[192];
+  if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK) {
+    char c[96];
+    if (httpd_query_key_value(q, "cid", c, sizeof(c)) == ESP_OK) cid = String(c);
+  }
+  if (!adminOkCached(cid)) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"Acesso restrito ao administrador do dispositivo\"}");
+  }
   return sendHttpsJson(req, wifiRoamingResultsJson());
 }
 
@@ -1516,6 +1620,37 @@ esp_err_t httpsNetContextHandler(httpd_req_t* req) {
     }
   }
 
+  String cid;
+  {
+    char q[192];
+    if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK) {
+      char c[96];
+      if (httpd_query_key_value(q, "cid", c, sizeof(c)) == ESP_OK) cid = String(c);
+    }
+  }
+  if (!cid.length()) {
+    char hcid[96];
+    if (httpd_req_get_hdr_value_str(req, "X-Client-Id", hcid, sizeof(hcid)) == ESP_OK) cid = String(hcid);
+  }
+  if (!adminOkCached(cid)) {
+    String cliSub = netSlash24(clientIp);
+    bool cliPrivate = netIsPrivate(clientIp);
+    JsonDocument doc;
+    doc["ok"] = true;
+    doc["restricted"] = true;
+    doc["home_restricted"] = true;
+    doc["client_ip"] = clientIp;
+    doc["client_subnet"] = cliSub;
+    doc["client_private"] = cliPrivate;
+    doc["same_network"] = false;
+    doc["scanner_target"] = cliSub;
+    doc["scanner_source"] = "client-local-agent";
+    doc["note"] = "Dados da rede de casa (ESP32) restritos ao administrador. Use o agente local no dispositivo para analisar a rede atual.";
+    doc["scanner_note"] = "O scanner do ESP32 e os dados da rede de casa sao restritos ao administrador. Para analisar a rede atual, use o agente local no dispositivo (ferramentas/network-local-agent.py, porta 8775).";
+    String out;
+    serializeJson(doc, out);
+    return sendHttpsJson(req, out);
+  }
   String espIp = WiFi.localIP().toString();
   String espSub = netSlash24(espIp);
   String cliSub = netSlash24(clientIp);
@@ -1536,6 +1671,8 @@ esp_err_t httpsNetContextHandler(httpd_req_t* req) {
 
   JsonDocument doc;
   doc["ok"] = true;
+  doc["restricted"] = false;
+  doc["home_restricted"] = false;
   doc["client_ip"] = clientIp;
   doc["client_subnet"] = cliSub;
   doc["client_private"] = cliPrivate;
@@ -1632,7 +1769,19 @@ esp_err_t httpsModelHandler(httpd_req_t* req) {
 }
 
 esp_err_t httpsStatusHandler(httpd_req_t* req) {
-  String j = statusJson();
+  String cid;
+  {
+    char q[192];
+    if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK) {
+      char c[96];
+      if (httpd_query_key_value(q, "cid", c, sizeof(c)) == ESP_OK) cid = String(c);
+    }
+  }
+  if (!cid.length()) {
+    char hcid[96];
+    if (httpd_req_get_hdr_value_str(req, "X-Client-Id", hcid, sizeof(hcid)) == ESP_OK) cid = String(hcid);
+  }
+  String j = statusJson(adminKnownCached(cid));
   httpd_resp_set_type(req, "application/json; charset=utf-8");
   httpd_resp_set_hdr(req, "Cache-Control", "no-store");
   return httpd_resp_send(req, j.c_str(), j.length());
@@ -1728,7 +1877,7 @@ static bool kbForward(const String& base, const String& path, const String& meth
   out = "";
   WiFiClient plain;
   HTTPClient http;
-  http.setTimeout(9000);
+  http.setTimeout(5000);
   String url = base + path;
   if (!http.begin(plain, url)) {
     err = "nao foi possivel iniciar conexao com a base de manuais em " + base;
@@ -1753,6 +1902,15 @@ static bool kbHandleRequestJson(const String& body, String& out, String& err) {
   if (!kbHostAllowed(base)) {
     err = "kb_url deve apontar para um IP privado HTTP (ex.: http://192.168.0.2:8772)";
     return false;
+  }
+  // U06: alteracao de kb_url personalizada e restrita ao administrador (validado no servidor)
+  if (base != String(KB_DEFAULT_BASE)) {
+    String cid = doc["client_id"] | "";
+    cid.trim();
+    if (!otaAdminOk(cid)) {
+      err = "kb_url personalizada restrita ao administrador do dispositivo";
+      return false;
+    }
   }
   String path = doc["path"] | "/search";
   path.trim();
@@ -1822,7 +1980,7 @@ esp_err_t httpsKnowledgeImageHandler(httpd_req_t* req) {
 
   WiFiClient plain;
   HTTPClient http;
-  http.setTimeout(9000);
+  http.setTimeout(5000);
   if (!http.begin(plain, base + "/images/" + file)) {
     return sendHttpsJson(req, kbErrJson("nao foi possivel conectar a base de manuais"));
   }

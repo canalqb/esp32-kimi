@@ -50,6 +50,7 @@ Deno.serve(async (req) => {
     response_type: 'code',
     scope: SCOPES,
     access_type: 'offline',
+    include_granted_scopes: 'true',
     prompt: 'consent',
     state,
   });

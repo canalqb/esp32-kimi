@@ -1,7 +1,7 @@
 # PLANO DE IMPLEMENTAÇÃO — INTELIGÊNCIA CANALQB (ESP32)
 
 - **Endereço ao vivo:** `https://esp32.canalqb.com.br/` (LAN: `https://192.168.0.15/`)
-- **Firmware em produção:** `0.8.15` (ESP32-S3, gravado via COM3 e verificado ao vivo em 22/12/2026; Flash **78,1%** com gzip, `heap` ~98 KB)
+- **Firmware em produção:** `0.8.16` (ESP32-S3, gravado via COM3 e verificado ao vivo em 22/12/2026; Flash **79,0%** com gzip, RAM **35,5%**, `heap` ~96–100 KB)
 - **Fontes consolidadas:** `leitura/Reorganizeioplano.txt`, `leitura/projeto-unificado-canalqb.txt`, `leitura/solucao-anexos-agente-v2.txt` e auditoria direta do código-fonte em 22/12/2026.
 
 ## Como ler
@@ -50,7 +50,7 @@
 |---|---|---|---|
 | **E01** | P0 | `[VALIDAR]` | **Auditorias de Bluetooth ("Erro: sem resposta do servidor."):** corrigido no **FW 0.8.14 ao vivo** (`firmware/web/agent.html` `inspectBtDevice` + `ai-router` streaming): prompt enxuto dedicado + `ephemeral:true`, limite de 2200 chars em `btAuditSummary(d)`, retry automático e fallback local com diagnóstico real (`rota`, `HTTP`, tempo, payload e heap). Testar com pareamento Bluetooth real para encerrar como `CONCLUÍDO`. |
 | **E02** | P0 | `[CONCLUÍDO]` | **`portal-credentials` (HTTP 404):** resolvido e verificado ao vivo em 22/12/2026. Migração `0010_portal_credentials.sql` aplicada, `PORTAL_CREDENTIALS_KEY` definido, Edge Function `portal-credentials` v5 publicada (com `@reclaimprotocol/tls` para TLS autoassinado) e validada via `POST https://esp32.canalqb.com.br/api/portals` (`list`, `test` Nextcloud/OCS, `list_files` WebDAV 207, `fetch` HTTP 200). |
-| **E03** | P1 | `[PENDENTE]` | **Importação de planilhas de chamados (CSV, TSV, XLSX, Google Sheets):** não existe importador ainda em `firmware/web/agent.html`. Implementar parser RFC 4180 (tabulação, `;`, `,`, aspas e vírgulas dentro do endereço, preservando zeros à esquerda) e validar com o caso de teste de 7 colunas (`10/11/2026 \| 261110-000365 \| ...`). |
+| **E03** | P1 | `[CONCLUÍDO]` | **Importação de planilhas de chamados (CSV, TSV, XLSX):** implementado no **FW 0.8.16** (`parseSpreadsheetRows` RFC 4180 + leitor `.xlsx` nativo via `DecompressionStream('deflate-raw')` + `DOMParser`, deduplicação, sincronização com Drive e botão Modelo CSV em `#pChamados`), validado por testes automatizados com vírgulas em endereços e zeros à esquerda. |
 
 ---
 
@@ -58,11 +58,11 @@
 
 | ID | Prio | Status | Evidência / Próximo passo |
 |---|---|---|---|
-| **L01** | P1 | `[PENDENTE]` | Autorização incremental (`include_granted_scopes=true`) em `supabase/functions/drive-oauth-start/index.ts`. |
+| **L01** | P1 | `[CONCLUÍDO]` | Autorização incremental (`include_granted_scopes=true`) publicada em produção em `supabase/functions/drive-oauth-start/index.ts`. |
 | **L02** | P2 | `[PENDENTE]` | Associar conta de faturamento no Google Cloud (ação manual no console GCP). |
 | **L03** | P1 | `[PARCIAL]` | Páginas institucionais já geradas em `site/` (`site/pages/*.html`, `site/build_site.py`: Início, Sobre, Privacidade, Cookies, Termos, Aviso legal, Contato, 404). Falta publicar/rotear em `https://esp32.canalqb.com.br/{pagina}` (preferencialmente via GitHub/Cloudflare Pages sem inflar a flash do ESP32). |
 | **L04** | P1 | `[PENDENTE]` | Corrigir links no "Sobre" e tela de consentimento OAuth; verificar domínio no Search Console. |
-| **L05** | P1 | `[PARCIAL]` | `agent.html` possui lógica de desconexão do Drive (`drvDisconnect`), mas falta botão visível **"Sair"** (OAuth Google) posicionado logo abaixo de `#openCfgBtn` que encerra sessão e limpa tokens locais. |
+| **L05** | P1 | `[CONCLUÍDO]` | Botão visível **"Sair (Google)"** (`#logoutOAuthBtn`) posicionado no rodapé lateral abaixo de `#openCfgBtn` no **FW 0.8.16**, encerrando a sessão no servidor (`disconnect`) e limpando tokens locais. |
 | **L06** | P2 | `[PARCIAL]` | Nome/e-mail Google já previstos no OAuth (falta deploy de `drive-oauth-callback` com `name`/`account_name` e campo manual/opcional de telefone). |
 
 ---
@@ -82,16 +82,16 @@
 
 | ID | Prio | Status | Evidência / Próximo passo |
 |---|---|---|---|
-| **U01** | P2 | `[PENDENTE]` | Aumentar em 25% a largura do modal de varredura. |
-| **U02** | P2 | `[PENDENTE]` | Corrigir ícone de excluir na biblioteca. |
-| **U03** | P2 | `[PENDENTE]` | Adicionar botão **"Copiar link"** ao lado de Abrir e Excluir na biblioteca. |
-| **U04** | P2 | `[PENDENTE]` | Carregar biblioteca (`#pBtAdd`/biblioteca) em segundo plano consultando o Drive. |
+| **U01** | P2 | `[CONCLUÍDO]` | Modal de varredura (`#pNetConsent`) ampliado em 25% (`max-width: 825px`) no **FW 0.8.16**. |
+| **U02** | P2 | `[CONCLUÍDO]` | Ícone SVG vetorial de excluir aplicado na Biblioteca no **FW 0.8.16**. |
+| **U03** | P2 | `[CONCLUÍDO]` | Biblioteca pré-carregada em segundo plano ao autenticar no Drive (`enterAgent`) no **FW 0.8.16**. |
+| **U04** | P2 | `[CONCLUÍDO]` | Botão **"Copiar link"** adicionado ao lado de Abrir e Excluir na Biblioteca no **FW 0.8.16**. |
 | **U05** | P2 | `[CONCLUÍDO]` | **Som discreto ao receber resposta:** em produção no **FW 0.8.14** (`#pSound` habilitado, `playNotifSound()` via Web Audio API, botão "Testar som", persistência em `prefs_store.h` NVS verificada em `/api/prefs`). |
-| **U06** | P1 | `[PENDENTE]` | Restringir **"Base de manuais (Knowledge API)"** (`pKbUrl`) somente para admin na UI e validar no servidor. |
-| **U07** | P1 | `[PENDENTE]` | Teclado no celular: Enter cria nova linha; somente botão envia (atualmente não há detecção mobile/coarse pointer para o Enter). |
+| **U06** | P1 | `[CONCLUÍDO]` | **"Base de manuais (Knowledge API)"** (`pKbUrl`) restrita ao admin na UI (`.admin-only`) e validada no servidor (`kbHandleRequestJson` exige admin para URL customizada) no **FW 0.8.16**. |
+| **U07** | P1 | `[CONCLUÍDO]` | Teclado no celular (`isMobileKeyboard()`): `Enter` cria nova linha sem enviar acidentalmente no **FW 0.8.16**. |
 | **U08** | P2 | `[VALIDAR]` | Atalhos no computador (Enter, Shift+Enter, Esc, Ctrl+,) — validar em desktop. |
-| **U09** | P2 | `[PENDENTE]` | Pasta de sessões (`CanalQb_AI/sessoes/`) clicável para troca com validação prévia de acesso. |
-| **U10** | P2 | `[VALIDAR]` | Deixar explícito em "Limpar agora" que limpa apenas as 6 trocas da RAM e mantém o histórico do Drive. |
+| **U09** | P2 | `[CONCLUÍDO]` | Pasta de sessões (`CanalQb_AI/sessoes/`) clicável (`changeSessionsFolder()`) com validação prévia via `setup_folder` no **FW 0.8.16**. |
+| **U10** | P2 | `[CONCLUÍDO]` | Texto explícito em `#cs-dados` ("Limpar RAM agora") informando que limpa apenas as 6 trocas da RAM do ESP32 e preserva o histórico do Google Drive (**FW 0.8.16**). |
 
 ---
 
@@ -132,7 +132,7 @@
 
 | ID | Prio | Status | Evidência / Próximo passo |
 |---|---|---|---|
-| **V01–V05** | P1–P3 | `[PENDENTE]` | Nenhum dicionário fonético (`CanalQb` → `Canal Quê Bê`) ou normalizador PT-BR (moeda, datas, horas, siglas) existe ainda no frontend/TTS. Manter texto original para tela e texto normalizado separado para áudio (V04). |
+| **V01–V04** | P1–P2 | `[CONCLUÍDO]` | Implementado no **FW 0.8.16** (`normalizePtBrForSpeech()` + `#pVoiceDict` em Configurações > Voz): `@CanalQb` → `Canal Quê Bê`, valores `R$` por extenso, datas, horários, porcentagens, unidades, siglas técnicas e dicionário customizável, preservando o texto original na tela. `V05` (testes adicionais de prosódia) em refinamento contínuo. |
 
 ---
 
@@ -140,7 +140,7 @@
 
 | ID | Prio | Status | Evidência / Próximo passo |
 |---|---|---|---|
-| **G01–G05** | P1–P3 | `[PENDENTE]` | `Intl.DateTimeFormat().resolvedOptions().timeZone` ainda não enviado ao backend (`agent.html`). Implementar contexto de fuso IANA e ferramentas `get_user_context` / `get_user_local_time` baseadas em UTC. |
+| **G01–G03** | P1–P2 | `[CONCLUÍDO]` | Implementado no **FW 0.8.16**: `getUserTimeContext()` envia data/hora local, fuso IANA (`Intl.DateTimeFormat().resolvedOptions().timeZone`) e offset UTC no prompt, e `userTimeQuickReply()` responde instantaneamente horas, data de hoje/amanhã/ontem e intervalos relativos. |
 
 ---
 

@@ -469,6 +469,7 @@ body:not(.is-admin) .admin-only{display:none!important}
   </nav>
   <div class="sfoot">
     <button class="cfgbtn" id="openCfgBtn" onclick="openCfg('geral')"><span>&#9881;</span> Configura&ccedil;&otilde;es</button>
+    <button class="cfgbtn" id="logoutOAuthBtn" onclick="logoutGoogleOAuth()" style="display:none"><span>&#8617;</span> Sair (Google)</button>
     <div class="smeta" id="sfw">fw -</div>
   </div>
 </aside>
@@ -726,6 +727,10 @@ body:not(.is-admin) .admin-only{display:none!important}
               <div class="fl"><b>Ativar ditado no chat</b><span>Exibe e habilita o bot&atilde;o de microfone ao lado do campo de mensagem</span></div>
               <div class="fc"><label class="sw"><input type="checkbox" id="pDictOn" checked onchange="syncVoiceUi()"> Ativar</label></div>
             </div>
+            <div class="frow col">
+              <div class="fl"><b>Dicion&aacute;rio de pron&uacute;ncia (voz)</b><span>Uma regra por linha no formato <code>termo=como falar</code> (ex.: <code>GLPI=g&ecirc; el&ecirc; p&ecirc; i</code>). Aplicado somente na leitura em voz alta.</span></div>
+              <div class="fc"><textarea class="fi" id="pVoiceDict" rows="4" placeholder="CanalQb=Canal Qu&ecirc; B&ecirc;&#10;GLPI=g&ecirc; el&ecirc; p&ecirc; i"></textarea></div>
+            </div>
           </div>
           <div class="btnrow">
             <button class="act" type="button" onclick="savePrefs()">Salvar Voz no Drive</button>
@@ -768,13 +773,17 @@ body:not(.is-admin) .admin-only{display:none!important}
               <div class="fl"><b>Prompt de abertura de chamado</b><span>Inclui no prompt do sistema o modelo de chamado e ativa o assistente passo a passo. O chamado fica salvo na aba <b>Chamados</b> e, com o Google Drive conectado, em <code>CanalQb_AI/chamados/</code>.</span></div>
               <div class="fc"><label class="sw"><input type="checkbox" id="pTicketOn" checked onchange="savePrefs(true)"> Ativo</label></div>
             </div>
-            <div class="frow">
-              <div class="fl"><b>Base de manuais (Knowledge API)</b><span>URL do servi&ccedil;o local <code>knowledge-agent.py --serve</code> (ex.: <code>http://192.168.0.2:8772</code>). Usada pelo assistente t&eacute;cnico e pelo chat.</span></div>
+            <div class="frow admin-only">
+              <div class="fl"><b>Base de manuais (Knowledge API)</b><span>URL do servi&ccedil;o local <code>knowledge-agent.py --serve</code> (ex.: <code>http://192.168.0.2:8772</code>). Usada pelo assistente t&eacute;cnico e pelo chat. Somente administrador.</span></div>
               <div class="fc" style="min-width:250px"><input class="fi" id="pKbUrl" placeholder="http://192.168.0.2:8772" onchange="savePrefs(true)"></div>
             </div>
             <div class="frow">
               <div class="fl"><b>Mem&oacute;ria persistente entre sess&otilde;es</b><span>Salva automaticamente todas as sess&otilde;es em <code>CanalQb_AI/sessoes/</code> no seu Google Drive</span></div>
               <div class="fc"><label class="sw"><input type="checkbox" id="pPersistMem" checked onchange="savePrefs(true)"> Ativo no Drive</label></div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Valida&ccedil;&atilde;o pr&eacute;via autom&aacute;tica (manuais + CanalQb)</b><span>Consulta os manuais locais e o CanalQb antes de responder apenas quando a mensagem pedir conte&uacute;do t&eacute;cnico ou pesquisa (reduz lat&ecirc;ncia e sobrecarga do ESP32). Desligado: responde direto; use <code>/manual</code> para consultar sob demanda.</span></div>
+              <div class="fc"><label class="sw"><input type="checkbox" id="pPreValidate" checked onchange="savePrefs(true)"> Ativar</label></div>
             </div>
           </div>
           <div class="btnrow"><button class="act" onclick="savePrefs()">Salvar Personaliza&ccedil;&atilde;o</button></div>
@@ -799,7 +808,7 @@ body:not(.is-admin) .admin-only{display:none!important}
           <div class="st" id="cDrvSt"><span class="dot"></span>Google Drive n&atilde;o conectado</div>
           <div class="grp">
             <div class="frow"><div class="fl"><b>Conversa atual na RAM do ESP32</b><span>Contexto curto enviado ao servidor</span></div><div class="fc"><b id="cTurns">0/6 turnos</b></div></div>
-            <div class="frow"><div class="fl"><b>Pasta de sess&otilde;es no Drive</b><span><code>CanalQb_AI/sessoes/</code></span></div><div class="fc"><b id="cDrvFolder">-</b></div></div>
+            <div class="frow"><div class="fl"><b>Pasta de sess&otilde;es no Drive</b><span><code style="cursor:pointer;text-decoration:underline" onclick="changeSessionsFolder()" title="Clique para trocar a pasta raiz no Google Drive">CanalQb_AI/sessoes/</code> (clique para alterar a pasta raiz)</span></div><div class="fc"><b id="cDrvFolder">-</b></div></div>
             <div class="frow"><div class="fl"><b>Espa&ccedil;o usado no Google Drive</b><span>Calculado via API <code>about?fields=storageQuota</code></span></div><div class="fc"><b id="cQuota">conecte o Drive para consultar</b></div></div>
             <div class="frow"><div class="fl"><b>Chats arquivados</b><span>Consulte ou restaure sess&otilde;es arquivadas em <code>CanalQb_AI/sessoes/arquivados/</code></span></div><div class="fc"><button class="act ghost" type="button" onclick="openDriveFolder()">Abrir no Drive</button></div></div>
           </div>
@@ -814,7 +823,7 @@ body:not(.is-admin) .admin-only{display:none!important}
           <h2>Controlar dados</h2>
           <p class="lead">Privacidade, reten&ccedil;&atilde;o e controle sobre o que fica no ESP32 e no Google Drive.</p>
           <div class="grp">
-            <div class="frow"><div class="fl"><b>Hist&oacute;rico em mem&oacute;ria</b><span>Apaga imediatamente as 6 trocas mantidas na RAM do ESP32</span></div><div class="fc"><button class="act ghost" onclick="newChat()">Limpar agora</button></div></div>
+            <div class="frow"><div class="fl"><b>Hist&oacute;rico em mem&oacute;ria (RAM)</b><span>Apaga imediatamente as 6 trocas mantidas na RAM do ESP32. O hist&oacute;rico salvo no Google Drive &eacute; preservado.</span></div><div class="fc"><button class="act ghost" onclick="newChat()">Limpar RAM agora</button></div></div>
             <div class="frow"><div class="fl"><b>Arquivar todos os chats</b><span>Move as sess&otilde;es do Drive para <code>sessoes/arquivados/</code></span></div><div class="fc"><button class="act ghost" type="button" onclick="archiveAllSessions()">Arquivar todos</button></div></div>
             <div class="frow"><div class="fl"><b>Exportar dados</b><span>Baixa c&oacute;pia JSON das configura&ccedil;&otilde;es, sess&otilde;es e projetos do Drive</span></div><div class="fc"><button class="act ghost" type="button" onclick="exportAllData()">Exportar JSON</button></div></div>
             <div class="frow"><div class="fl"><b>Excluir todos os chats</b><span>Move todos os arquivos de <code>CanalQb_AI/sessoes/</code> para a lixeira</span></div><div class="fc"><button class="act danger" type="button" onclick="deleteAllSessions()">Excluir todos</button></div></div>
@@ -1035,10 +1044,10 @@ body:not(.is-admin) .admin-only{display:none!important}
       <div class="pcard"><b>Portal Techub</b><span>Abra o chamado em <a href="https://portal.techub.com.br/#/user/login" target="_blank" rel="noopener">https://portal.techub.com.br/#/user/login</a> (Lexmark, Xerox e Zebra). Para Lexmark e Xerox escolha <b>TECNOSET</b>; para impressoras Zebra do cliente escolha <b>TRSERVICE</b>.</span></div>
       <div class="frow" style="border:1px solid var(--line);border-radius:11px;margin-bottom:8px">
         <div class="fl"><b>Conta do Google Drive</b><span>Destino privado dos chamados (<code>CanalQb_AI/chamados/</code>)</span></div>
-        <div class="fc"><b id="chamadosAcct">-</b><button class="act" type="button" onclick="openTicketReport()">Relat&oacute;rio</button><button class="act" type="button" onclick="loadTickets()">Atualizar</button></div>
+        <div class="fc" style="flex-wrap:wrap;gap:6px"><b id="chamadosAcct">-</b><button class="act" type="button" onclick="openTicketReport()">Relat&oacute;rio</button><button class="act" type="button" onclick="$('ticketImportFile').click()">Importar planilha</button><button class="act ghost" type="button" onclick="downloadTicketModelCsv()">Modelo CSV</button><button class="act ghost" type="button" onclick="loadTickets()">Atualizar</button><input type="file" id="ticketImportFile" accept=".csv,.tsv,.txt,.xlsx" style="display:none" onchange="importTicketsFile(this)"></div>
       </div>
       <div id="chamadosList"></div>
-      <p class="hint">Quando tiver o n&uacute;mero do chamado, informe no chat (ex.: &quot;chamado 123456&quot;) para vincular ao registro da s&eacute;rie.</p>
+      <p class="hint">Quando tiver o n&uacute;mero do chamado, informe no chat (ex.: &quot;chamado 123456&quot;) para vincular ao registro da s&eacute;rie. Voc&ecirc; tamb&eacute;m pode importar uma planilha CSV, TSV ou XLSX com as colunas Data de abertura, N&uacute;mero do Incidente, Problema, Solu&ccedil;&atilde;o, Protocolo, S&eacute;rie, Local e Data de solu&ccedil;&atilde;o.</p>
     </div>
   </div>
 
@@ -1128,7 +1137,7 @@ body:not(.is-admin) .admin-only{display:none!important}
     <div class="pb" id="cfGuideBody"></div>
   </div>
 
-  <div class="panel" id="pNetConsent" style="max-width:660px">
+  <div class="panel" id="pNetConsent" style="max-width:825px">
     <div class="ph"><b>Scanner da rede (dispositivo atual / ESP32)</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar">&times;</button></div>
     <div class="pb">
       <div id="netCtxBox"><p class="hint"><span class="spin"></span>Identificando a rede do seu acesso...</p></div>
@@ -1189,9 +1198,9 @@ body:not(.is-admin) .admin-only{display:none!important}
   <div class="panel" id="pWifiDiag" style="max-width:780px">
     <div class="ph"><b>Diagn&oacute;stico Wi-Fi da sua rede</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar">&times;</button></div>
     <div class="pb">
-      <div class="pcard"><b>Somente leitura (sem invas&atilde;o)</b><span>Duas medi&ccedil;&otilde;es independentes: <b>(1)</b> a conex&atilde;o <b>deste computador</b>, onde voc&ecirc; est&aacute; logado, lida pelo pr&oacute;prio navegador (status, tipo efetivo, lat&ecirc;ncia e velocidade estimada); <b>(2)</b> o espectro Wi-Fi da rede onde voc&ecirc; est&aacute;, medido pelo <b>agente local no dispositivo que est&aacute; acessando</b> quando voc&ecirc; est&aacute; em outra rede &mdash; e pela antena do <b>ESP32-S3</b> quando voc&ecirc; est&aacute; na mesma rede de casa. Mostra os SSIDs ao alcance, pot&ecirc;ncia (RSSI), canal, criptografia (aberta/WEP/WPA2/WPA3) e tecnologias prov&aacute;veis (PMF/802.11w, roaming 802.11r/k/v, mesh/repetidor, band steering). N&atilde;o captura tr&aacute;fego, n&atilde;o derruba clientes e n&atilde;o testa senhas.</span></div>
+      <div class="pcard"><b>Somente leitura (sem invas&atilde;o)</b><span>Duas medi&ccedil;&otilde;es independentes: <b>(1)</b> a conex&atilde;o <b>deste computador</b>, onde voc&ecirc; est&aacute; logado, lida pelo pr&oacute;prio navegador (status, tipo efetivo, lat&ecirc;ncia e velocidade estimada); <b>(2)</b> o espectro Wi-Fi da rede onde voc&ecirc; est&aacute;, medido pelo <b>agente local no dispositivo que est&aacute; acessando</b> quando voc&ecirc; est&aacute; em outra rede &mdash; e, para o administrador, pela antena do <b>ESP32-S3</b> quando conectado &agrave; rede de casa. Mostra os SSIDs ao alcance, pot&ecirc;ncia (RSSI), canal, criptografia (aberta/WEP/WPA2/WPA3) e tecnologias prov&aacute;veis (PMF/802.11w, roaming 802.11r/k/v, mesh/repetidor, band steering). N&atilde;o captura tr&aacute;fego, n&atilde;o derruba clientes e n&atilde;o testa senhas.</span></div>
       <div id="wifiDiagBody"><p class="hint">Clique em <b>Escanear agora</b> para medir a rede onde voc&ecirc; est&aacute; (leva ~3 segundos).</p></div>
-      <div class="pcard" id="wifiRoamCard" style="margin-top:10px">
+      <div class="pcard admin-only" id="wifiRoamCard" style="margin-top:10px">
         <b>Capacidades de Fast Roaming Wi-Fi (802.11r / 802.11k / 802.11v)</b>
         <span>Captura exclusivamente passiva de Beacons/Probe Responses no ESP32-S3 (<b>2,4 GHz</b>, r&aacute;dio &uacute;nico): MDIE (ID 54), RM Capabilities (ID 70) e Extended Capabilities (ID 127, bit 19). &ldquo;N&atilde;o anunciado&rdquo; n&atilde;o prova que esteja desativado no controlador; redes 5/6 GHz ficam fora do alcance do chip.</span>
         <div class="btnrow" style="margin-top:8px">
@@ -1489,6 +1498,7 @@ function openGate(){gateOpen=true;$('gate').classList.remove('hide');showGateFor
 function syncDriveBanner(checking){
   const b=$('drvBanner'),txt=$('drvBannerTxt'),acts=$('drvBannerActs');
   if(!b)return;
+  const lo=$('logoutOAuthBtn');if(lo)lo.style.display=(drv&&drv.connected)?'':'none';
   if(drv.connected&&drv.folder){
     b.className='banner';
     return;
@@ -1510,8 +1520,47 @@ function setDrvEl(id){
   el.innerHTML='<span class="dot"></span>'+(ok?'Google Drive conectado'+(drv.account?' ('+esc(drv.account)+')':''):'Google Drive n\u00e3o conectado');
 }
 function gMsg(id,txt,ok){const e=$(id);if(!e)return;if(!txt){e.className='gmsg';e.textContent='';return}e.textContent=txt;e.className='gmsg on'+(ok?' ok':'')}
+function isAdminUser(){return !!(drv&&drv.is_admin);}
+function netSanitizeForRole(){
+  if(isAdminUser())return;
+  if(netData&&Array.isArray(netData.devices))netData.devices=[];
+  if(netData&&Array.isArray(netData.subnets))netData.subnets=[];
+  netViewScope='client';
+}
+function refreshStatusLabels(){
+  if(!st||!st.fw)return;
+  if(st.state==='connected'){
+    if(isAdminUser()){
+      $('st').textContent='Online - '+(st.ssid||'');
+      $('meta').textContent='IP '+st.ip+' | '+(st.rssi||0)+' dBm | fw '+(st.fw||'?')+' | Drive: '+(drv.account||'-');
+    }else{
+      $('st').textContent='Online';
+      $('meta').textContent='fw '+(st.fw||'?')+' | Drive: '+(drv.account||'-');
+    }
+  }else if($('st'))$('st').textContent=st.state||'offline';
+  if($('sfw'))$('sfw').textContent='fw '+(st.fw||'?')+' | '+(drv.account||'-');
+}
 function applyAdminUi(){
   document.body.classList.toggle('is-admin',!!drv.is_admin);
+  netSanitizeForRole();
+  const lo=$('logoutOAuthBtn');if(lo)lo.style.display=(drv&&drv.connected)?'':'none';
+  const rc=$('wifiRoamCard');if(rc)rc.style.display=isAdminUser()?'':'none';
+  refreshStatusLabels();
+  if(typeof renderNetwork==='function')renderNetwork();
+  if(typeof renderNetCtx==='function')renderNetCtx();
+  if(typeof syncScannerUi==='function')syncScannerUi();
+  if($('pNetIntel')&&$('pNetIntel').classList.contains('on')&&typeof renderNetIntel==='function')renderNetIntel();
+  if($('cfgModal')&&$('cfgModal').classList.contains('on')&&typeof fillCfgStatus==='function')fillCfgStatus();
+}
+async function logoutGoogleOAuth(){
+  if(!drv.connected){toast('Nenhuma conta Google conectada');return;}
+  if(!await qConfirm('Sair da conta Google conectada neste computador? O ESP32 continua funcionando, mas a sincronizacao com o Drive sera pausada.','Sair (Google)',true))return;
+  try{await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'disconnect',client_id:CID})})}catch(e){}
+  try{localStorage.removeItem('qb_drive');}catch(e){}
+  drv={connected:false,account:'',folder:'',quota:'',is_admin:false};
+  applyAdminUi();
+  closeModal();closeGate();syncDriveBanner(false);
+  toast('Conta Google desconectada');
 }
 function saveLocalDrive(d){
   try{
@@ -1549,7 +1598,7 @@ function renderGate(){
   if(ok)gMsg('gAuthMsg','Conta autorizada: '+(drv.account||'Google Drive')+(drv.quota?' ('+drv.quota+')':''),true);
   else if(drv.error)gMsg('gAuthMsg',drv.error,false);
   else gMsg('gAuthMsg','',false);
-  if(st.fw)$('gNet').textContent=(st.ssid?st.ssid+' - ':'')+(st.ip||location.host)+' - fw '+st.fw+' - sess\u00e3o '+CID.slice(0,11);
+  if(st.fw)$('gNet').textContent=(isAdminUser()&&st.ssid?st.ssid+' - ':'')+((isAdminUser()&&st.ip)?st.ip:location.host)+' - fw '+st.fw+' - sess\u00e3o '+CID.slice(0,11);
 }
 function enterAgent(){
   gateOpen=false;
@@ -1557,7 +1606,10 @@ function enterAgent(){
   $('gate').classList.add('hide');
   syncDriveBanner(false);
   fillCfgStatus();
-  if(drv.connected&&drv.folder)loadSessions();
+  if(drv.connected&&drv.folder){
+    loadSessions();
+    if(!libFiles.length)setTimeout(()=>{if(drv.connected&&!libFiles.length)loadLibrary()},1200);
+  }
   loadTickets();
   loadPortals(true);
   syncToolbar();
@@ -1617,6 +1669,7 @@ async function checkGate(){
     if(j.ok){
       drv=j;
       saveLocalDrive(drv);
+      if(drv.is_admin&&!st.ip){loadStatus();loadNetContext(true).then(()=>{renderNetwork();renderNetCtx();}).catch(()=>{});}
       if(j.config&&typeof j.config==='object'){try{fillPrefs(j.config);saveLocalPrefs(j.config);}catch(pe){console.error('[prefs]',pe)}}
       renderGate();
       if(drv.connected&&drv.folder){
@@ -1656,6 +1709,7 @@ async function keepDriveAlive(){
       if(j.connected){
         drv=Object.assign({},drv,j,{folder:j.folder||drv.folder});
         saveLocalDrive(drv);
+        applyAdminUi();
         syncDriveBanner(false);
       }else{
         // Somente exibe o aviso se o usuario realmente encerrou/revogou o login na conta Google (sem bloquear o ESP32).
@@ -1676,6 +1730,7 @@ async function saveGateFolder(){
     if(j.ok){
       drv=j;
       saveLocalDrive(drv);
+      if(drv.is_admin&&!st.ip){loadStatus();loadNetContext(true).then(()=>{renderNetwork();renderNetCtx();}).catch(()=>{});}
       if(j.config&&typeof j.config==='object'){fillPrefs(j.config);saveLocalPrefs(j.config);}
       let txt='Pasta CanalQb_AI pronta: '+(j.folder||v);
       if(j.note)txt+=' - '+j.note;
@@ -1684,6 +1739,28 @@ async function saveGateFolder(){
       if(drv.connected&&drv.folder)enterAgent();
     }else gMsg('gFolMsg','N\u00e3o salvou: '+(j.error||'erro'),false);
   }catch(e){gMsg('gFolMsg','Falha: '+e,false)}
+}
+async function changeSessionsFolder(){
+  if(!drv.connected){toast('Conecte o Google Drive primeiro');return false;}
+  const cur=String(drv.folder||'').trim();
+  const val=await qPrompt('Informe o ID ou link da pasta raiz do Google Drive para CanalQb_AI (deixe vazio para usar a pasta padr\u00e3o):',cur||'ID ou link da pasta no Google Drive','Aplicar pasta',cur);
+  if(val===null)return false;
+  toast('Validando pasta no Google Drive...');
+  try{
+    const r=await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'setup_folder',client_id:CID,folder_id:String(val||'').trim()})});
+    const j=await safeJson(r);
+    if(j&&j.ok){
+      drv=j;
+      saveLocalDrive(drv);
+      if(j.config&&typeof j.config==='object'){fillPrefs(j.config);saveLocalPrefs(j.config);}
+      renderGate();fillCfgStatus();applyAdminUi();syncDriveBanner(false);
+      loadSessions();loadLibrary();
+      toast('Pasta raiz CanalQb_AI atualizada: '+(j.folder||'ok'));
+      return true;
+    }
+    toast('N\u00e3o foi poss\u00edvel alterar a pasta: '+((j&&j.error)||'erro'));
+  }catch(e){toast('Falha ao alterar pasta: '+e);}
+  return false;
 }
 async function disconnectDrive(){
   if(!await qConfirm('Desconectar a conta Google Drive deste computador?','Desconectar',true))return;
@@ -2151,6 +2228,8 @@ function fillPrefs(p){
   $('pEmoji').value=prefs.emoji||'pouco';
   $('pInstr').value=prefs.instr||'';
   if($('pTicketOn'))$('pTicketOn').checked=(prefs.ticket_on!==false);
+  if($('pPreValidate'))$('pPreValidate').checked=(prefs.prevalidate!==false);
+  if($('pVoiceDict'))$('pVoiceDict').value=prefs.voice_dict||'';
   if($('pKbUrl'))$('pKbUrl').value=prefs.kb_url||'';
   $('pExtUrl').value=prefs.ext_url||'';
   $('pExtMode').value=prefs.ext_mode||'cloudflare';
@@ -2183,7 +2262,7 @@ function collectPrefs(){
     voice_auto:!!$('pAutoSpeak').checked,voice_autosend:!!$('pVoiceAutoSend').checked,
     dict_lang:$('pDictLang').value||'pt-BR',dict_on:!!$('pDictOn').checked,
     tone:$('pTone').value,emoji:$('pEmoji').value,
-    instr:$('pInstr').value.trim(),ticket_on:$('pTicketOn')?!!$('pTicketOn').checked:true,kb_url:$('pKbUrl')?$('pKbUrl').value.trim():'',ext_url:$('pExtUrl').value.trim(),ext_mode:$('pExtMode').value,
+    instr:$('pInstr').value.trim(),ticket_on:$('pTicketOn')?!!$('pTicketOn').checked:true,prevalidate:$('pPreValidate')?!!$('pPreValidate').checked:true,voice_dict:$('pVoiceDict')?$('pVoiceDict').value.trim():'',kb_url:$('pKbUrl')?$('pKbUrl').value.trim():'',ext_url:$('pExtUrl').value.trim(),ext_mode:$('pExtMode').value,
     cf_name:$('pCfName').value.trim(),cf_id:$('pCfId').value.trim(),cf_acc:$('pCfAcc').value.trim(),
     cf_zone:$('pCfZone').value.trim(),cf_notls:!!$('pCfNoTls').checked,
     ads_on:$('pAdsOn')?!!$('pAdsOn').checked:true,
@@ -2208,7 +2287,7 @@ function buildClientPrompt(){
   else if(p.emoji==='pouco')s+=' Use emojis com modera\u00e7\u00e3o.';
   s+=' Preced\u00eancia Master Rules 9.6: 1-Seguran\u00e7a e conformidade; 2-Verdade verificada (nunca simular sa\u00eddas, testes ou evid\u00eancias; sem evid\u00eancia use terceira pessoa ou condicional); 3-Profundidade e utilidade pr\u00e1tica (n\u00e3o-resumo: nunca condense informa\u00e7\u00e3o t\u00e9cnica); 4-Originalidade; 5-E-E-A-T. Sil\u00eancio de processo (n\u00e3o verbalize bastidores). Sem gatilho expl\u00edcito ({Crie um post}, {Crie um Widget}), n\u00e3o gere HTML completo.';
   s+=' Vari\u00e1veis globais: NOME_CANAL='+(p.v_canal||'@CanalQb')+'; NOME_PAGINA='+(p.v_pag||'CanalQb')+'; DOMINIO='+(p.v_dom||'https://canalqb.com.br')+'; URL_BUSCA_INTERNA=https://www.canalqb.com.br/search?q=; CSS_PREFIXO=post_cqb_; CSS_WIDGET_PREFIXO=widg_cqb_; ASSINATURA=Feito com Master Rules Claude v9.6.';
-  s+=' REGRA OBRIGAT\u00d3RIA DE VALIDA\u00c7\u00c3O PR\u00c9VIA: antes de responder, valide sempre (1) os manuais locais (Knowledge API) e (2) o CanalQb (https://www.canalqb.com.br/search?q=<termo>). Use os contextos no final deste prompt como evid\u00eancia prim\u00e1ria; cite documento/p\u00e1gina dos manuais e o link do CanalQb quando usar. Se n\u00e3o houver trecho relevante ou a fonte estiver indispon\u00edvel, diga isso explicitamente e n\u00e3o invente procedimentos, c\u00f3digos, pe\u00e7as ou part numbers. Para pesquisa na internet, o CanalQb \u00e9 a primeira fonte; s\u00f3 use conhecimento geral depois de informar que a busca interna n\u00e3o trouxe resultado relevante.';
+  s+=' VALIDA\u00c7\u00c3O PR\u00c9VIA CONDICIONAL: o sistema s\u00f3 anexa contextos dos manuais locais (Knowledge API) e do CanalQb (https://www.canalqb.com.br/search?q=<termo>) quando a mensagem pede informa\u00e7\u00e3o t\u00e9cnica, manual, procedimento, c\u00f3digo de erro, pe\u00e7a ou pesquisa. Se houver contexto anexado no final deste prompt, use-o como evid\u00eancia prim\u00e1ria, cite documento/p\u00e1gina dos manuais e o link do CanalQb quando usar; se o contexto disser que n\u00e3o houve trecho relevante ou que a fonte est\u00e1 indispon\u00edvel, diga isso explicitamente e n\u00e3o invente procedimentos, c\u00f3digos, pe\u00e7as ou part numbers. Se N\u00c3O houver contexto dos manuais/CanalQb anexado (ex.: conversa geral, cria\u00e7\u00e3o de texto, post, chamado, d\u00favida simples), responda normalmente com seu conhecimento e ferramentas, sem afirmar que consultou os manuais ou o CanalQb. Para pesquisa na internet, o CanalQb \u00e9 a primeira fonte quando o contexto do CanalQb estiver presente; s\u00f3 use conhecimento geral depois de informar que a busca interna n\u00e3o trouxe resultado relevante.';
   if(p.v_nicho)s+=' NICHO='+p.v_nicho+';';
   if(p.v_yt)s+=' URL_YOUTUBE='+p.v_yt+';';
   if(p.v_extra)s+=' Extras: '+p.v_extra+';';
@@ -2219,6 +2298,7 @@ function buildClientPrompt(){
     s+=' Portais cadastrados pelo administrador (senhas protegidas no banco, nunca exibidas): '+portals.map(x=>x.name+' ('+x.slug+') - '+x.url).join('; ')+'. Para acessar/consultar use os comandos do sistema: "acessar <portal>", "testar <portal>", "listar arquivos <portal>" ou "/portal <portal>". Nunca peca a senha do portal no chat.';
   }
   if(curProjName)s+=' Projeto ativo no Google Drive: '+curProjName+'.';
+  try{const tc=(typeof getUserTimeContext==='function')?getUserTimeContext():'';if(tc)s+=' '+tc;}catch(e){}
   s+=' Voc\u00ea pode responder com Markdown rico (t\u00edtulos, listas, tabelas, imagens ![alt](url)), blocos de c\u00f3digo com nome de arquivo (ex.: ```python:script.py), previews visuais interativos (```html ou ```svg) e gr\u00e1ficos (```chart com JSON {"type":"bar|line|pie","title":"...","labels":[...],"values":[...]}).';
   return s;
 }
@@ -2565,16 +2645,139 @@ function loadVoices(){
   else sel.value='hd:Aoede';
   syncVoiceUi();
 }
+const _SP_UNITS=['zero','um','dois','tr\u00eas','quatro','cinco','seis','sete','oito','nove','dez','onze','doze','treze','quatorze','quinze','dezesseis','dezessete','dezoito','dezenove'];
+const _SP_TENS=['','','vinte','trinta','quarenta','cinquenta','sessenta','setenta','oitenta','noventa'];
+const _SP_HUNDS=['','cento','duzentos','trezentos','quatrocentos','quinhentos','seiscentos','setecentos','oitocentos','novecentos'];
+const _SP_MONTHS=['','janeiro','fevereiro','mar\u00e7o','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+function _speechTripleToWords(n){
+  n=Math.floor(Math.abs(Number(n)||0))%1000;
+  if(!n)return '';
+  if(n===100)return 'cem';
+  const out=[];
+  const h=Math.floor(n/100),rem=n%100;
+  if(h)out.push(_SP_HUNDS[h]);
+  if(rem>0){
+    if(rem<20)out.push(_SP_UNITS[rem]);
+    else{
+      const t=Math.floor(rem/10),u=rem%10;
+      out.push(_SP_TENS[t]);
+      if(u)out.push(_SP_UNITS[u]);
+    }
+  }
+  return out.join(' e ');
+}
+function speechNumberToWords(num){
+  let n=Math.floor(Number(num)||0);
+  if(!isFinite(n))return String(num||'');
+  if(n<0)return 'menos '+speechNumberToWords(-n);
+  if(n===0)return 'zero';
+  if(n>=1000000000)return String(n);
+  const parts=[];
+  const milh=Math.floor(n/1000000);n%=1000000;
+  const mil=Math.floor(n/1000);const rest=n%1000;
+  if(milh>0)parts.push(_speechTripleToWords(milh)+(milh===1?' milh\u00e3o':' milh\u00f5es'));
+  if(mil>0)parts.push(mil===1?'mil':(_speechTripleToWords(mil)+' mil'));
+  if(rest>0)parts.push(_speechTripleToWords(rest));
+  if(parts.length===2&&(rest<100||rest%100===0)&&milh===0)return parts[0]+' e '+parts[1];
+  return parts.join(', ').replace(/, ([^,]+)$/,(_,last)=>((rest>0&&(rest<100||rest%100===0))?' e ':' ')+last);
+}
+function _speechCurrencyToWords(intRaw,decRaw){
+  const iv=parseInt(String(intRaw||'0').replace(/\./g,''),10)||0;
+  const dv=decRaw?parseInt((String(decRaw)+'00').slice(0,2),10):0;
+  const out=[];
+  if(iv>0||dv===0)out.push(speechNumberToWords(iv)+(iv===1?' real':' reais'));
+  if(dv>0)out.push(speechNumberToWords(dv)+(dv===1?' centavo':' centavos'));
+  return out.join(' e ');
+}
+function _parseVoiceDict(){
+  const raw=String((typeof prefs!=='undefined'&&prefs&&prefs.voice_dict)||((typeof $==='function'&&$('pVoiceDict'))?$('pVoiceDict').value:'')||'');
+  const rules=[];
+  raw.split(/\r?\n/).forEach(line=>{
+    const s=line.trim();
+    if(!s||s.startsWith('#'))return;
+    const m=s.match(/^(.+?)\s*(?:=|->|:)\s*(.+)$/);
+    if(m&&m[1].trim()&&m[2].trim())rules.push({from:m[1].trim(),to:m[2].trim()});
+  });
+  return rules;
+}
+function normalizePtBrForSpeech(input){
+  let s=String(input||'');
+  if(!s)return '';
+  const custom=_parseVoiceDict();
+  custom.forEach(r=>{
+    const escRe=r.from.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+    const wb=/^[A-Za-z0-9_-]+$/.test(r.from);
+    s=s.replace(new RegExp(wb?('\\b'+escRe+'\\b'):escRe,'gi'),r.to);
+  });
+  s=s.replace(/@?CanalQb\b/gi,'Canal Qu\u00ea B\u00ea');
+  s=s.replace(/\bR\$\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?\b/g,(_,i,d)=>_speechCurrencyToWords(i,d));
+  s=s.replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g,(m,dd,mm,yy)=>{
+    const d=parseInt(dd,10),mo=parseInt(mm,10);
+    if(d<1||d>31||mo<1||mo>12)return m;
+    return (d===1?'primeiro':speechNumberToWords(d))+' de '+_SP_MONTHS[mo]+' de '+yy;
+  });
+  s=s.replace(/\b([01]?\d|2[0-3]):([0-5]\d)\b/g,(_,hh,mm)=>{
+    const h=parseInt(hh,10),m=parseInt(mm,10);
+    const hTxt=h===0?'zero hora':(h===1?'uma hora':(h===2?'duas horas':speechNumberToWords(h)+' horas'));
+    return m===0?hTxt:(hTxt+' e '+speechNumberToWords(m)+' minutos');
+  });
+  s=s.replace(/(\d+(?:[.,]\d+)?)\s*%/g,(_,n)=>String(n).replace('.',',')+' por cento');
+  s=s.replace(/\bn[\u00ba\u00b0]\s*(?=\d)/gi,'n\u00famero ');
+  const units=[
+    [/\b(\d+(?:[.,]\d+)?)\s*GHz\b/gi,'$1 giga-hertz'],
+    [/\b(\d+(?:[.,]\d+)?)\s*MHz\b/gi,'$1 mega-hertz'],
+    [/\b(\d+(?:[.,]\d+)?)\s*GB\b/g,'$1 gigabytes'],
+    [/\b(\d+(?:[.,]\d+)?)\s*MB\b/g,'$1 megabytes'],
+    [/\b(\d+(?:[.,]\d+)?)\s*KB\b/gi,'$1 kilobytes'],
+    [/(-?\d+(?:[.,]\d+)?)\s*dBm\b/gi,'$1 d\u00ea b\u00ea \u00eame'],
+    [/\b(\d+)\s*ms\b/g,'$1 milissegundos'],
+    [/\b(\d+(?:[.,]\d+)?)\s*km\b/gi,'$1 quil\u00f4metros'],
+    [/\b(\d+(?:[.,]\d+)?)\s*kg\b/gi,'$1 quilos']
+  ];
+  units.forEach(pair=>{s=s.replace(pair[0],pair[1]);});
+  const dict=[
+    [/\bESP32-S3\b/gi,'\u00c9sse P\u00ea trinta e dois \u00c9sse tr\u00eas'],
+    [/\bESP32\b/gi,'\u00c9sse P\u00ea trinta e dois'],
+    [/\bWi-?Fi\b/gi,'uai-fai'],
+    [/\bTechub\b/gi,'T\u00e9qui R\u00e2bi'],
+    [/\bTECNOSET\b/gi,'T\u00e9cno S\u00e9ti'],
+    [/\bTRSERVICE\b/gi,'T\u00ea \u00c9rre S\u00e9rvice'],
+    [/\bGLPI\b/g,'g\u00ea \u00e9le p\u00ea i'],
+    [/\bWPA3\b/gi,'d\u00e1blio p\u00ea \u00e1 tr\u00eas'],
+    [/\bWPA2\b/gi,'d\u00e1blio p\u00ea \u00e1 dois'],
+    [/\bBSSID\b/g,'b\u00ea \u00e9sse \u00e9sse i d\u00ea'],
+    [/\bSSID\b/g,'\u00e9sse \u00e9sse i d\u00ea'],
+    [/\bRSSI\b/g,'\u00e9rre \u00e9sse \u00e9sse i'],
+    [/\bDHCP\b/g,'d\u00ea ag\u00e1 c\u00ea p\u00ea'],
+    [/\bHTTPS\b/g,'ag\u00e1 t\u00ea t\u00ea p\u00ea \u00e9sse'],
+    [/\bHTTP\b/g,'ag\u00e1 t\u00ea t\u00ea p\u00ea'],
+    [/\bSNMP\b/g,'\u00e9sse \u00eane \u00eame p\u00ea'],
+    [/\bCNPJ\b/g,'c\u00ea \u00eane p\u00ea j\u00f3ta'],
+    [/\bCPF\b/g,'c\u00ea p\u00ea \u00e9fe'],
+    [/\bCEP\b/g,'c\u00ea \u00e9 p\u00ea'],
+    [/\bPDF\b/g,'p\u00ea d\u00ea \u00e9fe'],
+    [/\bAPI\b/g,'\u00e1 p\u00ea i'],
+    [/\bUSB\b/g,'u \u00e9sse b\u00ea'],
+    [/\bSSD\b/g,'\u00e9sse \u00e9sse d\u00ea'],
+    [/\bRAM\b/g,'r\u00e3'],
+    [/\bDNS\b/g,'d\u00ea \u00eane \u00e9sse'],
+    [/\bOTA\b/g,'\u00f3 t\u00ea \u00e1'],
+    [/\bMCP\b/g,'\u00eame c\u00ea p\u00ea'],
+    [/\bQR\b/g,'qu\u00ea \u00e9rre'],
+    [/\bIA\b/g,'i \u00e1']
+  ];
+  dict.forEach(pair=>{s=s.replace(pair[0],pair[1]);});
+  return s;
+}
 function cleanForSpeech(raw){
-  return String(raw||'')
+  const base=String(raw||'')
     .replace(/```[\s\S]*?```/g,' c\u00f3digo omitido. ')
     .replace(/`([^`]+)`/g,'$1')
     .replace(/!\[([^\]]*)\]\([^)]+\)/g,' imagem ')
     .replace(/\[([^\]]+)\]\([^)]+\)/g,'$1')
     .replace(/https?:\/\/\S+/g,' link ')
-    .replace(/[*_#~>|]+/g,' ')
-    .replace(/\s+/g,' ')
-    .trim();
+    .replace(/[*_#~>|]+/g,' ');
+  return normalizePtBrForSpeech(base).replace(/\s+/g,' ').trim();
 }
 function stopSpeak(){
   if(ttsAbort){try{ttsAbort.abort()}catch(e){}ttsAbort=null;}
@@ -2847,7 +3050,7 @@ function renderCfYaml(){
   const host=($('pExtUrl').value.trim()||'https://esp32.canalqb.com.br').replace(/^https?:\/\//,'').replace(/\/.*$/,'');
   const tid=$('pCfId').value.trim()||'<SEU-TUNNEL-ID>';
   const tname=$('pCfName').value.trim()||'orquestrador';
-  const target='https://'+(st.ip||'192.168.0.15')+':443';
+  const target=isAdminUser()?('https://'+(st.ip||'192.168.0.15')+':443'):'https://<restrito-ao-administrador>:443';
   const notls=$('pCfNoTls').checked;
   const cn=$('eCname');if(cn)cn.textContent=host+' -> '+tid+'.cfargotunnel.com';
   const y='# Opcao A (Zero Trust / Orquestrador):\n'
@@ -2863,6 +3066,7 @@ function renderCfYaml(){
   const el=$('cfYaml');if(el)el.textContent=y;
 }
 function openCfGuide(){
+  if(!isAdminUser()){toast('Acesso restrito ao administrador');return;}
   const rawHost=($('pExtUrl').value.trim()||'https://esp32.canalqb.com.br').replace(/^https?:\/\//,'').replace(/\/.*$/,'');
   const parts=rawHost.split('.');
   const sub=parts.length>2?parts[0]:'esp32';
@@ -2886,6 +3090,7 @@ function copyCfYaml(){
   else toast('Copie o bloco acima');
 }
 async function saveCloudflare(){
+  if(!isAdminUser()){toast('Acesso restrito ao administrador');return;}
   await savePrefs(true);
   const payload={
     action:'save_cloudflare',
@@ -2914,18 +3119,18 @@ function fillCfgStatus(){
   $('cTurns').textContent=(st.turns||0)+'/6 turnos';
   $('cDrvFolder').textContent=drv.folder||'-';
   $('cQuota').textContent=drv.quota||'conecte o Drive para consultar';
-  $('eIp').textContent=st.ip||'-';
-  $('eSsid').textContent=(st.ssid||'-')+(st.rssi?' ('+st.rssi+' dBm)':'');
-  $('eHost').textContent=st.ip||'192.168.0.15';
-  $('eMac').textContent=st.mac||'-';
-  $('eTarget').textContent='https://'+(st.ip||'192.168.0.15')+':443';
+  $('eIp').textContent=isAdminUser()?(st.ip||'-'):'Restrito ao administrador';
+  $('eSsid').textContent=isAdminUser()?((st.ssid||'-')+(st.rssi?' ('+st.rssi+' dBm)':'')):'Restrito ao administrador';
+  $('eHost').textContent=isAdminUser()?(st.ip||'192.168.0.15'):'restrito';
+  $('eMac').textContent=isAdminUser()?(st.mac||'-'):'Restrito ao administrador';
+  $('eTarget').textContent=isAdminUser()?('https://'+(st.ip||'192.168.0.15')+':443'):'Restrito ao administrador';
   renderCfYaml();
   $('cMod').textContent=prefs.selected_model||st.selected_model||st.agent_model||'-';
   $('sFw').textContent=st.fw||'-';
   $('sBack').textContent=st.backend||'-';
   $('sUp').textContent=(st.uptime||0)+' s';
   $('sDrv').textContent=drv.connected?(drv.account||'conectado'):'n\u00e3o conectado';
-  $('rawSt').textContent=JSON.stringify({
+  $('rawSt').textContent=isAdminUser()?JSON.stringify({
     hardware:st.model||'ESP32-S3',
     flash_mb:4,
     psram_mb:2,
@@ -2934,7 +3139,7 @@ function fillCfgStatus(){
     heap_livre_bytes:st.heap||0,
     wifi_rssi_dbm:st.rssi||0,
     backend:st.backend||'-'
-  },null,2);
+  },null,2):'{"aviso":"dados internos restritos ao administrador"}';
 }
 async function resetWifi(){
   if(!drv.is_admin){toast('Acesso restrito ao administrador');return}
@@ -3030,16 +3235,12 @@ async function startOta(inp){
 }
 async function loadStatus(){
   try{
-    const r=await qFetch('/api/status',{cache:'no-store'});
+    const r=await qFetch('/api/status?cid='+encodeURIComponent(CID||''),{cache:'no-store'});
     if(!r.ok)return;
     const j=await r.json();st=j;
     const activeMod=prefs.selected_model||j.selected_model;
     if(!modelDirty)syncQuickModels();
-    if(j.state==='connected'){
-      $('st').textContent='Online - '+(j.ssid||'');
-      $('meta').textContent='IP '+j.ip+' | '+(j.rssi||0)+' dBm | fw '+(j.fw||'?')+' | Drive: '+(drv.account||'-');
-    }else{$('st').textContent=j.state||'offline'}
-    $('sfw').textContent='fw '+(j.fw||'?')+' | '+(drv.account||'-');
+    refreshStatusLabels();
     if(gateOpen)renderGate();
     if($('cfgModal').classList.contains('on'))fillCfgStatus();
   }catch(e){$('st').textContent='Sem conex\u00e3o'}
@@ -3058,6 +3259,7 @@ function loadLocalTree(){
       if(Array.isArray(d.sharedProjects))sharedProjects=d.sharedProjects;
       if(d.network&&Array.isArray(d.network.devices))netData=d.network;
       netNormalize();
+      if(typeof netSanitizeForRole==='function')netSanitizeForRole();
       renderSessions();renderProjects();renderNetwork();renderBluetooth();
     }
   }catch(e){}
@@ -3425,6 +3627,7 @@ async function loadSessions(){
       if(j.network&&Array.isArray(j.network.devices))netData=j.network;
       if(Array.isArray(j.tickets)){tickets=mergeTicketLists(tickets,j.tickets);saveLocalTickets(tickets);renderTickets();}
       netNormalize();
+      if(typeof netSanitizeForRole==='function')netSanitizeForRole();
       saveLocalTree();renderSessions();renderProjects();renderNetwork();renderBluetooth();renderTickets();
     }
   }catch(e){}
@@ -3441,11 +3644,12 @@ let netCtx=null,netStop=false,netViewScope='',netLocalAgent={online:false,checke
 const NET_AGENT_BASE='http://127.0.0.1:8775';
 function netIsRemote(){return !!(netCtx&&netCtx.same_network===false);}
 function netClientDevices(){return Array.isArray(netData.client_devices)?netData.client_devices:[];}
-function netHomeDevices(){return Array.isArray(netData.devices)?netData.devices:[];}
-function netCurrentScope(){if(!netIsRemote())return 'esp32';return netViewScope==='esp32'?'esp32':'client';}
+function netHomeDevices(){return (typeof isAdminUser==='function'&&isAdminUser()&&Array.isArray(netData.devices))?netData.devices:[];}
+function netCurrentScope(){if(typeof isAdminUser==='function'&&!isAdminUser())return 'client';if(!netIsRemote())return 'esp32';return netViewScope==='esp32'?'esp32':'client';}
 function netActiveDevices(){return netCurrentScope()==='client'?netClientDevices():netHomeDevices();}
 function netScopeLabel(scope){
   const sc=scope||netCurrentScope();
+  if(typeof isAdminUser==='function'&&!isAdminUser())return 'Rede atual (dispositivo)';
   if(!netIsRemote())return 'Rede do ESP32 (mesma rede)';
   return sc==='client'?'Rede atual (dispositivo)':'Rede de casa (ESP32)';
 }
@@ -3462,9 +3666,10 @@ function netActiveLastScan(){
 }
 function netSetDevices(scope,arr){
   if(scope==='client')netData.client_devices=arr;
-  else netData.devices=arr;
+  else if(typeof isAdminUser==='function'&&isAdminUser())netData.devices=arr;
 }
 function netSetScope(scope){
+  if(typeof isAdminUser==='function'&&!isAdminUser()){toast('Dados da rede de casa restritos ao administrador');return;}
   if(!netIsRemote())return;
   netViewScope=scope==='esp32'?'esp32':'client';
   if(niSelectedIp&&!netActiveDevices().some(d=>d.ip===niSelectedIp))niSelectedIp='';
@@ -3472,6 +3677,7 @@ function netSetScope(scope){
   if($('pNetIntel')&&$('pNetIntel').classList.contains('on'))renderNetIntel();
 }
 function netToggleScope(){
+  if(typeof isAdminUser==='function'&&!isAdminUser()){toast('Dados da rede de casa restritos ao administrador');return;}
   if(!netIsRemote())return;
   netSetScope(netCurrentScope()==='client'?'esp32':'client');
 }
@@ -3505,7 +3711,7 @@ async function netLoadAgentNetwork(){
   const j=await netAgentFetch('/network',null,8000);
   if(j&&j.ok){
     netLocalAgent.network=j;
-    if(netIsRemote())netData.client_network=j;
+    if(netIsRemote()||(typeof isAdminUser==='function'&&!isAdminUser()))netData.client_network=j;
     return j;
   }
   return null;
@@ -3533,10 +3739,13 @@ function renderNetwork(){
   const ctx=document.createElement('div');
   ctx.className='smeta';ctx.style.padding='4px 8px';
   const scope=netCurrentScope();
-  const tgt=netActiveSubnet()||(netData.subnets&&netData.subnets[0])||'';
+  const admin=typeof isAdminUser==='function'&&isAdminUser();
+  const tgt=netActiveSubnet()||(admin&&netData.subnets&&netData.subnets[0])||'';
   const mobCnt=devs.filter(d=>d.type==='mobile'||d.mac_random).length;
   let ctxTxt;
-  if(netIsRemote()){
+  if(!admin){
+    ctxTxt='Rede atual (dispositivo): '+(tgt?tgt+'.x':'--')+' | Celulares: '+mobCnt+' | agente local: '+(netLocalAgent.online?'online':'offline');
+  }else if(netIsRemote()){
     if(scope==='client'){
       ctxTxt='Rede atual (dispositivo): '+(tgt?tgt+'.x':'--')+' | Celulares: '+mobCnt+' | agente local: '+(netLocalAgent.online?'online':'offline');
     }else{
@@ -3549,10 +3758,10 @@ function renderNetwork(){
   head.appendChild(ctx);
   const scanBtn=document.createElement('button');
   scanBtn.className='sadd';scanBtn.type='button';
-  scanBtn.innerHTML='<span>'+(netScanning?'&#8987; Varredura em andamento...':(netIsRemote()?'&#128269; Gerenciar scanner ('+(scope==='client'?'rede atual':'rede de casa')+')':'&#128269; Gerenciar scanner da rede'))+'</span>';
+  scanBtn.innerHTML='<span>'+(netScanning?'&#8987; Varredura em andamento...':((!admin||netIsRemote())?'&#128269; Gerenciar scanner ('+(scope==='client'?'rede atual':'rede de casa')+')':'&#128269; Gerenciar scanner da rede'))+'</span>';
   scanBtn.onclick=()=>openNetDiscovery();
   head.appendChild(scanBtn);
-  if(netIsRemote()){
+  if(admin&&netIsRemote()){
     const scBtn=document.createElement('button');
     scBtn.className='sadd';scBtn.type='button';
     scBtn.innerHTML='<span>&#128260; '+(scope==='client'?'Ver rede de casa (ESP32)':'Ver rede atual (dispositivo)')+'</span>';
@@ -3588,7 +3797,7 @@ function renderNetwork(){
   head.appendChild(wifiBtn);
   if(!devs.length){
     const emp=document.createElement('div');emp.className='smeta';emp.style.padding='4px 8px';
-    emp.textContent=netIsRemote()?(scope==='client'?'Nenhum equipamento na rede atual. Inicie a varredura pelo dispositivo (agente local).':'Nenhum equipamento da rede de casa catalogado.'):'Nenhum equipamento encontrado na rede do usu\u00e1rio';
+    emp.textContent=(!admin||netIsRemote())?(scope==='client'?'Nenhum equipamento na rede atual. Inicie a varredura pelo dispositivo (agente local).':'Nenhum equipamento da rede de casa catalogado.'):'Nenhum equipamento encontrado na rede do usu\u00e1rio';
     list.appendChild(emp);
     return;
   }
@@ -3625,35 +3834,43 @@ async function saveNetworkDrive(){
 async function loadNetContext(force){
   if(netCtx&&!force)return netCtx;
   try{
-    const r=await qFetch('/api/net/context');
+    const r=await qFetch('/api/net/context?cid='+encodeURIComponent(CID||''));
     const j=await safeJson(r);
-    if(j&&j.ok)netCtx=j;
+    if(j&&j.ok){netCtx=j;if(typeof netSanitizeForRole==='function')netSanitizeForRole();}
   }catch(e){}
   return netCtx;
 }
 function renderNetCtx(){
   const box=$('netCtxBox');if(!box)return;
+  const admin=typeof isAdminUser==='function'&&isAdminUser();
+  const restricted=!admin||!!(netCtx&&(netCtx.restricted||netCtx.home_restricted));
   if(!netCtx){
-    box.innerHTML='<div class="pcard"><b>Rede do seu acesso</b><span>N&atilde;o foi poss&iacute;vel identificar agora. O scanner usa a faixa alcan&ccedil;avel pelo ESP32.</span></div>';
+    box.innerHTML='<div class="pcard"><b>Rede do seu acesso</b><span>N&atilde;o foi poss&iacute;vel identificar agora. '+(restricted?'Use o agente local no dispositivo para analisar a rede atual.':'O scanner usa a faixa alcan&ccedil;avel pelo ESP32.')+'</span></div>';
     return;
   }
-  const same=!!netCtx.same_network;
+  const same=!restricted&&!!netCtx.same_network;
   const isV6=String(netCtx.client_ip||'').indexOf(':')>=0;
-  const confirmed=netCtx.same_wan||netCtx.same_ipv6_prefix||(netCtx.client_subnet&&netCtx.client_subnet===netCtx.esp_subnet);
+  const confirmed=!restricted&&(netCtx.same_wan||netCtx.same_ipv6_prefix||(netCtx.client_subnet&&netCtx.client_subnet===netCtx.esp_subnet));
   let col,badge;
-  if(same){col='#16a34a';badge='Mesma rede';}
+  if(restricted){col='#2563eb';badge='Rede atual (dispositivo)';}
+  else if(same){col='#16a34a';badge='Mesma rede';}
   else if(!netCtx.client_ip){col='#6b7280';badge='N&atilde;o identificado';}
   else if(netCtx.client_private){col='#d97706';badge='Outra rede local';}
   else if(isV6&&!confirmed){col='#6b7280';badge='N&atilde;o confirmado (IPv6)';}
   else {col='#dc2626';badge='Acesso remoto';}
   const cli=netCtx.client_subnet?(netCtx.client_subnet+'.x'):(netCtx.client_ip||'--');
   let h='<div class="pcard" style="border-left:3px solid '+col+'"><b>Rede do seu acesso &middot; '+badge+'</b><span>'+esc(netCtx.note||'')+'</span></div>';
-  h+='<div class="frow"><div class="fl"><b>Voc&ecirc; est&aacute; em</b><span>IP '+esc(netCtx.client_ip||'nao identificado')+(netCtx.same_wan?' &middot; mesmo IP p&uacute;blico do roteador':'')+'</span></div><div class="fc"><b>'+esc(cli)+'</b></div></div>';
-  h+='<div class="frow"><div class="fl"><b>Rede de casa (ESP32)</b><span>ESP32 em '+esc(netCtx.esp_ip||'-')+' &middot; gateway '+esc(netCtx.gateway||'-')+' &middot; Wi-Fi '+esc(netCtx.ssid||'-')+'</span></div><div class="fc"><b>'+(netCtx.esp_subnet?esc(netCtx.esp_subnet)+'.x':'--')+'</b></div></div>';
+  h+='<div class="frow"><div class="fl"><b>Voc&ecirc; est&aacute; em</b><span>IP '+esc(netCtx.client_ip||'nao identificado')+(same&&netCtx.same_wan?' &middot; mesmo IP p&uacute;blico do roteador':'')+'</span></div><div class="fc"><b>'+esc(cli)+'</b></div></div>';
+  if(restricted){
+    h+='<div class="pcard"><b>Rede de casa (ESP32)</b><span>Dados da rede de casa (SSID, IP, gateway, sub-rede e equipamentos do ESP32) restritos ao administrador do dispositivo.</span></div>';
+  }else{
+    h+='<div class="frow"><div class="fl"><b>Rede de casa (ESP32)</b><span>ESP32 em '+esc(netCtx.esp_ip||'-')+' &middot; gateway '+esc(netCtx.gateway||'-')+' &middot; Wi-Fi '+esc(netCtx.ssid||'-')+'</span></div><div class="fc"><b>'+(netCtx.esp_subnet?esc(netCtx.esp_subnet)+'.x':'--')+'</b></div></div>';
+  }
   if(same){
     h+='<div class="pcard"><b>Scanner desta rede</b><span>Voc&ecirc; est&aacute; na mesma rede do ESP32: a varredura de LAN e o diagn&oacute;stico Wi-Fi usam o ESP32 normalmente.</span></div>';
   }else{
     if(netCtx.scanner_note)h+='<div class="pcard"><b>Onde cada an&aacute;lise acontece</b><span>'+esc(netCtx.scanner_note)+'</span></div>';
+    else if(restricted)h+='<div class="pcard"><b>Onde cada an&aacute;lise acontece</b><span>Para analisar a rede onde voc&ecirc; est&aacute; ('+esc(cli)+'), use o agente local no dispositivo que est&aacute; acessando.</span></div>';
     else h+='<div class="pcard"><b>Onde cada an&aacute;lise acontece</b><span>O scanner do ESP32 cobre apenas a rede de casa ('+(netCtx.esp_subnet?esc(netCtx.esp_subnet)+'.x':'rede local do ESP32')+'). Para analisar a rede onde voc&ecirc; est&aacute; ('+esc(cli)+'), use o agente local no dispositivo que est&aacute; acessando.</span></div>';
     const ag=netLocalAgent;
     if(ag.online){
@@ -3662,14 +3879,14 @@ function renderNetCtx(){
       h+='<div class="frow"><div class="fl"><b>Rede atual medida pelo dispositivo</b><span>IP '+esc(n.local_ip||'-')+' &middot; gateway '+esc(n.gateway||'-')+' &middot; m&aacute;scara '+esc(n.mask||'-')+' &middot; MAC '+esc(n.mac||'-')+'</span></div><div class="fc"><b>'+(n.subnet?esc(n.subnet)+'.x':'--')+'</b></div></div>';
       if(n.ssid||n.wifi_connected)h+='<div class="frow"><div class="fl"><b>Wi-Fi atual do dispositivo</b><span>SSID '+esc(n.ssid||'-')+(n.wifi_error?' &middot; varredura Wi-Fi bloqueada: '+esc(n.wifi_error):'')+'</span></div><div class="fc"><b>'+(n.wifi_connected?'conectado':'sem Wi-Fi')+'</b></div></div>';
       if(n.wifi_hint)h+='<div class="pcard"><b>Dica para o Windows</b><span>'+esc(n.wifi_hint)+'</span></div>';
-      h+='<div class="btnrow" style="margin:8px 0 0"><button class="act ghost" type="button" onclick="netSetScope(\'client\')">Ver rede atual (dispositivo)</button><button class="act ghost" type="button" onclick="netSetScope(\'esp32\')">Ver rede de casa (ESP32)</button><button class="act ghost" type="button" onclick="refreshNetAgent()">Atualizar agente local</button></div>';
+      h+='<div class="btnrow" style="margin:8px 0 0"><button class="act ghost" type="button" onclick="netSetScope(\'client\')">Ver rede atual (dispositivo)</button>'+(admin?'<button class="act ghost" type="button" onclick="netSetScope(\'esp32\')">Ver rede de casa (ESP32)</button>':'')+'<button class="act ghost" type="button" onclick="refreshNetAgent()">Atualizar agente local</button></div>';
     }else{
       h+='<div class="pcard" style="border-left:3px solid #d97706"><b>Agente local de rede: '+(ag.checked?'offline':'nao verificado')+'</b><span>O navegador n&atilde;o consegue varrer Wi-Fi nem ARP/portas da rede local sozinho. Execute o agente no dispositivo que est&aacute; acessando:<br><code>python ferramentas/network-local-agent.py --port 8775</code><br>ou, no Windows, <code>ferramentas/iniciar-network-local-agent.bat</code>. Depois clique em <b>Verificar agente local</b>. No Windows, ative Localiza&ccedil;&atilde;o e, se necess&aacute;rio, execute como administrador para o <code>netsh wlan</code>.</span></div>';
       if(ag.error)h+='<div class="pcard"><b>Detalhe do erro</b><span>'+esc(ag.error)+'</span></div>';
-      h+='<div class="btnrow" style="margin:8px 0 0"><button class="act" type="button" onclick="refreshNetAgent()">Verificar agente local</button><button class="act ghost" type="button" onclick="netSetScope(\'esp32\')">Ver rede de casa (ESP32)</button></div>';
+      h+='<div class="btnrow" style="margin:8px 0 0"><button class="act" type="button" onclick="refreshNetAgent()">Verificar agente local</button>'+(admin?'<button class="act ghost" type="button" onclick="netSetScope(\'esp32\')">Ver rede de casa (ESP32)</button>':'')+'</div>';
     }
   }
-  if(isV6&&!confirmed){
+  if(!restricted&&isV6&&!confirmed){
     h+='<div class="pcard"><b>Por que n&atilde;o confirmo automaticamente</b><span>Seu navegador chega pelo IPv6 p&uacute;blico da operadora e este ESP32 s&oacute; reporta o IPv4 p&uacute;blico do roteador, ent&atilde;o a compara&ccedil;&atilde;o direta n&atilde;o fecha. Na pr&aacute;tica, a varredura cobre <b>'+esc(netCtx.esp_subnet||'')+'.x</b>, que &eacute; a rede onde este ESP32 est&aacute; &mdash; a sua rede local.</span></div>';
   }
   box.innerHTML=h;
@@ -3677,12 +3894,14 @@ function renderNetCtx(){
 function syncScannerUi(){
   const t=$('netToggleBtn');
   if(t)t.textContent=netData.consent?'Ativado':'Desativado';
+  const admin=typeof isAdminUser==='function'&&isAdminUser();
   const remote=netIsRemote(),scope=netCurrentScope();
-  const s=$('netStopBtn');if(s)s.disabled=!netScanning||(remote&&scope==='client');
+  const clientUi=!admin||remote;
+  const s=$('netStopBtn');if(s)s.disabled=!netScanning||(clientUi&&scope==='client');
   const b=$('netConsentBtn');
   if(b){
     b.disabled=netScanning;
-    if(remote&&scope==='client'){
+    if(clientUi&&scope==='client'){
       b.textContent=netScanning?'Varredura em andamento...':(netLocalAgent.online?'Iniciar varredura (rede atual)':'Verificar agente local');
     }else if(remote&&scope==='esp32'){
       b.textContent=netScanning?'Varredura em andamento...':'Escanear rede de casa (ESP32)';
@@ -3691,22 +3910,22 @@ function syncScannerUi(){
     }
   }
   const d=$('netDepth');
-  if(d){d.value=netData.depth||'full';d.disabled=netScanning||(remote&&scope==='client');}
+  if(d){d.value=netData.depth||'full';d.disabled=netScanning||(clientUi&&scope==='client');}
   const sub=$('netSubnets');
   if(sub){
-    sub.disabled=netScanning||(remote&&scope==='client');
-    if(remote&&scope==='client'){
+    sub.disabled=netScanning||(clientUi&&scope==='client');
+    if(clientUi&&scope==='client'){
       const a=netAutoSubnets();
       sub.value=a.join(', ');
     }
   }
-  const agBtn=$('netAgentBtn');if(agBtn)agBtn.style.display=remote?'':'none';
-  const homeBtn=$('netHomeScanBtn');if(homeBtn)homeBtn.style.display=remote?'':'none';
+  const agBtn=$('netAgentBtn');if(agBtn)agBtn.style.display=clientUi?'':'none';
+  const homeBtn=$('netHomeScanBtn');if(homeBtn)homeBtn.style.display=(admin&&remote)?'':'none';
   const hint=$('netSubnetsHint');
-  if(hint)hint.innerHTML=remote&&scope==='client'?'Rede atual detectada pelo agente local no dispositivo. A rede de casa do ESP32 fica separada.':'Rede atual medida pelo dispositivo (agente local) ou rede de casa do ESP32. Ex.: <code>192.168.0</code>';
+  if(hint)hint.innerHTML=(clientUi&&scope==='client')?'Rede atual detectada pelo agente local no dispositivo. A rede de casa do ESP32 fica separada.':'Rede atual medida pelo dispositivo (agente local) ou rede de casa do ESP32. Ex.: <code>192.168.0</code>';
 }
 function readSubnets(){
-  if(netIsRemote()&&netCurrentScope()==='client')return netAutoSubnets();
+  if((netIsRemote()||(typeof isAdminUser==='function'&&!isAdminUser()))&&netCurrentScope()==='client')return netAutoSubnets();
   const raw=($('netSubnets')?$('netSubnets').value:'').split(/[,;\s]+/).map(s=>s.trim()).filter(Boolean);
   return raw.length?raw:netAutoSubnets();
 }
@@ -3716,15 +3935,16 @@ async function openNetDiscovery(){
   openPanel('pNetConsent');
   renderNetCtx();syncScannerUi();
   await loadNetContext(true);
-  if(netIsRemote()){
-    if(!netViewScope)netViewScope='client';
+  const admin=typeof isAdminUser==='function'&&isAdminUser();
+  if(netIsRemote()||!admin){
+    netViewScope='client';
     await netCheckLocalAgent(false);
     if(netLocalAgent.online)await netLoadAgentNetwork();
   }
   renderNetCtx();renderNetwork();
   const subEl=$('netSubnets');
   if(subEl){
-    const auto=netIsRemote()?netAutoSubnets():((netData.subnets&&netData.subnets.length)?netData.subnets:netAutoSubnets());
+    const auto=(netIsRemote()||!admin)?netAutoSubnets():((netData.subnets&&netData.subnets.length)?netData.subnets:netAutoSubnets());
     subEl.value=auto.join(', ');
     subEl.dataset.inited='1';
   }
@@ -3736,7 +3956,8 @@ async function toggleScanner(){
   toast(netData.consent?'Scanner autom\u00e1tico ativado':'Scanner autom\u00e1tico desativado');
   if(netData.consent){
     await loadNetContext(false);
-    if(netIsRemote()){
+    const admin=typeof isAdminUser==='function'&&isAdminUser();
+    if(netIsRemote()||!admin){
       const ok=await netCheckLocalAgent(false);
       if(!ok){toast('Agente local offline: ative-o para escanear a rede atual');renderNetCtx();syncScannerUi();return}
       await netLoadAgentNetwork();
@@ -3748,8 +3969,9 @@ async function toggleScanner(){
 }
 async function startScanner(){
   await loadNetContext(false);
-  if(netIsRemote()){
-    if(!netViewScope)netViewScope='client';
+  const admin=typeof isAdminUser==='function'&&isAdminUser();
+  if(netIsRemote()||!admin){
+    netViewScope='client';
     if(netCurrentScope()==='client'){
       if(!netLocalAgent.online){
         await netCheckLocalAgent(false);
@@ -3761,7 +3983,7 @@ async function startScanner(){
         return;
       }
       netData.consent=true;
-      netData.subnets=netAutoSubnets();
+      if(admin)netData.subnets=netAutoSubnets();
       netData.depth='full';
       await saveNetworkDrive();
       runNetworkDiscovery(false,{target:'client'});
@@ -3781,6 +4003,7 @@ async function startScanner(){
   runNetworkDiscovery(false,{target:'esp32'});
 }
 async function startHomeScan(){
+  if(typeof isAdminUser==='function'&&!isAdminUser()){toast('Dados da rede de casa restritos ao administrador');return;}
   if(netScanning){toast('Varredura j\u00e1 em andamento...');return}
   await loadNetContext(true);
   if(!netIsRemote()){netSetScope('esp32');return startScanner()}
@@ -3883,7 +4106,7 @@ async function runBrowserLayerCScan(){
   const conc=32;
   const timeoutMs=850;
   let done=0,alive=0,refused=0,idx=0;
-  const scope=netIsRemote()?'client':'esp32';
+  const scope=(netIsRemote()||(typeof isAdminUser==='function'&&!isAdminUser()))?'client':'esp32';
   const targetList=scope==='client'?(netData.client_devices=netData.client_devices||[]):(netData.devices=netData.devices||[]);
   const byIp=new Map(targetList.map(d=>[d.ip,d]));
   const prevByKey=new Map(targetList.map(d=>[netDevKey(d),Object.assign({},d)]));
@@ -3929,11 +4152,11 @@ async function runBrowserLayerCScan(){
 async function runDlnaOnly(){
   if(netScanning){toast('Aguarde a varredura atual');return}
   await loadNetContext(false);
-  const remoteClient=netIsRemote()&&netCurrentScope()==='client';
+  const useClient=(typeof isAdminUser==='function'&&!isAdminUser())||netCurrentScope()==='client';
   netScanning=true;renderNetwork();syncScannerUi();
-  toast(remoteClient?'Buscando dispositivos DLNA / UPnP na rede atual (agente local)...':'Buscando dispositivos DLNA / UPnP (TVs, roteadores, m\u00eddia)...');
+  toast(useClient?'Buscando dispositivos DLNA / UPnP na rede atual (agente local)...':'Buscando dispositivos DLNA / UPnP (TVs, roteadores, m\u00eddia)...');
   try{
-    if(remoteClient){
+    if(useClient){
       if(!netLocalAgent.online)await netCheckLocalAgent(false);
       if(!netLocalAgent.online){
         const msg='Agente local offline. Execute ferramentas/network-local-agent.py (porta 8775) neste dispositivo.';
@@ -3956,7 +4179,7 @@ async function runDlnaOnly(){
         gMsg('netScanProg',msg,true);toast(msg);
       }else toast('DLNA (rede atual): '+((j&&j.error)||'nenhum dispositivo respondeu'));
     }else{
-      const r=await qFetch('/api/net/dlna',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({consent:true})});
+      const r=await qFetch('/api/net/dlna',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({consent:true,cid:CID})});
       const j=await safeJson(r);
       if(j.ok&&Array.isArray(j.devices)){
         const byIp=new Map((netData.devices||[]).map(d=>[d.ip,d]));
@@ -3976,6 +4199,10 @@ async function runDlnaOnly(){
 }
 function netAutoSubnets(){
   const out=[];
+  if(typeof isAdminUser==='function'&&!isAdminUser()){
+    const n=(netData.client_network&&netData.client_network.subnet)||(netLocalAgent.network&&netLocalAgent.network.subnet)||(netCtx&&netCtx.client_subnet)||'';
+    return n?[n]:[];
+  }
   if(netCtx){
     if(netIsRemote()){
       if(netCurrentScope()==='client'){
@@ -4002,7 +4229,7 @@ async function autoDiscover(force){
   if(!force&&netData.consent===false)return;
   autoDiscoverAt=Date.now();
   await loadNetContext(false);
-  if(netIsRemote()){
+  if(netIsRemote()||(typeof isAdminUser==='function'&&!isAdminUser())){
     const ok=await netCheckLocalAgent(false);
     if(!ok)return;
     await netLoadAgentNetwork();
@@ -4090,7 +4317,11 @@ async function runNetworkDiscovery(silent,opts){
   if(netScanning)return;
   await loadNetContext(false);
   const target=(opts&&opts.target)||(netIsRemote()?netCurrentScope():'esp32');
-  if(netIsRemote()&&target==='client')return runClientNetworkDiscovery(silent);
+  if(target==='client')return runClientNetworkDiscovery(silent);
+  if(typeof isAdminUser==='function'&&!isAdminUser()){
+    if(!silent)toast('Dados da rede de casa restritos ao administrador');
+    return;
+  }
   if(netIsRemote()&&!(opts&&opts.target==='esp32')){
     if(!silent)toast('Voce esta em outra rede: use o agente local para a rede atual ou escolha explicitamente a rede de casa.');
     return;
@@ -4108,7 +4339,7 @@ async function runNetworkDiscovery(silent,opts){
   try{
     {
       if(!silent)gMsg('netScanProg','Buscando dispositivos Plug-and-Play DLNA / UPnP (SSDP)...',true);
-      const dr=await qFetch('/api/net/dlna',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({consent:true})});
+      const dr=await qFetch('/api/net/dlna',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({consent:true,cid:CID})});
       const dj=await safeJson(dr);
       if(dj.ok&&Array.isArray(dj.devices)){
         dj.devices.forEach(d=>{
@@ -4129,7 +4360,7 @@ async function runNetworkDiscovery(silent,opts){
         if(silent)await new Promise(res=>setTimeout(res,140));
         const e=Math.min(254,s+step-1);
         if(!silent)gMsg('netScanProg','Escaneando '+label+' (.'+s+' a .'+e+') | '+byIp.size+' catalogado(s)...',true);
-        const r=await qFetch('/api/net/discover',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({consent:true,start:s,end:e,subnet:sub})});
+        const r=await qFetch('/api/net/discover',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({consent:true,cid:CID,start:s,end:e,subnet:sub})});
         const j=await safeJson(r);
         if(j.ok&&Array.isArray(j.devices)){
           j.devices.forEach(d=>{
@@ -4263,7 +4494,7 @@ async function inspectDevice(ip){
       info=await netAgentFetch('/inspect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ip:ip})},30000);
     }else{
       const r=await qFetch('/api/net/inspect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-        ip:ip,snmp_community:dev.snmp_community||'public',user:dev.user||'',pass:dev.pass||'',range_start:rStart,range_end:rEnd
+        cid:CID,ip:ip,snmp_community:dev.snmp_community||'public',user:dev.user||'',pass:dev.pass||'',range_start:rStart,range_end:rEnd
       })});
       info=await safeJson(r);
     }
@@ -4366,7 +4597,7 @@ function renderWifiRoaming(data){
 }
 async function loadWifiRoamingResults(){
   try{
-    const r=await qFetch('/api/wifi/roaming/results',{cache:'no-store'});
+    const r=await qFetch('/api/wifi/roaming/results?cid='+encodeURIComponent(CID||''),{cache:'no-store'});
     const j=await safeJson(r);
     lastWifiRoaming=j;
     renderWifiRoaming(j);
@@ -4376,6 +4607,7 @@ async function loadWifiRoamingResults(){
   }
 }
 async function runWifiRoamingScan(){
+  if(typeof isAdminUser==='function'&&!isAdminUser()){toast('Dados da rede de casa restritos ao administrador');return;}
   const mode=($('wifiRoamMode')?$('wifiRoamMode').value:'compat')||'compat';
   if(mode==='full'){
     if(!await qConfirm('O Modo Completo percorre os canais 1 a 11 em 2,4 GHz (~2,7 s) e pode causar uma breve oscila\u00e7\u00e3o na conex\u00e3o Wi-Fi do ESP32.\n\nDeseja prosseguir?','An\u00e1lise completa 2,4 GHz',false))return;
@@ -4384,7 +4616,7 @@ async function runWifiRoamingScan(){
   if(btn)btn.disabled=true;
   if(box)box.innerHTML='<p class="hint"><span class="spin"></span>Capturando Beacons/Probe Responses passivamente ('+(mode==='full'?'canais 1-11':'canal atual')+')...</p>';
   try{
-    const r=await qFetch('/api/wifi/roaming/scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:mode,duration_ms:2500})});
+    const r=await qFetch('/api/wifi/roaming/scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cid:CID,mode:mode,duration_ms:2500})});
     const j=await safeJson(r);
     lastWifiRoaming=j;
     renderWifiRoaming(j);
@@ -4398,8 +4630,10 @@ async function runWifiRoamingScan(){
 async function openWifiDiag(){
   openPanel('pWifiDiag');
   await loadNetContext(true);
-  if(netIsRemote()&&!netLocalAgent.checked)await netCheckLocalAgent(false);
-  const need=!lastWifiDiag||(netIsRemote()&&lastWifiDiagSource!=='client-local-agent')||(!netIsRemote()&&lastWifiDiagSource==='client-local-agent');
+  const admin=typeof isAdminUser==='function'&&isAdminUser();
+  const wantClient=!admin||netIsRemote();
+  if(wantClient&&!netLocalAgent.checked)await netCheckLocalAgent(false);
+  const need=!lastWifiDiag||(wantClient&&lastWifiDiagSource!=='client-local-agent')||(!wantClient&&lastWifiDiagSource==='client-local-agent');
   if(need)runWifiDiag(false);else $('wifiDiagBody').innerHTML=renderWifiDiagBody(lastWifiDiag,lastWifiDiagSource);
 }
 function pcNetInfo(){
@@ -4430,9 +4664,10 @@ function renderPcNet(){
   h+='<div class="frow"><div class="fl"><b>Tipo efetivo / latencia</b><span>'+(p.effectiveType||'nao informado')+(p.type?' | interface: '+esc(p.type):'')+'</span></div><div class="fc"><b>'+(p.rttMs!==null?p.rttMs+' ms':'--')+'</b></div></div>';
   h+='<div class="frow"><div class="fl"><b>Velocidade estimada</b><span>'+(p.downlinkMbps!==null?p.downlinkMbps+' Mbps (estimativa do navegador)':'nao informada')+'</span></div><div class="fc"><b>'+(p.saveData?'Economia de dados ON':'')+'</b></div></div>';
   if(netCtx){
-    if(netIsRemote()){
+    if(netIsRemote()||(typeof isAdminUser==='function'&&!isAdminUser())){
       const n=netLocalAgent.network||{};
-      h+='<div class="frow"><div class="fl"><b>Onde voce esta (contexto)</b><span>Acesso remoto: sua rede atual e '+(netCtx.client_subnet?esc(netCtx.client_subnet)+'.x':esc(netCtx.client_ip||'nao identificada'))+'; o ESP32 esta na rede de casa '+(netCtx.esp_subnet?esc(netCtx.esp_subnet)+'.x':'-')+'.</span></div><div class="fc"><b>'+(netLocalAgent.online?'agente local online':'agente local offline')+'</b></div></div>';
+      const admin=typeof isAdminUser==='function'&&isAdminUser();
+      h+='<div class="frow"><div class="fl"><b>Onde voce esta (contexto)</b><span>Acesso remoto: sua rede atual e '+(netCtx.client_subnet?esc(netCtx.client_subnet)+'.x':esc(netCtx.client_ip||'nao identificada'))+'; '+(admin?('o ESP32 esta na rede de casa '+(netCtx.esp_subnet?esc(netCtx.esp_subnet)+'.x':'-')+'.'):'a rede de casa do ESP32 e restrita ao administrador.')+'</span></div><div class="fc"><b>'+(netLocalAgent.online?'agente local online':'agente local offline')+'</b></div></div>';
       if(netLocalAgent.online&&(n.local_ip||n.ssid))h+='<div class="frow"><div class="fl"><b>Dispositivo que esta acessando</b><span>IP '+esc(n.local_ip||'-')+' | gateway '+esc(n.gateway||'-')+' | SSID '+esc(n.ssid||'-')+' | '+esc(n.interface||'')+'</span></div><div class="fc"><b>'+(n.subnet?esc(n.subnet)+'.x':'--')+'</b></div></div>';
     }else{
       h+='<div class="frow"><div class="fl"><b>Contexto de rede</b><span>Voce esta na mesma rede do ESP32 ('+(netCtx.esp_subnet?esc(netCtx.esp_subnet)+'.x':'-')+'). O ESP32 pode medir o espectro Wi-Fi desta rede.</span></div><div class="fc"><b>Mesma rede</b></div></div>';
@@ -4442,9 +4677,11 @@ function renderPcNet(){
 }
 function renderNetAgentMissing(kind,err){
   const winHint=(netLocalAgent.network&&netLocalAgent.network.wifi_hint)||'';
+  const admin=typeof isAdminUser==='function'&&isAdminUser();
   const cli=(netCtx&&netCtx.client_subnet)?(netCtx.client_subnet+'.x'):((netCtx&&netCtx.client_ip)||'remota');
   const esp=(netCtx&&netCtx.esp_subnet)?(netCtx.esp_subnet+'.x'):'-';
-  let h='<div class="pcard" style="border-left:3px solid #d97706"><b>Agente local de rede offline</b><span>Voce esta em outra rede ('+esc(cli)+'); o ESP32 esta na rede de casa ('+esc(esp)+'). O navegador nao consegue varrer Wi-Fi nem ARP/portas da rede local sozinho. Execute o agente no dispositivo que esta acessando:<br><code>python ferramentas/network-local-agent.py --port 8775</code><br>ou, no Windows, <code>ferramentas/iniciar-network-local-agent.bat</code>.<br>Depois clique em <b>Escanear agora</b> novamente.</span></div>';
+  const ctxTxt=admin?('Voce esta em outra rede ('+esc(cli)+'); o ESP32 esta na rede de casa ('+esc(esp)+').'):('Sua rede atual e '+esc(cli)+'; a rede de casa do ESP32 e restrita ao administrador.');
+  let h='<div class="pcard" style="border-left:3px solid #d97706"><b>Agente local de rede offline</b><span>'+ctxTxt+' O navegador nao consegue varrer Wi-Fi nem ARP/portas da rede local sozinho. Execute o agente no dispositivo que esta acessando:<br><code>python ferramentas/network-local-agent.py --port 8775</code><br>ou, no Windows, <code>ferramentas/iniciar-network-local-agent.bat</code>.<br>Depois clique em <b>Escanear agora</b> novamente.</span></div>';
   if(winHint)h+='<div class="pcard"><b>Dica para o Windows</b><span>'+esc(winHint)+'</span></div>';
   if(err)h+='<div class="pcard"><b>Detalhe</b><span>'+esc(err)+'</span></div>';
   h+='<div class="btnrow" style="margin:8px 0 0"><button class="act" type="button" onclick="refreshNetAgent()">Verificar agente local</button><button class="act ghost" type="button" onclick="runWifiDiag(true)">Tentar novamente</button></div>';
@@ -4511,9 +4748,10 @@ async function runWifiDiag(force){
   const box=$('wifiDiagBody');if(!box)return;
   await loadNetContext(false);
   const remote=netIsRemote();
-  box.innerHTML='<p class="hint"><span class="spin"></span>'+(remote?'Consultando o agente local no dispositivo que esta acessando...':'Medindo canais 1 a 13 (2,4 GHz), potencia (RSSI), criptografia (WPA2/WPA3) e todos os SSIDs ao alcance...')+'</p>';
+  const useClient=(typeof isAdminUser==='function'&&!isAdminUser())||remote||netCurrentScope()==='client';
+  box.innerHTML='<p class="hint"><span class="spin"></span>'+(useClient?'Consultando o agente local no dispositivo que esta acessando...':'Medindo canais 1 a 13 (2,4 GHz), potencia (RSSI), criptografia (WPA2/WPA3) e todos os SSIDs ao alcance...')+'</p>';
   try{
-    if(remote){
+    if(useClient){
       if(!netLocalAgent.online)await netCheckLocalAgent(false);
       if(!netLocalAgent.online){
         lastWifiDiag=null;lastWifiDiagSource='';
@@ -4536,7 +4774,7 @@ async function runWifiDiag(force){
       box.innerHTML=renderWifiDiagBody(j,'client-local-agent');
       return;
     }
-    const r=await qFetch('/api/wifi/diag?refresh='+(force?'1':'0'));
+    const r=await qFetch('/api/wifi/diag?refresh='+(force?'1':'0')+'&cid='+encodeURIComponent(CID||''));
     const j=await safeJson(r);
     if(!j.ok){
       lastWifiDiag=null;lastWifiDiagSource='';
@@ -4553,7 +4791,9 @@ async function analyzeWifiWithAI(){
   if(busy){toast('Aguarde a resposta atual terminar');return}
   await loadNetContext(false);
   const remote=netIsRemote();
-  const need=!lastWifiDiag||(remote&&lastWifiDiagSource!=='client-local-agent')||(!remote&&lastWifiDiagSource!=='esp32');
+  const admin=typeof isAdminUser==='function'&&isAdminUser();
+  const wantClient=!admin||remote;
+  const need=!lastWifiDiag||(wantClient&&lastWifiDiagSource!=='client-local-agent')||(!wantClient&&lastWifiDiagSource!=='esp32');
   if(need){await runWifiDiag(false);if(!lastWifiDiag)return;}
   closeModal();
   const pc=pcNetInfo();
@@ -5089,14 +5329,15 @@ function netCompactDevices(list){
 }
 function netCompactData(){
   const src=netData||{};
+  const admin=typeof isAdminUser==='function'&&isAdminUser();
   const cn=src.client_network||null;
   const out={
     consent:!!src.consent,
-    subnets:Array.isArray(src.subnets)?src.subnets.slice(0,6):[],
+    subnets:(admin&&Array.isArray(src.subnets))?src.subnets.slice(0,6):[],
     depth:src.depth||'full',
-    last_scan_at:src.last_scan_at||'',
-    last_scan_count:src.last_scan_count||0,
-    last_scan_new:src.last_scan_new||0,
+    last_scan_at:admin?(src.last_scan_at||''):'',
+    last_scan_count:admin?(src.last_scan_count||0):0,
+    last_scan_new:admin?(src.last_scan_new||0):0,
     client_network:cn?{local_ip:cn.local_ip||cn.ip||'',gateway:cn.gateway||'',mask:cn.mask||'',dns:cn.dns||'',mac:cn.mac||'',interface:cn.interface||'',subnet:cn.subnet||'',hostname:cn.hostname||'',ssid:cn.ssid||'',wifi_connected:!!cn.wifi_connected}:null,
     client_last_scan_at:src.client_last_scan_at||'',
     client_scan_count:src.client_scan_count||0,
@@ -5104,7 +5345,7 @@ function netCompactData(){
     inventory_updated_at:src.inventory_updated_at||'',
     integrations:src.integrations||{},
     updated_at:src.updated_at||'',
-    devices:netCompactDevices(src.devices),
+    devices:admin?netCompactDevices(src.devices):[],
     client_devices:netCompactDevices(src.client_devices),
     bluetooth:{pin:(src.bluetooth&&src.bluetooth.pin)||'1234',devices:[]}
   };
@@ -5252,7 +5493,8 @@ function buildNetIntelContext(){
       audit_summary:a?{tcp_ports:a.tcp_ports,udp_ports:a.udp_ports,alerts:(a.alerts||[]).slice(0,10),http:a.http,snmp:a.snmp,windows:a.windows}:null
     };
   });
-  return {generated_at:netNowIso(),escopo:netScopeLabel(),last_scan_at:netActiveLastScan()||'',contexto_rede:netCtx?{same_network:netCtx.same_network,client_ip:netCtx.client_ip||'',client_subnet:netCtx.client_subnet||'',esp_subnet:netCtx.esp_subnet||''}:null,rede_dispositivo:netCurrentScope()==='client'?(netData.client_network||netLocalAgent.network||null):null,total:devs.length,online:devs.filter(d=>d.online).length,offline:devs.filter(d=>!d.online).length,devices:devs,integrations:netIntegrationStatus().map(x=>({name:x.name,status:x.status,detail:x.detail}))};
+  const adm=typeof isAdminUser==='function'&&isAdminUser();
+  return {generated_at:netNowIso(),escopo:netScopeLabel(),last_scan_at:netActiveLastScan()||'',contexto_rede:netCtx?{same_network:adm?netCtx.same_network:false,client_ip:netCtx.client_ip||'',client_subnet:netCtx.client_subnet||'',esp_subnet:adm?(netCtx.esp_subnet||''):''}:null,rede_dispositivo:netCurrentScope()==='client'?(netData.client_network||netLocalAgent.network||null):null,total:devs.length,online:devs.filter(d=>d.online).length,offline:devs.filter(d=>!d.online).length,devices:devs,integrations:netIntegrationStatus().map(x=>({name:x.name,status:x.status,detail:x.detail}))};
 }
 function buildLocalNetReport(){
   const devs=netActiveDevices();
@@ -5308,7 +5550,7 @@ function niSelect(ip){niSelectedIp=ip;renderNetIntel();}
 async function niRefreshAll(){
   if(drv.connected)await loadSessions();
   await loadNetContext(true);
-  if(netIsRemote()){
+  if(netIsRemote()||(typeof isAdminUser==='function'&&!isAdminUser())){
     await netCheckLocalAgent(false);
     if(netLocalAgent.online)await netLoadAgentNetwork();
   }
@@ -5331,7 +5573,7 @@ async function niRefreshDevice(ip){
       let rStart=0,rEnd=0;
       const rm=String(dev.port_range||'').match(/^(\d+)\s*[-:]\s*(\d+)$/);
       if(rm){rStart=parseInt(rm[1],10);rEnd=parseInt(rm[2],10);}
-      const r=await qFetch('/api/net/inspect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ip:ip,snmp_community:dev.snmp_community||'public',user:dev.user||'',pass:dev.pass||'',range_start:rStart,range_end:rEnd})});
+      const r=await qFetch('/api/net/inspect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cid:CID,ip:ip,snmp_community:dev.snmp_community||'public',user:dev.user||'',pass:dev.pass||'',range_start:rStart,range_end:rEnd})});
       info=await safeJson(r);
     }
     if(!info||!info.ok){toast('Falha: '+((info&&info.error)||'erro'));return}
@@ -5387,7 +5629,10 @@ function renderNetIntel(){
   document.querySelectorAll('#niTabs .ni-tab').forEach(b=>b.classList.toggle('on',b.getAttribute('data-ni')===niTabName));
   const devs=netActiveDevices();
   let h='';
-  if(netIsRemote()){
+  const niAdmin=typeof isAdminUser==='function'&&isAdminUser();
+  if(!niAdmin){
+    h+='<div class="pcard"><b>Escopo: '+esc(netScopeLabel())+'</b><span>Os dados da rede de casa (ESP32) s&atilde;o restritos ao administrador. O navegador n&atilde;o varre a rede sozinho; os dados da rede atual v&ecirc;m do agente local (porta 8775) no dispositivo que est&aacute; acessando.</span></div>';
+  }else if(netIsRemote()){
     const otherScope=netCurrentScope()==='client'?'esp32':'client';
     h+='<div class="pcard"><b>Escopo: '+esc(netScopeLabel())+'</b><span>O navegador n\u00e3o varre a rede sozinho; os dados da rede atual v\u00eam do agente local (porta 8775) no dispositivo que est\u00e1 acessando. A rede de casa (ESP32) s\u00f3 \u00e9 analisada quando voc\u00ea escolhe esse escopo.</span><div class="btnrow" style="margin-top:6px"><button class="act ghost" type="button" onclick="netSetScope(\''+otherScope+'\')">'+(otherScope==='esp32'?'Ver rede de casa (ESP32)':'Voltar para rede atual (dispositivo)')+'</button></div></div>';
   }
@@ -6619,10 +6864,27 @@ function libSetView(v){
   if($('libVGrid'))$('libVGrid').classList.toggle('on',v==='grid');
   try{localStorage.setItem('libView',v)}catch(_){}
 }
+async function copyTextToClipboard(txt){
+  const s=String(txt||'');
+  if(!s)return false;
+  try{
+    if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(s);return true;}
+  }catch(_){}
+  try{
+    const ta=document.createElement('textarea');
+    ta.value=s;ta.style.position='fixed';ta.style.opacity='0';
+    document.body.appendChild(ta);ta.focus();ta.select();
+    const ok=document.execCommand('copy');
+    document.body.removeChild(ta);
+    return !!ok;
+  }catch(_){return false;}
+}
 function libInitEvents(){
   if(libInitDone)return;libInitDone=true;
   const root=$('pBiblioteca');if(!root)return;
   root.addEventListener('click',e=>{
+    const cp=e.target.closest('[data-copylink]');
+    if(cp){e.stopPropagation();copyTextToClipboard(cp.dataset.copylink).then(ok=>toast(ok?'Link copiado para a \u00e1rea de transfer\u00eancia':'N\u00e3o foi poss\u00edvel copiar o link'));return}
     const del=e.target.closest('[data-del]');
     if(del){e.stopPropagation();deleteLibFile(del.dataset.del);return}
     const chip=e.target.closest('.lib-chip');
@@ -6691,7 +6953,8 @@ function renderLibrary(list){
       +'<td class="lib-mut">'+libFmtDate(f.modifiedTime)+'</td>'
       +'<td><div class="lib-rowact">'
       +'<a class="act ghost" href="'+esc(f.webViewLink||('https://drive.google.com/file/d/'+f.id+'/view'))+'" target="_blank" rel="noopener noreferrer">Abrir</a>'
-      +'<button class="act ghost danger" type="button" data-del="'+esc(f.id)+'" data-tip="Excluir">&#128465;</button>'
+      +'<button class="act ghost" type="button" data-copylink="'+esc(f.webViewLink||('https://drive.google.com/file/d/'+f.id+'/view'))+'" data-tip="Copiar link">Copiar link</button>'
+      +'<button class="act ghost danger" type="button" data-del="'+esc(f.id)+'" data-tip="Excluir"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>'
       +'</div></td></tr>'
     ).join('');
     grid.innerHTML=a.map(f=>
@@ -7694,7 +7957,7 @@ function loadLocalTickets(){
   try{const r=localStorage.getItem('qb_tickets');const a=r?JSON.parse(r):[];return Array.isArray(a)?a:[]}catch(e){return []}
 }
 function saveLocalTickets(a){
-  try{localStorage.setItem('qb_tickets',JSON.stringify((a||[]).slice(0,100)))}catch(e){}
+  try{localStorage.setItem('qb_tickets',JSON.stringify((a||[]).slice(0,500)))}catch(e){}
 }
 function ticketDateLabel(t){
   const v=t&&(t.updated_at||t.created_at);
@@ -7811,7 +8074,7 @@ function mergeTicketLists(local,remote){
     if(ik)seenI[ik]=1;
     kept.push(t);
   }
-  return kept.slice(0,100);
+  return kept.slice(0,500);
 }
 function renderTickets(){
   const cnt=$('cntChamados');
@@ -7921,6 +8184,360 @@ async function saveTicketRecord(rec){
     }
     return {ok:true,drive:false,ticket:r,error:(j&&j.error)||'falha ao salvar no Drive'};
   }catch(e){return {ok:true,drive:false,ticket:r,error:String(e)}}
+}
+function detectSpreadsheetDelimiter(text){
+  const lines=String(text||'').replace(/^\uFEFF/,'').split(/\r?\n/).filter(l=>l.trim().length>0).slice(0,8);
+  if(!lines.length)return ';';
+  const cands=[';','\t',','];
+  let best=';',bestScore=-1;
+  cands.forEach(d=>{
+    const counts=lines.map(line=>{
+      let inQ=false,cnt=0;
+      for(let i=0;i<line.length;i++){
+        const ch=line[i];
+        if(ch==='"'){if(inQ&&line[i+1]==='"')i++;else inQ=!inQ;}
+        else if(!inQ&&ch===d)cnt++;
+      }
+      return cnt;
+    });
+    const minC=Math.min(...counts),sumC=counts.reduce((a,b)=>a+b,0);
+    const score=(minC>0?1000:0)+sumC*10-(Math.max(...counts)-minC)*5;
+    if(sumC>0&&score>bestScore){bestScore=score;best=d;}
+  });
+  return best;
+}
+function parseSpreadsheetRows(text,delim){
+  const src=String(text||'').replace(/^\uFEFF/,'');
+  const sep=delim||detectSpreadsheetDelimiter(src);
+  const rows=[];
+  let row=[],cell='',inQ=false;
+  for(let i=0;i<src.length;i++){
+    const ch=src[i];
+    if(inQ){
+      if(ch==='"'){
+        if(src[i+1]==='"'){cell+='"';i++;}
+        else inQ=false;
+      }else cell+=ch;
+    }else{
+      if(ch==='"'&&cell.length===0)inQ=true;
+      else if(ch===sep){row.push(cell);cell='';}
+      else if(ch==='\r'||ch==='\n'){
+        if(ch==='\r'&&src[i+1]==='\n')i++;
+        row.push(cell);cell='';
+        if(row.some(c=>String(c||'').trim().length>0))rows.push(row);
+        row=[];
+      }else cell+=ch;
+    }
+  }
+  if(cell.length>0||row.length>0){
+    row.push(cell);
+    if(row.some(c=>String(c||'').trim().length>0))rows.push(row);
+  }
+  return rows;
+}
+function parseSpreadsheetDate(val){
+  if(val===null||val===undefined)return '';
+  const s=String(val).trim();
+  if(!s||s==='-'||ticketNorm(s)==='nao informado')return '';
+  if(/^\d{5}(?:[.,]\d+)?$/.test(s)){
+    const num=parseFloat(s.replace(',','.'));
+    if(num>=20000&&num<=80000){
+      const ms=Math.round((num-25569)*86400*1000);
+      const dt=new Date(ms);
+      if(!isNaN(dt.getTime()))return dt.toISOString();
+    }
+  }
+  const br=s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+  if(br){
+    const dd=parseInt(br[1],10),mm=parseInt(br[2],10);
+    let yy=parseInt(br[3],10);if(yy<100)yy+=2000;
+    const hh=br[4]?parseInt(br[4],10):12,mi=br[5]?parseInt(br[5],10):0,ss=br[6]?parseInt(br[6],10):0;
+    if(mm>=1&&mm<=12&&dd>=1&&dd<=31){
+      const dt=new Date(yy,mm-1,dd,hh,mi,ss);
+      if(!isNaN(dt.getTime()))return dt.toISOString();
+    }
+  }
+  const iso=s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2})(?::(\d{2}))?)?/);
+  if(iso){
+    const dt=new Date(s);
+    if(!isNaN(dt.getTime()))return dt.toISOString();
+  }
+  return s;
+}
+function zipFindEocd(u8){
+  const minPos=Math.max(0,u8.length-65557);
+  for(let i=u8.length-22;i>=minPos;i--){
+    if(u8[i]===0x50&&u8[i+1]===0x4b&&u8[i+2]===0x05&&u8[i+3]===0x06)return i;
+  }
+  return -1;
+}
+function zipReadEntries(buf){
+  const u8=new Uint8Array(buf),dv=new DataView(buf);
+  const eocd=zipFindEocd(u8);
+  if(eocd<0)throw new Error('Arquivo XLSX/ZIP inv\u00e1lido');
+  const total=dv.getUint16(eocd+10,true);
+  let pos=dv.getUint32(eocd+16,true);
+  const dec=new TextDecoder('utf-8');
+  const entries={};
+  for(let i=0;i<total&&pos+46<=u8.length;i++){
+    if(dv.getUint32(pos,true)!==0x02014b50)break;
+    const method=dv.getUint16(pos+10,true);
+    const compSize=dv.getUint32(pos+20,true);
+    const uncompSize=dv.getUint32(pos+24,true);
+    const nameLen=dv.getUint16(pos+28,true);
+    const extraLen=dv.getUint16(pos+30,true);
+    const commLen=dv.getUint16(pos+32,true);
+    const localOff=dv.getUint32(pos+42,true);
+    const name=dec.decode(u8.subarray(pos+46,pos+46+nameLen));
+    entries[name]={name,method,compSize,uncompSize,localOff};
+    pos+=46+nameLen+extraLen+commLen;
+  }
+  return {u8,dv,entries};
+}
+async function zipExtractEntry(z,name){
+  const e=z.entries[name];
+  if(!e)return null;
+  const off=e.localOff;
+  if(z.dv.getUint32(off,true)!==0x04034b50)throw new Error('Cabe\u00e7alho ZIP inv\u00e1lido em '+name);
+  const nLen=z.dv.getUint16(off+26,true),xLen=z.dv.getUint16(off+28,true);
+  const start=off+30+nLen+xLen;
+  const slice=z.u8.subarray(start,start+e.compSize);
+  if(e.method===0)return new TextDecoder('utf-8').decode(slice);
+  if(e.method===8){
+    if(typeof DecompressionStream==='undefined')throw new Error('Este navegador n\u00e3o suporta leitura direta de XLSX; salve como CSV');
+    const ds=new DecompressionStream('deflate-raw');
+    const w=ds.writable.getWriter();
+    w.write(slice);w.close();
+    const ab=await new Response(ds.readable).arrayBuffer();
+    return new TextDecoder('utf-8').decode(new Uint8Array(ab));
+  }
+  throw new Error('M\u00e9todo de compress\u00e3o ZIP n\u00e3o suportado ('+e.method+')');
+}
+function xlsxColIndex(ref){
+  const m=String(ref||'').match(/^([A-Z]+)/i);
+  if(!m)return -1;
+  const letters=m[1].toUpperCase();
+  let idx=0;
+  for(let i=0;i<letters.length;i++)idx=idx*26+(letters.charCodeAt(i)-64);
+  return idx-1;
+}
+async function readXlsxRows(arrayBuffer){
+  const z=zipReadEntries(arrayBuffer);
+  const shared=[];
+  const ssXml=await zipExtractEntry(z,'xl/sharedStrings.xml');
+  if(ssXml){
+    const doc=new DOMParser().parseFromString(ssXml,'application/xml');
+    Array.from(doc.getElementsByTagName('si')).forEach(si=>{
+      const ts=Array.from(si.getElementsByTagName('t'));
+      shared.push(ts.map(t=>t.textContent||'').join(''));
+    });
+  }
+  const sheetNames=Object.keys(z.entries).filter(k=>/^xl\/worksheets\/sheet\d+\.xml$/i.test(k)).sort();
+  if(!sheetNames.length)throw new Error('Nenhuma planilha encontrada no arquivo XLSX');
+  const shXml=await zipExtractEntry(z,sheetNames[0]);
+  const sdoc=new DOMParser().parseFromString(shXml,'application/xml');
+  const out=[];
+  Array.from(sdoc.getElementsByTagName('row')).forEach(rEl=>{
+    const row=[];
+    let nextIdx=0;
+    Array.from(rEl.getElementsByTagName('c')).forEach(cEl=>{
+      const ref=cEl.getAttribute('r')||'';
+      const ci=xlsxColIndex(ref);
+      const col=ci>=0?ci:nextIdx;
+      nextIdx=col+1;
+      const t=cEl.getAttribute('t')||'';
+      let val='';
+      if(t==='inlineStr'){
+        const ts=Array.from(cEl.getElementsByTagName('t'));
+        val=ts.map(x=>x.textContent||'').join('');
+      }else{
+        const vEl=cEl.getElementsByTagName('v')[0];
+        const raw=vEl?(vEl.textContent||''):'';
+        if(t==='s'){const si=parseInt(raw,10);val=(!isNaN(si)&&shared[si]!==undefined)?shared[si]:raw;}
+        else if(t==='b')val=(raw==='1'?'Sim':'N\u00e3o');
+        else val=raw;
+      }
+      row[col]=String(val==null?'':val);
+    });
+    for(let i=0;i<row.length;i++)if(row[i]===undefined)row[i]='';
+    if(row.some(c=>String(c||'').trim().length>0))out.push(row);
+  });
+  return out;
+}
+const _TK_IMPORT_HEADER_MAP=[
+  {field:'created_at',aliases:['data de abertura','abertura','data abertura','criado em','data']},
+  {field:'numero_incidente',aliases:['numero do incidente','n do incidente','no do incidente','incidente','numero incidente','numero do chamado','chamado']},
+  {field:'defeito',aliases:['problema','defeito','sintoma','falha']},
+  {field:'descricao',aliases:['descricao','descricao do problema','detalhes','observacao']},
+  {field:'solucao',aliases:['solucao','solucao aplicada','resolucao','acao tomada']},
+  {field:'protocolo',aliases:['protocolo','protocolo do chamado','protocolo do incidente']},
+  {field:'serie',aliases:['serie','n serie','no serie','numero de serie','n serie da impressora','serie da impressora','serial']},
+  {field:'local',aliases:['local','unidade','site','filial','planta']},
+  {field:'endereco',aliases:['endereco','endereco atualizado']},
+  {field:'data_solucao',aliases:['data de solucao','data solucao','data de resolucao','solucionado em','resolvido em','fechamento']},
+  {field:'contato',aliases:['contato','contato no local','solicitante','nome']},
+  {field:'tel',aliases:['tel','telefone','fone','celular','whatsapp']},
+  {field:'testes',aliases:['testes','testes realizados']},
+  {field:'departamento',aliases:['departamento','setor']},
+  {field:'horario',aliases:['horario','horario de atendimento']}
+];
+function _matchTicketImportHeader(cell){
+  const n=ticketNorm(String(cell||'')).replace(/[^a-z0-9\s]/g,' ').replace(/\s+/g,' ').trim();
+  if(!n)return '';
+  for(const m of _TK_IMPORT_HEADER_MAP){
+    if(m.aliases.indexOf(n)>=0)return m.field;
+  }
+  for(const m of _TK_IMPORT_HEADER_MAP){
+    if(m.aliases.some(a=>a.length>=5&&n.indexOf(a)>=0))return m.field;
+  }
+  return '';
+}
+function mapSpreadsheetTicketRows(rows){
+  if(!Array.isArray(rows)||!rows.length)return [];
+  const first=rows[0].map(_matchTicketImportHeader);
+  const matchedCount=first.filter(Boolean).length;
+  let colMap=first,startRow=1;
+  if(matchedCount<2){
+    colMap=['created_at','numero_incidente','defeito','solucao','protocolo','serie','local','data_solucao'];
+    startRow=0;
+  }
+  const records=[];
+  for(let r=startRow;r<rows.length;r++){
+    const row=rows[r];
+    if(!Array.isArray(row))continue;
+    const rawObj={};
+    let hasContent=false;
+    for(let c=0;c<row.length;c++){
+      const f=colMap[c];
+      if(!f)continue;
+      const v=String(row[c]==null?'':row[c]).trim();
+      if(!v||v==='-')continue;
+      hasContent=true;
+      rawObj[f]=rawObj[f]?(rawObj[f]+' | '+v):v;
+    }
+    if(!hasContent)continue;
+    const createdIso=parseSpreadsheetDate(rawObj.created_at)||new Date().toISOString();
+    const solDateRaw=rawObj.data_solucao||'';
+    const solIso=parseSpreadsheetDate(solDateRaw);
+    const solFormatted=(solIso&&/^\d{4}-\d{2}-\d{2}T/.test(solIso))?ticketTitleDate(solIso):solDateRaw;
+    const serie=String(rawObj.serie||'').trim();
+    const inc=ticketNormalizeIncident(rawObj.numero_incidente||'');
+    const prob=String(rawObj.defeito||rawObj.descricao||'').trim();
+    const desc=String(rawObj.descricao||rawObj.defeito||'').trim();
+    const localTxt=String(rawObj.local||'').trim();
+    const endTxt=String(rawObj.endereco||rawObj.local||'').trim();
+    if(!serie&&!inc&&!prob&&!rawObj.protocolo)continue;
+    const data={
+      contato:rawObj.contato||ticketDefaultContact()||'N\u00e3o informado',
+      tel:rawObj.tel||'N\u00e3o informado',
+      serie:serie||'N\u00e3o informado',
+      defeito:prob||'N\u00e3o informado',
+      descricao:desc||'N\u00e3o informado',
+      testes:rawObj.testes||(rawObj.solucao?'N\u00e3o informado':'N\u00e3o informado'),
+      departamento:rawObj.departamento||localTxt||'N\u00e3o informado',
+      horario:rawObj.horario||'N\u00e3o informado',
+      endereco:endTxt||'N\u00e3o informado'
+    };
+    if(rawObj.solucao)data.solucao=rawObj.solucao;
+    if(rawObj.protocolo)data.protocolo=String(rawObj.protocolo).trim();
+    if(localTxt)data.local=localTxt;
+    if(inc)data.numero_incidente=inc;
+    if(solFormatted)data.data_solucao=solFormatted;
+    const rec=normalizeTicketRecord({
+      title:ticketTitle(data,createdIso),
+      script:ticketBuildScript(data),
+      data:data,
+      serial:serie,
+      ticket_number:inc,
+      created_at:createdIso,
+      updated_at:createdIso
+    });
+    records.push(rec);
+  }
+  return records;
+}
+function ticketImportKey(t){
+  const r=normalizeTicketRecord(t);
+  const s=ticketSerialVal(r),p=ticketProtocolVal(r),inc=ticketIncidentOf(r);
+  if(s&&(inc||p))return 'si:'+s+'|'+(inc||'')+'|'+(p||'');
+  if(inc)return 'i:'+inc;
+  if(p)return 'p:'+p;
+  const d=r.data||{};
+  return 'f:'+[s,String(r.created_at||'').slice(0,10),ticketKeyVal(d.defeito||d.descricao||''),ticketKeyVal(d.local||d.endereco||'')].join('|');
+}
+async function importTicketsFromRows(rows){
+  const mapped=mapSpreadsheetTicketRows(rows);
+  if(!mapped.length){toast('Nenhum chamado v\u00e1lido encontrado na planilha');return {imported:0,skipped:0,total:0};}
+  const existing=mergeTicketLists(loadLocalTickets(),tickets||[]);
+  const seenKeys={};
+  existing.forEach(x=>{seenKeys[ticketImportKey(x)]=1;});
+  const pool=existing.slice();
+  const added=[];
+  let skipped=0;
+  for(const rec of mapped){
+    const k=ticketImportKey(rec);
+    if(seenKeys[k]||ticketFindConflict(rec,pool,[])){skipped++;continue;}
+    seenKeys[k]=1;
+    pool.push(rec);
+    added.push(rec);
+  }
+  if(!added.length){
+    toast('Nenhum chamado novo para importar ('+skipped+' j\u00e1 existente(s))');
+    return {imported:0,skipped:skipped,total:mapped.length};
+  }
+  tickets=mergeTicketLists(added,existing);
+  saveLocalTickets(tickets);
+  renderTickets();
+  let synced=0;
+  if(drv&&drv.connected){
+    for(let i=0;i<added.length;i++){
+      const r=added[i];
+      if(i===0||i%5===0)toast('Sincronizando chamados com o Google Drive ('+(i+1)+'/'+added.length+')...');
+      try{
+        const body={action:'save_ticket',client_id:CID,ticket_id:'',title:r.title,script:r.script,data:r.data,serial:r.serial,ticket_number:r.ticket_number,created_at:r.created_at};
+        const resp=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+        const j=await safeJson(resp);
+        if(j&&j.ok&&j.ticket){
+          synced++;
+          const remote=normalizeTicketRecord(Object.assign({},r,j.ticket,{id:r.id,drive_id:j.ticket.id||r.drive_id,updated_at:j.ticket.updated_at||r.updated_at}));
+          tickets=mergeTicketLists([remote],(tickets||[]).filter(x=>x.id!==r.id));
+        }
+      }catch(_){}
+      if(i+1<added.length)await new Promise(res=>setTimeout(res,120));
+    }
+    saveLocalTickets(tickets);
+    renderTickets();
+  }
+  const msg='Importados '+added.length+' chamado(s)'+(skipped?(' ('+skipped+' duplicado(s) ignorado(s))'):'')+(drv&&drv.connected?(' \u00b7 '+synced+' salvo(s) no Drive'):' (salvos localmente)');
+  toast(msg);
+  return {imported:added.length,skipped:skipped,synced:synced,total:mapped.length};
+}
+async function importTicketsFile(inp){
+  const f=inp&&inp.files&&inp.files[0];
+  if(!f)return;
+  inp.value='';
+  const name=String(f.name||'').toLowerCase();
+  try{
+    toast('Lendo planilha '+f.name+'...');
+    let rows=[];
+    if(name.endsWith('.xlsx')){
+      const ab=await f.arrayBuffer();
+      rows=await readXlsxRows(ab);
+    }else{
+      const txt=await f.text();
+      rows=parseSpreadsheetRows(txt);
+    }
+    await importTicketsFromRows(rows);
+  }catch(e){
+    toast('Falha ao importar planilha: '+(e&&e.message?e.message:String(e)));
+  }
+}
+function downloadTicketModelCsv(){
+  const hdr=TICKET_REPORT_COLUMNS.slice();
+  const sample=['22/12/2026 09:30','INC001234','Atolamento de papel na bandeja 1','Limpeza dos roletes de tracao','PROT-9988','00452189','BRSP38 - Rua Maria Loprete, 20, Batistini','22/12/2026 11:15'];
+  const csv='\uFEFF'+[hdr,sample].map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(';')).join('\r\n')+'\r\n';
+  downloadBlob('modelo_importacao_chamados.csv',csv,'text/csv;charset=utf-8');
+  toast('Modelo CSV baixado');
 }
 async function deleteTicket(id){
   const key=String(id||'').trim();
@@ -9219,24 +9836,30 @@ async function kbFetchTimed(fetcher,url,opt,ms){
 let ctrl=null,timer=null;
 const o=Object.assign({},opt||{});
 try{
-if(typeof AbortController==='function'){ctrl=new AbortController();o.signal=ctrl.signal;timer=setTimeout(function(){try{ctrl.abort()}catch(e){}},ms||9000);}
+if(typeof AbortController==='function'){ctrl=new AbortController();o.signal=ctrl.signal;timer=setTimeout(function(){try{ctrl.abort()}catch(e){}},ms||3000);}
 return await fetcher(url,o);
 }finally{if(timer)clearTimeout(timer);}
 }
 async function knowledgeRequest(path,body,timeoutMs){
 if(typeof window==='undefined')return null;
-const ms=timeoutMs||9000;
+const ms=timeoutMs||3000;
 const method=body?'POST':'GET';
 let proxyErr='';
 try{
 const pf=(typeof qFetch==='function')?qFetch:fetch;
-const r=await kbFetchTimed(pf,'/api/knowledge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kb_url:kbUrl(),path:path,method:method,body:body||{}})},ms);
+const cidVal=(typeof CID!=='undefined'&&CID)?CID:'';
+const r=await kbFetchTimed(pf,'/api/knowledge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({client_id:cidVal,kb_url:kbUrl(),path:path,method:method,body:body||{}})},ms);
 if(r&&r.ok){
 const j=await r.json();
 if(j&&j.ok){kbState={ok:true,at:Date.now(),error:''};return (j.data&&typeof j.data==='object'&&j.data.ok)?j.data:j;}
 proxyErr=(j&&j.error)||'';
 }else if(r){proxyErr='HTTP '+r.status;}
 }catch(e){proxyErr=String(e&&e.message?e.message:e);}
+if(typeof location!=='undefined'&&location.protocol==='https:'&&/^http:/i.test(kbUrl())){
+const err=proxyErr||'servico local de manuais indisponivel via proxy HTTPS';
+kbState={ok:false,at:Date.now(),error:err};
+return {ok:false,error:err};
+}
 try{
 const opt={method:method,headers:{'Content-Type':'application/json'}};
 if(method==='POST')opt.body=JSON.stringify(body||{});
@@ -9261,7 +9884,7 @@ async function knowledgeSearch(query,opts){
 const q=String(query||'').trim();
 if(!q)return {ok:false,error:'Consulta vazia'};
 const o=Object.assign({},opts||{});
-const ms=o.timeout_ms||12000;delete o.timeout_ms;
+const ms=o.timeout_ms||6000;delete o.timeout_ms;
 const body=Object.assign({query:q,top_k:6},o);
 return await knowledgeRequest('/search',body,ms);
 }
@@ -9533,14 +10156,118 @@ summary:'ok ('+relevant.length+' resultado(s) relevante(s))',
 context:lines.join('\n').slice(0,2000)
 };
 }
+const _kbCache=new Map(),_cqbCache=new Map(),_kbInflight=new Map(),_cqbInflight=new Map();
+function _preCacheGet(map,key){
+const it=map.get(key);
+if(!it)return null;
+if(Date.now()>it.exp){map.delete(key);return null;}
+return it.val;
+}
+function _preCacheSet(map,key,val,ttlMs){
+if(map.size>80){const first=map.keys().next().value;if(first!==undefined)map.delete(first);}
+map.set(key,{val:val,exp:Date.now()+(ttlMs||300000)});
+}
+function preValidateEnabled(){
+if(typeof $==='function'&&$('pPreValidate'))return !!$('pPreValidate').checked;
+if(typeof prefs!=='undefined'&&prefs&&prefs.prevalidate===false)return false;
+return true;
+}
+function _isContentCreationOnly(fold){
+return /\b(crie\s+um\s+post|criar\s+um\s+post|crie\s+um\s+widget|criar\s+um\s+widget|escreva\s+um\s+artigo|redija\s+um\s+post|prompt\s*9\.?6|master\s*rules)\b/.test(fold)&&!/\b(manual|manuais|lexmark|zebra|xerox|techub|canalqb|part\s*number)\b/.test(fold);
+}
+function looksTechnicalQuery(text){
+const raw=String(text||'').trim();
+if(!raw||raw.length<3||isSmallTalk(raw))return false;
+const f=foldSearchText(raw);
+if(_isContentCreationOnly(f))return false;
+if(extractErrorCodes(raw).length>0)return true;
+return /\b(manual|manuais|procedimento|procedimentos|part\s*number|partnumber|peca|pecas|fusor|toner|fotocondutor|cilindro|unidade\s+de\s+imagem|atolamento|bandeja|rolete|rolo|adf|scanner|duplex|cabeca\s+de\s+impressao|ribbon|etiqueta|termica|calibrar|calibracao|impressora|impressoras|multifuncional|lexmark|zebra|xerox|kyocera|brother|hp|epson|ms\d{3}|mx\d{3}|mb\d{4}|m\d{4}|b\d{4}|c\d{4}|cs\d{3}|cx\d{3}|zt\d{3}|zd\d{3}|gk420|GC420|techub|tecnoset|trservice|chamado|chamados|incidente|glpi|claramail|reembolso|firmware|codigo\s+de\s+erro|erro\s+\d|defeito|manutencao)\b/i.test(f);
+}
+function looksCanalQbResearch(text){
+const raw=String(text||'').trim();
+if(!raw||raw.length<3||isSmallTalk(raw))return false;
+const f=foldSearchText(raw);
+if(_isContentCreationOnly(f))return false;
+return /\b(canalqb|canal\s+qb|no\s+blog|no\s+site|artigo\s+do\s+canal|post\s+do\s+canal|posts?\s+sobre|tem\s+post|tem\s+artigo|pesquise|pesquisar|busque\s+no|buscar\s+no|procure\s+no|busca\s+interna)\b/.test(f);
+}
+function shouldKnowledgePreValidate(text){
+return preValidateEnabled()&&looksTechnicalQuery(text);
+}
+function shouldCanalQbPreValidate(text){
+return preValidateEnabled()&&looksCanalQbResearch(text);
+}
+function getUserTimeContext(nowDate){
+const d=(nowDate instanceof Date&&!isNaN(nowDate.getTime()))?nowDate:new Date();
+let tz='';
+try{tz=Intl.DateTimeFormat().resolvedOptions().timeZone||'';}catch(e){}
+let full='';
+try{
+full=d.toLocaleString('pt-BR',{weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+}catch(e){full=d.toISOString();}
+const offMin=-d.getTimezoneOffset();
+const sign=offMin>=0?'+':'-';
+const abs=Math.abs(offMin);
+const pad=n=>('0'+n).slice(-2);
+const utc='UTC'+sign+pad(Math.floor(abs/60))+':'+pad(abs%60);
+return 'Data e hor\u00e1rio local atual do dispositivo do usu\u00e1rio: '+full+(tz?(' ('+tz+', '+utc+')'):(' ('+utc+')'))+'. Use sempre este hor\u00e1rio/data local quando o usu\u00e1rio perguntar horas, dia, hoje, amanh\u00e3 ou prazos.';
+}
+function userTimeQuickReply(text,nowDate){
+const raw=String(text||'').trim();
+if(!raw||raw.length>90)return null;
+const f=foldSearchText(raw).replace(/[?!.,;:]+$/g,'').replace(/\s+/g,' ').trim();
+const d=(nowDate instanceof Date&&!isNaN(nowDate.getTime()))?nowDate:new Date();
+let tz='';
+try{tz=Intl.DateTimeFormat().resolvedOptions().timeZone||'';}catch(e){}
+const fmtDate=dt=>{try{return dt.toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});}catch(e){return dt.toISOString().slice(0,10);}};
+const fmtTime=dt=>{try{return dt.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'});}catch(e){return dt.toTimeString().slice(0,8);}};
+if(/^(?:que\s+horas?\s+sao|que\s+hora\s+e(?:\s+agora)?|qual\s+(?:e\s+)?(?:a\s+hora|o\s+horario)(?:\s+agora|\s+atual)?|horas?\s+agora|me\s+diga\s+as\s+horas)$/.test(f)){
+return 'Agora s\u00e3o **'+fmtTime(d)+'** ('+fmtDate(d)+(tz?' \u00b7 '+tz:'')+').';
+}
+if(/^(?:que\s+dia\s+e\s+hoje|qual\s+(?:e\s+)?a\s+data\s+de\s+hoje|data\s+de\s+hoje|hoje\s+e\s+que\s+dia|que\s+dia\s+da\s+semana\s+e\s+hoje)$/.test(f)){
+return 'Hoje \u00e9 **'+fmtDate(d)+'** (\u00e0s '+fmtTime(d)+(tz?' \u00b7 '+tz:'')+').';
+}
+if(/^(?:que\s+dia\s+(?:e|sera)\s+amanha|qual\s+(?:e\s+)?a\s+data\s+de\s+amanha|amanha\s+e\s+que\s+dia)$/.test(f)){
+const t=new Date(d.getTime()+86400000);
+return 'Amanh\u00e3 ser\u00e1 **'+fmtDate(t)+'**.';
+}
+if(/^(?:que\s+dia\s+foi\s+ontem|qual\s+(?:foi\s+)?a\s+data\s+de\s+ontem|ontem\s+foi\s+que\s+dia)$/.test(f)){
+const y=new Date(d.getTime()-86400000);
+return 'Ontem foi **'+fmtDate(y)+'**.';
+}
+const relFuture=f.match(/^(?:que\s+(?:horas?|dia)\s+(?:sera|vai\s+ser)\s+)?daqui\s+a\s+(\d+)\s+(minutos?|horas?|dias?)$/);
+if(relFuture){
+const n=parseInt(relFuture[1],10),u=relFuture[2];
+const mult=u.startsWith('min')?60000:(u.startsWith('hor')?3600000:86400000);
+const dt=new Date(d.getTime()+n*mult);
+return 'Daqui a '+n+' '+u+' ser\u00e1 **'+fmtDate(dt)+' \u00e0s '+fmtTime(dt)+'**'+(tz?' ('+tz+')':'')+'.';
+}
+const relPast=f.match(/^(?:que\s+(?:horas?|dia)\s+(?:era|foi)\s+)?ha\s+(\d+)\s+(minutos?|horas?|dias?)(?:\s+atras)?$/);
+if(relPast){
+const n=parseInt(relPast[1],10),u=relPast[2];
+const mult=u.startsWith('min')?60000:(u.startsWith('hor')?3600000:86400000);
+const dt=new Date(d.getTime()-n*mult);
+return 'H\u00e1 '+n+' '+u+' foi **'+fmtDate(dt)+' \u00e0s '+fmtTime(dt)+'**'+(tz?' ('+tz+')':'')+'.';
+}
+return null;
+}
 async function canalqbSearchContext(text){
 if(typeof window==='undefined')return {context:'',summary:'n\u00e3o executado',ok:null,count:0};
 const raw=String(text||'').trim();
-if(!raw||raw.length<2||isSmallTalk(raw))return {context:'',summary:'n\u00e3o se aplica',ok:null,count:0};
+if(!shouldCanalQbPreValidate(raw))return {context:'',summary:'n\u00e3o executado',ok:null,count:0};
 const q=cleanSearchQuery(raw)||raw.slice(0,160);
+const key=foldSearchText(q);
+const cached=_preCacheGet(_cqbCache,key);
+if(cached)return cached;
+if(_cqbInflight.has(key))return await _cqbInflight.get(key);
+const p=(async()=>{
 let res=null;
-try{res=await canalqbSearch(q,4,5000);}catch(e){res={ok:false,error:String(e&&e.message?e.message:e)};}
-return canalqbFormatContext(q,res);
+try{res=await canalqbSearch(q,3,2800);}catch(e){res={ok:false,error:String(e&&e.message?e.message:e)};}
+const fmt=canalqbFormatContext(q,res);
+_preCacheSet(_cqbCache,key,fmt,fmt.ok===false?60000:1800000);
+return fmt;
+})();
+_cqbInflight.set(key,p);
+try{return await p;}finally{_cqbInflight.delete(key);}
 }
 function knowledgeFormatContext(raw,query,res){
 const q=String(query||(res&&res.query)||'').trim();
@@ -9659,27 +10386,26 @@ context:lines.join('\n').slice(0,2600)
 async function knowledgeContextForPrompt(text){
 if(typeof window==='undefined')return {context:'',summary:'n\u00e3o executado',ok:null,count:0};
 const raw=String(text||'').trim();
-if(!raw||raw.length<2||isSmallTalk(raw))return {context:'',summary:'n\u00e3o se aplica',ok:null,count:0};
+if(!shouldKnowledgePreValidate(raw))return {context:'',summary:'n\u00e3o executado',ok:null,count:0};
 const query=cleanSearchQuery(raw)||raw.slice(0,160);
-if(kbState.ok===false&&Date.now()-kbState.at<15000){
-return knowledgeFormatContext(raw,query,{ok:false,error:kbState.error||'falha recente na base de manuais'});
-}
 const codes=extractErrorCodes(raw);
-const queries=[];
-if(codes.length)queries.push(codes.join(' '));
-if(query&&queries.indexOf(query)<0)queries.push(query);
-let bestFmt=null,bestScore=-1;
-for(const q of queries){
-let res=null;
-try{res=await knowledgeSearch(q,{top_k:4,timeout_ms:4500});}catch(e){res={ok:false,error:String(e&&e.message?e.message:e)};}
-const fmt=knowledgeFormatContext(raw,q,res);
-if(fmt.ok===false)return fmt;
-const docs=((res&&res.chunks)||[]).length+((res&&res.procedures)||[]).length+((res&&res.sources)||[]).length;
-const score=fmt.count*1000+docs;
-if(score>bestScore){bestScore=score;bestFmt=fmt;}
-if(fmt.count>0)break;
+const q=codes.length?(codes.join(' ')+' '+query).trim().slice(0,160):query;
+const key=foldSearchText(q);
+const cached=_preCacheGet(_kbCache,key);
+if(cached)return cached;
+if(kbState.ok===false&&Date.now()-kbState.at<30000){
+return knowledgeFormatContext(raw,q,{ok:false,error:kbState.error||'falha recente na base de manuais'});
 }
-return bestFmt||knowledgeFormatContext(raw,query,{ok:false,error:'sem resposta do servi\u00e7o de manuais'});
+if(_kbInflight.has(key))return await _kbInflight.get(key);
+const p=(async()=>{
+let res=null;
+try{res=await knowledgeSearch(q,{top_k:3,timeout_ms:2800});}catch(e){res={ok:false,error:String(e&&e.message?e.message:e)};}
+const fmt=knowledgeFormatContext(raw,q,res);
+_preCacheSet(_kbCache,key,fmt,fmt.ok===false?60000:600000);
+return fmt;
+})();
+_kbInflight.set(key,p);
+try{return await p;}finally{_kbInflight.delete(key);}
 }
 function trimPromptContext(s,max){
 const t=String(s||'');
@@ -9701,8 +10427,9 @@ const tNum=(tCmd||tRep||tFeed)?null:ticketNumberCommand(text);
 const pCmd=(!ticketState&&!ticketLinkPending&&!curSharedProjId&&!tCmd&&!tRep&&!tFeed&&!tNum)?portalCommand(text):null;
 const kCmd=(!ticketState&&!ticketLinkPending&&!curSharedProjId&&!tCmd&&!tRep&&!tFeed&&!tNum&&!pCmd)?knowledgeCommand(text):null;
 const tLooks=(!ticketState&&!tNum&&!tFeed&&!ticketLinkPending&&!tCmd&&!tRep&&!kCmd&&!pCmd&&!curSharedProjId)?ticketLooksLikeRequest(text):false;
-const tQuick=(!ticketState&&!tNum&&!tFeed&&!ticketLinkPending&&!tCmd&&!tLooks&&!tRep&&!kCmd&&!pCmd&&!curSharedProjId)?techubQuickReply(text):null;
-if(ticketState||tNum||tFeed||ticketLinkPending||tCmd||tLooks||tQuick||tRep||kCmd||pCmd){
+const tTime=(!ticketState&&!tNum&&!tFeed&&!ticketLinkPending&&!tCmd&&!tLooks&&!tRep&&!kCmd&&!pCmd&&!curSharedProjId)?userTimeQuickReply(text):null;
+const tQuick=(!ticketState&&!tNum&&!tFeed&&!ticketLinkPending&&!tCmd&&!tLooks&&!tTime&&!tRep&&!kCmd&&!pCmd&&!curSharedProjId)?techubQuickReply(text):null;
+if(ticketState||tNum||tFeed||ticketLinkPending||tCmd||tLooks||tTime||tQuick||tRep||kCmd||pCmd){
 q.value='';q.style.height='auto';add('user',text);
 busy=true;$('btn').disabled=true;
 try{
@@ -9714,6 +10441,7 @@ else if(ticketLinkPending)await ticketLinkAnswer(text);
 else if(pCmd)await runPortalCommand(text);
 else if(tCmd||tLooks)await startTicket(text);
 else if(kCmd)await runKnowledgeCommand(text);
+else if(tTime){add('bot',tTime);await saveTurnToSession(text,tTime,'sistema');}
 else if(tQuick){add('bot',tQuick);await saveTurnToSession(text,tQuick,'sistema');}
 }catch(e){add('err','Falha no atendimento: '+e);}
 busy=false;$('btn').disabled=false;q.focus();loadStatus();
@@ -9735,21 +10463,26 @@ busy=false;$('btn').disabled=false;q.focus();return;
 }else{
 add('user',text);
 }
-const t=add('bot typing','validando manuais e CanalQb...');
+const doKb=shouldKnowledgePreValidate(text);
+const doCq=shouldCanalQbPreValidate(text);
+const t=add('bot typing',(doKb||doCq)?'consultando fontes...':'pensando...');
 let kr={context:'',summary:'n\u00e3o executado',ok:null,count:0};
 let sr={context:'',summary:'n\u00e3o executado',ok:null,count:0};
+if(doKb||doCq){
 try{
 const pair=await Promise.all([
-knowledgeContextForPrompt(text).catch(e=>({context:'',summary:'indispon\u00edvel ('+String(e&&e.message?e.message:e)+')',ok:false,count:0})),
-canalqbSearchContext(text).catch(e=>({context:'',summary:'indispon\u00edvel ('+String(e&&e.message?e.message:e)+')',ok:false,count:0}))
+doKb?knowledgeContextForPrompt(text).catch(e=>({context:'',summary:'indispon\u00edvel ('+String(e&&e.message?e.message:e)+')',ok:false,count:0})):Promise.resolve(kr),
+doCq?canalqbSearchContext(text).catch(e=>({context:'',summary:'indispon\u00edvel ('+String(e&&e.message?e.message:e)+')',ok:false,count:0})):Promise.resolve(sr)
 ]);
 kr=pair[0]||kr;sr=pair[1]||sr;
 }catch(e){}
+}
 const kbCtx0=(kr&&kr.context)||'';
 const siteCtx0=(sr&&sr.context)||'';
-const validationLine=((kr&&kr.ok!==null)||(sr&&sr.ok!==null))
-?('\n\n---\n**Valida\u00e7\u00e3o pr\u00e9via:** Manuais: '+((kr&&kr.summary)||'n\u00e3o executado')+' \u00b7 CanalQb: '+((sr&&sr.summary)||'n\u00e3o executado'))
-:'';
+const valParts=[];
+if(kr&&kr.ok!==null)valParts.push('Manuais: '+(kr.summary||'n\u00e3o executado'));
+if(sr&&sr.ok!==null)valParts.push('CanalQb: '+(sr.summary||'n\u00e3o executado'));
+const validationLine=valParts.length?('\n\n---\n**Valida\u00e7\u00e3o pr\u00e9via:** '+valParts.join(' \u00b7 ')):'';
 const basePrompt=buildClientPrompt();
 let netCtx=injectNetworkMentions(text);
 if(netCtx.length>1200)netCtx=trimPromptContext(netCtx,1200);
@@ -9857,9 +10590,21 @@ new Notification('Intelig\u00eancia CanalQb',{body:rawReply.slice(0,120)});
 }catch(e){t.remove();add('err','Falha ao falar com o ESP32: '+e)}
 busy=false;$('btn').disabled=false;q.focus();loadStatus();
 }
+function isMobileKeyboard(){
+try{
+if(typeof window==='undefined')return false;
+const coarse=!!(window.matchMedia&&window.matchMedia('(pointer: coarse)').matches);
+const touch=('ontouchstart'in window)||(navigator&&navigator.maxTouchPoints>0);
+return (coarse||touch)&&window.innerWidth<=900;
+}catch(e){return false;}
+}
 $('q').addEventListener('keydown',function(e){
 const sendEnter=($('pEnter').value||'send')==='send';
 if(e.key==='Enter'){
+if(isMobileKeyboard()){
+if(e.ctrlKey||e.metaKey){e.preventDefault();send(e)}
+return;
+}
 if(sendEnter&&!e.shiftKey){e.preventDefault();send(e)}
 else if(!sendEnter&&(e.ctrlKey||e.metaKey)){e.preventDefault();send(e)}
 }
