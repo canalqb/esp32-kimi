@@ -16,11 +16,13 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
+          token: ${{ github.token }}
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v4
         with:
           python-version: '3.x'
 
       - name: Run security check
-        run: python ferramentas/security-check.py
+        run: python3 ferramentas/security-check.py
+        shell: bash
