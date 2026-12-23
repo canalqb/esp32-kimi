@@ -38,7 +38,7 @@ Gerado por: Master Rules v9.6 · 2026-12-23
 | 📄 Descrição de pesquisa | Como gerar token permanente na WhatsApp Cloud API da Meta com Usuário do Sistema, pegar Phone Number ID, testar na Graph API e evitar erros. |
 | 🔍 Pesquisa | 6 fontes · https://developers.facebook.com/docs/whatsapp/cloud-api/get-started · https://developers.facebook.com/docs/whatsapp/business-management-api/get-started · https://developers.facebook.com/docs/graph-api/webhooks/getting-started · https://business.facebook.com/latest/settings/system_users · https://www.blogger.com/content-policy · https://iapp.org/resources/global-privacy-directory · consulta em 23/12/2026 · política Blogger vigência 16/12/2026 |
 | 🛡️ Originalidade | Fluxo real de atribuição tripla de ativos no Usuário do Sistema (Aplicativo + Conta do WhatsApp + Messaging Account/WABA), descoberta do Phone Number ID no endpoint da Etapa 2 no novo painel de casos de uso, diagnóstico de `code_verification_status: EXPIRED` e normalização do 9º dígito brasileiro na allowlist do webhook. |
-| ⏱️ Tempo de Leitura | 28 minutos |
+| ⏱️ Tempo de Leitura | 33 minutos |
 | ⚠️ Avisos | ID de vídeo padrão (DUDla8Bya8M) usado — substituir antes de publicar |
 
 ## 2. YouTube
@@ -135,10 +135,10 @@ Guia completo com comandos e tabela de erros: https://canalqb.com.br/token-perma
 RELATÓRIO DE QUALIDADE — MASTER RULES v9.6
 | Métrica                          | Status | Evidência                                                      |
 | Política Blogger (10.6)          | ok     | 12/12 verificadas · versão de 16/12/2026                       |
-| Total de palavras visíveis       | ok     | 7.087 palavras (piso 3.000)                                    |
+| Total de palavras visíveis       | ok     | 8.335 palavras (piso 3.000)                                    |
 | Menor seção do corpo             | ok     | Como disparar a primeira mensagem... = 307 palavras (piso 200; apoio = 314, piso 120) |
-| Nº de H2 no corpo técnico        | ok     | 10 (9 corpo + 1 apoio data-apoio="true")                       |
-| Proporção do corpo técnico       | ok     | 68,5% (4.852 / 7.087 palavras; piso 60%)                       |
+| Nº de H2 no corpo técnico        | ok     | 12 (11 corpo + 1 apoio data-apoio="true")                      |
+| Proporção do corpo técnico       | ok     | 73,2% (6.100 / 8.335 palavras; piso 60%)                       |
 | Camadas da subsessão (6.3)       | ok     | 6/6 nas seções técnicas principais                             |
 | Protocolo de passo (6.1)         | ok     | ação, porquê, resultado esperado e erro comum                  |
 | HTML íntegro (12.6)              | ok     | auditoria Python: 0 erros P0, 0 elementos vazios, 2 JSON-LD ok |

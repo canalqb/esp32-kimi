@@ -89,7 +89,7 @@
 <a class="post_cqb_skip" href="#conteudo-principal">Pular para o conteúdo principal</a>
 <div class="post_cqb_wrap post_wrap" id="conteudo-principal">
   <div class="post_cqb_meta_bar" aria-label="Informações do artigo">
-    <span class="post_cqb_badge"><i class="fas fa-clock"></i> Tempo de leitura: 28 minutos</span>
+    <span class="post_cqb_badge"><i class="fas fa-clock"></i> Tempo de leitura: 33 minutos</span>
     <span class="post_cqb_badge"><i class="fas fa-shield-halved"></i> API Oficial Meta Cloud API</span>
     <span class="post_cqb_badge"><i class="fas fa-code"></i> Feito com Master Rules Claude v9.6</span>
   </div>
@@ -401,6 +401,90 @@ function phoneVariants(raw) {
   return list;
 }</pre>
   </div>
+
+  <h2><i class="fas fa-arrows-rotate" style="color:#28a745"></i> Como adicionar ou trocar o número de telefone na WhatsApp Cloud API da Meta?</h2>
+  <p>Sempre que precisar trocar o chip usado pelo seu assistente — ou cadastrar um número diferente daquele que já estava no seu portfólio — basta adicionar o novo número no <strong>WhatsApp Manager</strong> dentro do Meta Business Suite, concluir a validação por SMS ou chamada de voz e copiar o novo <code>Phone Number ID</code> para o seu sistema sem precisar recompilar firmware nem criar outro aplicativo.</p>
+  <p>Esse fluxo é essencial em projetos distribuídos para outras pessoas, como firmwares abertos para ESP32. Cada usuário usa o mesmo firmware gravado na placa, mas conecta o seu próprio número comercial ou chip secundário na própria conta da Meta. E se no futuro você trocar de operadora, aposentar um chip antigo ou quiser separar um número pessoal de um número de trabalho, o aplicativo e o Usuário do Sistema continuam os mesmos: o único dado que muda é o <code>Phone Number ID</code> associado à nova linha.</p>
+
+  <ol class="post_steps">
+    <li><strong>Abra Números de telefone no WhatsApp Manager.</strong> Acesse o Meta Business Suite (<code>https://business.facebook.com/</code>), navegue até <strong>Contas → Contas do WhatsApp</strong>, selecione a sua WABA aprovada e clique em <strong>Gerenciador do WhatsApp → Ferramentas da conta → Números de telefone</strong>. Essa tela lista todas as linhas conectadas à sua conta de mensageria e exibe o botão <strong>Adicionar número de telefone</strong>.</li>
+    <li><strong>Cadastre o novo número no formato internacional e defina o nome de exibição.</strong> Clique em <strong>Adicionar número de telefone</strong>, preencha o nome público do perfil do WhatsApp, escolha a categoria do negócio, informe o novo número com DDI e DDD (por exemplo, <code>+55 11 90000-0001</code>) e solicite o código de verificação por SMS ou ligação telefônica. Lembre-se de que um número em uso no aplicativo comum de WhatsApp pessoal precisa ser removido da conta antiga antes do registro padrão na Cloud API, salvo se a conta oferecer coexistência oficial no WhatsApp Business App.</li>
+    <li><strong>Confirme o vínculo do Usuário do Sistema e pegue o novo Phone Number ID.</strong> Se você adicionou o número dentro da mesma WABA já atribuída ao seu Usuário do Sistema, o token permanente existente passa a valer automaticamente para o novo número — basta abrir o painel <strong>Configuração da API</strong> (ou <strong>Etapa 2. Configuração de produção</strong>) no Meta for Developers, selecionar o novo número no campo <strong>De</strong> e copiar o novo <code>Phone Number ID</code>. Se você criou uma WABA separada para esse número, volte em <strong>Usuários do sistema → Atribuir ativos</strong> e conceda Controle Total também para a nova WABA.</li>
+    <li><strong>Valide o novo Phone Number ID antes de atualizar o sistema.</strong> Rode novamente o comando <code>curl</code> de leitura substituindo apenas <code>WA_PHONE_ID</code> pelo novo identificador. Quando funcionar, o JSON devolve o novo <code>display_phone_number</code> com HTTP 200 e confirma que o token permanente tem permissão sobre a linha trocada.</li>
+  </ol>
+
+  <div class="post_cqb_warn">
+    <i class="fas fa-triangle-exclamation" style="color:#d32f2f"></i> <strong>Atenção ao DDI nos números brasileiros:</strong> ao cadastrar tanto o número do bot quanto o segundo número autorizado que enviará mensagens, informe sempre o código do país <strong>55</strong> antes do DDD (por exemplo, <code>5511900000002</code>). Digitar apenas <code>11900000002</code> sem o DDI 55 faz o formato ficar incompleto em relação ao padrão E.164 entregue pelo webhook da Meta.
+  </div>
+
+  <h2><i class="fas fa-sliders" style="color:#28a745"></i> Como inserir e alterar seu número, token e contatos autorizados no sistema ESP32?</h2>
+  <p>No firmware do ESP32 com suporte multiusuário, cada pessoa conecta a sua própria conta Google Drive e configura o próprio WhatsApp em <strong>Configurações → WhatsApp</strong>. Todos os campos — incluindo o <code>Phone Number ID</code>, o número exibido, o token permanente, o modo de resposta e a lista de segundos números autorizados — são editáveis a qualquer momento e ficam salvos cifrados em <code>CanalQb_AI/config/config_whatsapp.json</code> no Google Drive pessoal de cada usuário.</p>
+  <p>Essa separação garante que o mesmo firmware possa ser compartilhado livremente sem nenhuma credencial embutida no código binário. Quando você entra com sua conta Google, vê apenas o seu WhatsApp e a sua lista de contatos autorizados; quando outra pessoa entra com o Google Drive dela no mesmo aparelho ou em outro ESP32, ela configura o próprio número e o próprio token sem interferir na sua conta. Se você precisar trocar de número no futuro, não precisa regravar o ESP32: basta editar o campo na tela e salvar novamente no seu Drive.</p>
+
+  <div class="post_cqb_table_wrap">
+    <table class="post_cqb_table">
+      <thead>
+        <tr>
+          <th>Campo em Configurações → WhatsApp</th>
+          <th>O que preencher</th>
+          <th>Exemplo genérico</th>
+          <th>Editável depois?</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Ativar WhatsApp nesta conta</strong></td>
+          <td>Marque para ligar as respostas automáticas ou desmarque para pausar sem apagar nada.</td>
+          <td><code>Ativado</code></td>
+          <td>Sim, a qualquer momento.</td>
+        </tr>
+        <tr>
+          <td><strong>Phone Number ID (Meta)</strong></td>
+          <td>Identificador numérico do número que atuará como bot (copiado da Meta).</td>
+          <td><code>123456789012345</code></td>
+          <td>Sim; troque aqui ao mudar de chip.</td>
+        </tr>
+        <tr>
+          <td><strong>Seu número do bot</strong></td>
+          <td>Número formatado apenas para identificação visual no painel.</td>
+          <td><code>+55 11 90000-0001</code></td>
+          <td>Sim, livremente.</td>
+        </tr>
+        <tr>
+          <td><strong>Access Token permanente</strong></td>
+          <td>Token gerado no Usuário do Sistema (deixe em branco nas edições seguintes para manter o atual).</td>
+          <td><code>EAA... (salvo cifrado)</code></td>
+          <td>Sim; só preencha ao trocar ou rotacionar.</td>
+        </tr>
+        <tr>
+          <td><strong>App Secret da Meta</strong></td>
+          <td>Chave secreta obtida em Configurações do app → Básico para validar <code>X-Hub-Signature-256</code>.</td>
+          <td><code>32 chars hex (cifrado)</code></td>
+          <td>Sim; em branco mantém o atual.</td>
+        </tr>
+        <tr>
+          <td><strong>Modo de resposta</strong></td>
+          <td>Alterne entre exigir gatilho no início (<code>Agente</code>, <code>CanalQb</code>) ou responder qualquer mensagem do número autorizado.</td>
+          <td><code>Responder qualquer mensagem</code> ou <code>Exigir gatilho</code></td>
+          <td>Sim, alternância instantânea.</td>
+        </tr>
+        <tr>
+          <td><strong>Seus números autorizados</strong></td>
+          <td>Segundo telefone (ou mais números) em formato E.164 com DDI + DDD + número, sem símbolos.</td>
+          <td><code>5511900000002</code> + apelido <code>Meu celular</code></td>
+          <td>Sim; autorize, pause, teste ou remova.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <ol class="post_steps">
+    <li><strong>Entre com sua conta Google Drive na interface do ESP32.</strong> Abra o endereço do seu dispositivo no navegador, clique em <strong>Conectar Google Drive</strong> e conclua o login com a sua conta pessoal. Esse login cria a identidade isolada (<code>owner_email</code>) onde a pasta <code>CanalQb_AI/config/</code> armazenará o arquivo <code>config_whatsapp.json</code> cifrado com AES-256-GCM. Sem o login no Google Drive, a aba WhatsApp permanece protegida.</li>
+    <li><strong>Abra Configurações → WhatsApp e preencha os dados da sua conta Meta.</strong> Clique no botão <strong>Configurações</strong> no menu lateral e selecione a aba <strong>WhatsApp</strong>. Marque <strong>Ativar WhatsApp nesta conta</strong>, cole o <strong>Phone Number ID</strong> do número escolhido como bot, informe o número de exibição no campo informativo, cole o <strong>Access Token permanente</strong> e o <strong>App Secret</strong>, escolha o <strong>Modo de resposta</strong> desejado e clique em <strong>Salvar no meu Google Drive</strong>. Na primeira gravação, o servidor gera automaticamente um <strong>Verify Token</strong> exclusivo e exibe a <strong>URL de callback</strong> pronta para copiar.</li>
+    <li><strong>Conecte o Webhook na Meta usando os dois valores exibidos no painel.</strong> Clique em <strong>Copiar</strong> ao lado de <strong>URL de callback</strong> e de <strong>Verify Token</strong> na aba WhatsApp do ESP32, cole os dois valores em <strong>Meta for Developers → seu app → WhatsApp → Configuração → Webhook → Editar</strong>, clique em <strong>Verificar e salvar</strong> e assine o campo <strong><code>messages</code></strong>.</li>
+    <li><strong>Autorize o segundo telefone que poderá conversar com o agente.</strong> Role até <strong>Seus números autorizados (segundo telefone)</strong>, digite o número de origem completo com DDI e DDD (sempre incluindo <code>55</code> no Brasil, como <code>5511900000002</code>), informe um apelido e clique em <strong>Autorizar número</strong>. Qualquer pessoa fora dessa lista é ignorada silenciosamente pelo webhook sem receber resposta.</li>
+    <li><strong>Valide conexão e envio real — e edite sempre que precisar trocar de número.</strong> Clique em <strong>Testar conexão Meta</strong> para confirmar HTTP 200 direto do servidor e depois em <strong>Testar envio</strong> ao lado do número autorizado. No futuro, se quiser trocar o número do bot, basta atualizar o <code>Phone Number ID</code> e clicar em <strong>Salvar no meu Google Drive</strong> (deixando o token em branco se a nova linha estiver na mesma WABA); se quiser trocar o segundo número autorizado, remova o antigo e adicione o novo na mesma tela; e se quiser encerrar a integração, clique em <strong>Desconectar WhatsApp</strong> para limpar as credenciais da sua conta.</li>
+  </ol>
 
   <h2><i class="fas fa-paper-plane" style="color:#28a745"></i> Como disparar a primeira mensagem de teste com segurança pela Cloud API?</h2>
   <p>Depois de confirmar <code>HTTP 200</code> na consulta de leitura do número, você pode testar o envio real chamando <code>POST https://graph.facebook.com/v21.0/{Phone-Number-ID}/messages</code> com o token permanente. Se o destinatário ainda não enviou mensagem nas últimas 24 horas, use um template aprovado (como <code>hello_world</code>); dentro da janela de 24 horas após uma mensagem recebida, o envio de texto livre funciona diretamente.</p>
