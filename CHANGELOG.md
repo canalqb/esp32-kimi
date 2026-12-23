@@ -2,6 +2,17 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.26] — 2026-12-23
+### Adicionado
+- **Botoes Bluetooth restritos a login:** `renderBluetooth()` marca `Autoconectar pareados`, `Explorador GATT / Dispositivos` e `Modulos e perifericos` com a classe `auth-only`, e o botao estatico `Autoconectar pareados` do painel `pBtAdd` recebe a mesma classe; o CSS `body:not(.logged-in) .auth-only{display:none!important}` os oculta para visitantes. `Discovery Bluetooth` e `+ Parear manual` continuam disponiveis.
+- **Guardas de funcao:** `autoConnectBt()` e `openBtExplorer()` retornam com aviso `Conecte o Google Drive primeiro` quando `drv.connected` e falso.
+- **Teste `scratch/test_nav_hidden.js` (ampliado):** valida os marcadores `auth-only` dos tres botoes, o bloqueio de `openBtExplorer()` e `autoConnectBt()` sem login e a classe aplicada por `renderBluetooth()`.
+### Alterado
+- **`firmware/platformio.ini`:** `FW_VERSION` 0.8.26. **`firmware/src/agent_html.h`:** reconstruido por `build_web.py` (HTML 667.429 B, gzip 186.893 B, ASCII puro, JS validado).
+### Verificação
+- Build PlatformIO: RAM **33,0%** (108.016 B), Flash **80,1%** (1.574.012 B), `firmware.bin` 1.598.528 B; `test_nav_hidden.js` + `test_auth_nav.js` + `test_guest_privacy.js` + `test_session_titles.js` + `test_wifi_audit.js` OK.
+- Ao vivo: `fw=0.8.26`, heap 106.660 B (final 106.144 B), HTML 667.796 B com `class="act ghost auth-only"` no botao do painel `pBtAdd`, `cBtn/eBtn/mBtn.className='sadd auth-only'` e guardas em `autoConnectBt`/`openBtExplorer`; Chrome headless/CDP na URL publica confirmou os tres botoes ocultos para visitante (ramificacao e painel), `openBtExplorer` bloqueado sem login e botoes visiveis no estado logado simulado.
+
 ## [0.8.25] — 2026-12-23
 ### Adicionado
 - **Botao Chamados oculto quando nao logado (reforco):** regra CSS `body:not(.logged-in) #navChamados, #navProj, #navNet, #branchChamados, #branchProj, #branchNet{display:none!important}` garante que os botoes so aparecam com a classe `body.logged-in` (definida por `syncAuthNav()` apenas quando `drv.connected` e verdadeiro).

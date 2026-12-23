@@ -1247,7 +1247,7 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
       <div class="btnrow">
         <button class="act" type="button" onclick="discoverBluetooth()">&#128269; Descobrir Bluetooth</button>
         <button class="act ghost" type="button" onclick="btRefreshDiag(true)">&#128300; Diagnosticar Bluetooth</button>
-        <button class="act ghost" type="button" onclick="autoConnectBt()">&#128279; Autoconectar pareados</button>
+        <button class="act ghost auth-only" type="button" onclick="autoConnectBt()">&#128279; Autoconectar pareados</button>
         <button class="act ghost" type="button" onclick="saveManualBt()">Salvar no Drive</button>
       </div>
     </div>
@@ -5521,17 +5521,17 @@ function renderBluetooth(){
   aBtn.onclick=()=>openBtModal();
   head.appendChild(aBtn);
   const cBtn=document.createElement('button');
-  cBtn.className='sadd';cBtn.type='button';
+  cBtn.className='sadd auth-only';cBtn.type='button';
   cBtn.innerHTML='<span>&#128279; Autoconectar pareados</span>';
   cBtn.onclick=autoConnectBt;
   head.appendChild(cBtn);
   const eBtn=document.createElement('button');
-  eBtn.className='sadd';eBtn.type='button';
+  eBtn.className='sadd auth-only';eBtn.type='button';
   eBtn.innerHTML='<span>&#128269; Explorador GATT / Dispositivos</span>';
   eBtn.onclick=()=>openBtExplorer('devices');
   head.appendChild(eBtn);
   const mBtn=document.createElement('button');
-  mBtn.className='sadd';mBtn.type='button';
+  mBtn.className='sadd auth-only';mBtn.type='button';
   mBtn.innerHTML='<span>&#129513; M&oacute;dulos e perif&eacute;ricos</span>';
   mBtn.onclick=()=>openBtExplorer('modules');
   head.appendChild(mBtn);
@@ -5670,6 +5670,7 @@ async function discoverBluetooth(){
   }
 }
 async function autoConnectBt(){
+  if(!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');return;}
   if(!navigator.bluetooth){
     toast('Navegador sem Web Bluetooth (use Chrome/Edge em HTTPS)');return;
   }
@@ -6803,6 +6804,7 @@ async function btAgentImport(mode){
   toast('Importados via agente local: '+added+' novo(s), '+updated+' atualizado(s)');
 }
 function openBtExplorer(tab){
+  if(!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');return;}
   if(tab)btExplorerTab=tab;
   if(!btExplorerDeviceId){const l=btList();if(l.length)btExplorerDeviceId=l[0].id;}
   openPanel('pBtExplorer');
