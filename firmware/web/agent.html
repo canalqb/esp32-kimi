@@ -306,7 +306,7 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
 .gate.hide,.hide{display:none!important}
 body:not(.is-admin) .admin-only{display:none!important}
 body:not(.logged-in) .auth-only{display:none!important}
-body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged-in) #navNet,body:not(.logged-in) #branchChamados,body:not(.logged-in) #branchProj,body:not(.logged-in) #branchNet{display:none!important}
+body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged-in) #navNet,body:not(.logged-in) #openCfgBtn,body:not(.logged-in) #branchChamados,body:not(.logged-in) #branchProj,body:not(.logged-in) #branchNet{display:none!important}
 .gwrap{max-width:740px;width:100%;margin:16px auto;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px 20px;box-shadow:0 22px 60px rgba(10,20,40,.38)}
 .gtop{display:flex;align-items:center;gap:10px;margin-bottom:18px}
 .gstep{display:flex;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
@@ -527,7 +527,7 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
     <button class="it" data-p="pBiblioteca" onclick="openPanel('pBiblioteca')"><span class="ic">&#128218;</span> Biblioteca</button>
   </nav>
   <div class="sfoot">
-    <button class="cfgbtn" id="openCfgBtn" onclick="openCfg('geral')"><span>&#9881;</span> Configura&ccedil;&otilde;es</button>
+    <button class="cfgbtn auth-only" id="openCfgBtn" onclick="openCfg('geral')"><span>&#9881;</span> Configura&ccedil;&otilde;es</button>
     <button class="cfgbtn" id="logoutOAuthBtn" onclick="logoutGoogleOAuth()" style="display:none"><span>&#8617;</span> Sair (Google)</button>
     <div class="smeta" id="sfw">fw -</div>
   </div>
@@ -1864,7 +1864,7 @@ function syncAuthNav(){
   const on=!!(drv&&drv.connected);
   try{document.body.classList.toggle('logged-in',on);}catch(e){}
   if(!on){try{portals=[];portalsMeta={ok:false,error:'',has_key:true};}catch(e){}}
-  ['navChamados','navProj','navNet'].forEach(function(id){const el=$(id);if(el)el.style.display=on?'':'none';});
+  ['navChamados','navProj','navNet','openCfgBtn'].forEach(function(id){const el=$(id);if(el)el.style.display=on?'':'none';});
   ['branchChamados','branchProj','branchNet'].forEach(function(id){const el=$(id);if(el)el.style.display=on?'':'none';});
   if(!on){
     const openRestricted=['pChamados','pProjetos','pRede'].some(function(id){const p=$(id);return !!(p&&p.classList&&p.classList.contains('on'));});

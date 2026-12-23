@@ -2,6 +2,17 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.33] — 2026-12-23
+### Alterado
+- **`firmware/web/agent.html`:** CSS `body:not(.logged-in) #openCfgBtn{display:none!important}` adicionado a regra de ocultacao sem login; botao `<button class="cfgbtn auth-only" id="openCfgBtn" ...>`; `syncAuthNav()` agora inclui `openCfgBtn` na lista de IDs alternados por `drv.connected` (`['navChamados','navProj','navNet','openCfgBtn']`).
+- **`firmware/platformio.ini`:** `FW_VERSION` 0.8.33. **`firmware/src/agent_html.h`:** reconstruido (HTML 687.231 B, gzip 192.045 B, ASCII puro, JS validado); `setup_html.h` gzip 4.797 B. **`scratch/test_wifi_audit.js`**, `test_0_8_30.js`, `test_0_8_31.js`, `test_0_8_32.js`: versao 0.8.33; `test_auth_nav.js` e `test_nav_hidden.js` cobrem `openCfgBtn`.
+### Corrigido
+- Botao "Configuracoes" (`#openCfgBtn`) visivel para visitantes sem login.
+### Verificação
+- Build PlatformIO: RAM **33,0%** (108.048 B / 327.680 B), Flash **82,5%** (1.621.048 B / 1.966.080 B), `firmware.bin` 1.645.760 B; `build_web.py` OK (`agent_html.h` gzip 192.045 B); suites Node + `test_0_8_33.js` OK; `security-check.py` 0 critico / 10 avisos conhecidos.
+- Ao vivo: `fw=0.8.33`, heap 102.896 B, `max_alloc` 45.044 B, `backend=ready`; HTML LAN/publico 687.231 B com a regra CSS, `auth-only` e `openCfgBtn` no `syncAuthNav`.
+- Chrome headless/CDP na URL publica: deslogado `#openCfgBtn` com `display:none` e `body` sem `logged-in`; com mock `drv.connected=true` + `syncAuthNav()` o botao aparece; ao voltar para deslogado some novamente; 0 requisicoes a `127.0.0.1:8769`.
+
 ## [0.8.32] — 2026-12-23
 ### Adicionado
 - **OAuth silencioso (`firmware/web/agent.html`):** `trySilentOAuth()` chama `/api/drive` `start`, troca `prompt=consent` por `prompt=none` e carrega a URL em iframe oculto (`aria-hidden`, 1x1, fora da tela). Sucesso e detectado por `localStorage`/`BroadcastChannel` (`oauthComplete`); falha e suprimida sem toast/erro. Cooldown de 30 s em `sessionStorage` (`qb_oauth_silent_at`) e limpeza por `onload`/timeout (`silentOAuthCleanup`, `silentOAuthCancel`).
