@@ -122,8 +122,10 @@ async function callProviderStreaming(
       return { ok: false, status, content: '', usage: null, finishReason: '', partial: false, error: `HTTP ${status} - ${detail}`, timedOut: false };
     }
 
-    // Provedor respondeu JSON direto (nao-streaming)
+    // Provedor respondeu JSON direto (nao-streaming): usa o idle timeout (nao o TTFT),
+    // pois a geracao inteira chega de uma vez antes do corpo ser lido.
     if (!ctype.includes('text/event-stream') || !r.body) {
+      resetTimer(idleMs, 'idle_timeout');
       const text = await r.text();
       let data: any = null;
       try { data = JSON.parse(text); } catch (_) { data = null; }
@@ -252,12 +254,14 @@ Deno.serve(async (req) => {
   if (!messages.length) return json({ ok: false, error: 'messages e obrigatorio' }, 400);
 
   const { isLong, explicitLong } = detectLongTask(body, messages);
-  // Orcamento seguro: 84s quando cliente envia long_task (FW 0.8.14 timeout 92s / Cloudflare 100s);
-  // 58s para clientes legados (FW 0.8.13 timeout 65s).
-  const totalBudgetMs = explicitLong ? 84000 : (isLong ? 58000 : 52000);
-  const ttftPrimaryMs = isLong ? 22000 : 18000;
-  const ttftFallbackMs = isLong ? 16000 : 14000;
-  const idleMs = isLong ? 20000 : 16000;
+  // Orcamento seguro: 84s quando cliente envia long_task (FW 0.8.29 timeout 95s / Cloudflare 100s);
+  // 62s/52s para respostas normais (FW 0.8.29 timeout 75s). O idle timeout foi ampliado
+  // (40s em tarefas longas / 30s no chat normal) para modelos que fazem pausas longas
+  // entre tokens (raciocinio) nao serem abortados e cair em fallback ate esgotar o tempo.
+  const totalBudgetMs = explicitLong ? 84000 : (isLong ? 62000 : 52000);
+  const ttftPrimaryMs = isLong ? 24000 : 20000;
+  const ttftFallbackMs = isLong ? 18000 : 15000;
+  const idleMs = isLong ? 40000 : 30000;
 
   const cid = String(body.client_id || 'default').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'default';
   const { data: providers } = await db.from('ai_providers').select('*').eq('is_active', true);

@@ -2,6 +2,18 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.29] — 2026-12-23
+### Adicionado
+- **Timeouts de resposta ampliados no firmware:** `callAgent` passa de `longTask ? 92000 : 65000` para `longTask ? 95000 : 75000` e `streamAgentToHttps` de `longTask ? 95000 : 65000` para `longTask ? 95000 : 75000` (`secTimeout` 80 s normal / 100 s longa), dando margem para o orcamento do `ai-router` + overhead de TLS/autenticacao/banco.
+- **Retry inteligente (`sbRequestRaw` e `streamAgentToHttps`):** falhas rapidas (ate 12 s, como TLS/conexao) continuam tendo nova tentativa; um timeout longo (>12 s) retorna o erro imediatamente, sem repetir a chamada e dobrar a espera (ex.: 75 s + 75 s).
+- **Idle timeout ampliado no `ai-router` (codigo local; deploy pendente):** `idleMs` 16 s -> 30 s (normal) e 20 s -> 40 s (tarefas longas); `ttftPrimaryMs` 18 s/22 s -> 20 s/24 s; `ttftFallbackMs` 14 s/16 s -> 15 s/18 s; `totalBudgetMs` de `isLong` 58 s -> 62 s (mantidos 52 s normal e 84 s `explicitLong`). Provedor que responde JSON direto (nao-streaming) troca o timer para `idleMs` antes de `r.text()`, evitando abortar no TTFT uma geracao que so chega no fim.
+### Alterado
+- **`firmware/platformio.ini`:** `FW_VERSION` 0.8.29. **`scratch/test_wifi_audit.js`:** versao 0.8.29. **`firmware/src/agent_html.h`:** inalterado.
+### Verificação
+- Build PlatformIO: RAM **33,0%** (108.016 B), Flash **80,2%** (1.576.640 B), `firmware.bin` 1.601.152 B; `test_chat_history.js` e `test_wifi_audit.js` OK.
+- Ao vivo: `fw=0.8.29`, heap 106.648 B (final 105.752 B), HTML LAN 676.132 B / publico 676.499 B; chat streaming (HTTP 200, cabecalho 5,09 s, total 7,12 s, `done ok:true` com `gemini-2.5-flash`) e nao-streaming (HTTP 200, 10,23 s, `reply:"Ok."`) OK.
+- Deploy `ai-router`: tentativa via `sb_cli.py functions deploy ai-router` retornou **401 `Invalid access token`** (PAT do Supabase invalido/expirado); alteracao local pronta para publicar com PAT valido.
+
 ## [0.8.28] — 2026-12-23
 ### Adicionado
 - **Historico de mensagens no campo do chat (setas cima/baixo):** estado `chatHist`/`chatHistIdx`/`chatHistDraft` e helpers `chatHistReset(list)`, `chatHistPush(text)`, `chatHistCancel()`, `chatHistSetValue(q,val)`, `chatHistKeyUp(q,e)` e `chatHistKeyDown(q,e)`. `ArrowUp`/`Up` recupera a ultima mensagem enviada na sessao atual, depois a penultima, ate a primeira mensagem escrita pelo usuario; `ArrowDown`/`Down` avanca e restaura o rascunho anterior. Ignora modificadores (Shift/Ctrl/Meta/Alt) e selecao de texto; em rascunho multilinha so recupera historico com o cursor na primeira linha (ou item recuperado sem edicao) e so avanca com o cursor no fim.

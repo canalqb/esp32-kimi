@@ -450,6 +450,7 @@ bool sbRequestRaw(const char* method, const String& path, const char* body, size
   if (maxAttempts < 1) maxAttempts = 1;
   uint32_t secTimeout = (timeoutMs / 1000) + 5;
   for (int attempt = 0; attempt < maxAttempts; attempt++) {
+    uint32_t attemptStart = millis();
     WiFiClientSecure client;
     client.setCACert(SUPABASE_ROOT_CA);
     client.setTimeout(secTimeout);
@@ -480,8 +481,11 @@ bool sbRequestRaw(const char* method, const String& path, const char* body, size
     // Falha de rede/TLS (code <= 0): uma nova tentativa costuma resolver quando
     // o httpd esta atendendo outra requisicao ao mesmo tempo.
     if (code <= 0) {
-      Serial.printf("[API] %s falhou (code=%d heap=%u max=%u); tentando de novo\n",
-                    path.c_str(), code, (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
+      uint32_t spent = millis() - attemptStart;
+      Serial.printf("[API] %s falhou (code=%d heap=%u max=%u em %us); %s\n",
+                    path.c_str(), code, (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap(),
+                    (unsigned)(spent / 1000), spent <= 12000 ? "tentando de novo" : "sem nova tentativa");
+      if (spent > 12000) return false;  // timeout longo: repetir dobraria a espera
       delay(500);
       continue;
     }
@@ -650,7 +654,7 @@ String callAgent(const String& message, const String& clientId = "", String cust
   sysContent = "";
   customSystem = "";  // libera a copia do prompt antes da conexao TLS
   String out;
-  uint32_t reqTimeout = longTask ? 92000 : 65000;
+  uint32_t reqTimeout = longTask ? 95000 : 75000;
   int reqAttempts = longTask ? 1 : 2;
   int code = 0;
   bool ok = sbRequest("POST", "/ai-router", body, out, code, reqTimeout, reqAttempts);
@@ -789,10 +793,11 @@ esp_err_t streamAgentToHttps(httpd_req_t* req, const String& message, const Stri
   sysContent = "";
   customSystem = "";
 
-  uint32_t reqTimeout = longTask ? 95000 : 65000;
+  uint32_t reqTimeout = longTask ? 95000 : 75000;
   uint32_t secTimeout = (reqTimeout / 1000) + 5;
 
   for (int attempt = 0; attempt < 2; attempt++) {
+    uint32_t attemptStart = millis();
     WiFiClientSecure client;
     client.setCACert(SUPABASE_ROOT_CA);
     client.setTimeout(secTimeout);
@@ -817,11 +822,19 @@ esp_err_t streamAgentToHttps(httpd_req_t* req, const String& message, const Stri
       return sendSseError("sessao do dispositivo expirada.");
     }
     if (code <= 0 && attempt == 0) {
-      Serial.printf("[API] /ai-router stream falhou (code=%d heap=%u max=%u); tentando de novo\n",
-                    code, (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
+      uint32_t spent = millis() - attemptStart;
+      Serial.printf("[API] /ai-router stream falhou (code=%d heap=%u max=%u em %us); %s\n",
+                    code, (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap(),
+                    (unsigned)(spent / 1000), spent <= 12000 ? "tentando de novo" : "sem nova tentativa");
       http.end();
-      delay(500);
-      continue;
+      if (spent <= 12000) {
+        delay(500);
+        continue;
+      }
+      body = "";
+      agentBusy = false;
+      queueLog("error", "ai-router stream sem resposta (timeout)");
+      return sendSseError("sem resposta do servidor.");
     }
     body = "";  // libera buffer de envio antes de iniciar streaming
 
