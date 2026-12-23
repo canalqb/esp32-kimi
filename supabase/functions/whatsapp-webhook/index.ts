@@ -78,16 +78,29 @@ async function generateAiReply(
   messages: { role: string; content: string }[],
   preferredModel: string,
 ): Promise<{ ok: boolean; content: string; model: string; error?: string }> {
-  const { data: providers } = await db.from('ai_providers').select('*').eq('enabled', true);
-  const { data: userKeys } = await db.from('user_model_keys').select('provider_slug, api_key').eq('device_id', device.id);
+  const { data: providers } = await db.from('ai_providers').select('*').eq('is_active', true);
+  const { data: userCreds } = await db
+    .from('user_model_credentials')
+    .select('provider_id, encrypted_key, client_id')
+    .eq('user_id', device.id)
+    .eq('is_active', true);
   const provMap = new Map<string, any>();
-  for (const p of providers || []) provMap.set(p.slug, p);
+  const provById = new Map<string, any>();
+  for (const p of providers || []) {
+    provMap.set(p.slug, p);
+    provById.set(p.id, p);
+  }
   const userKeyMap = new Map<string, string>();
-  for (const uk of userKeys || []) {
-    if (uk.api_key) {
-      const plain = await decryptUserSecret(uk.api_key);
-      if (plain) userKeyMap.set(uk.provider_slug, plain);
-    }
+  // Prefere credenciais do cliente 'default'; depois qualquer outro client_id ativo.
+  const sortedCreds = [...(userCreds || [])].sort((a: any, b: any) =>
+    (a.client_id === 'default' ? 0 : 1) - (b.client_id === 'default' ? 0 : 1)
+  );
+  for (const uc of sortedCreds) {
+    if (!uc.encrypted_key) continue;
+    const p = provById.get(uc.provider_id);
+    if (!p || userKeyMap.has(p.slug)) continue;
+    const plain = await decryptUserSecret(uc.encrypted_key);
+    if (plain) userKeyMap.set(p.slug, plain);
   }
 
   const resolveKey = (p: any) =>
