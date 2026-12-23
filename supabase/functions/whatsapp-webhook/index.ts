@@ -5,21 +5,48 @@
 // Seguranca:
 //   - GET valida hub.verify_token contra esp32.whatsapp_config.verify_token ou env WHATSAPP_VERIFY_TOKEN.
 //   - POST valida X-Hub-Signature-256 (HMAC-SHA256) com o app_secret do dono daquela conta.
-//   - Somente numeros ativos na allowlist daquele owner_email recebem resposta;
+//   - Conversas diretas: somente numeros ativos na allowlist daquele owner_email recebem resposta;
 //     numeros desconhecidos sao sempre ignorados silenciosamente (W03).
+//   - Grupos: responde quando mencionado com @<group_mention> (padrao @canalqb_esp32) ou
+//     @<numero do bot>, para qualquer participante do grupo; mensagens diretas continuam
+//     exigindo numero autorizado.
+//   - Audios recebidos sao salvos em CanalQb_AI/biblioteca/whatsapp/<contato|grupo>/,
+//     transcritos com Gemini e respondidos em texto ou audio (Gemini TTS -> MP3).
 //   - Idempotencia por (device_id, owner_email, wa_message_id).
 
 import { cors, db, json, log } from '../_shared/util.ts';
-import { ensureSubfolder, getDriveAuth, readDriveJsonFile, upsertDriveJsonFile } from '../_shared/drive.ts';
+import {
+  ensureSubfolder,
+  getDriveAuth,
+  readDriveJsonFile,
+  upsertDriveJsonFile,
+  upsertDriveTextFile,
+  uploadDriveBinaryFile,
+} from '../_shared/drive.ts';
 import { decryptUserSecret } from '../_shared/secrets.ts';
 import {
+  audioExtension,
+  normalizeAudioMime,
+  synthesizeSpeechMp3,
+  transcribeAudio,
+} from '../_shared/audio.ts';
+import {
   cleanGraphVersion,
+  cleanGroupMention,
+  cleanReplyMode,
   cleanTriggers,
+  cleanVoice,
   decryptWhatsappSecret,
+  downloadWhatsAppMedia,
+  extractGroupId,
+  extractSenderId,
   isCloseSessionCommand,
+  matchGroupMention,
   matchTrigger,
   normalizePhone,
+  parseAiReplyTags,
   phoneVariants,
+  sendWhatsAppAudio,
   sendWhatsAppText,
   verifyMetaSignature,
 } from '../_shared/whatsapp.ts';
@@ -41,6 +68,32 @@ const FAST_CHAIN = [
   { provider: 'nvidia_nim', model: 'moonshotai/kimi-k3.1-pro' },
   { provider: 'nvidia_nim', model: 'minimaxai/minimax-m3.1-flash' },
 ];
+
+type ChatType = 'direct' | 'group';
+
+type ChatCtx = {
+  chatType: ChatType;
+  chatId: string;
+  chatName: string;
+  groupId: string;
+  senderRaw: string;
+  senderPhone: string;
+  senderName: string;
+};
+
+function sanitizeId(raw: unknown, maxLen = 80): string {
+  return String(raw || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, maxLen);
+}
+
+function sanitizeFilename(raw: unknown, maxLen = 120): string {
+  return String(raw || '').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, maxLen);
+}
+
+function compactTimestamp(tsSec?: number): string {
+  const d = tsSec && Number.isFinite(tsSec) && tsSec > 0 ? new Date(tsSec * 1000) : new Date();
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}-${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}`;
+}
 
 async function resolveOwnerDrive(deviceId: string, ownerEmail: string, preferredClientId: string) {
   if (preferredClientId) {
@@ -74,16 +127,13 @@ async function readOwnerDriveWhatsappConfig(drv: any) {
   }
 }
 
-async function generateAiReply(
-  device: any,
-  messages: { role: string; content: string }[],
-  preferredModel: string,
-): Promise<{ ok: boolean; content: string; model: string; error?: string }> {
+/** Monta o mapa de chaves por provedor (env + credenciais do usuario), preferindo client 'default'. */
+async function resolveProviderKeys(deviceId: string) {
   const { data: providers } = await db.from('ai_providers').select('*').eq('is_active', true);
   const { data: userCreds } = await db
     .from('user_model_credentials')
     .select('provider_id, encrypted_key, client_id')
-    .eq('user_id', device.id)
+    .eq('user_id', deviceId)
     .eq('is_active', true);
   const provMap = new Map<string, any>();
   const provById = new Map<string, any>();
@@ -92,7 +142,6 @@ async function generateAiReply(
     provById.set(p.id, p);
   }
   const userKeyMap = new Map<string, string>();
-  // Prefere credenciais do cliente 'default'; depois qualquer outro client_id ativo.
   const sortedCreds = [...(userCreds || [])].sort((a: any, b: any) =>
     (a.client_id === 'default' ? 0 : 1) - (b.client_id === 'default' ? 0 : 1)
   );
@@ -103,12 +152,32 @@ async function generateAiReply(
     const plain = await decryptUserSecret(uc.encrypted_key);
     if (plain) userKeyMap.set(p.slug, plain);
   }
-
   const resolveKey = (p: any) =>
     userKeyMap.get(p.slug) ||
     Deno.env.get(KEY_ENV[p.slug] || '') ||
     (p.api_key_env ? Deno.env.get(p.api_key_env) : '') ||
     '';
+  return { providers: providers || [], provMap, resolveKey };
+}
+
+async function resolveGeminiKey(deviceId: string): Promise<string> {
+  const envKey = Deno.env.get('GEMINI_API_KEY') || '';
+  if (envKey) return envKey;
+  try {
+    const { provMap, resolveKey } = await resolveProviderKeys(deviceId);
+    const p = provMap.get('gemini');
+    return p ? resolveKey(p) : '';
+  } catch (_) {
+    return '';
+  }
+}
+
+async function generateAiReply(
+  device: any,
+  messages: { role: string; content: string }[],
+  preferredModel: string,
+): Promise<{ ok: boolean; content: string; model: string; error?: string }> {
+  const { providers, provMap, resolveKey } = await resolveProviderKeys(device.id);
 
   const candidates: { provider: any; modelId: string }[] = [];
   const seen = new Set<string>();
@@ -177,36 +246,50 @@ async function generateAiReply(
   return { ok: false, content: '', model: '', error: lastErr };
 }
 
-/** Busca a sessao ativa do telefone (por variantes brasileiras do numero). */
-async function findActiveWhatsappSession(deviceId: string, ownerEmail: string, variants: string[]) {
-  const { data } = await db
+/** Busca a sessao ativa do contato (direto) ou do grupo. */
+async function findActiveWhatsappSession(
+  deviceId: string,
+  ownerEmail: string,
+  chatId: string,
+  chatType: ChatType,
+  variants: string[],
+) {
+  let q = db
     .from('whatsapp_sessions')
     .select('*')
     .eq('device_id', deviceId)
     .eq('owner_email', ownerEmail)
-    .in('phone_e164', variants)
-    .eq('status', 'active')
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .eq('status', 'active');
+  if (chatType === 'group') {
+    q = q.eq('phone_e164', chatId);
+  } else {
+    q = q.in('phone_e164', variants.length ? variants : [chatId]);
+  }
+  const { data } = await q.order('created_at', { ascending: false }).limit(1).maybeSingle();
   return data || null;
 }
 
-/** Retorna a sessao ativa do telefone ou cria uma nova (status active). */
+/** Retorna a sessao ativa do contato/grupo ou cria uma nova (status active). */
 async function getOrCreateActiveWhatsappSession(
   deviceId: string,
   ownerEmail: string,
-  fromPhone: string,
+  chat: ChatCtx,
   variants: string[],
 ) {
-  const existing = await findActiveWhatsappSession(deviceId, ownerEmail, variants);
+  const existing = await findActiveWhatsappSession(deviceId, ownerEmail, chat.chatId, chat.chatType, variants);
   if (existing) return existing;
+  const title = chat.chatType === 'group'
+    ? `Grupo ${chat.chatName || chat.chatId}`
+    : (chat.chatName || chat.chatId);
   const ins = await db
     .from('whatsapp_sessions')
     .insert({
       device_id: deviceId,
       owner_email: ownerEmail,
-      phone_e164: fromPhone,
+      phone_e164: chat.chatId,
+      chat_type: chat.chatType,
+      chat_name: chat.chatName || '',
+      title,
       status: 'active',
       started_at: new Date().toISOString(),
     })
@@ -214,33 +297,42 @@ async function getOrCreateActiveWhatsappSession(
     .single();
   if (ins.data) return ins.data;
   // Corrida: outra mensagem pode ter criado a sessao ativa ao mesmo tempo.
-  return await findActiveWhatsappSession(deviceId, ownerEmail, variants);
+  return await findActiveWhatsappSession(deviceId, ownerEmail, chat.chatId, chat.chatType, variants);
 }
 
 /**
  * Grava/atualiza a sessao do WhatsApp na pasta CanalQb_AI/sessoes/ do Drive
- * pessoal do usuario dono. O arquivo whatsapp-<telefone>.json guarda todas as
- * sessoes daquele telefone (mais recentes primeiro) e a conversa de cada uma.
+ * pessoal do usuario dono. Arquivo:
+ *   - direto: whatsapp-<telefone>.json
+ *   - grupo:  whatsapp-grupo-<id>.json
  */
 async function syncWhatsappSessionToDrive(
   drv: any,
   allowedRow: any,
-  fromPhone: string,
+  chat: ChatCtx,
   session: any,
   userText: string,
   botReply: string,
   model: string,
-  closeInfo?: { closedBy: string; closedAt: string },
+  opts?: {
+    closeInfo?: { closedBy: string; closedAt: string };
+    replyMode?: 'text' | 'audio';
+    audioFileId?: string;
+  },
 ): Promise<string> {
   try {
     if (!drv?.access || !drv?.conn?.root_folder_id) return '';
     const sessFolderId = await ensureSubfolder(drv.access, String(drv.conn.root_folder_id), 'sessoes');
     if (!sessFolderId) return '';
 
-    const filename = `whatsapp-${fromPhone}.json`;
+    const filename = chat.chatType === 'group'
+      ? `whatsapp-grupo-${sanitizeId(chat.chatId, 60) || 'grupo'}.json`
+      : `whatsapp-${sanitizeId(chat.chatId, 40) || 'contato'}.json`;
     const existing = await readDriveJsonFile(drv.access, sessFolderId, filename);
     const nowIso = new Date().toISOString();
-    const label = allowedRow?.label ? `${allowedRow.label} (${fromPhone})` : fromPhone;
+    const label = chat.chatType === 'group'
+      ? `Grupo ${chat.chatName || chat.chatId}`
+      : (allowedRow?.label ? `${allowedRow.label} (${chat.chatId})` : chat.chatId);
 
     let prevSessions: any[] = Array.isArray(existing?.sessions) ? existing.sessions : [];
     // Migra o formato antigo (messages no topo) para uma sessao legada fechada.
@@ -266,21 +358,36 @@ async function syncWhatsappSessionToDrive(
       messages: [],
     };
     const prevMsgs = Array.isArray(base.messages) ? base.messages : [];
-    const nextMsgs = [
-      ...prevMsgs,
-      { role: 'user', content: userText, ts: nowIso, channel: 'whatsapp' },
-      { role: 'assistant', content: botReply, model: closeInfo ? 'system' : model, ts: nowIso, channel: 'whatsapp' },
-    ].slice(-80);
+    const userEntry: any = {
+      role: 'user',
+      content: userText,
+      ts: nowIso,
+      channel: 'whatsapp',
+    };
+    if (chat.chatType === 'group') {
+      userEntry.sender = chat.senderName || chat.senderPhone;
+      userEntry.sender_phone = chat.senderPhone;
+    }
+    const assistantEntry: any = {
+      role: 'assistant',
+      content: botReply,
+      model: opts?.closeInfo ? 'system' : model,
+      ts: nowIso,
+      channel: 'whatsapp',
+      reply_mode: opts?.replyMode || 'text',
+    };
+    if (opts?.audioFileId) assistantEntry.audio_file_id = opts.audioFileId;
+    const nextMsgs = [...prevMsgs, userEntry, assistantEntry].slice(-80);
 
     const entry = {
       ...base,
       id: sessionId,
-      status: closeInfo ? 'closed' : 'active',
+      status: opts?.closeInfo ? 'closed' : 'active',
       started_at: base.started_at || session?.started_at || nowIso,
       updated_at: nowIso,
       last_message_at: nowIso,
-      closed_at: closeInfo ? closeInfo.closedAt : (base.closed_at || ''),
-      closed_by: closeInfo ? closeInfo.closedBy : (base.closed_by || ''),
+      closed_at: opts?.closeInfo ? opts.closeInfo.closedAt : (base.closed_at || ''),
+      closed_by: opts?.closeInfo ? opts.closeInfo.closedBy : (base.closed_by || ''),
       message_count: Number(base.message_count || 0) + 1,
       messages: nextMsgs,
     };
@@ -289,10 +396,13 @@ async function syncWhatsappSessionToDrive(
     const sessions = prevSessions.slice(0, 20);
     const active = sessions.find((s: any) => s.status === 'active');
 
-    const doc = {
+    const doc: any = {
       title: existing?.title || `WhatsApp - ${label}`,
       channel: 'whatsapp',
-      phone: fromPhone,
+      chat_type: chat.chatType,
+      phone: chat.chatType === 'direct' ? chat.chatId : '',
+      group_id: chat.chatType === 'group' ? chat.groupId : '',
+      group_name: chat.chatType === 'group' ? chat.chatName : '',
       active_session_id: active?.id || '',
       created_at: existing?.created_at || nowIso,
       updated_at: nowIso,
@@ -304,6 +414,93 @@ async function syncWhatsappSessionToDrive(
   } catch (_) {
     return '';
   }
+}
+
+/**
+ * Salva o audio recebido na biblioteca do Google Drive:
+ *   CanalQb_AI/biblioteca/whatsapp/<contato-...|grupo-...>/<timestamp>_<remetente>_<id>.<ext>
+ * e, quando houver transcricao, um .txt ao lado com o texto e metadados.
+ */
+async function saveAudioToLibrary(
+  drv: any,
+  o: {
+    chatType: ChatType;
+    chatId: string;
+    groupId: string;
+    senderPhone: string;
+    senderName: string;
+    waMsgId: string;
+    bytes: Uint8Array;
+    mimeType: string;
+    transcript: string;
+    tsSec?: number;
+  },
+): Promise<string> {
+  try {
+    if (!drv?.access || !drv?.conn?.root_folder_id || !o.bytes?.length) return '';
+    const bibFolder = await ensureSubfolder(drv.access, String(drv.conn.root_folder_id), 'biblioteca');
+    if (!bibFolder) return '';
+    const waFolder = await ensureSubfolder(drv.access, bibFolder, 'whatsapp');
+    if (!waFolder) return '';
+    const folderName = o.chatType === 'group'
+      ? `grupo-${sanitizeId(o.groupId || o.chatId, 60) || 'grupo'}`
+      : `contato-${sanitizeId(o.senderPhone || o.chatId, 40) || 'desconhecido'}`;
+    const subFolder = await ensureSubfolder(drv.access, waFolder, folderName);
+    if (!subFolder) return '';
+
+    const mime = normalizeAudioMime(o.mimeType);
+    const ext = audioExtension(mime);
+    const shortId = sanitizeId(o.waMsgId, 40).slice(-12) || String(Date.now());
+    const base = sanitizeFilename(
+      `${compactTimestamp(o.tsSec)}_${sanitizeId(o.senderPhone || 'audio', 24)}_${shortId}`,
+      100,
+    );
+    const up = await uploadDriveBinaryFile(drv.access, subFolder, `${base}.${ext}`, o.bytes, mime);
+    if (!up.ok || !up.id) return '';
+
+    if (o.transcript) {
+      const meta =
+        `Audio recebido pelo WhatsApp\n` +
+        `Data: ${new Date().toISOString()}\n` +
+        `Tipo: ${o.chatType === 'group' ? 'grupo' : 'contato'}\n` +
+        `Chat: ${o.chatId}\n` +
+        `Remetente: ${o.senderName || o.senderPhone || 'desconhecido'} (${o.senderPhone || '-'})\n` +
+        `Mensagem WhatsApp: ${o.waMsgId}\n` +
+        `Arquivo: ${base}.${ext}\n\n` +
+        `Transcricao:\n${o.transcript}\n`;
+      await upsertDriveTextFile(drv.access, subFolder, `${base}.txt`, meta, 'text/plain');
+    }
+    return String(up.id || '');
+  } catch (_) {
+    return '';
+  }
+}
+
+function resolveSenderName(val: any, senderRaw: string): string {
+  const contacts = Array.isArray(val?.contacts) ? val.contacts : [];
+  const variants = phoneVariants(senderRaw);
+  for (const c of contacts) {
+    const waId = String(c?.wa_id || c?.user_id || '').trim();
+    if (!waId) continue;
+    if (waId === senderRaw || variants.includes(normalizePhone(waId))) {
+      return String(c?.profile?.name || '').trim().slice(0, 80);
+    }
+  }
+  return '';
+}
+
+function resolveGroupName(val: any, m: any, groupId: string): string {
+  const candidates = [
+    m?.context?.group_name,
+    m?.group_name,
+    val?.groups?.[0]?.subject,
+    val?.groups?.[0]?.name,
+  ];
+  for (const c of candidates) {
+    const s = String(c || '').trim();
+    if (s) return s.slice(0, 100);
+  }
+  return groupId;
 }
 
 Deno.serve(async (req) => {
@@ -367,7 +564,7 @@ Deno.serve(async (req) => {
       const { data: device } = await db.from('devices').select('*').eq('id', cfg.device_id).maybeSingle();
       if (!device) continue;
 
-      // Conecta ao Drive pessoal do dono (usado para fallback de credenciais e salvar sessoes)
+      // Conecta ao Drive pessoal do dono (usado para fallback de credenciais, sessoes e biblioteca)
       const ownerDrv = await resolveOwnerDrive(device.id, ownerEmail, String(cfg.drive_client_id || ''));
       let driveCfg: any = null;
       if ((!cfg.access_token_enc || !cfg.app_secret_enc) && ownerDrv) {
@@ -390,11 +587,44 @@ Deno.serve(async (req) => {
       const graphVer = cleanGraphVersion(cfg.graph_version);
       const requireTrigger = cfg.require_trigger !== false;
       const triggers = cleanTriggers(cfg.triggers);
+      const replyModeCfg = cleanReplyMode(cfg.reply_mode);
+      const replyVoice = cleanVoice(cfg.reply_voice);
+      const groupEnabled = cfg.group_enabled !== false;
+      const botPhoneDigits =
+        normalizePhone(cfg.display_phone) || normalizePhone(val?.metadata?.display_phone_number) || '';
+      const geminiKey = await resolveGeminiKey(device.id);
 
       for (const m of messages) {
         const waMsgId = String(m?.id || '').trim();
-        const fromRaw = normalizePhone(m?.from);
-        if (!waMsgId || !fromRaw) continue;
+        const rawFrom = String(m?.from || '').trim();
+        if (!waMsgId || !rawFrom) continue;
+
+        const groupId = extractGroupId(m);
+        const isGroup = !!groupId;
+        const chatType: ChatType = isGroup ? 'group' : 'direct';
+        const senderRaw = extractSenderId(m, isGroup);
+        const senderPhone = normalizePhone(senderRaw) || sanitizeId(senderRaw, 80);
+        if (!senderPhone) continue;
+        const directPhone = normalizePhone(rawFrom);
+        if (!isGroup && !directPhone) continue;
+
+        const chatId = isGroup ? groupId : directPhone;
+        const variants = isGroup ? [] : phoneVariants(directPhone);
+        const senderName = resolveSenderName(val, senderRaw) || (isGroup ? senderPhone : '');
+        const chatName = isGroup
+          ? resolveGroupName(val, m, groupId)
+          : (senderName || directPhone);
+        const chat: ChatCtx = {
+          chatType,
+          chatId,
+          chatName,
+          groupId: isGroup ? groupId : '',
+          senderRaw,
+          senderPhone: isGroup ? senderPhone : directPhone,
+          senderName,
+        };
+        const target = isGroup ? groupId : directPhone;
+        const recipientType: 'individual' | 'group' = isGroup ? 'group' : 'individual';
 
         // Idempotencia por (device_id, owner_email, wa_message_id)
         const { data: dup } = await db
@@ -407,61 +637,187 @@ Deno.serve(async (req) => {
         if (dup) continue;
 
         const msgType = String(m?.type || '');
-        const textBody = msgType === 'text' ? String(m?.text?.body || '').trim() : '';
+        const audioObj = msgType === 'audio'
+          ? (m?.audio || null)
+          : (msgType === 'document' && String(m?.document?.mime_type || '').toLowerCase().startsWith('audio/')
+            ? m.document
+            : null);
+        const isAudio = !!audioObj && !!String(audioObj?.id || '').trim();
+        const textBody = msgType === 'text'
+          ? String(m?.text?.body || '').trim()
+          : String(audioObj?.caption || '').trim();
+        const mediaId = isAudio ? String(audioObj?.id || '').trim() : '';
+        const audioMime = isAudio ? String(audioObj?.mime_type || 'audio/ogg') : '';
+
+        const baseRow: any = {
+          device_id: device.id,
+          owner_email: ownerEmail,
+          wa_message_id: waMsgId,
+          from_phone: chat.senderPhone,
+          chat_type: chatType,
+          group_id: chat.groupId,
+          chat_id: chatId,
+          sender_name: senderName,
+          wa_media_id: mediaId,
+        };
 
         if (!cfg.enabled) {
           await db.from('whatsapp_messages').insert({
-            device_id: device.id,
-            owner_email: ownerEmail,
-            wa_message_id: waMsgId,
-            from_phone: fromRaw,
-            body: textBody.slice(0, 1000),
+            ...baseRow,
+            body: (textBody || (isAudio ? '[audio]' : `[${msgType || 'midia'}]`)).slice(0, 1000),
             status: 'ignored_disabled',
           });
           continue;
         }
 
-        // Allowlist isolada por owner_email: desconhecidos sao sempre ignorados (W02/W03)
-        const variants = phoneVariants(fromRaw);
-        const { data: allowed } = await db
-          .from('whatsapp_allowed_numbers')
-          .select('*')
-          .eq('device_id', device.id)
-          .eq('owner_email', ownerEmail)
-          .in('phone_e164', variants)
-          .eq('is_active', true)
-          .maybeSingle();
-
-        if (!allowed) {
-          await db.from('whatsapp_messages').insert({
-            device_id: device.id,
-            owner_email: ownerEmail,
-            wa_message_id: waMsgId,
-            from_phone: fromRaw,
-            body: textBody.slice(0, 400),
-            status: 'ignored_unauthorized',
-          });
-          continue;
+        // ---- Audio recebido: baixar, salvar na biblioteca e transcrever ----
+        let audioFileId = '';
+        let transcript = '';
+        let audioErr = '';
+        if (isAudio) {
+          if (!accessToken) {
+            audioErr = 'Access Token da Meta nao configurado';
+          } else {
+            const dl = await downloadWhatsAppMedia(mediaId, accessToken, graphVer);
+            if (!dl.ok || !dl.bytes?.length) {
+              audioErr = dl.error || 'falha ao baixar audio';
+            } else {
+              const mime = normalizeAudioMime(dl.mimeType || audioMime);
+              const tsSec = Number(m?.timestamp || 0) || undefined;
+              const tr = await transcribeAudio(dl.bytes, mime, geminiKey);
+              if (tr.ok && tr.text) {
+                transcript = tr.text;
+              } else {
+                audioErr = tr.error || 'falha ao transcrever audio';
+              }
+              // Salva todos os audios recebidos na biblioteca (mesmo de grupos/contatos nao autorizados)
+              audioFileId = await saveAudioToLibrary(ownerDrv, {
+                chatType,
+                chatId,
+                groupId: chat.groupId,
+                senderPhone: chat.senderPhone,
+                senderName,
+                waMsgId,
+                bytes: dl.bytes,
+                mimeType: mime,
+                transcript,
+                tsSec,
+              });
+            }
+          }
         }
 
-        if (msgType !== 'text' || !textBody) {
+        const effectiveText = isAudio ? (transcript || textBody) : textBody;
+        const bodyForLog = isAudio ? (transcript || textBody || '[audio]') : textBody;
+
+        // ---- Autorizacao / grupo ----
+        let allowed: any = null;
+        if (!isGroup) {
+          const { data: allowedRow } = await db
+            .from('whatsapp_allowed_numbers')
+            .select('*')
+            .eq('device_id', device.id)
+            .eq('owner_email', ownerEmail)
+            .in('phone_e164', variants)
+            .eq('is_active', true)
+            .maybeSingle();
+          allowed = allowedRow || null;
+          if (!allowed) {
+            await db.from('whatsapp_messages').insert({
+              ...baseRow,
+              body: bodyForLog.slice(0, 400),
+              audio_file_id: audioFileId,
+              audio_transcript: transcript.slice(0, 4000),
+              status: 'ignored_unauthorized',
+              error: audioErr.slice(0, 300),
+            });
+            continue;
+          }
+        } else {
+          if (!groupEnabled) {
+            await db.from('whatsapp_messages').insert({
+              ...baseRow,
+              body: bodyForLog.slice(0, 1000),
+              audio_file_id: audioFileId,
+              audio_transcript: transcript.slice(0, 4000),
+              status: 'ignored_group_disabled',
+              error: audioErr.slice(0, 300),
+            });
+            continue;
+          }
+        }
+
+        if (!isAudio && msgType !== 'text') {
           await db.from('whatsapp_messages').insert({
-            device_id: device.id,
-            owner_email: ownerEmail,
-            wa_message_id: waMsgId,
-            from_phone: fromRaw,
+            ...baseRow,
             body: `[${msgType || 'midia'}]`,
             status: 'ignored_non_text',
           });
           continue;
         }
 
-        const trig = matchTrigger(textBody, requireTrigger, triggers);
-        const wantClose = isCloseSessionCommand(textBody) || (trig.matched && isCloseSessionCommand(trig.cleanText));
+        // ---- Gatilho / mencao @ ----
+        let userPrompt = '';
+        let wantClose = false;
+        if (isGroup) {
+          const mention = matchGroupMention(effectiveText, cfg, m, botPhoneDigits);
+          if (!mention.mentioned) {
+            await db.from('whatsapp_messages').insert({
+              ...baseRow,
+              body: bodyForLog.slice(0, 1000),
+              audio_file_id: audioFileId,
+              audio_transcript: transcript.slice(0, 4000),
+              status: 'ignored_no_mention',
+              error: audioErr.slice(0, 300),
+            });
+            continue;
+          }
+          userPrompt = mention.cleanText || 'Ol\u00e1! Como voc\u00ea pode me ajudar?';
+          wantClose = isCloseSessionCommand(mention.cleanText);
+        } else {
+          const trig = matchTrigger(effectiveText, requireTrigger, triggers);
+          wantClose = isCloseSessionCommand(effectiveText) || (trig.matched && isCloseSessionCommand(trig.cleanText));
+          if (!trig.matched) {
+            await db.from('whatsapp_messages').insert({
+              ...baseRow,
+              body: bodyForLog.slice(0, 1000),
+              audio_file_id: audioFileId,
+              audio_transcript: transcript.slice(0, 4000),
+              status: 'ignored_no_trigger',
+              error: audioErr.slice(0, 300),
+            });
+            continue;
+          }
+          userPrompt = trig.cleanText || 'Ol\u00e1! Como voc\u00ea pode me ajudar?';
+        }
 
-        // Fechamento de sessao pelo usuario via WhatsApp (ex.: "fechar", "sair", "fim").
+        // Audio que nao pode ser ouvido: avisa o usuario e registra o erro.
+        if (isAudio && !effectiveText) {
+          const errText = 'Desculpe, n\u00e3o consegui ouvir o seu \u00e1udio agora. Pode enviar novamente ou escrever a mensagem?';
+          let errSent = false;
+          let errSendMsg = audioErr || 'nao foi possivel transcrever o audio';
+          if (accessToken) {
+            const r = await sendWhatsAppText(phoneNumberId, accessToken, target, errText, graphVer, recipientType);
+            errSent = r.ok;
+            if (!r.ok) errSendMsg = r.error || errSendMsg;
+          }
+          await db.from('whatsapp_messages').insert({
+            ...baseRow,
+            body: '[audio]',
+            reply: errText,
+            audio_file_id: audioFileId,
+            model: 'system',
+            reply_mode: 'text',
+            status: 'error',
+            error: errSendMsg.slice(0, 300),
+          });
+          processed++;
+          continue;
+        }
+
+        // ---- Fechamento de sessao pelo WhatsApp (ex.: "fechar", "sair", "fim") ----
         if (wantClose) {
-          const activeSess = await findActiveWhatsappSession(device.id, ownerEmail, variants);
+          const activeSess = await findActiveWhatsappSession(device.id, ownerEmail, chatId, chatType, variants);
           const nowIso = new Date().toISOString();
           if (activeSess) {
             await db
@@ -475,28 +831,29 @@ Deno.serve(async (req) => {
           let closeSentOk = false;
           let closeSendErr = '';
           if (accessToken) {
-            const sendRes = await sendWhatsAppText(phoneNumberId, accessToken, fromRaw, confirmText, graphVer);
+            const sendRes = await sendWhatsAppText(phoneNumberId, accessToken, target, confirmText, graphVer, recipientType);
             closeSentOk = sendRes.ok;
             closeSendErr = sendRes.ok ? '' : String(sendRes.error || 'falha ao enviar').slice(0, 300);
           } else {
             closeSendErr = 'Access Token da Meta nao configurado';
           }
           const driveSessId = activeSess && closeSentOk
-            ? await syncWhatsappSessionToDrive(ownerDrv, allowed, fromRaw, activeSess, textBody, confirmText, 'system', {
-              closedBy: 'user',
-              closedAt: nowIso,
+            ? await syncWhatsappSessionToDrive(ownerDrv, allowed, chat, activeSess, bodyForLog, confirmText, 'system', {
+              closeInfo: { closedBy: 'user', closedAt: nowIso },
+              replyMode: 'text',
+              audioFileId,
             })
             : '';
           await db.from('whatsapp_messages').insert({
-            device_id: device.id,
-            owner_email: ownerEmail,
-            wa_message_id: waMsgId,
-            from_phone: fromRaw,
-            body: textBody.slice(0, 1000),
+            ...baseRow,
+            body: bodyForLog.slice(0, 1000),
             reply: confirmText,
             model: 'system',
             drive_session_id: driveSessId,
             session_id: activeSess?.id || null,
+            reply_mode: 'text',
+            audio_file_id: audioFileId,
+            audio_transcript: transcript.slice(0, 4000),
             status: closeSentOk ? 'session_closed' : 'error',
             error: closeSentOk ? '' : closeSendErr,
           });
@@ -504,29 +861,15 @@ Deno.serve(async (req) => {
           continue;
         }
 
-        if (!trig.matched) {
-          await db.from('whatsapp_messages').insert({
-            device_id: device.id,
-            owner_email: ownerEmail,
-            wa_message_id: waMsgId,
-            from_phone: fromRaw,
-            body: textBody.slice(0, 1000),
-            status: 'ignored_no_trigger',
-          });
-          continue;
-        }
-
-        const userPrompt = trig.cleanText || 'Ol\u00e1! Como voc\u00ea pode me ajudar?';
-
-        // Sessao de conversa por telefone: aberta automaticamente na primeira mensagem.
-        const session = await getOrCreateActiveWhatsappSession(device.id, ownerEmail, fromRaw, variants);
+        // ---- Sessao de conversa por telefone/grupo (aberta automaticamente) ----
+        const session = await getOrCreateActiveWhatsappSession(device.id, ownerEmail, chat, variants);
 
         // Historico recente das ultimas 6 trocas respondidas desta sessao
         let prevRows: any[] = [];
         if (session?.id) {
           const { data } = await db
             .from('whatsapp_messages')
-            .select('body, reply')
+            .select('body, reply, sender_name, chat_type, from_phone')
             .eq('device_id', device.id)
             .eq('owner_email', ownerEmail)
             .eq('session_id', session.id)
@@ -536,66 +879,139 @@ Deno.serve(async (req) => {
           prevRows = data || [];
         }
 
-        const sysBase =
+        let sysBase =
           'Voc\u00ea \u00e9 o assistente da Intelig\u00eancia CanalQb respondendo pelo WhatsApp. ' +
-          'Responda sempre em portugu\u00eas do Brasil (pt-BR), de forma clara, objetiva e bem formatada para leitura no celular (evite HTML). ' +
-          (cfg.system_prompt ? `Instru\u00e7\u00f5es adicionais: ${cfg.system_prompt}` : '');
+          'Responda sempre em portugu\u00eas do Brasil (pt-BR), de forma clara, objetiva e bem formatada para leitura no celular (evite HTML). ';
+        if (isGroup) {
+          sysBase +=
+            `Voc\u00ea est\u00e1 respondendo no grupo do WhatsApp "${chatName}". ` +
+            `A mensagem atual foi enviada por ${senderName || chat.senderPhone}. ` +
+            'Responda para o grupo de forma objetiva; se for uma pergunta individual, dirija-se a quem perguntou. ';
+        }
+        if (isAudio) {
+          sysBase += 'O usu\u00e1rio enviou uma mensagem de \u00e1udio; a transcri\u00e7\u00e3o fiel est\u00e1 abaixo. ';
+        }
+        if (replyModeCfg === 'text') {
+          sysBase += 'Responda sempre em texto. ';
+        } else if (replyModeCfg === 'audio') {
+          sysBase +=
+            'Responda em formato curto, natural e falado (sem markdown, listas longas, links ou emojis), ' +
+            'pois a resposta ser\u00e1 convertida em \u00e1udio. ';
+        } else {
+          sysBase +=
+            'Decida o formato da resposta: use [AUDIO] quando o usu\u00e1rio enviou \u00e1udio ou pediu resposta em \u00e1udio, ' +
+            'ou quando uma resposta falada for mais natural; use [TEXTO] quando o usu\u00e1rio pediu texto ou a resposta for longa/t\u00e9cnica. ' +
+            'Comece SEMPRE a resposta com [AUDIO] ou [TEXTO] seguido de um espa\u00e7o. Nunca mencione o marcador. ';
+        }
+        if (cfg.system_prompt) sysBase += `Instru\u00e7\u00f5es adicionais: ${cfg.system_prompt}`;
 
         const aiMessages: { role: string; content: string }[] = [{ role: 'system', content: sysBase }];
         for (const r of prevRows.slice().reverse()) {
-          if (r.body) aiMessages.push({ role: 'user', content: String(r.body).slice(0, 1500) });
+          if (r.body) {
+            const prefix = r.chat_type === 'group' && r.sender_name ? `[${r.sender_name}]: ` : '';
+            aiMessages.push({ role: 'user', content: (prefix + String(r.body)).slice(0, 1500) });
+          }
           if (r.reply) aiMessages.push({ role: 'assistant', content: String(r.reply).slice(0, 2000) });
         }
-        aiMessages.push({ role: 'user', content: userPrompt });
+        const currentUserContent = isGroup
+          ? `[${senderName || chat.senderPhone}]: ${userPrompt}`
+          : userPrompt;
+        aiMessages.push({ role: 'user', content: currentUserContent });
 
         const ai = await generateAiReply(device, aiMessages, String(cfg.reply_model || device.default_model || ''));
         if (!ai.ok || !ai.content) {
           await db.from('whatsapp_messages').insert({
-            device_id: device.id,
-            owner_email: ownerEmail,
-            wa_message_id: waMsgId,
-            from_phone: fromRaw,
-            body: userPrompt.slice(0, 2000),
+            ...baseRow,
+            body: bodyForLog.slice(0, 2000),
             session_id: session?.id || null,
+            audio_file_id: audioFileId,
+            audio_transcript: transcript.slice(0, 4000),
             status: 'error',
             error: `IA: ${ai.error || 'sem resposta'}`.slice(0, 300),
           });
           continue;
         }
 
+        const parsed = parseAiReplyTags(ai.content);
+        const replyText = parsed.text || ai.content.trim();
+        let desiredMode: 'text' | 'audio' = 'text';
+        if (replyModeCfg === 'audio') {
+          desiredMode = 'audio';
+        } else if (replyModeCfg === 'text') {
+          desiredMode = 'text';
+        } else if (parsed.mode) {
+          desiredMode = parsed.mode;
+        } else if (/(responda|responde|manda|envie|me manda|quero).{0,25}([áa]udio|voz)/i.test(userPrompt)) {
+          desiredMode = 'audio';
+        } else if (/(por|em)\s+texto/i.test(userPrompt)) {
+          desiredMode = 'text';
+        } else if (isAudio) {
+          desiredMode = 'audio';
+        }
+        if (desiredMode === 'audio' && replyText.length > 1500) desiredMode = 'text';
+
         if (!accessToken) {
           await db.from('whatsapp_messages').insert({
-            device_id: device.id,
-            owner_email: ownerEmail,
-            wa_message_id: waMsgId,
-            from_phone: fromRaw,
-            body: userPrompt.slice(0, 2000),
-            reply: ai.content.slice(0, 4000),
+            ...baseRow,
+            body: bodyForLog.slice(0, 2000),
+            reply: replyText.slice(0, 4000),
             model: ai.model,
             session_id: session?.id || null,
+            reply_mode: 'text',
+            audio_file_id: audioFileId,
+            audio_transcript: transcript.slice(0, 4000),
             status: 'error',
             error: 'Access Token da Meta nao configurado',
           });
           continue;
         }
 
-        const sendRes = await sendWhatsAppText(phoneNumberId, accessToken, fromRaw, ai.content, graphVer);
+        let sendRes: { ok: boolean; status: number; messageId?: string; error?: string } = { ok: false, status: 0 };
+        let sentMode: 'text' | 'audio' = 'text';
+        let audioFallbackErr = '';
+
+        if (desiredMode === 'audio') {
+          const tts = await synthesizeSpeechMp3(replyText, replyVoice, geminiKey);
+          if (tts.ok && tts.bytes?.length) {
+            const ares = await sendWhatsAppAudio(phoneNumberId, accessToken, target, tts.bytes, graphVer, recipientType);
+            if (ares.ok) {
+              sendRes = ares;
+              sentMode = 'audio';
+            } else {
+              audioFallbackErr = ares.error || 'falha ao enviar audio';
+            }
+          } else {
+            audioFallbackErr = tts.error || 'falha ao sintetizar audio';
+          }
+          if (sentMode !== 'audio') {
+            // Fallback: envia em texto para o usuario nao ficar sem resposta
+            sendRes = await sendWhatsAppText(phoneNumberId, accessToken, target, replyText, graphVer, recipientType);
+            sentMode = 'text';
+          }
+        } else {
+          sendRes = await sendWhatsAppText(phoneNumberId, accessToken, target, replyText, graphVer, recipientType);
+          sentMode = 'text';
+        }
+
         const driveSessId = sendRes.ok
-          ? await syncWhatsappSessionToDrive(ownerDrv, allowed, fromRaw, session, userPrompt, ai.content, ai.model)
+          ? await syncWhatsappSessionToDrive(ownerDrv, allowed, chat, session, userPrompt, replyText, ai.model, {
+            replyMode: sentMode,
+            audioFileId,
+          })
           : '';
 
         await db.from('whatsapp_messages').insert({
-          device_id: device.id,
-          owner_email: ownerEmail,
-          wa_message_id: waMsgId,
-          from_phone: fromRaw,
-          body: userPrompt.slice(0, 2000),
-          reply: ai.content.slice(0, 4000),
+          ...baseRow,
+          body: bodyForLog.slice(0, 2000),
+          reply: replyText.slice(0, 4000),
           model: ai.model,
           drive_session_id: driveSessId,
           session_id: session?.id || null,
+          reply_mode: sentMode,
+          audio_file_id: audioFileId,
+          audio_transcript: transcript.slice(0, 4000),
           status: sendRes.ok ? 'replied' : 'error',
-          error: sendRes.ok ? '' : String(sendRes.error || 'falha ao enviar').slice(0, 300),
+          error: sendRes.ok ? '' : String(sendRes.error || audioFallbackErr || 'falha ao enviar').slice(0, 300),
         });
 
         if (session?.id) {
@@ -608,13 +1024,15 @@ Deno.serve(async (req) => {
             .eq('id', session.id);
         }
 
-        await db
-          .from('whatsapp_allowed_numbers')
-          .update({
-            last_message_at: new Date().toISOString(),
-            message_count: Number(allowed.message_count || 0) + 1,
-          })
-          .eq('id', allowed.id);
+        if (allowed?.id) {
+          await db
+            .from('whatsapp_allowed_numbers')
+            .update({
+              last_message_at: new Date().toISOString(),
+              message_count: Number(allowed.message_count || 0) + 1,
+            })
+            .eq('id', allowed.id);
+        }
 
         processed++;
       }

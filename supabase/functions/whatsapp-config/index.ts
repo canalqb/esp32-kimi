@@ -15,7 +15,10 @@ import {
 import {
   checkWhatsAppPhoneMeta,
   cleanGraphVersion,
+  cleanGroupMention,
+  cleanReplyMode,
   cleanTriggers,
+  cleanVoice,
   decryptWhatsappSecret,
   encryptWhatsappSecret,
   maskSecret,
@@ -49,6 +52,10 @@ function sanitizeConfig(row: any, ownerEmail: string) {
       reply_model: '',
       system_prompt: '',
       graph_version: 'v21.0',
+      reply_mode: 'auto',
+      reply_voice: 'Aoede',
+      group_enabled: true,
+      group_mention: 'canalqb_esp32',
       webhook_url: webhookUrl(),
       drive_path: `CanalQb_AI/config/${DRIVE_CONFIG_FILENAME}`,
       drive_file_id: '',
@@ -71,6 +78,10 @@ function sanitizeConfig(row: any, ownerEmail: string) {
     reply_model: row.reply_model || '',
     system_prompt: row.system_prompt || '',
     graph_version: cleanGraphVersion(row.graph_version),
+    reply_mode: cleanReplyMode(row.reply_mode),
+    reply_voice: cleanVoice(row.reply_voice),
+    group_enabled: row.group_enabled !== false,
+    group_mention: cleanGroupMention(row.group_mention),
     webhook_url: webhookUrl(),
     drive_path: `CanalQb_AI/config/${DRIVE_CONFIG_FILENAME}`,
     drive_file_id: row.drive_file_id || '',
@@ -117,6 +128,10 @@ async function persistUserWhatsappToDrive(
       reply_model: cfgRow.reply_model || '',
       system_prompt: cfgRow.system_prompt || '',
       graph_version: cleanGraphVersion(cfgRow.graph_version),
+      reply_mode: cleanReplyMode(cfgRow.reply_mode),
+      reply_voice: cleanVoice(cfgRow.reply_voice),
+      group_enabled: cfgRow.group_enabled !== false,
+      group_mention: cleanGroupMention(cfgRow.group_mention),
       allowed_numbers: (allowedRows || []).map((n: any) => ({
         phone_e164: n.phone_e164,
         label: n.label || '',
@@ -181,6 +196,10 @@ async function restoreFromDriveIfMissing(deviceId: string, ownerEmail: string, c
     reply_model: String(saved.reply_model || '').trim().slice(0, 120),
     system_prompt: String(saved.system_prompt || '').trim().slice(0, 2000),
     graph_version: cleanGraphVersion(saved.graph_version),
+    reply_mode: cleanReplyMode(saved.reply_mode),
+    reply_voice: cleanVoice(saved.reply_voice),
+    group_enabled: saved.group_enabled !== false,
+    group_mention: cleanGroupMention(saved.group_mention),
   };
   await db.from('whatsapp_config').upsert(row, { onConflict: 'device_id,owner_email' });
 
@@ -215,14 +234,14 @@ async function loadState(deviceId: string, ownerEmail: string) {
       .order('created_at', { ascending: true }),
     db
       .from('whatsapp_messages')
-      .select('id, from_phone, body, reply, status, model, error, session_id, created_at')
+      .select('id, from_phone, body, reply, status, model, error, session_id, chat_type, group_id, chat_id, sender_name, reply_mode, audio_file_id, audio_transcript, created_at')
       .eq('device_id', deviceId)
       .eq('owner_email', ownerEmail)
       .order('created_at', { ascending: false })
       .limit(20),
     db
       .from('whatsapp_sessions')
-      .select('id, phone_e164, status, title, message_count, started_at, last_message_at, closed_at, closed_by, created_at')
+      .select('id, phone_e164, chat_type, chat_name, status, title, message_count, started_at, last_message_at, closed_at, closed_by, created_at')
       .eq('device_id', deviceId)
       .eq('owner_email', ownerEmail)
       .order('created_at', { ascending: false })
@@ -242,6 +261,13 @@ async function loadState(deviceId: string, ownerEmail: string) {
       model: m.model || '',
       error: m.error || '',
       session_id: m.session_id || null,
+      chat_type: m.chat_type || 'direct',
+      group_id: m.group_id || '',
+      chat_id: m.chat_id || '',
+      sender_name: m.sender_name || '',
+      reply_mode: m.reply_mode || 'text',
+      audio_file_id: m.audio_file_id || '',
+      audio_transcript: String(m.audio_transcript || '').slice(0, 180),
       created_at: m.created_at,
     })),
   };
@@ -341,6 +367,10 @@ Deno.serve(async (req) => {
       const replyModel = String(body.reply_model ?? existing?.reply_model ?? '').trim().slice(0, 120);
       const systemPrompt = String(body.system_prompt ?? existing?.system_prompt ?? '').trim().slice(0, 2000);
       const graphVersion = cleanGraphVersion(body.graph_version ?? existing?.graph_version ?? 'v21.0');
+      const replyMode = cleanReplyMode(body.reply_mode ?? existing?.reply_mode);
+      const replyVoice = cleanVoice(body.reply_voice ?? existing?.reply_voice);
+      const groupEnabled = body.group_enabled !== undefined ? !!body.group_enabled : (existing ? existing.group_enabled !== false : true);
+      const groupMention = cleanGroupMention(body.group_mention ?? existing?.group_mention);
 
       let verifyToken = String(existing?.verify_token || '').trim();
       if (!verifyToken || body.rotate_verify_token === true) {
@@ -387,6 +417,10 @@ Deno.serve(async (req) => {
         reply_model: replyModel,
         system_prompt: systemPrompt,
         graph_version: graphVersion,
+        reply_mode: replyMode,
+        reply_voice: replyVoice,
+        group_enabled: groupEnabled,
+        group_mention: groupMention,
       };
 
       const { error } = await db.from('whatsapp_config').upsert(row, { onConflict: 'device_id,owner_email' });
@@ -444,6 +478,10 @@ Deno.serve(async (req) => {
         reply_model: '',
         system_prompt: '',
         graph_version: 'v21.0',
+        reply_mode: 'auto',
+        reply_voice: 'Aoede',
+        group_enabled: true,
+        group_mention: 'canalqb_esp32',
       };
       await db.from('whatsapp_config').upsert(emptyRow, { onConflict: 'device_id,owner_email' });
       const stAfter = await loadState(deviceId, ownerEmail);

@@ -205,12 +205,150 @@ export function cleanGraphVersion(raw: unknown): string {
   return /^v\d{2}\.\d+$/.test(v) ? v : 'v21.0';
 }
 
+export function cleanReplyMode(raw: unknown): 'auto' | 'text' | 'audio' {
+  const v = String(raw || '').trim().toLowerCase();
+  if (v === 'text' || v === 'texto') return 'text';
+  if (v === 'audio' || v === 'voz') return 'audio';
+  return 'auto';
+}
+
+const ALLOWED_VOICES = new Set(['Aoede', 'Kore', 'Leda', 'Zephyr', 'Puck', 'Charon', 'Orus', 'Fenrir']);
+
+export function cleanVoice(raw: unknown): string {
+  const v = String(raw || '').trim();
+  return ALLOWED_VOICES.has(v) ? v : 'Aoede';
+}
+
+/** Nome de chamada no grupo (sem @). Ex.: canalqb_esp32 */
+export function cleanGroupMention(raw: unknown): string {
+  const v = String(raw || '')
+    .trim()
+    .replace(/^@+/, '')
+    .replace(/[^a-zA-Z0-9_.-]/g, '')
+    .slice(0, 48);
+  return v || 'canalqb_esp32';
+}
+
+/** Extrai o ID do grupo (ex.: 120363...@g.us) de payloads da Cloud API. */
+export function extractGroupId(m: any): string {
+  const candidates = [
+    m?.context?.group_id,
+    m?.group_id,
+    m?.chat_id,
+    m?.from,
+  ];
+  for (const c of candidates) {
+    const s = String(c || '').trim();
+    if (s.endsWith('@g.us')) return s;
+  }
+  const ctx = String(m?.context?.group_id || m?.group_id || '').trim();
+  return ctx;
+}
+
+/** Extrai o identificador do remetente (telefone ou BSUID) dentro de grupo ou conversa direta. */
+export function extractSenderId(m: any, isGroup: boolean): string {
+  if (!isGroup) return String(m?.from || '').trim();
+  const from = String(m?.from || '').trim();
+  const candidates = [m?.participant, m?.author, m?.from_user_id, m?.sender, from.endsWith('@g.us') ? '' : from];
+  for (const c of candidates) {
+    const s = String(c || '').trim();
+    if (s) return s;
+  }
+  return '';
+}
+
+function foldText(s: string): string {
+  return String(s || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+function escapeRegExp(s: string): string {
+  return String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Detecta se uma mensagem de grupo chamou o bot via @:
+ * - texto contendo @<group_mention> (ex.: @canalqb_esp32)
+ * - texto contendo @<numero do bot> (ex.: @5511960933790)
+ * - context.mentions contendo o numero do bot
+ * - resposta direta a uma mensagem do bot (context.from == numero do bot)
+ */
+export function matchGroupMention(
+  text: string,
+  cfg: any,
+  m: any,
+  botPhoneDigits: string,
+): { mentioned: boolean; cleanText: string } {
+  const raw = String(text || '').trim();
+  const handle = cleanGroupMention(cfg?.group_mention);
+  const folded = foldText(raw);
+  let mentioned = false;
+  let clean = raw;
+
+  const handleTokens = [`@${handle}`];
+  const botDigits = String(botPhoneDigits || '').replace(/\D+/g, '');
+  if (botDigits) {
+    handleTokens.push(`@${botDigits}`);
+    if (botDigits.startsWith('55') && botDigits.length >= 12) {
+      handleTokens.push(`@${botDigits.slice(2)}`);
+    }
+  }
+
+  for (const tok of handleTokens) {
+    const fTok = foldText(tok);
+    if (!fTok) continue;
+    if (folded.includes(fTok)) {
+      mentioned = true;
+      const re = new RegExp(escapeRegExp(tok), 'gi');
+      clean = clean.replace(re, ' ');
+    }
+  }
+
+  // Metadados de mencao da Cloud API (wa_ids mencionados)
+  const mentions: any[] = [
+    ...(Array.isArray(m?.context?.mentions) ? m.context.mentions : []),
+    ...(Array.isArray(m?.mentions) ? m.mentions : []),
+  ];
+  for (const item of mentions) {
+    const id = typeof item === 'object' && item ? (item.id || item.wa_id || item.phone || '') : item;
+    const d = String(id || '').replace(/\D+/g, '');
+    if (!d) continue;
+    if (botDigits && (d === botDigits || phoneVariants(d).some((v) => v === botDigits))) {
+      mentioned = true;
+    }
+  }
+
+  // Resposta citando uma mensagem do proprio bot
+  const ctxFrom = String(m?.context?.from || '').replace(/\D+/g, '');
+  if (botDigits && ctxFrom && phoneVariants(ctxFrom).some((v) => v === botDigits)) {
+    mentioned = true;
+  }
+
+  clean = clean.replace(/\s+/g, ' ').trim();
+  return { mentioned, cleanText: clean };
+}
+
+/** Interpreta o marcador [AUDIO]/[TEXTO] no inicio da resposta da IA. */
+export function parseAiReplyTags(raw: string): { mode: 'audio' | 'text' | ''; text: string } {
+  const s = String(raw || '').trim();
+  const m = s.match(/^\[(AUDIO|TEXTO|TEXT)\]\s*/i);
+  if (!m) return { mode: '', text: s };
+  const tag = m[1].toUpperCase();
+  return {
+    mode: tag === 'AUDIO' ? 'audio' : 'text',
+    text: s.slice(m[0].length).trim(),
+  };
+}
+
 export async function sendWhatsAppText(
   phoneNumberId: string,
   accessToken: string,
   toPhone: string,
   text: string,
   graphVersion = 'v21.0',
+  recipientType: 'individual' | 'group' = 'individual',
 ): Promise<{ ok: boolean; status: number; messageId?: string; error?: string }> {
   const ver = cleanGraphVersion(graphVersion);
   const chunks = splitWhatsAppReply(text);
@@ -226,7 +364,7 @@ export async function sendWhatsAppText(
       },
       body: JSON.stringify({
         messaging_product: 'whatsapp',
-        recipient_type: 'individual',
+        recipient_type: recipientType,
         to: toPhone,
         type: 'text',
         text: { preview_url: false, body: chunk },
@@ -240,6 +378,90 @@ export async function sendWhatsAppText(
     lastId = String(j?.messages?.[0]?.id || lastId);
   }
   return { ok: true, status: 200, messageId: lastId };
+}
+
+/** Envia uma mensagem de audio (MP3) via upload de midia na Cloud API. */
+export async function sendWhatsAppAudio(
+  phoneNumberId: string,
+  accessToken: string,
+  to: string,
+  mp3Bytes: Uint8Array,
+  graphVersion = 'v21.0',
+  recipientType: 'individual' | 'group' = 'individual',
+): Promise<{ ok: boolean; status: number; messageId?: string; error?: string }> {
+  if (!mp3Bytes || !mp3Bytes.length) return { ok: false, status: 400, error: 'audio vazio' };
+  const ver = cleanGraphVersion(graphVersion);
+  try {
+    const form = new FormData();
+    form.append('messaging_product', 'whatsapp');
+    form.append('type', 'audio/mpeg');
+    form.append('file', new Blob([mp3Bytes], { type: 'audio/mpeg' }), 'resposta.mp3');
+    const up = await fetch(`https://graph.facebook.com/${ver}/${encodeURIComponent(phoneNumberId)}/media`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: form,
+    });
+    const upJson = await up.json().catch(() => ({}));
+    if (!up.ok || !upJson?.id) {
+      const msg = upJson?.error?.message || `Meta media upload HTTP ${up.status}`;
+      return { ok: false, status: up.status, error: String(msg).slice(0, 300) };
+    }
+    const r = await fetch(`https://graph.facebook.com/${ver}/${encodeURIComponent(phoneNumberId)}/messages`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        recipient_type: recipientType,
+        to,
+        type: 'audio',
+        audio: { id: upJson.id },
+      }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const msg = j?.error?.message || `Meta Graph API HTTP ${r.status}`;
+      return { ok: false, status: r.status, error: String(msg).slice(0, 300) };
+    }
+    return { ok: true, status: 200, messageId: String(j?.messages?.[0]?.id || '') };
+  } catch (e) {
+    return { ok: false, status: 502, error: (e instanceof Error ? e.message : String(e)).slice(0, 300) };
+  }
+}
+
+/** Baixa uma midia recebida do WhatsApp Cloud API (audio/documento de audio). */
+export async function downloadWhatsAppMedia(
+  mediaId: string,
+  accessToken: string,
+  graphVersion = 'v21.0',
+): Promise<{ ok: boolean; bytes?: Uint8Array; mimeType?: string; error?: string }> {
+  const ver = cleanGraphVersion(graphVersion);
+  try {
+    const metaRes = await fetch(`https://graph.facebook.com/${ver}/${encodeURIComponent(mediaId)}`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    const meta = await metaRes.json().catch(() => ({}));
+    if (!metaRes.ok || !meta?.url) {
+      const msg = meta?.error?.message || `Meta media info HTTP ${metaRes.status}`;
+      return { ok: false, error: String(msg).slice(0, 300) };
+    }
+    const fileRes = await fetch(String(meta.url), {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!fileRes.ok) {
+      return { ok: false, error: `Meta media download HTTP ${fileRes.status}` };
+    }
+    const buf = new Uint8Array(await fileRes.arrayBuffer());
+    const mime = String(meta.mime_type || fileRes.headers.get('content-type') || 'application/octet-stream')
+      .split(';')[0]
+      .trim()
+      .toLowerCase();
+    return { ok: true, bytes: buf, mimeType: mime };
+  } catch (e) {
+    return { ok: false, error: (e instanceof Error ? e.message : String(e)).slice(0, 300) };
+  }
 }
 
 export async function checkWhatsAppPhoneMeta(

@@ -268,6 +268,47 @@ export async function upsertDriveJsonFile(
   return upsertDriveTextFile(access, parentFolderId, filename, JSON.stringify(data, null, 2), 'application/json');
 }
 
+/** Envia um arquivo binario (ex.: audio do WhatsApp) para uma pasta do Google Drive. */
+export async function uploadDriveBinaryFile(
+  access: string,
+  parentFolderId: string,
+  filename: string,
+  bytes: Uint8Array,
+  mimeType = 'application/octet-stream',
+): Promise<{ ok: boolean; id?: string; name?: string; error?: string }> {
+  try {
+    const boundary = 'canalqb_bin_4d8e1c';
+    const meta = JSON.stringify({ name: filename, parents: [parentFolderId], mimeType });
+    const enc = new TextEncoder();
+    const head = enc.encode(
+      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n` +
+      `--${boundary}\r\nContent-Type: ${mimeType}\r\n\r\n`,
+    );
+    const tail = enc.encode(`\r\n--${boundary}--`);
+    const full = new Uint8Array(head.length + bytes.length + tail.length);
+    full.set(head, 0);
+    full.set(bytes, head.length);
+    full.set(tail, head.length + bytes.length);
+
+    const r = await fetch(
+      'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,size,webViewLink',
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${access}`,
+          'Content-Type': `multipart/related; boundary=${boundary}`,
+        },
+        body: full,
+      },
+    );
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return { ok: false, error: `Drive POST HTTP ${r.status}` };
+    return { ok: true, id: String(j.id || ''), name: String(j.name || filename) };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
 export const readDriveJson = readDriveJsonFile;
 export async function writeDriveJson(access: string, parentFolderId: string, filename: string, data: unknown) {
   const r = await upsertDriveJsonFile(access, parentFolderId, filename, data);

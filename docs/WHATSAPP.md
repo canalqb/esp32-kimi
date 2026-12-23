@@ -27,6 +27,32 @@ Cada número autorizado tem **sessões de conversa** (`esp32.whatsapp_sessions`)
 
 > Migração: `python ferramentas/sb_admin.py --file supabase/migrations/0012_whatsapp_sessions.sql`
 
+## Vários números autorizados
+
+Em **Configurações → WhatsApp → Seus números autorizados** você pode incluir **quantos números quiser** (DDI + DDD + número, ex.: `5511999999999`, com apelido opcional). Todos os números ativos na allowlist conversam individualmente com o bot; números fora da lista continuam ignorados no privado.
+
+## Grupos do WhatsApp
+
+- **Chamada no grupo:** o bot só responde em grupos quando é mencionado com `@canalqb_esp32` (nome configurável em **Nome de chamada no grupo (@)**), com o número do bot (`@5511960933790`), quando é mencionado em `context.mentions` ou quando alguém responde diretamente a uma mensagem dele.
+- **Quem pode chamar:** dentro do grupo, **qualquer participante** que mencionar o bot recebe resposta (não exige estar na allowlist). No privado, a allowlist continua obrigatória — um contato não autorizado nunca recebe resposta individual.
+- **Sessão por grupo:** cada grupo tem sua própria sessão (`chat_type = 'group'`, `phone_e164 = <group_id>`) e histórico isolado; o Drive guarda `CanalQb_AI/sessoes/whatsapp-grupo-<id>.json`.
+- **Fechar sessão no grupo:** mencionar o bot com `fechar`/`encerrar`/`sair`/`fim` encerra a sessão daquele grupo.
+- **Configuração:** `group_enabled` (liga/desliga respostas em grupos) e `group_mention` (nome sem `@`, padrão `canalqb_esp32`).
+- **Limitação da Meta:** a WhatsApp Cloud API só permite grupos oficiais criados pela **Groups API** (conta Official Business Account, até 8 participantes, entrada por link de convite). Não é possível adicionar um número Cloud API a um grupo comum já existente no aplicativo; o webhook já trata payloads de grupo (`context.group_id`, `participant`) e envia respostas com `recipient_type: "group"` quando a conta tiver esse recurso habilitado.
+
+## Áudios recebidos e respostas em voz
+
+- **Recebimento:** mensagens `audio` (notas de voz/arquivos de áudio) e `document` com MIME `audio/*` são baixadas da Meta, salvas no Google Drive e transcritas com o **Gemini** (`GEMINI_API_KEY` já configurada no projeto).
+- **Biblioteca:** todos os áudios recebidos são salvos em:
+  - `CanalQb_AI/biblioteca/whatsapp/contato-<telefone>/` (conversa direta)
+  - `CanalQb_AI/biblioteca/whatsapp/grupo-<id-do-grupo>/` (grupo)
+  - Cada áudio recebe um `.txt` ao lado com data, remetente, chat e a transcrição.
+- **Resposta em áudio ou texto:** a configuração `reply_mode` define `auto` (padrão — a IA decide e marca a resposta com `[AUDIO]` ou `[TEXTO]`, preferindo áudio quando o usuário enviou áudio ou pediu voz), `text` (sempre texto) ou `audio` (sempre voz). A voz é escolhida em `reply_voice` (`Aoede`, `Kore`, `Leda`, `Zephyr`, `Puck`, `Charon`, `Orus`, `Fenrir`).
+- **Síntese:** respostas em áudio usam o **Gemini TTS** (mesmo recurso da função `tts`) convertido para **MP3** com `lamejs` e enviadas como mensagem de áudio nativa da Cloud API (upload em `/{phone_number_id}/media` + `type: "audio"`). Se a síntese ou o envio de áudio falhar, o bot envia a mesma resposta em texto.
+- **Registro:** `esp32.whatsapp_messages` guarda `reply_mode` (`text`/`audio`), `audio_file_id` (arquivo na biblioteca), `audio_transcript`, `wa_media_id`, `chat_type`, `group_id`, `chat_id` e `sender_name`.
+
+> Migração: `python ferramentas/sb_admin.py --file supabase/migrations/0013_whatsapp_groups_audio.sql`
+
 ## Passo 1 — Publicar migração e Edge Functions no Supabase (feito uma única vez pelo administrador)
 
 Com um **Personal Access Token (PAT)** válido do Supabase em `leitura/dados_faltantes.txt` (ou via `supabase login`):
@@ -52,7 +78,7 @@ supabase functions deploy whatsapp-webhook --no-verify-jwt --project-ref <PROJEC
 3. No ESP32 (`https://esp32.canalqb.com.br/`), entrar com o próprio **Google Drive** e abrir **Configurações → WhatsApp**.
 4. Marcar **Ativar WhatsApp nesta conta**, preencher as credenciais, escolher o modo de resposta e clicar em **Salvar no meu Google Drive**.
 5. Copiar a **URL de callback** e o **Verify Token** exibidos e colar no painel da Meta (**WhatsApp → Configuração → Webhook → Editar**), assinando o campo **`messages`**.
-6. Adicionar o **segundo número autorizado** (ex.: `5511999999999`), clicar em **Testar conexão Meta** e **Testar envio**.
+6. Adicionar os **números autorizados** (ex.: `5511999999999`; pode incluir vários), clicar em **Testar conexão Meta** e **Testar envio**.
 
 ## Segurança e privacidade (R03 / R05 / R06)
 
