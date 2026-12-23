@@ -270,7 +270,7 @@ Deno.serve(async (req) => {
   const drv = await getDriveAuth(deviceId, cid);
   const ownerEmail = String(drv?.conn?.account_email || '').trim().toLowerCase();
   if (!drv || !ownerEmail) {
-    return json({ ok: false, error: 'Conecte sua conta Google Drive primeiro para configurar seu WhatsApp.' }, 401);
+    return json({ ok: false, error: 'Conecte sua conta Google Drive primeiro para configurar seu WhatsApp.' }, 403);
   }
 
   const action = String(body.action || 'get').trim().toLowerCase();
