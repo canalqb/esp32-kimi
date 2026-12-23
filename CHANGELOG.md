@@ -2,6 +2,20 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.25] — 2026-12-23
+### Adicionado
+- **Botao Chamados oculto quando nao logado (reforco):** regra CSS `body:not(.logged-in) #navChamados, #navProj, #navNet, #branchChamados, #branchProj, #branchNet{display:none!important}` garante que os botoes so aparecam com a classe `body.logged-in` (definida por `syncAuthNav()` apenas quando `drv.connected` e verdadeiro).
+- **Identidade do computador isolada (`cidValid`/`qb_esp32_cid`):** `getCid()` usa cookie host-only `qb_esp32_cid` + `localStorage` e so aceita valores `pc-...`; um `qb_cid` externo (ex.: `default` de outro app em `*.canalqb.com.br`) e ignorado e um CID novo e gerado, enquanto `qb_cid=pc-...` valido e migrado mantendo o login. `ckSet` nao usa mais `Domain=.canalqb.com.br`.
+- **Cache de Drive verificado (`drvVerified`/`downgradeUnverifiedDrive`):** se o boot restaurou `qb_drive` do cache e `checkGate`/`keepDriveAlive` falha, o estado cai para visitante, o cache e removido, o menu some e uma nova checagem e agendada em 12 s (`scheduleGateRetry`). Sessao ja verificada na aba continua tolerante a falha transitoria.
+- **Logout verificado:** `logoutGoogleOAuth()` e `disconnectDrive()` so escondem o menu e limpam o estado local apos `ok` do servidor; em falha mostram aviso e mantem o estado real.
+- **Banner coerente:** Drive conectado sem pasta `CanalQb_AI` agora informa que falta configurar a pasta em vez de dizer que o Drive esta desconectado.
+- **Teste `scratch/test_nav_hidden.js` (novo):** cobre `cidValid`, descarte de `qb_cid=default`, migracao de `qb_cid=pc-...`, downgrade de cache nao verificado, tolerancia de sessao verificada e logout confirmado.
+### Alterado
+- **`firmware/platformio.ini`:** `FW_VERSION` 0.8.25. **`firmware/src/agent_html.h`:** reconstruido por `build_web.py` (HTML 667.237 B, gzip 186.824 B, ASCII puro, JS validado).
+### Verificação
+- Build PlatformIO: RAM **33,0%** (108.016 B), Flash **80,1%** (1.573.932 B), `firmware.bin` 1.598.448 B; `test_nav_hidden.js` + `test_auth_nav.js` + `test_guest_privacy.js` + `test_session_titles.js` + `test_wifi_audit.js` OK.
+- Ao vivo: `fw=0.8.25`, heap 106.656 B (final 105.096 B), HTML 667.604 B com regra CSS `body:not(.logged-in) #navChamados`, `cidValid`/`qb_esp32_cid`, `downgradeUnverifiedDrive`/`drvVerified` e sem `ckSet('qb_cid',CID)`/`Domain=.canalqb.com.br`; Chrome headless/CDP na URL publica confirmou: visitante novo sem botoes Chamados/Projetos/Rede, `qb_cid=default` externo ignorado, migracao de `qb_cid=pc-...` mantida, cache de Drive nao verificado descartado quando a checagem falha e logout confirmado pelo servidor escondendo o menu.
+
 ## [0.8.24] — 2026-12-23
 ### Adicionado
 - **Privacidade para visitantes sem login Google Drive (empresas e dados internos):** `GUEST_NO_COMPANY_RULES` é anexado ao `buildClientPrompt()` quando `drv.connected` é falso, no lugar de `TECHUB_PROMPT` e da lista de portais cadastrados (ambos só vão para a IA com login). A regra proíbe citar nomes de empresas, marcas, fabricantes, parceiros ou clientes, códigos de unidades, endereços, links internos, roteamento de marcas e dados operacionais internos; orienta descrições genéricas ("Sistema de Chamados e Integrações: abertura guiada de chamados técnicos, registro de ocorrências e direcionamento para portais parceiros" e "Gestão de Unidades e Logística: consulta a dados operacionais e endereços de centros de distribuição e unidades logísticas") e informar que dados internos exigem conectar a conta Google Drive (exceção: dúvida técnica de equipamento com marca/modelo informada pelo próprio usuário).

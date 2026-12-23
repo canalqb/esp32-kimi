@@ -283,6 +283,7 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
 .gate.hide,.hide{display:none!important}
 body:not(.is-admin) .admin-only{display:none!important}
 body:not(.logged-in) .auth-only{display:none!important}
+body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged-in) #navNet,body:not(.logged-in) #branchChamados,body:not(.logged-in) #branchProj,body:not(.logged-in) #branchNet{display:none!important}
 .gwrap{max-width:740px;width:100%;margin:16px auto;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px 20px;box-shadow:0 22px 60px rgba(10,20,40,.38)}
 .gtop{display:flex;align-items:center;gap:10px;margin-bottom:18px}
 .gstep{display:flex;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
@@ -1364,17 +1365,23 @@ function qPrompt(msg,ph,okTxt,initial){
 }
 document.addEventListener('keydown',(e)=>{if(e.key==='Escape'&&_qDlgRes)qDlgClose(null);});
 function ckGet(n){try{const m=document.cookie.match(new RegExp('(?:^|; )'+n+'=([^;]*)'));return m?decodeURIComponent(m[1]):''}catch(e){return ''}}
-function ckSet(n,v){try{const sec=location.protocol==='https:'?'; Secure':'';const dom=/\.canalqb\.com\.br$/i.test(location.hostname)?'; Domain=.canalqb.com.br':'';document.cookie=n+'='+encodeURIComponent(v)+'; Max-Age=34560000; Path=/; SameSite=Lax'+dom+sec}catch(e){}}
+function ckSet(n,v){try{const sec=location.protocol==='https:'?'; Secure':'';document.cookie=n+'='+encodeURIComponent(v)+'; Max-Age=34560000; Path=/; SameSite=Lax'+sec}catch(e){}}
+function cidValid(c){return /^pc-[a-z0-9]{4,40}$/i.test(String(c||''))}
 function getCid(){
-  // Identidade do computador: cookie (sobrevive a limpeza de localStorage) + localStorage.
+  // Identidade do computador: cookie proprio (host-only) + localStorage. Migra o qb_cid antigo apenas se tiver o formato pc-... (evita colisao com outros apps em *.canalqb.com.br).
   try{
-    let c=ckGet('qb_cid')||localStorage.getItem('qb_cid');
+    let c=ckGet('qb_esp32_cid')||localStorage.getItem('qb_esp32_cid');
+    if(!cidValid(c)){
+      const old=ckGet('qb_cid')||localStorage.getItem('qb_cid');
+      c=cidValid(old)?old:'';
+    }
     if(!c){c='pc-'+Math.random().toString(36).slice(2,10)+Date.now().toString(36)}
-    localStorage.setItem('qb_cid',c);ckSet('qb_cid',c);
+    localStorage.setItem('qb_esp32_cid',c);ckSet('qb_esp32_cid',c);
     return c;
-  }catch(e){return ckGet('qb_cid')||'pc-anon'}
+  }catch(e){const c=ckGet('qb_esp32_cid')||ckGet('qb_cid');return cidValid(c)?c:'pc-anon'}
 }
 const CID=getCid();
+let drvVerified=false,gateRetryPending=false;
 let st={},drv={},prefs={},toks=[],provs=[],portals=[],portalEditId='',portalsMeta={ok:false,error:'',has_key:true},sessions=[],projects=[],sharedProjects=[],netData={consent:false,devices:[],client_devices:[],client_network:null,client_last_scan_at:'',client_scan_count:0,client_last_scan_new:0,bluetooth:{pin:'1234',devices:[]}},netScanning=false,curSessId=null,curSessTitle='',curSessParent='',curSessSubIndex=0,curSessTitleManual=false,curProjId=null,curProjName='',curSharedProjId=null,curSharedLastId=0,sharedPollTimer=null,busy=false,modelDirty=false,gateOpen=false,oauthWin=null,oauthWatch=null,tickets=[],curTicketId=null;
 let apiQueue=Promise.resolve();
 let projEditTarget=null,projEditShared=false,projEditMembers=[];
@@ -1766,6 +1773,10 @@ function syncDriveBanner(checking){
     b.className='banner on chk';
     if(txt)txt.innerHTML='<span class="spin"></span><b>Verificando conex&atilde;o com o Google Drive em segundo plano...</b> O ESP32 j&aacute; est&aacute; pronto para uso.';
     if(acts)acts.style.display='none';
+  }else if(drv&&drv.connected){
+    b.className='banner on';
+    if(txt)txt.innerHTML='<b>Google Drive conectado, mas a pasta CanalQb_AI ainda n&atilde;o foi configurada:</b> clique em Configurar pasta para concluir.';
+    if(acts)acts.style.display='';
   }else{
     b.className='banner on';
     if(txt)txt.innerHTML='<b>Google Drive n&atilde;o conectado:</b> conecte sua conta para sincronizar sess&otilde;es, projetos, chaves e configura&ccedil;&otilde;es.';
@@ -1813,9 +1824,11 @@ function applyAdminUi(){
 async function logoutGoogleOAuth(){
   if(!drv.connected){toast('Nenhuma conta Google conectada');return;}
   if(!await qConfirm('Sair da conta Google conectada neste computador? O ESP32 continua funcionando, mas a sincronizacao com o Drive sera pausada.','Sair (Google)',true))return;
-  try{await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'disconnect',client_id:CID})})}catch(e){}
+  let ok=false;
+  try{const r=await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'disconnect',client_id:CID})});const j=await safeJson(r);ok=!!(j&&j.ok);}catch(e){}
+  if(!ok){toast('N\u00e3o foi poss\u00edvel desconectar agora. Tente novamente.');return;}
   try{localStorage.removeItem('qb_drive');}catch(e){}
-  drv={connected:false,account:'',folder:'',quota:'',is_admin:false};
+  drv={connected:false,account:'',folder:'',quota:'',is_admin:false};drvVerified=false;
   applyAdminUi();
   closeModal();closeGate();syncDriveBanner(false);
   toast('Conta Google desconectada');
@@ -1913,8 +1926,23 @@ async function startOAuth(){
   $('gAuthBtn').disabled=false;
 }
 let lastDriveCheckAt=0;
+function scheduleGateRetry(){
+  if(gateRetryPending)return;
+  gateRetryPending=true;
+  setTimeout(function(){gateRetryPending=false;if(!drv.connected&&!busy)checkGate();},12000);
+}
+function downgradeUnverifiedDrive(err){
+  if(drvVerified)return false;
+  drv={connected:false,error:err||'falha ao consultar Drive'};
+  saveLocalDrive(drv);
+  applyAdminUi();
+  renderGate();syncDriveBanner(false);
+  if(gateOpen)showGateForm();
+  scheduleGateRetry();
+  return true;
+}
 async function checkGate(){
-  ckSet('qb_cid',CID);
+  ckSet('qb_esp32_cid',CID);
   const body=JSON.stringify({action:'check',client_id:CID,with_config:true});
   try{
     let r=await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body});
@@ -1924,7 +1952,8 @@ async function checkGate(){
     }
     const j=await safeJson(r);
     lastDriveCheckAt=Date.now();
-    if(j.ok){
+    if(j&&j.ok){
+      drvVerified=true;
       drv=j;
       saveLocalDrive(drv);
       if(drv.is_admin&&!st.ip){loadStatus();loadNetContext(true).then(()=>{renderNetwork();renderNetCtx();}).catch(()=>{});}
@@ -1943,28 +1972,35 @@ async function checkGate(){
         syncDriveBanner(false);
         if(gateOpen)showGateForm();
       }
-    }else if(!drv.connected){
-      drv={connected:false,error:j.error||'falha ao consultar Drive'};
-      renderGate();syncDriveBanner(false);
-      if(gateOpen)showGateForm();
+    }else if(!downgradeUnverifiedDrive(j&&j.error)){
+      if(!drv.connected){
+        drv={connected:false,error:(j&&j.error)||'falha ao consultar Drive'};
+        renderGate();syncDriveBanner(false);
+        if(gateOpen)showGateForm();
+        scheduleGateRetry();
+      }
     }
   }catch(e){
-    if(!drv.connected){
-      drv={connected:false,error:'Falha ao verificar Drive: '+e};
-      renderGate();syncDriveBanner(false);
-      if(gateOpen)showGateForm();
+    if(!downgradeUnverifiedDrive('Falha ao verificar Drive: '+e)){
+      if(!drv.connected){
+        drv={connected:false,error:'Falha ao verificar Drive: '+e};
+        renderGate();syncDriveBanner(false);
+        if(gateOpen)showGateForm();
+        scheduleGateRetry();
+      }
     }
   }
 }
 async function keepDriveAlive(){
   if(busy||!drv.connected)return;
-  ckSet('qb_cid',CID);
+  ckSet('qb_esp32_cid',CID);
   try{
     const r=await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'check',client_id:CID,with_config:false})});
-    if(!r.ok)return;
+    if(!r.ok){downgradeUnverifiedDrive('falha ao consultar Drive');return;}
     const j=await safeJson(r);
     lastDriveCheckAt=Date.now();
-    if(j.ok){
+    if(j&&j.ok){
+      drvVerified=true;
       if(j.connected){
         drv=Object.assign({},drv,j,{folder:j.folder||drv.folder});
         saveLocalDrive(drv);
@@ -1977,8 +2013,8 @@ async function keepDriveAlive(){
         applyAdminUi();
         syncDriveBanner(false);
       }
-    }
-  }catch(e){}
+    }else if(j&&!j.ok){downgradeUnverifiedDrive(j.error);}
+  }catch(e){downgradeUnverifiedDrive('Falha ao verificar Drive: '+e);}
 }
 async function saveGateFolder(){
   const v=$('gFolder').value.trim();
@@ -1987,7 +2023,7 @@ async function saveGateFolder(){
     const r=await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'setup_folder',client_id:CID,folder_id:v})});
     const j=await r.json();
     if(j.ok){
-      drv=j;
+      drv=j;drvVerified=true;
       saveLocalDrive(drv);
       if(drv.is_admin&&!st.ip){loadStatus();loadNetContext(true).then(()=>{renderNetwork();renderNetCtx();}).catch(()=>{});}
       if(j.config&&typeof j.config==='object'){fillPrefs(j.config);saveLocalPrefs(j.config);}
@@ -2009,7 +2045,7 @@ async function changeSessionsFolder(){
     const r=await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'setup_folder',client_id:CID,folder_id:String(val||'').trim()})});
     const j=await safeJson(r);
     if(j&&j.ok){
-      drv=j;
+      drv=j;drvVerified=true;
       saveLocalDrive(drv);
       if(j.config&&typeof j.config==='object'){fillPrefs(j.config);saveLocalPrefs(j.config);}
       renderGate();fillCfgStatus();applyAdminUi();syncDriveBanner(false);
@@ -2023,9 +2059,11 @@ async function changeSessionsFolder(){
 }
 async function disconnectDrive(){
   if(!await qConfirm('Desconectar a conta Google Drive deste computador?','Desconectar',true))return;
-  try{await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'disconnect',client_id:CID})})}catch(e){}
+  let ok=false;
+  try{const r=await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'disconnect',client_id:CID})});const j=await safeJson(r);ok=!!(j&&j.ok);}catch(e){}
+  if(!ok){toast('N\u00e3o foi poss\u00edvel desconectar agora. Tente novamente.');return;}
   try{localStorage.removeItem('qb_drive');localStorage.removeItem('qb_prefs');}catch(e){}
-  drv={connected:false,account:'',folder:'',quota:''};
+  drv={connected:false,account:'',folder:'',quota:''};drvVerified=false;
   applyAdminUi();
   closeModal();closeGate();syncDriveBanner(false);
 }
@@ -11433,7 +11471,7 @@ const cachedPrefs=loadLocalPrefs();
 if(cachedPrefs)fillPrefs(cachedPrefs);
 const cachedDrv=loadLocalDrive();
 if(cachedDrv){
-drv=cachedDrv;
+drv=cachedDrv;drvVerified=false;
 loadLocalTree();
 applyAdminUi();
 syncDriveBanner(false);
