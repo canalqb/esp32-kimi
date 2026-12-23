@@ -1,11 +1,13 @@
-// whatsapp-webhook: webhook oficial da WhatsApp Business Platform (Cloud API — Meta).
+// whatsapp-webhook: webhook oficial multiusuario da WhatsApp Business Cloud API (Meta).
 // Deploy com --no-verify-jwt (a Meta chama este endpoint diretamente).
+// Cada phone_number_id pertence a um owner_email isolado (salvo no Google Drive
+// pessoal do usuario em CanalQb_AI/config/config_whatsapp.json).
 // Seguranca:
 //   - GET valida hub.verify_token contra esp32.whatsapp_config.verify_token ou env WHATSAPP_VERIFY_TOKEN.
-//   - POST valida X-Hub-Signature-256 (HMAC-SHA256) quando app_secret esta configurado.
-//   - Somente numeros ativos em esp32.whatsapp_allowed_numbers recebem resposta;
+//   - POST valida X-Hub-Signature-256 (HMAC-SHA256) com o app_secret do dono daquela conta.
+//   - Somente numeros ativos na allowlist daquele owner_email recebem resposta;
 //     numeros desconhecidos sao sempre ignorados silenciosamente (W03).
-//   - Idempotencia por wa_message_id (evita respostas duplicadas em reenvios da Meta).
+//   - Idempotencia por (device_id, owner_email, wa_message_id).
 
 import { cors, db, json, log } from '../_shared/util.ts';
 import { ensureSubfolder, getDriveAuth, readDriveJsonFile, upsertDriveJsonFile } from '../_shared/drive.ts';
@@ -38,6 +40,38 @@ const FAST_CHAIN = [
   { provider: 'nvidia_nim', model: 'moonshotai/kimi-k3.1-pro' },
   { provider: 'nvidia_nim', model: 'minimaxai/minimax-m3.1-flash' },
 ];
+
+async function resolveOwnerDrive(deviceId: string, ownerEmail: string, preferredClientId: string) {
+  if (preferredClientId) {
+    const d = await getDriveAuth(deviceId, preferredClientId);
+    if (d && String(d.conn?.account_email || '').toLowerCase() === ownerEmail) return d;
+  }
+  const { data: conn } = await db
+    .from('drive_connections')
+    .select('client_id')
+    .eq('device_id', deviceId)
+    .ilike('account_email', ownerEmail)
+    .order('updated_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!conn?.client_id) return null;
+  const d = await getDriveAuth(deviceId, String(conn.client_id));
+  if (d && String(d.conn?.account_email || '').toLowerCase() === ownerEmail) return d;
+  return null;
+}
+
+/** Le config_whatsapp.json do Drive pessoal do usuario como fallback de credenciais cifradas. */
+async function readOwnerDriveWhatsappConfig(drv: any) {
+  try {
+    if (!drv?.access) return null;
+    const folderId = drv.conn?.config_folder_id ||
+      (drv.conn?.root_folder_id ? await ensureSubfolder(drv.access, String(drv.conn.root_folder_id), 'config') : '');
+    if (!folderId) return null;
+    return await readDriveJsonFile(drv.access, String(folderId), 'config_whatsapp.json');
+  } catch (_) {
+    return null;
+  }
+}
 
 async function generateAiReply(
   device: any,
@@ -129,9 +163,9 @@ async function generateAiReply(
   return { ok: false, content: '', model: '', error: lastErr };
 }
 
-/** Grava/atualiza a sessao do WhatsApp na pasta CanalQb_AI/sessoes/ do admin (se Drive conectado). */
+/** Grava/atualiza a sessao do WhatsApp na pasta CanalQb_AI/sessoes/ do Drive pessoal do usuario dono. */
 async function syncWhatsappSessionToDrive(
-  device: any,
+  drv: any,
   allowedRow: any,
   fromPhone: string,
   userText: string,
@@ -139,22 +173,8 @@ async function syncWhatsappSessionToDrive(
   model: string,
 ): Promise<string> {
   try {
-    let clientId = String(allowedRow?.drive_client_id || '').trim();
-    if (!clientId && device?.admin_email) {
-      const { data: conn } = await db
-        .from('drive_connections')
-        .select('client_id')
-        .eq('device_id', device.id)
-        .ilike('account_email', String(device.admin_email))
-        .order('updated_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (conn?.client_id) clientId = String(conn.client_id);
-    }
-    if (!clientId) return '';
-    const drv = await getDriveAuth(device.id, clientId);
     if (!drv?.access || !drv?.conn?.root_folder_id) return '';
-    const sessFolderId = await ensureSubfolder(drv.access, drv.conn.root_folder_id, 'sessoes');
+    const sessFolderId = await ensureSubfolder(drv.access, String(drv.conn.root_folder_id), 'sessoes');
     if (!sessFolderId) return '';
 
     const filename = `whatsapp-${fromPhone}.json`;
@@ -222,9 +242,6 @@ Deno.serve(async (req) => {
 
   const entries = Array.isArray(payload?.entry) ? payload.entry : [];
   const sigHeader = req.headers.get('x-hub-signature-256');
-  const envAppSecret = String(Deno.env.get('WHATSAPP_APP_SECRET') || '').trim();
-  const envAccessToken = String(Deno.env.get('WHATSAPP_TOKEN') || '').trim();
-
   let processed = 0;
 
   for (const entry of entries) {
@@ -235,28 +252,38 @@ Deno.serve(async (req) => {
       const messages = Array.isArray(val?.messages) ? val.messages : [];
       if (!phoneNumberId || !messages.length) continue;
 
-      // Localiza a configuracao do dispositivo pelo phone_number_id
+      // Roteia pelo phone_number_id para a conta pessoal (owner_email) correspondente
       const { data: cfg } = await db
         .from('whatsapp_config')
         .select('*')
         .eq('phone_number_id', phoneNumberId)
         .maybeSingle();
-      if (!cfg) continue;
+      if (!cfg || !cfg.owner_email) continue;
 
+      const ownerEmail = String(cfg.owner_email).toLowerCase();
       const { data: device } = await db.from('devices').select('*').eq('id', cfg.device_id).maybeSingle();
       if (!device) continue;
 
-      // Valida assinatura HMAC-SHA256 da Meta (se app_secret configurado no banco ou env)
-      const appSecret = (cfg.app_secret_enc ? await decryptWhatsappSecret(cfg.app_secret_enc) : '') || envAppSecret;
+      // Conecta ao Drive pessoal do dono (usado para fallback de credenciais e salvar sessoes)
+      const ownerDrv = await resolveOwnerDrive(device.id, ownerEmail, String(cfg.drive_client_id || ''));
+      let driveCfg: any = null;
+      if ((!cfg.access_token_enc || !cfg.app_secret_enc) && ownerDrv) {
+        driveCfg = await readOwnerDriveWhatsappConfig(ownerDrv);
+      }
+
+      // Valida assinatura HMAC-SHA256 usando o app_secret daquela conta
+      const appSecretEnc = cfg.app_secret_enc || driveCfg?.app_secret_enc || '';
+      const appSecret = appSecretEnc ? await decryptWhatsappSecret(appSecretEnc) : '';
       if (appSecret) {
         const validSig = await verifyMetaSignature(rawBody, sigHeader, appSecret);
         if (!validSig) {
-          await log(device.id, 'warn', 'whatsapp webhook assinatura invalida', { phone_number_id: phoneNumberId });
+          await log(device.id, 'warn', 'whatsapp webhook assinatura invalida', { owner: ownerEmail, phone_number_id: phoneNumberId });
           return json({ ok: false, error: 'assinatura invalida' }, 401);
         }
       }
 
-      const accessToken = (cfg.access_token_enc ? await decryptWhatsappSecret(cfg.access_token_enc) : '') || envAccessToken;
+      const accessTokenEnc = cfg.access_token_enc || driveCfg?.access_token_enc || '';
+      const accessToken = accessTokenEnc ? await decryptWhatsappSecret(accessTokenEnc) : '';
       const graphVer = cleanGraphVersion(cfg.graph_version);
       const requireTrigger = cfg.require_trigger !== false;
       const triggers = cleanTriggers(cfg.triggers);
@@ -266,11 +293,12 @@ Deno.serve(async (req) => {
         const fromRaw = normalizePhone(m?.from);
         if (!waMsgId || !fromRaw) continue;
 
-        // Idempotencia: ignora reenvios da mesma mensagem pela Meta
+        // Idempotencia por (device_id, owner_email, wa_message_id)
         const { data: dup } = await db
           .from('whatsapp_messages')
           .select('id')
           .eq('device_id', device.id)
+          .eq('owner_email', ownerEmail)
           .eq('wa_message_id', waMsgId)
           .maybeSingle();
         if (dup) continue;
@@ -281,6 +309,7 @@ Deno.serve(async (req) => {
         if (!cfg.enabled) {
           await db.from('whatsapp_messages').insert({
             device_id: device.id,
+            owner_email: ownerEmail,
             wa_message_id: waMsgId,
             from_phone: fromRaw,
             body: textBody.slice(0, 1000),
@@ -289,12 +318,13 @@ Deno.serve(async (req) => {
           continue;
         }
 
-        // Allowlist: somente numeros ativos autorizados recebem resposta (W02/W03)
+        // Allowlist isolada por owner_email: desconhecidos sao sempre ignorados (W02/W03)
         const variants = phoneVariants(fromRaw);
         const { data: allowed } = await db
           .from('whatsapp_allowed_numbers')
           .select('*')
           .eq('device_id', device.id)
+          .eq('owner_email', ownerEmail)
           .in('phone_e164', variants)
           .eq('is_active', true)
           .maybeSingle();
@@ -302,6 +332,7 @@ Deno.serve(async (req) => {
         if (!allowed) {
           await db.from('whatsapp_messages').insert({
             device_id: device.id,
+            owner_email: ownerEmail,
             wa_message_id: waMsgId,
             from_phone: fromRaw,
             body: textBody.slice(0, 400),
@@ -313,6 +344,7 @@ Deno.serve(async (req) => {
         if (msgType !== 'text' || !textBody) {
           await db.from('whatsapp_messages').insert({
             device_id: device.id,
+            owner_email: ownerEmail,
             wa_message_id: waMsgId,
             from_phone: fromRaw,
             body: `[${msgType || 'midia'}]`,
@@ -325,6 +357,7 @@ Deno.serve(async (req) => {
         if (!trig.matched) {
           await db.from('whatsapp_messages').insert({
             device_id: device.id,
+            owner_email: ownerEmail,
             wa_message_id: waMsgId,
             from_phone: fromRaw,
             body: textBody.slice(0, 1000),
@@ -335,11 +368,12 @@ Deno.serve(async (req) => {
 
         const userPrompt = trig.cleanText || 'Ol\u00e1! Como voc\u00ea pode me ajudar?';
 
-        // Historico recente das ultimas 6 trocas respondidas deste numero
+        // Historico recente das ultimas 6 trocas respondidas desta conta + remetente
         const { data: prevRows } = await db
           .from('whatsapp_messages')
           .select('body, reply')
           .eq('device_id', device.id)
+          .eq('owner_email', ownerEmail)
           .in('from_phone', variants)
           .eq('status', 'replied')
           .order('created_at', { ascending: false })
@@ -361,6 +395,7 @@ Deno.serve(async (req) => {
         if (!ai.ok || !ai.content) {
           await db.from('whatsapp_messages').insert({
             device_id: device.id,
+            owner_email: ownerEmail,
             wa_message_id: waMsgId,
             from_phone: fromRaw,
             body: userPrompt.slice(0, 2000),
@@ -373,6 +408,7 @@ Deno.serve(async (req) => {
         if (!accessToken) {
           await db.from('whatsapp_messages').insert({
             device_id: device.id,
+            owner_email: ownerEmail,
             wa_message_id: waMsgId,
             from_phone: fromRaw,
             body: userPrompt.slice(0, 2000),
@@ -386,11 +422,12 @@ Deno.serve(async (req) => {
 
         const sendRes = await sendWhatsAppText(phoneNumberId, accessToken, fromRaw, ai.content, graphVer);
         const driveSessId = sendRes.ok
-          ? await syncWhatsappSessionToDrive(device, allowed, fromRaw, userPrompt, ai.content, ai.model)
+          ? await syncWhatsappSessionToDrive(ownerDrv, allowed, fromRaw, userPrompt, ai.content, ai.model)
           : '';
 
         await db.from('whatsapp_messages').insert({
           device_id: device.id,
+          owner_email: ownerEmail,
           wa_message_id: waMsgId,
           from_phone: fromRaw,
           body: userPrompt.slice(0, 2000),

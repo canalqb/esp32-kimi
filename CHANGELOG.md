@@ -2,6 +2,20 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.37] — 2026-12-23
+### Alterado
+- **WhatsApp Cloud API multiusuário no Google Drive pessoal de cada usuário (M05 / D03 / R03):**
+  - **`supabase/migrations/0011_whatsapp.sql`:** isolamento por `owner_email` em `esp32.whatsapp_config` (`unique(device_id, owner_email)` + `unique(phone_number_id)` para impedir conflito entre contas), `esp32.whatsapp_allowed_numbers` (`unique(device_id, owner_email, phone_e164)`) e `esp32.whatsapp_messages` (`unique(device_id, owner_email, wa_message_id)`).
+  - **`supabase/functions/whatsapp-config/index.ts`:** liberado para qualquer usuário autenticado no Google Drive (não mais restrito ao admin); salva a configuração cifrada + allowlist no Google Drive pessoal do usuário em `CanalQb_AI/config/config_whatsapp.json` (`persistUserWhatsappToDrive`), restaura automaticamente em outro computador/navegador (`restoreFromDriveIfMissing`), impede sequestro de `phone_number_id` (HTTP 409) e adiciona ação `disconnect`.
+  - **`supabase/functions/whatsapp-webhook/index.ts`:** roteia cada `phone_number_id` ao `owner_email` dono, lê fallback cifrado do Drive pessoal quando necessário, isola allowlist/histórico por `owner_email` e grava a sessão `CanalQb_AI/sessoes/whatsapp-<numero>.json` no Google Drive pessoal daquele usuário.
+  - **`firmware/web/agent.html`:** aba **Configurações > WhatsApp** (`#cs-whatsapp` e item de menu) liberada para qualquer usuário conectado ao Google Drive (removido `admin-only`), exibe conta Google Drive ativa + caminho `CanalQb_AI/config/config_whatsapp.json`, destaque para ativação (`Ativar WhatsApp nesta conta`) e botão **Desconectar WhatsApp** (`disconnectWhatsapp()`).
+  - **`docs/WHATSAPP.md`:** atualizado para o modelo multiusuário no Google Drive pessoal.
+  - **`firmware/platformio.ini`:** `FW_VERSION` 0.8.37. **`firmware/src/agent_html.h`:** reconstruido (HTML 705.733 B, gzip 196.429 B, ASCII puro, JS validado).
+### Verificação
+- Build PlatformIO: RAM **33,0%** (108.048 B / 327.680 B), Flash **82,7%** (1.626.272 B / 1.966.080 B); `build_web.py` OK (`agent_html.h` gzip 196.429 B); 14 suites Node OK (`test_whatsapp_0_8_37.js` valida usuário comum não-admin, bloqueio deslogado, persistência Drive, `disconnect` e isolamento `owner_email`); `security-check.py` 0 critico / 10 avisos conhecidos.
+- Ao vivo: `fw=0.8.37`, heap 102.756 B, `max_alloc` 45.044 B, `backend=ready`; HTML LAN/publico com `#cs-whatsapp` disponível a usuários logados (sem `admin-only`).
+- Chrome headless/CDP na URL publica: usuário comum (`is_admin:false`) logado no Google Drive vê o menu WhatsApp (enquanto Cloudflare segue oculto), abre `#cs-whatsapp`, vê seu e-mail e `CanalQb_AI/config/config_whatsapp.json`, salva no modo `all` e desconecta; 0 exceções e 0 requisições a `127.0.0.1:8769`.
+
 ## [0.8.36] — 2026-12-23
 ### Adicionado
 - **Integração WhatsApp Business Platform (Cloud API — Meta, M05 / D03):**

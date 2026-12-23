@@ -1,10 +1,17 @@
-// whatsapp-config: gerenciamento da integracao WhatsApp Business Cloud API (Meta).
-// Autenticado por authDevice + verificacao de administrador no servidor (R06).
-// Os tokens da Meta ficam cifrados em esp32.whatsapp_config (AES-256-GCM) e nunca
-// sao retornados em texto puro para o ESP32 ou navegador.
+// whatsapp-config: gerenciamento multiusuario do WhatsApp Business Cloud API (Meta).
+// Cada usuario autenticado no Google Drive conecta e ativa o seu proprio numero,
+// salvando a configuracao cifrada no seu Google Drive pessoal
+// (CanalQb_AI/config/config_whatsapp.json) com indice operacional isolado por
+// (device_id, owner_email) no Supabase para o webhook 24/7 da Meta.
 
 import { authDevice, cors, db, json, log, randomToken } from '../_shared/util.ts';
-import { cleanClientId, getDriveAuth } from '../_shared/drive.ts';
+import {
+  cleanClientId,
+  ensureSubfolder,
+  getDriveAuth,
+  readDriveJsonFile,
+  upsertDriveJsonFile,
+} from '../_shared/drive.ts';
 import {
   checkWhatsAppPhoneMeta,
   cleanGraphVersion,
@@ -17,72 +24,206 @@ import {
   sendWhatsAppText,
 } from '../_shared/whatsapp.ts';
 
-async function isAdminFor(deviceId: string, adminEmail: string, clientId: string): Promise<boolean> {
-  if (!adminEmail) return false;
-  const drv = await getDriveAuth(deviceId, clientId);
-  const acc = String(drv?.conn?.account_email || '').toLowerCase();
-  return !!acc && acc === adminEmail.toLowerCase();
-}
+const DRIVE_CONFIG_FILENAME = 'config_whatsapp.json';
 
 function webhookUrl(): string {
   const base = String(Deno.env.get('SUPABASE_URL') || '').replace(/\/+$/, '');
   return base ? `${base}/functions/v1/whatsapp-webhook` : '';
 }
 
-function sanitizeConfig(row: any) {
-  const hasEnvToken = !!Deno.env.get('WHATSAPP_TOKEN');
-  const hasEnvSecret = !!Deno.env.get('WHATSAPP_APP_SECRET');
-  const hasEnvVerify = !!Deno.env.get('WHATSAPP_VERIFY_TOKEN');
+function sanitizeConfig(row: any, ownerEmail: string) {
   if (!row) {
     return {
+      owner_email: ownerEmail,
       enabled: false,
-      phone_number_id: Deno.env.get('WHATSAPP_PHONE_NUMBER_ID') || '',
+      phone_number_id: '',
       display_phone: '',
       waba_id: '',
-      has_access_token: hasEnvToken,
-      access_token_hint: hasEnvToken ? 'via secret de ambiente' : '',
-      has_app_secret: hasEnvSecret,
-      app_secret_hint: hasEnvSecret ? 'via secret de ambiente' : '',
+      has_access_token: false,
+      access_token_hint: '',
+      has_app_secret: false,
+      app_secret_hint: '',
       verify_token: '',
-      has_env_verify_token: hasEnvVerify,
       require_trigger: true,
       triggers: ['Agente', 'CanalQb'],
       reply_model: '',
       system_prompt: '',
       graph_version: 'v21.0',
       webhook_url: webhookUrl(),
+      drive_path: `CanalQb_AI/config/${DRIVE_CONFIG_FILENAME}`,
+      drive_file_id: '',
       updated_at: '',
     };
   }
   return {
+    owner_email: ownerEmail,
     enabled: !!row.enabled,
     phone_number_id: row.phone_number_id || '',
     display_phone: row.display_phone || '',
     waba_id: row.waba_id || '',
-    has_access_token: !!row.access_token_enc || hasEnvToken,
-    access_token_hint: row.access_token_hint || (hasEnvToken ? 'via secret de ambiente' : ''),
-    has_app_secret: !!row.app_secret_enc || hasEnvSecret,
-    app_secret_hint: row.app_secret_hint || (hasEnvSecret ? 'via secret de ambiente' : ''),
+    has_access_token: !!row.access_token_enc,
+    access_token_hint: row.access_token_hint || '',
+    has_app_secret: !!row.app_secret_enc,
+    app_secret_hint: row.app_secret_hint || '',
     verify_token: row.verify_token || '',
-    has_env_verify_token: hasEnvVerify,
     require_trigger: row.require_trigger !== false,
     triggers: cleanTriggers(row.triggers),
     reply_model: row.reply_model || '',
     system_prompt: row.system_prompt || '',
     graph_version: cleanGraphVersion(row.graph_version),
     webhook_url: webhookUrl(),
+    drive_path: `CanalQb_AI/config/${DRIVE_CONFIG_FILENAME}`,
+    drive_file_id: row.drive_file_id || '',
     updated_at: row.updated_at || '',
   };
 }
 
-async function loadState(deviceId: string) {
+async function resolveUserConfigFolder(drv: any): Promise<string> {
+  if (!drv?.access) return '';
+  if (drv?.conn?.config_folder_id) return String(drv.conn.config_folder_id);
+  if (drv?.conn?.root_folder_id) {
+    const id = await ensureSubfolder(drv.access, String(drv.conn.root_folder_id), 'config');
+    return id ? String(id) : '';
+  }
+  return '';
+}
+
+/** Grava a configuracao cifrada + allowlist do usuario em CanalQb_AI/config/config_whatsapp.json. */
+async function persistUserWhatsappToDrive(
+  drv: any,
+  ownerEmail: string,
+  cfgRow: any,
+  allowedRows: any[],
+): Promise<{ saved: boolean; fileId: string; error?: string }> {
+  try {
+    const cfgFolderId = await resolveUserConfigFolder(drv);
+    if (!cfgFolderId) {
+      return { saved: false, fileId: '', error: 'Pasta CanalQb_AI/config/ nao encontrada no Google Drive' };
+    }
+    const doc = {
+      schema_version: 1,
+      owner_email: ownerEmail,
+      enabled: !!cfgRow.enabled,
+      phone_number_id: cfgRow.phone_number_id || '',
+      display_phone: cfgRow.display_phone || '',
+      waba_id: cfgRow.waba_id || '',
+      access_token_enc: cfgRow.access_token_enc || '',
+      access_token_hint: cfgRow.access_token_hint || '',
+      app_secret_enc: cfgRow.app_secret_enc || '',
+      app_secret_hint: cfgRow.app_secret_hint || '',
+      verify_token: cfgRow.verify_token || '',
+      require_trigger: cfgRow.require_trigger !== false,
+      triggers: cleanTriggers(cfgRow.triggers),
+      reply_model: cfgRow.reply_model || '',
+      system_prompt: cfgRow.system_prompt || '',
+      graph_version: cleanGraphVersion(cfgRow.graph_version),
+      allowed_numbers: (allowedRows || []).map((n: any) => ({
+        phone_e164: n.phone_e164,
+        label: n.label || '',
+        is_active: n.is_active !== false,
+      })),
+      updated_at: new Date().toISOString(),
+    };
+    const up = await upsertDriveJsonFile(drv.access, cfgFolderId, DRIVE_CONFIG_FILENAME, doc);
+    if (!up.ok) return { saved: false, fileId: '', error: up.error || 'Falha ao salvar no Drive' };
+    return { saved: true, fileId: String(up.id || '') };
+  } catch (e) {
+    return { saved: false, fileId: '', error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/**
+ * Se o usuario ainda nao tem registro no banco (ex.: novo computador/navegador),
+ * restaura automaticamente de CanalQb_AI/config/config_whatsapp.json no Drive pessoal.
+ */
+async function restoreFromDriveIfMissing(deviceId: string, ownerEmail: string, cid: string, drv: any) {
+  const { data: existing } = await db
+    .from('whatsapp_config')
+    .select('id')
+    .eq('device_id', deviceId)
+    .eq('owner_email', ownerEmail)
+    .maybeSingle();
+  if (existing) return false;
+
+  const cfgFolderId = await resolveUserConfigFolder(drv);
+  if (!cfgFolderId) return false;
+  const saved = await readDriveJsonFile(drv.access, cfgFolderId, DRIVE_CONFIG_FILENAME);
+  if (!saved || typeof saved !== 'object') return false;
+
+  const phoneNumberId = String(saved.phone_number_id || '').trim().replace(/[^0-9]/g, '').slice(0, 32);
+  let safePhoneId = phoneNumberId;
+  if (safePhoneId) {
+    const { data: conflict } = await db
+      .from('whatsapp_config')
+      .select('owner_email')
+      .eq('phone_number_id', safePhoneId)
+      .maybeSingle();
+    if (conflict && String(conflict.owner_email || '').toLowerCase() !== ownerEmail) {
+      safePhoneId = '';
+    }
+  }
+
+  const row = {
+    device_id: deviceId,
+    owner_email: ownerEmail,
+    drive_client_id: cid,
+    enabled: !!saved.enabled && !!safePhoneId,
+    phone_number_id: safePhoneId,
+    display_phone: String(saved.display_phone || '').trim().slice(0, 32),
+    waba_id: String(saved.waba_id || '').trim().replace(/[^0-9]/g, '').slice(0, 32),
+    access_token_enc: String(saved.access_token_enc || ''),
+    access_token_hint: String(saved.access_token_hint || ''),
+    app_secret_enc: String(saved.app_secret_enc || ''),
+    app_secret_hint: String(saved.app_secret_hint || ''),
+    verify_token: String(saved.verify_token || '').trim() || `cqb_wa_${randomToken(16)}`,
+    require_trigger: saved.require_trigger !== false,
+    triggers: cleanTriggers(saved.triggers),
+    reply_model: String(saved.reply_model || '').trim().slice(0, 120),
+    system_prompt: String(saved.system_prompt || '').trim().slice(0, 2000),
+    graph_version: cleanGraphVersion(saved.graph_version),
+  };
+  await db.from('whatsapp_config').upsert(row, { onConflict: 'device_id,owner_email' });
+
+  if (Array.isArray(saved.allowed_numbers)) {
+    for (const item of saved.allowed_numbers.slice(0, 25)) {
+      const p = normalizePhone(item?.phone_e164);
+      if (!p) continue;
+      await db.from('whatsapp_allowed_numbers').upsert(
+        {
+          device_id: deviceId,
+          owner_email: ownerEmail,
+          phone_e164: p,
+          label: String(item?.label || '').trim().slice(0, 60),
+          is_active: item?.is_active !== false,
+          drive_client_id: cid,
+        },
+        { onConflict: 'device_id,owner_email,phone_e164' },
+      );
+    }
+  }
+  return true;
+}
+
+async function loadState(deviceId: string, ownerEmail: string) {
   const [{ data: cfg }, { data: nums }, { data: msgs }] = await Promise.all([
-    db.from('whatsapp_config').select('*').eq('device_id', deviceId).maybeSingle(),
-    db.from('whatsapp_allowed_numbers').select('id, phone_e164, label, is_active, last_message_at, message_count, created_at').eq('device_id', deviceId).order('created_at', { ascending: true }),
-    db.from('whatsapp_messages').select('id, from_phone, body, reply, status, model, error, created_at').eq('device_id', deviceId).order('created_at', { ascending: false }).limit(20),
+    db.from('whatsapp_config').select('*').eq('device_id', deviceId).eq('owner_email', ownerEmail).maybeSingle(),
+    db
+      .from('whatsapp_allowed_numbers')
+      .select('id, phone_e164, label, is_active, last_message_at, message_count, created_at')
+      .eq('device_id', deviceId)
+      .eq('owner_email', ownerEmail)
+      .order('created_at', { ascending: true }),
+    db
+      .from('whatsapp_messages')
+      .select('id, from_phone, body, reply, status, model, error, created_at')
+      .eq('device_id', deviceId)
+      .eq('owner_email', ownerEmail)
+      .order('created_at', { ascending: false })
+      .limit(20),
   ]);
   return {
-    config: sanitizeConfig(cfg),
+    rawConfig: cfg || null,
+    config: sanitizeConfig(cfg, ownerEmail),
     allowed_numbers: nums || [],
     recent_messages: (msgs || []).map((m: any) => ({
       id: m.id,
@@ -97,10 +238,15 @@ async function loadState(deviceId: string) {
   };
 }
 
-async function resolveTokenAndPhone(deviceId: string) {
-  const { data: cfg } = await db.from('whatsapp_config').select('*').eq('device_id', deviceId).maybeSingle();
-  const phoneId = String(cfg?.phone_number_id || Deno.env.get('WHATSAPP_PHONE_NUMBER_ID') || '').trim();
-  const token = (cfg?.access_token_enc ? await decryptWhatsappSecret(cfg.access_token_enc) : '') || String(Deno.env.get('WHATSAPP_TOKEN') || '').trim();
+async function resolveUserTokenAndPhone(deviceId: string, ownerEmail: string) {
+  const { data: cfg } = await db
+    .from('whatsapp_config')
+    .select('*')
+    .eq('device_id', deviceId)
+    .eq('owner_email', ownerEmail)
+    .maybeSingle();
+  const phoneId = String(cfg?.phone_number_id || '').trim();
+  const token = cfg?.access_token_enc ? await decryptWhatsappSecret(cfg.access_token_enc) : '';
   const ver = cleanGraphVersion(cfg?.graph_version);
   return { cfg, phoneId, token, ver };
 }
@@ -112,7 +258,6 @@ Deno.serve(async (req) => {
   const auth = await authDevice(req);
   if ('error' in auth) return json({ ok: false, error: auth.error }, auth.status);
   const deviceId = auth.device.id;
-  const adminEmail = String(auth.device.admin_email || '');
 
   let body: Record<string, any> = {};
   try {
@@ -122,26 +267,66 @@ Deno.serve(async (req) => {
   }
 
   const cid = cleanClientId(body.client_id || req.headers.get('x-client-id'));
-  const isAdmin = await isAdminFor(deviceId, adminEmail, cid);
-  if (!isAdmin) {
-    return json({ ok: false, error: 'Acesso restrito ao administrador do dispositivo', is_admin: false }, 403);
+  const drv = await getDriveAuth(deviceId, cid);
+  const ownerEmail = String(drv?.conn?.account_email || '').trim().toLowerCase();
+  if (!drv || !ownerEmail) {
+    return json({ ok: false, error: 'Conecte sua conta Google Drive primeiro para configurar seu WhatsApp.' }, 401);
   }
 
   const action = String(body.action || 'get').trim().toLowerCase();
 
   try {
     if (action === 'get' || action === 'list_logs') {
-      const state = await loadState(deviceId);
-      return json({ ok: true, is_admin: true, ...state });
+      const restored = await restoreFromDriveIfMissing(deviceId, ownerEmail, cid, drv);
+      const st = await loadState(deviceId, ownerEmail);
+      // Atualiza drive_client_id para manter o webhook apontando para a sessao Drive ativa do usuario
+      if (st.rawConfig && st.rawConfig.drive_client_id !== cid) {
+        await db
+          .from('whatsapp_config')
+          .update({ drive_client_id: cid })
+          .eq('device_id', deviceId)
+          .eq('owner_email', ownerEmail);
+      }
+      return json({
+        ok: true,
+        owner_email: ownerEmail,
+        restored_from_drive: restored,
+        config: st.config,
+        allowed_numbers: st.allowed_numbers,
+        recent_messages: st.recent_messages,
+      });
     }
 
     if (action === 'save_config') {
-      const { data: existing } = await db.from('whatsapp_config').select('*').eq('device_id', deviceId).maybeSingle();
-      const phoneNumberId = String(body.phone_number_id ?? existing?.phone_number_id ?? '').trim().replace(/[^0-9]/g, '').slice(0, 32);
+      const { data: existing } = await db
+        .from('whatsapp_config')
+        .select('*')
+        .eq('device_id', deviceId)
+        .eq('owner_email', ownerEmail)
+        .maybeSingle();
+
+      const phoneNumberId = String(body.phone_number_id ?? existing?.phone_number_id ?? '')
+        .trim()
+        .replace(/[^0-9]/g, '')
+        .slice(0, 32);
+
+      // Impede que outro usuario vincule um Phone Number ID ja pertencente a outra conta
+      if (phoneNumberId) {
+        const { data: conflict } = await db
+          .from('whatsapp_config')
+          .select('owner_email')
+          .eq('phone_number_id', phoneNumberId)
+          .maybeSingle();
+        if (conflict && String(conflict.owner_email || '').toLowerCase() !== ownerEmail) {
+          return json({ ok: false, error: 'Este Phone Number ID ja esta conectado em outra conta.' }, 409);
+        }
+      }
+
       const displayPhone = String(body.display_phone ?? existing?.display_phone ?? '').trim().slice(0, 32);
       const wabaId = String(body.waba_id ?? existing?.waba_id ?? '').trim().replace(/[^0-9]/g, '').slice(0, 32);
       const enabled = body.enabled !== undefined ? !!body.enabled : !!existing?.enabled;
-      const requireTrigger = body.require_trigger !== undefined ? !!body.require_trigger : (existing ? !!existing.require_trigger : true);
+      const requireTrigger =
+        body.require_trigger !== undefined ? !!body.require_trigger : (existing ? !!existing.require_trigger : true);
       const triggers = body.triggers !== undefined ? cleanTriggers(body.triggers) : cleanTriggers(existing?.triggers);
       const replyModel = String(body.reply_model ?? existing?.reply_model ?? '').trim().slice(0, 120);
       const systemPrompt = String(body.system_prompt ?? existing?.system_prompt ?? '').trim().slice(0, 2000);
@@ -176,6 +361,8 @@ Deno.serve(async (req) => {
 
       const row = {
         device_id: deviceId,
+        owner_email: ownerEmail,
+        drive_client_id: cid,
         enabled,
         phone_number_id: phoneNumberId,
         display_phone: displayPhone,
@@ -192,11 +379,74 @@ Deno.serve(async (req) => {
         graph_version: graphVersion,
       };
 
-      const { error } = await db.from('whatsapp_config').upsert(row, { onConflict: 'device_id' });
+      const { error } = await db.from('whatsapp_config').upsert(row, { onConflict: 'device_id,owner_email' });
       if (error) return json({ ok: false, error: `Falha ao salvar configuracao: ${error.message}` }, 500);
-      await log(deviceId, 'info', 'whatsapp config atualizada', { enabled, require_trigger: requireTrigger, has_phone_id: !!phoneNumberId });
-      const state = await loadState(deviceId);
-      return json({ ok: true, is_admin: true, message: 'Configuracao do WhatsApp salva com sucesso.', ...state });
+
+      const stAfter = await loadState(deviceId, ownerEmail);
+      const driveRes = await persistUserWhatsappToDrive(drv, ownerEmail, row, stAfter.allowed_numbers);
+      if (driveRes.saved && driveRes.fileId) {
+        await db
+          .from('whatsapp_config')
+          .update({ drive_file_id: driveRes.fileId })
+          .eq('device_id', deviceId)
+          .eq('owner_email', ownerEmail);
+        stAfter.config.drive_file_id = driveRes.fileId;
+      }
+
+      await log(deviceId, 'info', 'whatsapp usuario salvo', {
+        owner: ownerEmail,
+        enabled,
+        require_trigger: requireTrigger,
+        drive_saved: driveRes.saved,
+      });
+
+      return json({
+        ok: true,
+        owner_email: ownerEmail,
+        drive_saved: driveRes.saved,
+        drive_error: driveRes.error || '',
+        message: driveRes.saved
+          ? 'Configuracao salva no seu Google Drive (CanalQb_AI/config/config_whatsapp.json).'
+          : `Configuracao salva no servidor (aviso Drive: ${driveRes.error || 'pasta indisponivel'}).`,
+        config: stAfter.config,
+        allowed_numbers: stAfter.allowed_numbers,
+        recent_messages: stAfter.recent_messages,
+      });
+    }
+
+    if (action === 'disconnect') {
+      const emptyRow = {
+        device_id: deviceId,
+        owner_email: ownerEmail,
+        drive_client_id: cid,
+        enabled: false,
+        phone_number_id: '',
+        display_phone: '',
+        waba_id: '',
+        access_token_enc: '',
+        access_token_hint: '',
+        app_secret_enc: '',
+        app_secret_hint: '',
+        verify_token: '',
+        require_trigger: true,
+        triggers: ['Agente', 'CanalQb'],
+        reply_model: '',
+        system_prompt: '',
+        graph_version: 'v21.0',
+      };
+      await db.from('whatsapp_config').upsert(emptyRow, { onConflict: 'device_id,owner_email' });
+      const stAfter = await loadState(deviceId, ownerEmail);
+      const driveRes = await persistUserWhatsappToDrive(drv, ownerEmail, emptyRow, stAfter.allowed_numbers);
+      await log(deviceId, 'info', 'whatsapp desconectado pelo usuario', { owner: ownerEmail, drive_saved: driveRes.saved });
+      return json({
+        ok: true,
+        owner_email: ownerEmail,
+        drive_saved: driveRes.saved,
+        message: 'WhatsApp desconectado desta conta.',
+        config: stAfter.config,
+        allowed_numbers: stAfter.allowed_numbers,
+        recent_messages: stAfter.recent_messages,
+      });
     }
 
     if (action === 'add_number') {
@@ -207,46 +457,96 @@ Deno.serve(async (req) => {
       const { error } = await db.from('whatsapp_allowed_numbers').upsert(
         {
           device_id: deviceId,
+          owner_email: ownerEmail,
           phone_e164: phone,
           label,
           is_active: isActive,
           drive_client_id: cid,
         },
-        { onConflict: 'device_id,phone_e164' },
+        { onConflict: 'device_id,owner_email,phone_e164' },
       );
       if (error) return json({ ok: false, error: `Falha ao salvar numero: ${error.message}` }, 500);
-      await log(deviceId, 'info', 'whatsapp numero autorizado', { phone_tail: phone.slice(-4), label });
-      const state = await loadState(deviceId);
-      return json({ ok: true, is_admin: true, message: `Numero ${phone} autorizado.`, ...state });
+
+      const st = await loadState(deviceId, ownerEmail);
+      const driveRes = st.rawConfig
+        ? await persistUserWhatsappToDrive(drv, ownerEmail, st.rawConfig, st.allowed_numbers)
+        : { saved: false, fileId: '' };
+
+      return json({
+        ok: true,
+        owner_email: ownerEmail,
+        drive_saved: driveRes.saved,
+        message: `Numero ${phone} autorizado na sua conta.`,
+        config: st.config,
+        allowed_numbers: st.allowed_numbers,
+        recent_messages: st.recent_messages,
+      });
     }
 
     if (action === 'toggle_number') {
       const id = String(body.id || '').trim();
       if (!id) return json({ ok: false, error: 'id obrigatorio' }, 400);
-      const { data: cur } = await db.from('whatsapp_allowed_numbers').select('id, is_active').eq('id', id).eq('device_id', deviceId).maybeSingle();
+      const { data: cur } = await db
+        .from('whatsapp_allowed_numbers')
+        .select('id, is_active')
+        .eq('id', id)
+        .eq('device_id', deviceId)
+        .eq('owner_email', ownerEmail)
+        .maybeSingle();
       if (!cur) return json({ ok: false, error: 'numero nao encontrado' }, 404);
       const next = body.is_active !== undefined ? !!body.is_active : !cur.is_active;
-      await db.from('whatsapp_allowed_numbers').update({ is_active: next }).eq('id', id).eq('device_id', deviceId);
-      const state = await loadState(deviceId);
-      return json({ ok: true, is_admin: true, ...state });
+      await db
+        .from('whatsapp_allowed_numbers')
+        .update({ is_active: next })
+        .eq('id', id)
+        .eq('device_id', deviceId)
+        .eq('owner_email', ownerEmail);
+      const st = await loadState(deviceId, ownerEmail);
+      if (st.rawConfig) await persistUserWhatsappToDrive(drv, ownerEmail, st.rawConfig, st.allowed_numbers);
+      return json({
+        ok: true,
+        owner_email: ownerEmail,
+        config: st.config,
+        allowed_numbers: st.allowed_numbers,
+        recent_messages: st.recent_messages,
+      });
     }
 
     if (action === 'delete_number') {
       const id = String(body.id || '').trim();
       if (!id) return json({ ok: false, error: 'id obrigatorio' }, 400);
-      await db.from('whatsapp_allowed_numbers').delete().eq('id', id).eq('device_id', deviceId);
-      const state = await loadState(deviceId);
-      return json({ ok: true, is_admin: true, message: 'Numero removido da lista autorizada.', ...state });
+      await db
+        .from('whatsapp_allowed_numbers')
+        .delete()
+        .eq('id', id)
+        .eq('device_id', deviceId)
+        .eq('owner_email', ownerEmail);
+      const st = await loadState(deviceId, ownerEmail);
+      if (st.rawConfig) await persistUserWhatsappToDrive(drv, ownerEmail, st.rawConfig, st.allowed_numbers);
+      return json({
+        ok: true,
+        owner_email: ownerEmail,
+        message: 'Numero removido da sua lista autorizada.',
+        config: st.config,
+        allowed_numbers: st.allowed_numbers,
+        recent_messages: st.recent_messages,
+      });
     }
 
     if (action === 'test_connection') {
-      const { phoneId, token, ver } = await resolveTokenAndPhone(deviceId);
-      if (!phoneId) return json({ ok: false, error: 'Informe e salve o Phone Number ID primeiro.' }, 400);
-      if (!token) return json({ ok: false, error: 'Informe e salve o Access Token da Meta primeiro.' }, 400);
+      const { phoneId, token, ver } = await resolveUserTokenAndPhone(deviceId, ownerEmail);
+      if (!phoneId) return json({ ok: false, error: 'Informe e salve o seu Phone Number ID primeiro.' }, 400);
+      if (!token) return json({ ok: false, error: 'Informe e salve o seu Access Token da Meta primeiro.' }, 400);
       const res = await checkWhatsAppPhoneMeta(phoneId, token, ver);
       if (!res.ok) return json({ ok: false, status: res.status, error: res.error || 'Falha na Graph API' }, 502);
       if (res.data?.display_phone_number) {
-        await db.from('whatsapp_config').update({ display_phone: String(res.data.display_phone_number).slice(0, 32) }).eq('device_id', deviceId);
+        await db
+          .from('whatsapp_config')
+          .update({ display_phone: String(res.data.display_phone_number).slice(0, 32) })
+          .eq('device_id', deviceId)
+          .eq('owner_email', ownerEmail);
+        const st = await loadState(deviceId, ownerEmail);
+        if (st.rawConfig) await persistUserWhatsappToDrive(drv, ownerEmail, st.rawConfig, st.allowed_numbers);
       }
       return json({
         ok: true,
@@ -266,14 +566,16 @@ Deno.serve(async (req) => {
         .from('whatsapp_allowed_numbers')
         .select('id, phone_e164, is_active')
         .eq('device_id', deviceId)
+        .eq('owner_email', ownerEmail)
         .in('phone_e164', variants)
         .eq('is_active', true)
         .maybeSingle();
-      if (!allowed) return json({ ok: false, error: 'Envio de teste permitido apenas para numeros ativos na allowlist.' }, 403);
-      const { phoneId, token, ver } = await resolveTokenAndPhone(deviceId);
+      if (!allowed) return json({ ok: false, error: 'Envio de teste permitido apenas para numeros ativos na sua allowlist.' }, 403);
+      const { phoneId, token, ver } = await resolveUserTokenAndPhone(deviceId, ownerEmail);
       if (!phoneId || !token) return json({ ok: false, error: 'Configure Phone Number ID e Access Token primeiro.' }, 400);
-      const msgText = String(body.text || '').trim().slice(0, 500) ||
-        'Teste do Intelig\u00eancia CanalQb (ESP32): sua integra\u00e7\u00e3o WhatsApp Cloud API est\u00e1 ativa.';
+      const msgText =
+        String(body.text || '').trim().slice(0, 500) ||
+        'Teste do Intelig\u00eancia CanalQb (ESP32): sua integra\u00e7\u00e3o pessoal WhatsApp Cloud API est\u00e1 ativa.';
       const res = await sendWhatsAppText(phoneId, token, allowed.phone_e164, msgText, ver);
       if (!res.ok) return json({ ok: false, status: res.status, error: res.error }, 502);
       return json({ ok: true, message_id: res.messageId || '', message: `Mensagem de teste enviada para ${allowed.phone_e164}.` });
@@ -282,7 +584,7 @@ Deno.serve(async (req) => {
     return json({ ok: false, error: `acao desconhecida: ${action}` }, 400);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    await log(deviceId, 'error', 'whatsapp-config erro', { action, error: msg.slice(0, 300) });
+    await log(deviceId, 'error', 'whatsapp-config erro', { owner: ownerEmail, action, error: msg.slice(0, 300) });
     return json({ ok: false, error: msg.slice(0, 300) }, 500);
   }
 });

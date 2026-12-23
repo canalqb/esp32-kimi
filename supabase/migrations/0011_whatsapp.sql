@@ -1,18 +1,23 @@
 -- ============================================================================
 -- Integracao WhatsApp Business Platform (Cloud API — Meta) — Modulo M05 / D03
--- Migracao 0011: configuracao por dispositivo (tokens cifrados em AES-256-GCM),
--- allowlist de numeros autorizados e historico/deduplicacao de mensagens.
+-- Multiusuario isolado por conta Google Drive (owner_email — regra R03).
+-- Cada usuario salva sua configuracao cifrada no proprio Google Drive
+-- (CanalQb_AI/config/config_whatsapp.json); estas tabelas funcionam como indice
+-- operacional para o webhook da Meta rotear phone_number_id -> dono correto.
 -- Aplicar com: python ferramentas/sb_admin.py --file supabase/migrations/0011_whatsapp.sql
 -- ============================================================================
 
 -- ---------------------------------------------------------------------------
--- 1. whatsapp_config - conta conectada na WhatsApp Business Cloud API
+-- 1. whatsapp_config - uma configuracao por (device_id, owner_email)
 --    access_token_enc e app_secret_enc ficam cifrados (enc:wa1:...) e nunca
---    sao retornados em texto puro pelas Edge Functions.
+--    sao retornados em texto puro. phone_number_id e unico quando preenchido
+--    para impedir que duas contas disputem o mesmo numero da Meta.
 -- ---------------------------------------------------------------------------
 create table if not exists esp32.whatsapp_config (
   id                uuid primary key default gen_random_uuid(),
-  device_id         uuid not null unique references esp32.devices(id) on delete cascade,
+  device_id         uuid not null references esp32.devices(id) on delete cascade,
+  owner_email       text not null,
+  drive_client_id   text not null default '',
   enabled           boolean not null default false,
   phone_number_id   text not null default '',
   display_phone     text not null default '',
@@ -27,20 +32,25 @@ create table if not exists esp32.whatsapp_config (
   reply_model       text not null default '',
   system_prompt     text not null default '',
   graph_version     text not null default 'v21.0',
+  drive_file_id     text not null default '',
   created_at        timestamptz not null default now(),
-  updated_at        timestamptz not null default now()
+  updated_at        timestamptz not null default now(),
+  unique (device_id, owner_email)
 );
-create index if not exists idx_whatsapp_config_phone_id
+create unique index if not exists idx_whatsapp_config_phone_unique
   on esp32.whatsapp_config(phone_number_id)
   where phone_number_id <> '';
+create index if not exists idx_whatsapp_config_owner
+  on esp32.whatsapp_config(device_id, owner_email);
 
 -- ---------------------------------------------------------------------------
--- 2. whatsapp_allowed_numbers - allowlist do(s) segundo(s) numero(s) autorizado(s)
---    Qualquer remetente fora desta tabela (ou com is_active = false) e ignorado.
+-- 2. whatsapp_allowed_numbers - allowlist do(s) segundo(s) numero(s) por dono
+--    Isolado por (device_id, owner_email). Remetentes fora da lista sao ignorados.
 -- ---------------------------------------------------------------------------
 create table if not exists esp32.whatsapp_allowed_numbers (
   id              uuid primary key default gen_random_uuid(),
   device_id       uuid not null references esp32.devices(id) on delete cascade,
+  owner_email     text not null,
   phone_e164      text not null,
   label           text not null default '',
   is_active       boolean not null default true,
@@ -49,17 +59,18 @@ create table if not exists esp32.whatsapp_allowed_numbers (
   message_count   integer not null default 0,
   created_at      timestamptz not null default now(),
   updated_at      timestamptz not null default now(),
-  unique (device_id, phone_e164)
+  unique (device_id, owner_email, phone_e164)
 );
-create index if not exists idx_whatsapp_allowed_device
-  on esp32.whatsapp_allowed_numbers(device_id, is_active);
+create index if not exists idx_whatsapp_allowed_owner
+  on esp32.whatsapp_allowed_numbers(device_id, owner_email, is_active);
 
 -- ---------------------------------------------------------------------------
--- 3. whatsapp_messages - auditoria, contexto recente e deduplicacao (idempotencia)
+-- 3. whatsapp_messages - auditoria, contexto recente e idempotencia por dono
 -- ---------------------------------------------------------------------------
 create table if not exists esp32.whatsapp_messages (
   id               uuid primary key default gen_random_uuid(),
   device_id        uuid not null references esp32.devices(id) on delete cascade,
+  owner_email      text not null,
   wa_message_id    text not null,
   from_phone       text not null,
   body             text not null default '',
@@ -69,12 +80,12 @@ create table if not exists esp32.whatsapp_messages (
   drive_session_id text not null default '',
   error            text not null default '',
   created_at       timestamptz not null default now(),
-  unique (device_id, wa_message_id)
+  unique (device_id, owner_email, wa_message_id)
 );
-create index if not exists idx_whatsapp_messages_device_created
-  on esp32.whatsapp_messages(device_id, created_at desc);
-create index if not exists idx_whatsapp_messages_device_from
-  on esp32.whatsapp_messages(device_id, from_phone, created_at desc);
+create index if not exists idx_whatsapp_messages_owner_created
+  on esp32.whatsapp_messages(device_id, owner_email, created_at desc);
+create index if not exists idx_whatsapp_messages_owner_from
+  on esp32.whatsapp_messages(device_id, owner_email, from_phone, created_at desc);
 
 -- ---------------------------------------------------------------------------
 -- Triggers de updated_at
