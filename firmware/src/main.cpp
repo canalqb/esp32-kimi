@@ -6,6 +6,7 @@
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
 #include <esp_https_server.h>
+#include <freertos/semphr.h>
 #include <Update.h>
 #include <SHA2Builder.h>
 #include <utility>
@@ -64,6 +65,12 @@ static String availableModels[25];   // catalogo operacional do backend (25 hoje
 static int availableModelCount = 0;
 static bool agentBusy = false;
 static volatile bool bgTlsBusy = false;  // heartbeat/config em TLS fora do httpd
+static volatile int sbTlsActive = 0;     // 1+ enquanto uma chamada TLS ao Supabase esta em andamento
+static SemaphoreHandle_t sbTlsMutex = NULL;
+static String sbLastFail;
+static int sbLastCode = 0;
+static uint32_t sbLastHeap = 0;
+static uint32_t sbLastMaxAlloc = 0;
 static String lastConfigDebug;
 static uint32_t lastCfgTry = 0;      // ultima tentativa de buscar device-config
 static uint32_t lastConfigRefresh = 0;  // ultima atualizacao bem-sucedida do catalogo
@@ -400,6 +407,7 @@ String statusJson(bool includeHome = true) {
   doc["fw"] = fwVersion();
   doc["uptime"] = millis() / 1000;
   doc["heap"] = ESP.getFreeHeap();
+  doc["max_alloc"] = ESP.getMaxAllocHeap();
   doc["agent_model"] = agentModel;
   doc["backend"] = backendReady ? "ready" : "offline";
   doc["selected_model"] = selectedModel;
@@ -445,9 +453,11 @@ String deviceUid() {
 bool deviceAuth(bool force = false);   // declaracao antecipada (usada no retry 401)
 static bool authRetryBusy = false;
 
-bool sbRequestRaw(const char* method, const String& path, const char* body, size_t bodyLen, String& out, int& code, uint32_t timeoutMs = 65000, int maxAttempts = 3) {
+static bool sbRequestRawUnlocked(const char* method, const String& path, const char* body, size_t bodyLen, String& out, int& code, uint32_t timeoutMs, int maxAttempts) {
   code = 0;
   out = "";
+  sbLastFail = "";
+  sbLastCode = 0;
   if (maxAttempts < 1) maxAttempts = 1;
   uint32_t secTimeout = (timeoutMs / 1000) + 5;
   for (int attempt = 0; attempt < maxAttempts; attempt++) {
@@ -459,6 +469,10 @@ bool sbRequestRaw(const char* method, const String& path, const char* body, size
     HTTPClient http;
     http.setTimeout(timeoutMs);
     if (!http.begin(client, String(SB_FUNCTIONS_URL) + path)) {
+      sbLastFail = "begin";
+      sbLastCode = 0;
+      sbLastHeap = ESP.getFreeHeap();
+      sbLastMaxAlloc = ESP.getMaxAllocHeap();
       delay(400);
       continue;
     }
@@ -476,13 +490,23 @@ bool sbRequestRaw(const char* method, const String& path, const char* body, size
       deviceToken = "";
       bool ok = deviceAuth(true);
       authRetryBusy = false;
-      if (!ok) return false;
+      if (!ok) {
+        sbLastFail = "auth_renovar";
+        sbLastCode = code;
+        sbLastHeap = ESP.getFreeHeap();
+        sbLastMaxAlloc = ESP.getMaxAllocHeap();
+        return false;
+      }
       continue;
     }
     // Falha de rede/TLS (code <= 0): uma nova tentativa costuma resolver quando
     // o httpd esta atendendo outra requisicao ao mesmo tempo.
     if (code <= 0) {
       uint32_t spent = millis() - attemptStart;
+      sbLastFail = "http";
+      sbLastCode = code;
+      sbLastHeap = ESP.getFreeHeap();
+      sbLastMaxAlloc = ESP.getMaxAllocHeap();
       Serial.printf("[API] %s falhou (code=%d heap=%u max=%u em %us); %s\n",
                     path.c_str(), code, (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap(),
                     (unsigned)(spent / 1000), spent <= 12000 ? "tentando de novo" : "sem nova tentativa");
@@ -490,13 +514,46 @@ bool sbRequestRaw(const char* method, const String& path, const char* body, size
       delay(500);
       continue;
     }
+    sbLastFail = "";
+    sbLastCode = code;
     return true;
   }
   return code > 0;
 }
 
+// Serializa todas as chamadas TLS de saida (httpd, heartbeat e config) para evitar
+// dois contextos mbedTLS simultaneos consumindo o heap do ESP32.
+bool sbRequestRaw(const char* method, const String& path, const char* body, size_t bodyLen, String& out, int& code, uint32_t timeoutMs = 65000, int maxAttempts = 3) {
+  if (!sbTlsMutex) sbTlsMutex = xSemaphoreCreateRecursiveMutex();
+  if (sbTlsMutex && xSemaphoreTakeRecursive(sbTlsMutex, pdMS_TO_TICKS(30000)) != pdTRUE) {
+    code = -100;
+    out = "";
+    sbLastFail = "tls_ocupado";
+    sbLastCode = code;
+    sbLastHeap = ESP.getFreeHeap();
+    sbLastMaxAlloc = ESP.getMaxAllocHeap();
+    return false;
+  }
+  sbTlsActive = sbTlsActive + 1;
+  bool ok = sbRequestRawUnlocked(method, path, body, bodyLen, out, code, timeoutMs, maxAttempts);
+  sbTlsActive = sbTlsActive - 1;
+  if (sbTlsMutex) xSemaphoreGiveRecursive(sbTlsMutex);
+  return ok;
+}
+
 bool sbRequest(const char* method, const String& path, const String& body, String& out, int& code, uint32_t timeoutMs = 65000, int maxAttempts = 3) {
   return sbRequestRaw(method, path, body.c_str(), body.length(), out, code, timeoutMs, maxAttempts);
+}
+
+static String sbFailJson(const char* msg, int code) {
+  String ej = "{\"ok\":false,\"error\":\"";
+  jsonEscapeAppend(ej, msg);
+  ej += "\",\"detail\":\"";
+  jsonEscapeAppend(ej, sbLastFail.length() ? sbLastFail : String("desconhecido"));
+  ej += "\",\"code\":" + String(code);
+  ej += ",\"heap\":" + String((unsigned)ESP.getFreeHeap());
+  ej += ",\"max_alloc\":" + String((unsigned)ESP.getMaxAllocHeap()) + "}";
+  return ej;
 }
 
 void saveDeviceToken(const String& token, const String& model) {
@@ -534,7 +591,7 @@ bool deviceAuth(bool force) {
                 "\",\"hardware_info\":{\"chip\":\"ESP32-S3\",\"flash_mb\":4,\"psram_mb\":2}}";
   String out;
   int code = 0;
-  if (!sbRequest("POST", "/device-auth", body, out, code)) {
+  if (!sbRequest("POST", "/device-auth", body, out, code, 20000, 2)) {
     Serial.printf("[API] device-auth sem resposta (code=%d)\n", code);
     return false;
   }
@@ -552,13 +609,13 @@ bool deviceAuth(bool force) {
 bool fetchDeviceConfig() {
   String out;
   int code = 0;
-  if (!sbRequest("GET", "/device-config", "", out, code)) {
+  if (!sbRequest("GET", "/device-config", "", out, code, 25000, 2)) {
     Serial.printf("[API] device-config sem resposta (%d)\n", code);
     return false;
   }
   if (code == 401) {
     if (!deviceAuth(true)) return false;
-    if (!sbRequest("GET", "/device-config", "", out, code)) return false;
+    if (!sbRequest("GET", "/device-config", "", out, code, 25000, 2)) return false;
   }
   if (code != 200) {
     Serial.printf("[API] device-config HTTP %d\n", code);
@@ -896,7 +953,7 @@ esp_err_t streamAgentToHttps(httpd_req_t* req, const String& message, const Stri
 }
 
 void sendHeartbeat() {
-  if (agentBusy || bgTlsBusy || WiFi.status() != WL_CONNECTED) return;
+  if (agentBusy || bgTlsBusy || sbTlsActive || WiFi.status() != WL_CONNECTED) return;
   if (!deviceToken.length()) return;  // a autenticacao acontece no boot ou ao conversar
   bgTlsBusy = true;
   String body;
@@ -922,8 +979,8 @@ void sendHeartbeat() {
   body += "]}";
   String out;
   int code = 0;
-  bool ok = sbRequest("POST", "/device-heartbeat", body, out, code);
-  if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/device-heartbeat", body, out, code);
+  bool ok = sbRequest("POST", "/device-heartbeat", body, out, code, 15000, 2);
+  if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/device-heartbeat", body, out, code, 15000, 2);
   bgTlsBusy = false;
   if (ok && code == 200) {
     pendingLogCount = 0;
@@ -1503,17 +1560,29 @@ esp_err_t httpsDrivePostHandler(httpd_req_t* req) {
     sreq += "\"}";
     String out; int code = 0;
     waitBgTls();
-    bool ok = sbRequest("POST", "/drive-oauth-start", sreq, out, code);
-    if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/drive-oauth-start", sreq, out, code);
-    if (!ok) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
+    bool ok = sbRequest("POST", "/drive-oauth-start", sreq, out, code, 15000, 4);
+    if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/drive-oauth-start", sreq, out, code, 15000, 4);
+    if (ok && (code >= 500 || out.length() == 0)) {
+      delay(700);
+      waitBgTls();
+      ok = sbRequest("POST", "/drive-oauth-start", sreq, out, code, 15000, 4);
+      if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/drive-oauth-start", sreq, out, code, 15000, 4);
+    }
+    if (!ok) {
+      queueLog("warn", String("drive-oauth-start sem resposta: ") + sbLastFail + " code=" + String(code) + " heap=" + String((unsigned)ESP.getFreeHeap()) + " max=" + String((unsigned)ESP.getMaxAllocHeap()));
+      return sendHttpsJson(req, sbFailJson("sem resposta do servidor", code));
+    }
     return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
   }
   if (act == "check" || act == "setup_folder" || act == "save_config" || act == "save_cloudflare" || act == "disconnect") {
     String sout; int code = 0;
     waitBgTls();
-    bool ok = sbRequest("POST", "/drive-status", String(dbuf), sout, code);
-    if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/drive-status", String(dbuf), sout, code);
-    if (!ok) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
+    bool ok = sbRequest("POST", "/drive-status", String(dbuf), sout, code, 25000, 3);
+    if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/drive-status", String(dbuf), sout, code, 25000, 3);
+    if (!ok) {
+      queueLog("warn", String("drive-status sem resposta: ") + sbLastFail + " code=" + String(code) + " heap=" + String((unsigned)ESP.getFreeHeap()) + " max=" + String((unsigned)ESP.getMaxAllocHeap()));
+      return sendHttpsJson(req, sbFailJson("sem resposta do servidor", code));
+    }
     if (cidAct.length()) {
       if (act == "disconnect") adminCacheSet(cidAct, false);
       else if (sout.indexOf("\"is_admin\":true") >= 0 || sout.indexOf("\"is_admin\": true") >= 0) adminCacheSet(cidAct, true);
@@ -2904,6 +2973,7 @@ bool factoryResetHeld() {
 // ---------------------------------------------------------------------------
 void setup() {
   Serial.begin(115200);
+  sbTlsMutex = xSemaphoreCreateRecursiveMutex();
   delay(300);
   printBanner();
   pinMode(RESET_PIN, INPUT_PULLUP);
@@ -2973,7 +3043,7 @@ void loop() {
 
   // Atualiza o catalogo a cada SB_SYNC_INTERVAL_H horas de operacao: o backend
   // sincroniza os "Free Endpoint" da NVIDIA quando a ultima sync esta vencida.
-  if (now == WL_CONNECTED && backendReady && !agentBusy && !bgTlsBusy &&
+  if (now == WL_CONNECTED && backendReady && !agentBusy && !bgTlsBusy && !sbTlsActive &&
       (millis() - lastConfigRefresh) >= (uint32_t)SB_SYNC_INTERVAL_H * 3600000UL) {
     Serial.println("[API] atualizando catalogo de modelos (intervalo de sync)");
     bgTlsBusy = true;

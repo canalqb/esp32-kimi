@@ -2,6 +2,24 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.31] — 2026-12-23
+### Adicionado
+- **Diagnostico de falha TLS (`firmware/src/main.cpp`):** `sbRequestRawUnlocked` registra `sbLastFail` (`begin`, `http`, `auth_renovar`, `tls_ocupado`), `sbLastCode`, `sbLastHeap` e `sbLastMaxAlloc`; `sbFailJson()` devolve `{"ok":false,"error":...,"detail":...,"code":...,"heap":...,"max_alloc":...}` em `/api/drive` (`start`, `check`, `status`) e grava aviso em `queueLog`.
+- **`/api/status`:** novo campo `max_alloc` (`ESP.getMaxAllocHeap()`).
+- **Retry no modal OAuth (`firmware/web/agent.html`):** `startOAuth()` tenta ate 2 vezes em erro transitorio (HTTP >= 500, status 0, excecao de rede ou `sem resposta|resposta vazia|falha|conex|rede|timeout|tente novamente`), exibe `Conexão instável. Tentando novamente...` por 900 ms e respeita cancelamento (`cancelOAuth()` / conclusao por storage) sem deixar `oauthBusy` preso.
+- **Testes:** `scratch/test_0_8_31.js`, `scratch/verify_live_0_8_31.py`, `scratch/cdp_oauth_retry_0_8_31.py` e `scratch/probe_chat_0_8_31.py`.
+### Alterado
+- **Serializacao do TLS de saida:** `sbRequestRaw` virou wrapper com `SemaphoreHandle_t sbTlsMutex` (mutex recursivo, criado em `setup()` e de forma lazy) e contador `sbTlsActive`; todas as chamadas ao Supabase (`deviceAuth`, `fetchDeviceConfig`, `sendHeartbeat`, `/drive-oauth-start`, `/drive-status`) passam por ele. Heartbeat e refresh periodico de config sao pulados enquanto `sbTlsActive > 0`. Timeout de aquisicao do mutex: 30 s (`code=-100`, `detail=tls_ocupado`).
+- **Timeouts e tentativas:** `deviceAuth` 20 s/2; `fetchDeviceConfig` 25 s/2; `sendHeartbeat` 15 s/2; `drive-oauth-start` 15 s/4 (+ retry extra apos 700 ms e `waitBgTls()` se `code>=500` ou resposta vazia, e retry 401 apos `deviceAuth(true)`); `drive-status` 25 s/3.
+- **`firmware/platformio.ini`:** `FW_VERSION` 0.8.31. **`firmware/src/agent_html.h`:** reconstruido (HTML 684.427 B, gzip 191.343 B, ASCII puro, JS validado). **`scratch/test_wifi_audit.js`:** versao 0.8.31.
+### Corrigido
+- Erros `"sem resposta do servidor"` / `"Nao foi possivel iniciar o login: sem resposta do servidor"` ao conectar o Google Drive, causados por falha transitoria de TLS de saida (concorrencia de contextos mbedTLS / renovacao de auth) sem retry suficiente e sem diagnostico.
+- Falhas de `/api/drive` agora retornam diagnostico objetivo (`detail`, `code`, `heap`, `max_alloc`).
+### Verificação
+- Build PlatformIO: RAM **33,0%** (108.048 B / 327.680 B), Flash **82,4%** (1.620.232 B / 1.966.080 B), `firmware.bin` 1.644.944 B; `build_web.py` OK (`agent_html.h` gzip 191.343 B, `setup_html.h` gzip 4.797 B); suites Node + `test_0_8_31.js` OK; `security-check.py` 0 critico / 10 avisos conhecidos.
+- Ao vivo: `fw=0.8.31`, heap 103.140 B, `max_alloc` 59.380 B, `backend=ready`; HTML LAN/publico 684.427 B (gzip) com marcadores do retry; **6/6** `POST /api/drive` `start` OK (LAN 3,71–4,68 s; publico 3,85–4,32 s; `max_alloc` 42.996 B); `check` HTTP 200; `POST /api/chat` HTTP 200 em 7,12 s (`reply="Ok."`) e heap recuperado para 100.868 B.
+- Chrome headless/CDP na URL publica: primeira chamada mockada com `sem resposta do servidor` mantem o modal aberto com "Conexao instavel. Tentando novamente..."; segunda chamada real abre o popup para `accounts.google.com`, status "Aguardando aprovacao no Google...", `oauthErr` vazio e link "Abrir login nesta aba"; evento `storage` fecha o modal e mostra toast; cancelar durante o retry nao deixa `oauthBusy` preso; 0 requisicoes a `127.0.0.1:8769`.
+
 ## [0.8.30] — 2026-12-23
 ### Adicionado
 - **Rodape legal (AdSense / Google Cloud):** `.legalfoot` dentro de `.maincol` com links `/`, `/sobre`, `/contato`, `/privacidade`, `/cookies`, `/termos`, `/disclaimer` e `© 2026 CanalQb · IA no ESP32`.
