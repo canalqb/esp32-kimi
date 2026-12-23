@@ -1646,22 +1646,44 @@ esp_err_t httpsSessionsPostHandler(httpd_req_t* req) {
   return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
 }
 
+// Buffer compartilhado pelos proxies JSON de configuracao no servidor
+// (httpd do ESP-IDF processa um handler por vez; economiza 4 KB de RAM).
+static char sbProxyBuf[4096];
+
 // Portais e credenciais compartilhadas (Edge Function portal-credentials).
 // A senha fica criptografada no banco e nunca trafega de volta para o navegador.
 esp_err_t httpsPortalsPostHandler(httpd_req_t* req) {
-  static char pbuf[4096];
-  if (!readHttpsBody(req, pbuf, sizeof(pbuf))) {
+  if (!readHttpsBody(req, sbProxyBuf, sizeof(sbProxyBuf))) {
     return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido\"}");
   }
   if (!deviceToken.length() && !deviceAuth(false)) {
     return sendHttpsJson(req, "{\"ok\":false,\"error\":\"dispositivo nao autenticado no servidor\"}");
   }
   String out; int code = 0;
-  bool ok = sbRequest("POST", "/portal-credentials", String(pbuf), out, code);
-  if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/portal-credentials", String(pbuf), out, code);
+  bool ok = sbRequest("POST", "/portal-credentials", String(sbProxyBuf), out, code);
+  if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/portal-credentials", String(sbProxyBuf), out, code);
   if (!ok) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
   if (code == 404 && out.indexOf("\"ok\"") < 0) {
     return sendHttpsJson(req, "{\"ok\":false,\"error\":\"endpoint portal-credentials ainda nao publicado no servidor (HTTP 404)\"}");
+  }
+  return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
+}
+
+// Integracao WhatsApp Business Cloud API (Edge Function whatsapp-config).
+// Tokens da Meta ficam cifrados no Supabase; nunca na flash/NVS do ESP32.
+esp_err_t httpsWhatsappPostHandler(httpd_req_t* req) {
+  if (!readHttpsBody(req, sbProxyBuf, sizeof(sbProxyBuf))) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido\"}");
+  }
+  if (!deviceToken.length() && !deviceAuth(false)) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"dispositivo nao autenticado no servidor\"}");
+  }
+  String out; int code = 0;
+  bool ok = sbRequest("POST", "/whatsapp-config", String(sbProxyBuf), out, code);
+  if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/whatsapp-config", String(sbProxyBuf), out, code);
+  if (!ok) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
+  if (code == 404 && out.indexOf("\"ok\"") < 0) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"endpoint whatsapp-config ainda nao publicado no servidor (HTTP 404)\"}");
   }
   return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
 }
@@ -2731,7 +2753,7 @@ void startStationWeb() {
   conf.servercert_len = strlen(DEVICE_CERT_PEM) + 1;
   conf.prvtkey_pem = (const uint8_t*)DEVICE_KEY_PEM;
   conf.prvtkey_len = strlen(DEVICE_KEY_PEM) + 1;
-  conf.httpd.max_uri_handlers = 48;
+  conf.httpd.max_uri_handlers = 52;
   conf.httpd.max_open_sockets = 3;
   conf.httpd.stack_size = 32768;
   // Cloudflare/cloudflared injeta muitos cabecalhos (Cf-*, Cdn-Loop,
@@ -2798,6 +2820,8 @@ void startStationWeb() {
     httpd_register_uri_handler(httpsServer, &spost);
     httpd_uri_t portpost = {}; portpost.uri = "/api/portals"; portpost.method = HTTP_POST; portpost.handler = httpsPortalsPostHandler;
     httpd_register_uri_handler(httpsServer, &portpost);
+    httpd_uri_t wapost = {}; wapost.uri = "/api/whatsapp"; wapost.method = HTTP_POST; wapost.handler = httpsWhatsappPostHandler;
+    httpd_register_uri_handler(httpsServer, &wapost);
     httpd_uri_t adstxt = {}; adstxt.uri = "/ads.txt"; adstxt.method = HTTP_GET; adstxt.handler = httpsAdsTxtHandler;
     httpd_register_uri_handler(httpsServer, &adstxt);
     httpd_uri_t ndisc = {}; ndisc.uri = "/api/net/discover"; ndisc.method = HTTP_POST; ndisc.handler = httpsNetDiscoverHandler;

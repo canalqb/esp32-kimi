@@ -1,0 +1,262 @@
+// Helpers compartilhados para a integracao WhatsApp Business Cloud API (Meta).
+// Criptografia em repouso (AES-256-GCM), normalizacao E.164 (com variante do 9o
+// digito brasileiro), verificacao HMAC-SHA256 do webhook, gatilhos configuraveis
+// e envio de texto fatiado dentro do limite da Graph API (4096 chars).
+
+const WA_PREFIX = 'enc:wa1:';
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+function toB64(bytes: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+  return btoa(s);
+}
+
+function fromB64(s: string): Uint8Array<ArrayBuffer> {
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function getWaKey(): Promise<CryptoKey> {
+  const material =
+    Deno.env.get('WHATSAPP_TOKEN_KEY') ||
+    Deno.env.get('USER_KEYS_KEY') ||
+    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ||
+    '';
+  if (!material) throw new Error('WHATSAPP_TOKEN_KEY nao configurada');
+  const digest = await crypto.subtle.digest('SHA-256', enc.encode(`canalqb:whatsapp-secrets:v1:${material}`));
+  return await crypto.subtle.importKey('raw', digest, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
+
+export async function encryptWhatsappSecret(plain: string): Promise<string> {
+  const s = String(plain || '').trim();
+  if (!s) return '';
+  if (s.startsWith(WA_PREFIX)) return s;
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await getWaKey(), enc.encode(s));
+  return `${WA_PREFIX}${toB64(iv)}:${toB64(new Uint8Array(ct))}`;
+}
+
+export async function decryptWhatsappSecret(stored: unknown): Promise<string> {
+  const s = String(stored || '').trim();
+  if (!s) return '';
+  if (!s.startsWith(WA_PREFIX)) return s;
+  const parts = s.slice(WA_PREFIX.length).split(':');
+  if (parts.length !== 2) return '';
+  try {
+    const iv = fromB64(parts[0]);
+    const ct = fromB64(parts[1]);
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, await getWaKey(), ct);
+    return dec.decode(pt);
+  } catch (_) {
+    return '';
+  }
+}
+
+export function maskSecret(raw: string): string {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (s.length <= 8) return '********';
+  return `${s.slice(0, 4)}...${s.slice(-4)}`;
+}
+
+/** Mantem apenas digitos (formato E.164 sem '+'). Retorna '' se invalido. */
+export function normalizePhone(raw: unknown): string {
+  const digits = String(raw || '').replace(/\D+/g, '');
+  if (digits.length < 8 || digits.length > 15) return '';
+  return digits;
+}
+
+/**
+ * Gera variantes equivalentes para celulares brasileiros (DDI 55 + DDD 2 digitos):
+ * a Meta frequentemente entrega o remetente sem o 9o digito (12 digitos) mesmo
+ * quando o numero foi cadastrado com o 9o digito (13 digitos), ou vice-versa.
+ */
+export function phoneVariants(raw: unknown): string[] {
+  const d = normalizePhone(raw);
+  if (!d) return [];
+  const out = [d];
+  if (d.startsWith('55') && d.length === 13 && d[4] === '9') {
+    out.push(d.slice(0, 4) + d.slice(5));
+  } else if (d.startsWith('55') && d.length === 12 && ['6', '7', '8', '9'].includes(d[4])) {
+    out.push(d.slice(0, 4) + '9' + d.slice(4));
+  }
+  return out;
+}
+
+export function cleanTriggers(raw: unknown): string[] {
+  const arr = Array.isArray(raw) ? raw : String(raw || '').split(/[,;\n]+/);
+  const out: string[] = [];
+  for (const item of arr) {
+    const t = String(item || '').trim().slice(0, 32);
+    if (t && !out.some((x) => x.toLowerCase() === t.toLowerCase())) out.push(t);
+  }
+  return out.length ? out.slice(0, 10) : ['Agente', 'CanalQb'];
+}
+
+function foldStart(s: string): string {
+  return String(s || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+export type TriggerResult = {
+  matched: boolean;
+  trigger: string;
+  cleanText: string;
+};
+
+/**
+ * Avalia se a mensagem aciona o agente.
+ * - requireTrigger = false: aceita qualquer mensagem nao vazia do numero autorizado.
+ * - requireTrigger = true: exige que a mensagem comece com um dos gatilhos
+ *   seguido de separador (espaco, ':', ',', '-', ';', '!', '?', quebra de linha) ou fim.
+ */
+export function matchTrigger(text: string, requireTrigger: boolean, triggers: string[]): TriggerResult {
+  const trimmed = String(text || '').trim();
+  if (!trimmed) return { matched: false, trigger: '', cleanText: '' };
+  if (!requireTrigger) return { matched: true, trigger: '', cleanText: trimmed };
+
+  const list = cleanTriggers(triggers);
+  const folded = foldStart(trimmed);
+  for (const trig of list) {
+    const fTrig = foldStart(trig);
+    if (!fTrig) continue;
+    if (folded.startsWith(fTrig)) {
+      const next = folded.slice(fTrig.length, fTrig.length + 1);
+      if (next === '' || /^[\s:,;\-!?\n\r]$/.test(next)) {
+        // Remove o prefixo no texto original (mantendo acentos do restante)
+        let idx = 0;
+        let seen = 0;
+        for (const ch of trimmed) {
+          idx += ch.length;
+          seen += foldStart(ch).length;
+          if (seen >= fTrig.length) break;
+        }
+        const rest = trimmed.slice(idx).replace(/^[\s:,;\-!?]+/, '').trim();
+        return { matched: true, trigger: trig, cleanText: rest };
+      }
+    }
+  }
+  return { matched: false, trigger: '', cleanText: '' };
+}
+
+function timingSafeEqualHex(a: string, b: string): boolean {
+  if (a.length !== b.length || !a.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+/** Verifica o cabecalho X-Hub-Signature-256 enviado pela Meta (HMAC-SHA256). */
+export async function verifyMetaSignature(
+  rawBody: string,
+  signatureHeader: string | null,
+  appSecret: string,
+): Promise<boolean> {
+  const secret = String(appSecret || '').trim();
+  if (!secret) return false;
+  const hdr = String(signatureHeader || '').trim();
+  if (!hdr.toLowerCase().startsWith('sha256=')) return false;
+  const givenHex = hdr.slice(7).trim().toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(givenHex)) return false;
+
+  const key = await crypto.subtle.importKey(
+    'raw',
+    enc.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const mac = await crypto.subtle.sign('HMAC', key, enc.encode(rawBody));
+  const expectedHex = Array.from(new Uint8Array(mac))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  return timingSafeEqualHex(expectedHex, givenHex);
+}
+
+/** Divide respostas longas em blocos seguros para o limite de 4096 chars do WhatsApp. */
+export function splitWhatsAppReply(text: string, maxLen = 3800): string[] {
+  const s = String(text || '').trim();
+  if (!s) return [];
+  if (s.length <= maxLen) return [s];
+  const parts: string[] = [];
+  let rest = s;
+  while (rest.length > maxLen) {
+    let cut = rest.lastIndexOf('\n\n', maxLen);
+    if (cut < maxLen * 0.45) cut = rest.lastIndexOf('\n', maxLen);
+    if (cut < maxLen * 0.45) cut = rest.lastIndexOf(' ', maxLen);
+    if (cut < maxLen * 0.3) cut = maxLen;
+    parts.push(rest.slice(0, cut).trim());
+    rest = rest.slice(cut).trim();
+  }
+  if (rest) parts.push(rest);
+  return parts.filter(Boolean);
+}
+
+export function cleanGraphVersion(raw: unknown): string {
+  const v = String(raw || '').trim();
+  return /^v\d{2}\.\d+$/.test(v) ? v : 'v21.0';
+}
+
+export async function sendWhatsAppText(
+  phoneNumberId: string,
+  accessToken: string,
+  toPhone: string,
+  text: string,
+  graphVersion = 'v21.0',
+): Promise<{ ok: boolean; status: number; messageId?: string; error?: string }> {
+  const ver = cleanGraphVersion(graphVersion);
+  const chunks = splitWhatsAppReply(text);
+  if (!chunks.length) return { ok: false, status: 400, error: 'mensagem vazia' };
+  let lastId = '';
+  for (const chunk of chunks) {
+    const url = `https://graph.facebook.com/${ver}/${encodeURIComponent(phoneNumberId)}/messages`;
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to: toPhone,
+        type: 'text',
+        text: { preview_url: false, body: chunk },
+      }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const msg = j?.error?.message || `Meta Graph API HTTP ${r.status}`;
+      return { ok: false, status: r.status, error: String(msg).slice(0, 300) };
+    }
+    lastId = String(j?.messages?.[0]?.id || lastId);
+  }
+  return { ok: true, status: 200, messageId: lastId };
+}
+
+export async function checkWhatsAppPhoneMeta(
+  phoneNumberId: string,
+  accessToken: string,
+  graphVersion = 'v21.0',
+): Promise<{ ok: boolean; status: number; data?: any; error?: string }> {
+  const ver = cleanGraphVersion(graphVersion);
+  const url = `https://graph.facebook.com/${ver}/${encodeURIComponent(phoneNumberId)}?fields=display_phone_number,verified_name,quality_rating,code_verification_status`;
+  const r = await fetch(url, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const msg = j?.error?.message || `Meta Graph API HTTP ${r.status}`;
+    return { ok: false, status: r.status, error: String(msg).slice(0, 300) };
+  }
+  return { ok: true, status: 200, data: j };
+}

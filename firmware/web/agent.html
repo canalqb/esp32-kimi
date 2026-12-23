@@ -965,6 +965,77 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
           <p class="hint">No chat, use <code>/portal portal</code>, <code>acessar portal</code>, <code>testar portal</code> ou <code>listar arquivos portal</code>. O certificado de um portal interno pode ser autoassinado; marque a op&ccedil;&atilde;o acima apenas para portais confi&aacute;veis.</p>
         </section>
 
+        <!-- 9C. WHATSAPP (CLOUD API) -->
+        <section class="csec admin-only" id="cs-whatsapp">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+            <h2 style="margin:0">WhatsApp (Cloud API)</h2>
+            <button class="act ghost" type="button" onclick="loadWhatsapp()">Atualizar</button>
+          </div>
+          <p class="lead">Conecte um n&uacute;mero oficial pela <b>WhatsApp Business Platform (Cloud API da Meta)</b> via Supabase (24/7, sem risco de banimento). Somente o(s) segundo(s) n&uacute;mero(s) autorizado(s) na lista abaixo recebem resposta; desconhecidos s&atilde;o sempre ignorados.</p>
+          <div class="grp" style="padding:12px">
+            <b style="font-size:13px;display:block;margin-bottom:8px">Webhook da Meta (copie para Meta for Developers &gt; WhatsApp &gt; Configura&ccedil;&atilde;o)</b>
+            <div class="frow">
+              <div class="fl"><b>URL de callback</b><span>Assine o campo <code>messages</code></span></div>
+              <div class="fc" style="gap:6px;flex-wrap:wrap;justify-content:flex-end"><code id="waWebhookUrl" style="word-break:break-all">-</code><button class="act ghost" type="button" onclick="waCopyText($('waWebhookUrl').textContent,'URL do webhook')">Copiar</button></div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Verify Token</b><span>Token de verifica&ccedil;&atilde;o do webhook (<code>GET</code>)</span></div>
+              <div class="fc" style="gap:6px;flex-wrap:wrap;justify-content:flex-end"><code id="waVerifyTok">-</code><button class="act ghost" type="button" onclick="waCopyText($('waVerifyTok').textContent,'Verify Token')">Copiar</button><button class="act ghost" type="button" onclick="saveWhatsapp(true)">Gerar novo</button></div>
+            </div>
+          </div>
+          <div class="grp" style="padding:12px">
+            <b style="font-size:13px;display:block;margin-bottom:8px">Conta conectada e modo de resposta (somente administrador)</b>
+            <div class="frow">
+              <div class="fl"><b>Ativar respostas autom&aacute;ticas</b><span>Quando desligado, o webhook ignora mensagens sem apagar as credenciais</span></div>
+              <div class="fc"><label class="sw"><input type="checkbox" id="waEnabled"> Ativado</label></div>
+            </div>
+            <div class="tok" style="grid-template-columns:1fr 1fr;margin-top:8px">
+              <input class="fi" id="waPhoneId" placeholder="Phone Number ID (Meta)">
+              <input class="fi" id="waDisplayPhone" placeholder="N&uacute;mero do bot (ex.: +55 11 9xxxx-xxxx)">
+            </div>
+            <div class="tok" style="grid-template-columns:1fr 1fr;margin-top:8px">
+              <input class="fi" id="waToken" type="password" autocomplete="new-password" placeholder="Access Token permanente (em branco = manter atual)">
+              <input class="fi" id="waAppSecret" type="password" autocomplete="new-password" placeholder="App Secret da Meta (valida assinatura HMAC)">
+            </div>
+            <p class="hint" id="waCredHint" style="margin:6px 0 8px">Tokens ficam cifrados (AES-256-GCM) no Supabase e nunca s&atilde;o salvos no ESP32.</p>
+            <div class="frow">
+              <div class="fl"><b>Modo de resposta</b><span>Escolha se o segundo n&uacute;mero precisa usar gatilho ou se qualquer mensagem responde</span></div>
+              <div class="fc">
+                <select id="waMode" onchange="waSyncModeUi()">
+                  <option value="trigger">Exigir gatilho no in&iacute;cio (ex.: Agente, CanalQb)</option>
+                  <option value="all">Responder qualquer mensagem do n&uacute;mero autorizado</option>
+                </select>
+              </div>
+            </div>
+            <div class="frow" id="waTriggersRow">
+              <div class="fl"><b>Gatilhos aceitos</b><span>Separados por v&iacute;rgula (sem diferenciar mai&uacute;sculas ou acentos)</span></div>
+              <div class="fc" style="min-width:240px"><input class="fi" id="waTriggers" value="Agente, CanalQb" placeholder="Agente, CanalQb"></div>
+            </div>
+            <div class="frow col">
+              <div class="fl"><b>Instru&ccedil;&atilde;o extra para o WhatsApp (opcional)</b><span>Ex.: respostas curtas, tom espec&iacute;fico ou contexto pr&oacute;prio</span></div>
+              <div class="fc"><textarea class="fi" id="waSysPrompt" placeholder="Opcional: orienta&ccedil;&otilde;es extras para respostas no WhatsApp"></textarea></div>
+            </div>
+            <div class="btnrow" style="margin-top:10px">
+              <button class="act" type="button" onclick="saveWhatsapp(false)">Salvar configura&ccedil;&atilde;o</button>
+              <button class="act ghost" type="button" onclick="testWhatsappConn()">Testar conex&atilde;o Meta</button>
+            </div>
+            <p class="hint" id="waMsg" style="margin-top:6px"></p>
+          </div>
+          <div class="grp" style="padding:12px">
+            <b style="font-size:13px;display:block;margin-bottom:8px">N&uacute;meros autorizados (segundo telefone)</b>
+            <div class="tok" style="grid-template-columns:1fr 1fr auto">
+              <input class="fi" id="waNewPhone" placeholder="DDI + DDD + n&uacute;mero (ex.: 5511999999999)">
+              <input class="fi" id="waNewLabel" placeholder="Apelido (ex.: Meu celular)">
+              <button class="act" type="button" onclick="addWhatsappNumber()">Autorizar n&uacute;mero</button>
+            </div>
+            <div id="waNumList" style="margin-top:8px"><p class="hint">Carregando n&uacute;meros autorizados...</p></div>
+          </div>
+          <div class="grp" style="padding:12px">
+            <b style="font-size:13px;display:block;margin-bottom:8px">&Uacute;ltimas mensagens recebidas (auditoria)</b>
+            <div id="waLogList"><p class="hint">Nenhuma mensagem registrada ainda.</p></div>
+          </div>
+        </section>
+
         <!-- 10. CLOUDFLARE / ACESSO EXTERNO -->
         <section class="csec" id="cs-ext">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px">
@@ -1058,6 +1129,7 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
         <button class="cmi" data-s="dados" onclick="showSec('dados')">Controlar dados</button>
         <button class="cmi" data-s="tokens" onclick="showSec('tokens')">Tokens e APIs</button>
         <button class="cmi" data-s="portais" onclick="showSec('portais')">Portais / Credenciais</button>
+        <button class="cmi admin-only" data-s="whatsapp" onclick="showSec('whatsapp')">WhatsApp</button>
         <button class="cmi admin-only" data-s="ext" onclick="showSec('ext')">Cloudflare / Acesso externo</button>
         <button class="cmi" data-s="extensoes" onclick="showSec('extensoes')">Modelos / Extens&otilde;es</button>
         <button class="cmi" data-s="sobre" onclick="showSec('sobre')">Rede e Sobre</button>
@@ -1435,7 +1507,7 @@ let drvVerified=false,gateRetryPending=false;
 let gateChecking=false,gateCheckPending=0,silentOAuthBusy=false,silentOAuthTried=false,silentOAuthFrame=null,silentOAuthTimer=null;
 let driveEpoch=0,manualLoggedOut=false;
 try{manualLoggedOut=sessionStorage.getItem('qb_manual_logout')==='1';}catch(e){}
-let st={},drv={},prefs={},toks=[],provs=[],portals=[],portalEditId='',portalsMeta={ok:false,error:'',has_key:true},sessions=[],projects=[],sharedProjects=[],netData={consent:false,devices:[],client_devices:[],client_network:null,client_last_scan_at:'',client_scan_count:0,client_last_scan_new:0,bluetooth:{pin:'1234',devices:[]}},netScanning=false,curSessId=null,curSessTitle='',curSessParent='',curSessSubIndex=0,curSessTitleManual=false,curProjId=null,curProjName='',curSharedProjId=null,curSharedLastId=0,sharedPollTimer=null,busy=false,modelDirty=false,gateOpen=false,oauthWin=null,oauthWatch=null,tickets=[],curTicketId=null;
+let st={},drv={},prefs={},toks=[],provs=[],portals=[],portalEditId='',portalsMeta={ok:false,error:'',has_key:true},waCfg=null,waNumbers=[],waLogs=[],sessions=[],projects=[],sharedProjects=[],netData={consent:false,devices:[],client_devices:[],client_network:null,client_last_scan_at:'',client_scan_count:0,client_last_scan_new:0,bluetooth:{pin:'1234',devices:[]}},netScanning=false,curSessId=null,curSessTitle='',curSessParent='',curSessSubIndex=0,curSessTitleManual=false,curProjId=null,curProjName='',curSharedProjId=null,curSharedLastId=0,sharedPollTimer=null,busy=false,modelDirty=false,gateOpen=false,oauthWin=null,oauthWatch=null,tickets=[],curTicketId=null;
 let apiQueue=Promise.resolve();
 let projEditTarget=null,projEditShared=false,projEditMembers=[];
 let chatHist=[],chatHistIdx=-1,chatHistDraft='';
@@ -1837,13 +1909,14 @@ function openCfg(sec){
 function closeModal(){closeSide();$('mask').classList.remove('on');hideAllModals();navOn('chat')}
 function goChat(){closeModal();const q=$('q');if(q)setTimeout(()=>{try{q.focus()}catch(e){}},60)}
 function showSec(id){
-  if(id==='ext'&&!drv.is_admin){toast('Acesso restrito ao administrador');id='geral';}
+  if((id==='ext'||id==='whatsapp')&&!drv.is_admin){toast('Acesso restrito ao administrador');id='geral';}
   if(id==='portais'&&!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');id='geral';}
   document.querySelectorAll('.csec').forEach(s=>s.classList.toggle('on',s.id==='cs-'+id));
   document.querySelectorAll('.cmi').forEach(b=>b.classList.toggle('on',b.getAttribute('data-s')===id));
   $('cContent').scrollTop=0;
   if(id==='tokens')loadProvKeys();
   if(id==='portais')loadPortals();
+  if(id==='whatsapp')loadWhatsapp();
 }
 function soon(n){toast(n+' depende de recurso ainda n\u00e3o ativado')}
 function showGateForm(){
@@ -1860,7 +1933,7 @@ function openGate(){gateOpen=true;$('gate').classList.remove('hide');showGateFor
 function syncAuthNav(){
   const on=!!(drv&&drv.connected);
   try{document.body.classList.toggle('logged-in',on);}catch(e){}
-  if(!on){try{portals=[];portalsMeta={ok:false,error:'',has_key:true};}catch(e){}}
+  if(!on){try{portals=[];portalsMeta={ok:false,error:'',has_key:true};waCfg=null;waNumbers=[];waLogs=[];}catch(e){}}
   ['navChamados','navProj','navNet','openCfgBtn'].forEach(function(id){const el=$(id);if(el)el.style.display=on?'':'none';});
   ['branchChamados','branchProj','branchNet'].forEach(function(id){const el=$(id);if(el)el.style.display=on?'':'none';});
   if(!on){
@@ -1946,7 +2019,7 @@ function resetUiLoggedOut(){
   if(msgs)msgs.innerHTML='<div class="msg bot"><div class="rt"><p>Ol&aacute;! Sou o agente da <b>Intelig&ecirc;ncia CanalQb</b>. Envie uma mensagem que eu respondo com texto rico, c&oacute;digo para download, tabelas, gr&aacute;ficos, imagens e previews interativos.</p></div></div>';
   try{syncChatAd();}catch(e){}
   const srch=$('search');if(srch)srch.value='';
-  sessions=[];projects=[];sharedProjects=[];portals=[];portalEditId='';portalsMeta={ok:false,error:'',has_key:true};
+  sessions=[];projects=[];sharedProjects=[];portals=[];portalEditId='';portalsMeta={ok:false,error:'',has_key:true};waCfg=null;waNumbers=[];waLogs=[];
   libFiles=[];libFolderUrl='';
   curSessId=null;curSessTitle='';curSessParent='';curSessSubIndex=0;curSessTitleManual=false;
   curProjId=null;curProjName='';curSharedProjId=null;curSharedLastId=0;curTicketId=null;
@@ -3005,6 +3078,197 @@ async function delProvKey(slug){
     if(j.ok){provs=j.providers||[];renderProvKeys();toast('Chave removida do seu Drive')}
     else toast('Erro: '+(j.error||'falha'));
   }catch(e){toast('Falha: '+e)}
+}
+// ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// WhatsApp Business Cloud API (Edge Function whatsapp-config + whatsapp-webhook)
+// Tokens da Meta ficam cifrados no Supabase; nunca sao salvos no ESP32.
+// ---------------------------------------------------------------------------
+function waMsg(txt,ok){
+  const e=$('waMsg');if(!e)return;
+  e.textContent=txt||'';
+  e.style.color=ok?'':'#dc2626';
+}
+function waSyncModeUi(){
+  const m=$('waMode')?$('waMode').value:'trigger';
+  const r=$('waTriggersRow');
+  if(r)r.style.display=(m==='trigger')?'':'none';
+}
+function waCopyText(txt,label){
+  const v=String(txt||'').trim();
+  if(!v||v==='-'){toast((label||'Valor')+' ainda n\u00e3o gerado. Salve a configura\u00e7\u00e3o primeiro.');return}
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(v).then(()=>toast((label||'Texto')+' copiado')).catch(()=>toast('N\u00e3o foi poss\u00edvel copiar'));
+  }else{toast('Copie manualmente: '+v)}
+}
+function renderWhatsapp(errMsg){
+  const c=waCfg||{};
+  if($('waWebhookUrl'))$('waWebhookUrl').textContent=c.webhook_url||'-';
+  if($('waVerifyTok'))$('waVerifyTok').textContent=c.verify_token||'-';
+  if($('waEnabled'))$('waEnabled').checked=!!c.enabled;
+  if($('waPhoneId'))$('waPhoneId').value=c.phone_number_id||'';
+  if($('waDisplayPhone'))$('waDisplayPhone').value=c.display_phone||'';
+  if($('waMode'))$('waMode').value=(c.require_trigger===false)?'all':'trigger';
+  if($('waTriggers'))$('waTriggers').value=Array.isArray(c.triggers)&&c.triggers.length?c.triggers.join(', '):'Agente, CanalQb';
+  if($('waSysPrompt'))$('waSysPrompt').value=c.system_prompt||'';
+  waSyncModeUi();
+  const ch=$('waCredHint');
+  if(ch){
+    const tokSt=c.has_access_token?('Access Token salvo ('+(c.access_token_hint||'ok')+')'):'Access Token ainda n\u00e3o configurado';
+    const secSt=c.has_app_secret?('App Secret salvo ('+(c.app_secret_hint||'ok')+')'):'App Secret n\u00e3o configurado (recomendado)';
+    ch.textContent=tokSt+' \u00b7 '+secSt+'. Tokens ficam cifrados (AES-256-GCM) no Supabase.';
+  }
+  const nl=$('waNumList');
+  if(nl){
+    if(errMsg&&!waNumbers.length){
+      nl.innerHTML='<p class="hint">'+esc(errMsg)+'</p>';
+    }else if(!waNumbers.length){
+      nl.innerHTML='<p class="hint">Nenhum segundo n\u00famero autorizado ainda. N\u00fameros fora desta lista s\u00e3o sempre ignorados.</p>';
+    }else{
+      nl.innerHTML='';
+      waNumbers.forEach(n=>{
+        const d=document.createElement('div');d.className='frow';
+        const stTxt=(n.is_active?'Ativo':'Pausado')+' &middot; '+(n.message_count||0)+' msg(s)';
+        d.innerHTML='<div class="fl"><b>'+esc(n.label||n.phone_e164)+'</b><span><code>'+esc(n.phone_e164)+'</code> &middot; '+stTxt+'</span></div>'
+          +'<div class="fc" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">'
+          +'<button class="act ghost" type="button" onclick="sendWhatsappTest(\''+esc(n.phone_e164)+'\')">Testar envio</button>'
+          +'<button class="act ghost" type="button" onclick="toggleWhatsappNumber(\''+esc(n.id)+'\')">'+(n.is_active?'Pausar':'Ativar')+'</button>'
+          +'<button class="act danger" type="button" onclick="deleteWhatsappNumber(\''+esc(n.id)+'\')">Remover</button>'
+          +'</div>';
+        nl.appendChild(d);
+      });
+    }
+  }
+  const ll=$('waLogList');
+  if(ll){
+    if(!waLogs.length){
+      ll.innerHTML='<p class="hint">Nenhuma mensagem registrada ainda.</p>';
+    }else{
+      ll.innerHTML='';
+      waLogs.slice(0,12).forEach(m=>{
+        const d=document.createElement('div');d.className='frow';
+        const stMap={replied:'Respondida',ignored_unauthorized:'Ignorada (n\u00e3o autorizado)',ignored_no_trigger:'Ignorada (sem gatilho)',ignored_disabled:'Ignorada (desativado)',ignored_non_text:'Ignorada (n\u00e3o-texto)',error:'Erro'};
+        const stLbl=stMap[m.status]||m.status||'';
+        const sub=(m.body?('Msg: '+esc(m.body)):'')+(m.error?('<br>Erro: '+esc(m.error)):(m.reply?('<br>Resp: '+esc(m.reply)):''));
+        d.innerHTML='<div class="fl"><b>'+esc(m.from_phone)+' &middot; '+esc(stLbl)+'</b><span>'+sub+'</span></div>';
+        ll.appendChild(d);
+      });
+    }
+  }
+}
+async function loadWhatsapp(silent){
+  if(!(drv&&drv.connected&&drv.is_admin))return;
+  if(!silent)waMsg('Carregando configura\u00e7\u00e3o do WhatsApp...',true);
+  try{
+    const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'get',client_id:CID})});
+    const j=await safeJson(r);
+    if(!(drv&&drv.connected&&drv.is_admin))return;
+    if(j&&j.ok){
+      waCfg=j.config||{};
+      waNumbers=Array.isArray(j.allowed_numbers)?j.allowed_numbers:[];
+      waLogs=Array.isArray(j.recent_messages)?j.recent_messages:[];
+      renderWhatsapp();
+      if(!silent)waMsg('',true);
+    }else{
+      const err=(j&&j.error)||'falha ao consultar WhatsApp';
+      renderWhatsapp(err);
+      if(!silent)waMsg('Erro: '+err,false);
+    }
+  }catch(e){
+    renderWhatsapp('Falha ao consultar /api/whatsapp');
+    if(!silent)waMsg('Falha ao consultar /api/whatsapp',false);
+  }
+}
+async function saveWhatsapp(rotateVerify){
+  if(!drv.is_admin){toast('Acesso restrito ao administrador');return}
+  const triggers=String($('waTriggers')?$('waTriggers').value:'Agente, CanalQb').split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean);
+  const payload={
+    action:'save_config',
+    client_id:CID,
+    enabled:!!($('waEnabled')&&$('waEnabled').checked),
+    phone_number_id:($('waPhoneId')?$('waPhoneId').value:'').trim(),
+    display_phone:($('waDisplayPhone')?$('waDisplayPhone').value:'').trim(),
+    access_token:($('waToken')?$('waToken').value:'').trim(),
+    app_secret:($('waAppSecret')?$('waAppSecret').value:'').trim(),
+    require_trigger:($('waMode')?$('waMode').value:'trigger')==='trigger',
+    triggers:triggers.length?triggers:['Agente','CanalQb'],
+    system_prompt:($('waSysPrompt')?$('waSysPrompt').value:'').trim(),
+    rotate_verify_token:!!rotateVerify
+  };
+  waMsg('Salvando configura\u00e7\u00e3o no Supabase...',true);
+  try{
+    const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const j=await safeJson(r);
+    if(j&&j.ok){
+      if($('waToken'))$('waToken').value='';
+      if($('waAppSecret'))$('waAppSecret').value='';
+      waCfg=j.config||waCfg;
+      waNumbers=Array.isArray(j.allowed_numbers)?j.allowed_numbers:waNumbers;
+      waLogs=Array.isArray(j.recent_messages)?j.recent_messages:waLogs;
+      renderWhatsapp();
+      waMsg(j.message||'Configura\u00e7\u00e3o salva.',true);
+      toast(rotateVerify?'Novo Verify Token gerado':'Configura\u00e7\u00e3o do WhatsApp salva');
+    }else{
+      waMsg('Erro: '+((j&&j.error)||'falha ao salvar'),false);
+      toast('Erro ao salvar WhatsApp');
+    }
+  }catch(e){waMsg('Falha: '+e,false);toast('Falha ao salvar WhatsApp')}
+}
+async function addWhatsappNumber(){
+  if(!drv.is_admin){toast('Acesso restrito ao administrador');return}
+  const phone=($('waNewPhone')?$('waNewPhone').value:'').replace(/\D+/g,'');
+  const label=($('waNewLabel')?$('waNewLabel').value:'').trim();
+  if(phone.length<8||phone.length>15){toast('Informe o n\u00famero com DDI + DDD (ex.: 5511999999999)');return}
+  waMsg('Autorizando n\u00famero...',true);
+  try{
+    const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'add_number',client_id:CID,phone_e164:phone,label:label})});
+    const j=await safeJson(r);
+    if(j&&j.ok){
+      if($('waNewPhone'))$('waNewPhone').value='';
+      if($('waNewLabel'))$('waNewLabel').value='';
+      waCfg=j.config||waCfg;waNumbers=j.allowed_numbers||[];waLogs=j.recent_messages||waLogs;
+      renderWhatsapp();waMsg(j.message||'N\u00famero autorizado.',true);toast('N\u00famero autorizado no WhatsApp');
+    }else{waMsg('Erro: '+((j&&j.error)||'falha'),false);toast('Erro: '+((j&&j.error)||'falha'));}
+  }catch(e){waMsg('Falha: '+e,false)}
+}
+async function toggleWhatsappNumber(id){
+  if(!drv.is_admin)return;
+  try{
+    const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'toggle_number',client_id:CID,id:id})});
+    const j=await safeJson(r);
+    if(j&&j.ok){waCfg=j.config||waCfg;waNumbers=j.allowed_numbers||[];waLogs=j.recent_messages||waLogs;renderWhatsapp();toast('Status atualizado');}
+    else toast('Erro: '+((j&&j.error)||'falha'));
+  }catch(e){toast('Falha: '+e)}
+}
+async function deleteWhatsappNumber(id){
+  if(!drv.is_admin)return;
+  if(!await qConfirm('Remover este n\u00famero da lista autorizada do WhatsApp?','Remover n\u00famero',true))return;
+  try{
+    const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete_number',client_id:CID,id:id})});
+    const j=await safeJson(r);
+    if(j&&j.ok){waCfg=j.config||waCfg;waNumbers=j.allowed_numbers||[];waLogs=j.recent_messages||waLogs;renderWhatsapp();toast('N\u00famero removido');}
+    else toast('Erro: '+((j&&j.error)||'falha'));
+  }catch(e){toast('Falha: '+e)}
+}
+async function testWhatsappConn(){
+  if(!drv.is_admin)return;
+  waMsg('Testando conex\u00e3o com a Meta Graph API...',true);
+  try{
+    const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'test_connection',client_id:CID})});
+    const j=await safeJson(r);
+    if(j&&j.ok){waMsg(j.message||'Conex\u00e3o Meta OK.',true);toast('Conex\u00e3o Meta OK');loadWhatsapp(true);}
+    else{waMsg('Erro Meta: '+((j&&j.error)||'falha'),false);toast('Falha na conex\u00e3o Meta');}
+  }catch(e){waMsg('Falha: '+e,false)}
+}
+async function sendWhatsappTest(phone){
+  if(!drv.is_admin)return;
+  waMsg('Enviando mensagem de teste para '+phone+'...',true);
+  try{
+    const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'send_test',client_id:CID,to:phone})});
+    const j=await safeJson(r);
+    if(j&&j.ok){waMsg(j.message||'Teste enviado.',true);toast('Mensagem de teste enviada');}
+    else{waMsg('Erro ao enviar: '+((j&&j.error)||'falha'),false);toast('Erro ao enviar teste');}
+  }catch(e){waMsg('Falha: '+e,false)}
 }
 // ---------------------------------------------------------------------------
 // Portais e credenciais compartilhadas (Edge Function portal-credentials)

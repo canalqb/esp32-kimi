@@ -2,6 +2,23 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.36] — 2026-12-23
+### Adicionado
+- **Integração WhatsApp Business Platform (Cloud API — Meta, M05 / D03):**
+  - **`supabase/migrations/0011_whatsapp.sql`:** tabelas `esp32.whatsapp_config` (tokens cifrados em AES-256-GCM), `esp32.whatsapp_allowed_numbers` (allowlist do segundo número autorizado) e `esp32.whatsapp_messages` (auditoria, contexto recente e idempotência por `wa_message_id`), com RLS bloqueando `anon`/`authenticated`.
+  - **`supabase/functions/_shared/whatsapp.ts`:** criptografia `enc:wa1:` (AES-256-GCM), normalização E.164 com variante do 9º dígito brasileiro (`phoneVariants`), `matchTrigger` (modo gatilho ou responder qualquer mensagem), validação HMAC-SHA256 (`verifyMetaSignature`), divisão segura de respostas longas (`splitWhatsAppReply <= 3800` chars) e cliente Graph API (`sendWhatsAppText`, `checkWhatsAppPhoneMeta`).
+  - **`supabase/functions/whatsapp-config/index.ts`:** gerenciamento autenticado por `authDevice` + verificação de administrador no servidor (`get`, `save_config`, `add_number`, `toggle_number`, `delete_number`, `test_connection`, `send_test`, `list_logs`).
+  - **`supabase/functions/whatsapp-webhook/index.ts`:** webhook público da Meta (`GET` verify token; `POST` HMAC-SHA256, deduplicação, allowlist estrita ignorando desconhecidos, modo gatilho/tudo configurável, histórico das 6 últimas trocas, resposta via IA e sincronização da sessão em `CanalQb_AI/sessoes/whatsapp-<numero>.json`).
+  - **`firmware/src/main.cpp`:** rota `POST /api/whatsapp` (`httpsWhatsappPostHandler`, compartilhando `sbProxyBuf[4096]` sem aumentar RAM), `max_uri_handlers` ampliado para `52`.
+  - **`firmware/web/agent.html`:** nova seção **Configurações > WhatsApp** (`#cs-whatsapp`, exclusiva para administrador), exibindo URL do webhook e Verify Token copiáveis, credenciais da Meta, modo de resposta configurável (gatilho ou qualquer mensagem), lista de números autorizados com teste de envio/pausa/remoção e auditoria das últimas mensagens; estado limpo no logout.
+  - **`docs/WHATSAPP.md`:** guia passo a passo de deploy no Supabase e configuração no Meta for Developers.
+### Alterado
+- **`firmware/platformio.ini`:** `FW_VERSION` 0.8.36. **`firmware/src/agent_html.h`:** reconstruido (HTML 704.077 B, gzip 196.100 B, ASCII puro, JS validado).
+### Verificação
+- Build PlatformIO: RAM **33,0%** (108.048 B / 327.680 B — 0 B extras), Flash **82,7%** (1.625.936 B / 1.966.080 B); `build_web.py` OK (`agent_html.h` gzip 196.100 B); 14 suites Node OK (incluindo `test_whatsapp_0_8_36.js` cobrindo helper TypeScript, HMAC, 9º dígito BR, gatilho/tudo e UI); `security-check.py` 0 critico / 10 avisos conhecidos.
+- Ao vivo: `fw=0.8.36`, heap 102.744 B, `max_alloc` 45.044 B, `backend=ready`; HTML LAN/publico com `#cs-whatsapp`; `POST /api/whatsapp` responde JSON diagnosticando deploy pendente no Supabase (PAT atual 401).
+- Chrome headless/CDP na URL publica: menu WhatsApp oculto deslogado e visível para admin; `#cs-whatsapp` abre, carrega webhook/verify token/allowlist/auditoria, alterna modo gatilho/tudo e envia `save_config`; 0 exceções e 0 requisições a `127.0.0.1:8769`.
+
 ## [0.8.35] — 2026-12-23
 ### Alterado
 - **`firmware/web/agent.html` (card fixo de AdSense no chat):** removido o card placeholder (`Anúncio do Google AdSense` / `Espaço reservado para publicidade` / botao `Abrir configurações`). O `#chatAd` agora só é criado quando há Ad Slot numérico configurado (`chatAdConfig` exige `/^\d{6,20}$/`), permanece oculto (sem `.on`) até o AdSense preencher o bloco e só aparece quando o `<ins>` recebe `data-ad-status="filled"`; com `unfilled` ou falha do script (`adsFailed`) o card é ocultado/removido. A barra inferior `#adBar` também exige Ad Slot numérico válido. CSS `.chat-ad-ph` removido.
