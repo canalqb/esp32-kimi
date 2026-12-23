@@ -1,0 +1,598 @@
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+<hr class="post_separator" style="border:0.5px solid #ccc;margin:10px auto;width:95%">
+<p style="text-align:center">
+  <a href="https://www.youtube.com/channel/UCdOA_1KzXHIp3gmVyyYv2sg" rel="noopener noreferrer" target="_blank" title="Visite @CanalQb no YouTube" style="font-size:1.2em;font-weight:bold;text-decoration:none;color:#28a745">@CanalQb no YouTube</a>
+</p>
+<hr class="post_separator" style="border:0.5px solid #ccc;margin:10px auto;width:95%">
+<div style="margin:20px 0;text-align:center">
+  <img alt="@CanalQb" fetchpriority="high" decoding="async" width="1280" height="400" src="https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEgAppgdjbwBxn27tGUch6DJBXRrlOAwk1V0ZTtHvEvlt0HoVsARJSfJDizdDRlmkLwKSxSRzbknK5L3jVKs364oRzgozNeD0Vv2aky1vk2QzrJh-O_sgDQEUXJxw5XHtmFNsmI5iv_ITOJcDfW7k6XtoTE9RgJiKZDW6ZTK41oAjDh7smDJMTC9E1h4YOfm/s2560/CanalQb.png" style="border-radius:10px;max-width:100%;height:auto">
+</div>
+<h1 style="text-align:center;color:#333333">Gerar Token Permanente na WhatsApp Cloud API da Meta</h1>
+<hr class="post_separator" style="border:0.5px solid #ccc;margin:10px auto;width:95%">
+<style>
+/* @CanalQb - Exclusive Design License 2026 */
+.post_cqb_progress{position:fixed;top:0;left:0;height:4px;width:0;background:#28a745;z-index:9999;transition:width .1s linear}
+.post_cqb_wrap{max-width:920px;margin:0 auto;padding:0 12px;color:#333333;background:transparent;line-height:1.75;font-size:16px}
+.post_cqb_wrap a{color:#2196f3;text-decoration:underline;text-underline-offset:3px}
+.post_cqb_wrap a:focus-visible,.post_cqb_wrap button:focus-visible,.post_cqb_wrap summary:focus-visible{outline:2px solid #28a745;outline-offset:2px}
+.post_cqb_meta_bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;margin:14px 0 22px}
+.post_cqb_badge{display:inline-flex;align-items:center;gap:7px;padding:6px 14px;border-radius:999px;border:1px solid #d9e2ec;font-size:.88em;font-weight:600;color:#333333;background:transparent}
+.post_cqb_badge i{color:#28a745}
+.post_cqb_tldr{border:1px solid #d9e2ec;border-left:5px solid #28a745;border-radius:10px;padding:18px 20px;margin:20px 0 26px;background:transparent}
+.post_cqb_tldr h2{margin:0 0 10px;font-size:1.15em;color:#333333;display:flex;align-items:center;gap:8px}
+.post_cqb_tldr ul{margin:0;padding-left:20px}
+.post_cqb_tldr li{margin:7px 0;color:#555555}
+.post_cqb_skip{position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden}
+.post_cqb_skip:focus{position:static;width:auto;height:auto;display:inline-block;padding:8px 14px;border-radius:8px;background:#28a745;color:#fff;text-decoration:none}
+.post_cqb_quickfix{border:1px solid #e0e0e0;border-left:5px solid #ffc107;border-radius:10px;padding:18px 20px;margin:26px 0;background:transparent}
+.post_cqb_quickfix h2,.post_cqb_erros h2,.post_cqb_wrap h2{color:#333333;margin-top:34px;margin-bottom:12px;line-height:1.35}
+.post_cqb_quickfix h2{margin-top:0}
+.post_cqb_wrap h3{color:#333333;margin-top:24px;margin-bottom:10px;line-height:1.4}
+.post_cqb_quickfix_list{list-style:none;padding:0;margin:14px 0 0}
+.post_cqb_quickfix_list li{padding:9px 0;border-top:1px dashed #e0e0e0;color:#555555}
+.post_cqb_quickfix_list li:first-child{border-top:0}
+.post_cqb_table_wrap{overflow-x:auto;margin:18px 0;border:1px solid #e0e0e0;border-radius:10px}
+.post_cqb_table{width:100%;border-collapse:collapse;font-size:.94em;min-width:540px}
+.post_cqb_table th,.post_cqb_table td{padding:11px 13px;border-bottom:1px solid #e0e0e0;text-align:left;vertical-align:top}
+.post_cqb_table th{font-weight:700;color:#333333;background:rgba(40,167,69,.08)}
+.post_cqb_table td{color:#555555}
+.post_steps{padding:0;margin:16px 0;counter-reset:passo}
+.post_steps li{counter-increment:passo;list-style:none;position:relative;padding:14px 14px 14px 56px;margin-bottom:12px;border:1px solid #e0e0e0;border-radius:10px;color:#444}
+.post_wrap ol.post_steps > li{list-style:none;padding:14px 14px 14px 56px;margin-bottom:12px}
+.post_steps li::before{content:counter(passo);position:absolute;left:14px;top:14px;width:30px;height:30px;border-radius:50%;background:#28a745;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center}
+.post_checklist{list-style:none;padding:0;margin:10px 0}
+.post_checklist li{display:flex;align-items:flex-start;gap:8px;padding:5px 0;font-size:.94em;color:#555555;line-height:1.55}
+.post_checklist li i{flex-shrink:0;margin-top:4px}
+.post_cqb_code_wrap{position:relative;margin:16px 0}
+.post_cqb_copy{position:absolute;top:10px;right:10px;min-height:44px;min-width:44px;padding:6px 12px;border-radius:8px;border:1px solid #444;background:#222;color:#fff;font-size:.82em;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.post_cqb_copy:hover{background:#28a745;border-color:#28a745}
+.post_cqb_terminal{background:#000!important;color:#4af626!important;padding:20px;padding-top:54px;border-radius:12px;border:2px solid #333;font-family:'Roboto Mono',Consolas,monospace!important;overflow-x:auto;font-size:.88em;line-height:1.6}
+.post_cqb_terminal *,.post_cqb_terminal span{color:#4af626!important;background:transparent!important;text-shadow:none!important}
+.post_cqb_terminal .comment{color:#888!important}
+.post_cqb_codeblock,.post_cqb_codeblock *{background:#1a1a1a!important;color:#f8f8f2!important;font-family:'Roboto Mono',Consolas,monospace!important;text-shadow:none!important}
+.post_cqb_codeblock{padding:20px;padding-top:54px;border-radius:8px;border-left:5px solid #ffc107;overflow-x:auto;font-size:.88em;line-height:1.6}
+.post_cqb_callout{border-left:4px solid #2196f3;background:rgba(33,150,243,.08);padding:14px 16px;border-radius:8px;margin:18px 0;color:#555555}
+.post_cqb_warn{border-left:4px solid #ffc107;background:rgba(255,193,7,.14);padding:14px 16px;border-radius:8px;margin:18px 0;color:#333333}
+.post_cqb_erros{margin:30px 0}
+.post_cqb_erro_card{border:1px solid #e0e0e0;border-left:5px solid #d32f2f;border-radius:10px;padding:16px 18px;margin:14px 0;background:transparent}
+.post_cqb_erro_card h3{margin:0 0 10px;font-size:1.03em;color:#333333;display:flex;align-items:center;gap:8px}
+.post_cqb_erro_card p{margin:6px 0;color:#555555}
+.post_cqb_faq_container{margin:24px 0}
+.post_cqb_faq_item{margin:10px 0;border:1px solid #e0e0e0;border-radius:8px;overflow:hidden}
+.post_cqb_faq_question{padding:15px;background:#f9f9f9;cursor:pointer;display:flex;align-items:center;gap:10px;font-weight:600;color:#333333;min-height:44px}
+.post_cqb_faq_question:hover{background:#f0f0f0}
+.post_cqb_faq_answer{padding:15px;background:transparent;color:#555555;line-height:1.65}
+.post_cqb_faq_item[open] .post_cqb_faq_question{background:rgba(40,167,69,.1);color:#28a745}
+.post_cqb_cta{border:1px solid #28a745;border-radius:12px;padding:22px;margin:30px 0;text-align:center;background:rgba(40,167,69,.06)}
+.post_cqb_cta h2{margin-top:0}
+.post_cqb_cta_btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 20px;border-radius:10px;background:#28a745;color:#fff!important;text-decoration:none!important;font-weight:700;margin:6px}
+.post_cqb_refs{border-top:2px solid #e0e0e0;padding-top:18px;margin-top:34px}
+.post_cqb_refs ul{padding-left:20px}
+.post_cqb_refs li{margin:8px 0;color:#555555}
+.post_cqb_toast{position:fixed;bottom:20px;right:20px;background:#222;color:#fff;padding:11px 16px;border-radius:10px;font-size:.9em;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9999}
+.post_cqb_toast.on{opacity:1}
+@media (max-width:768px){
+  .post_cqb_wrap{padding:0 8px;font-size:16px}
+  .post_steps li,.post_wrap ol.post_steps > li{padding:12px 12px 12px 56px}
+}
+@media (prefers-color-scheme:dark){
+  .post_cqb_wrap,.post_cqb_wrap h2,.post_cqb_wrap h3,.post_cqb_badge,.post_cqb_tldr h2,.post_cqb_table th,.post_cqb_erro_card h3,.post_cqb_warn{color:#f1f5f9}
+  .post_cqb_tldr li,.post_cqb_quickfix_list li,.post_cqb_table td,.post_steps li,.post_checklist li,.post_cqb_callout,.post_cqb_erro_card p,.post_cqb_faq_answer,.post_cqb_refs li{color:#cbd5e1}
+  .post_cqb_faq_question{background:rgba(255,255,255,.06);color:#f1f5f9}
+  .post_cqb_faq_question:hover{background:rgba(255,255,255,.12)}
+  .post_cqb_badge,.post_cqb_tldr,.post_cqb_quickfix,.post_cqb_table_wrap,.post_cqb_table th,.post_cqb_table td,.post_steps li,.post_cqb_erro_card,.post_cqb_faq_item{border-color:#334155}
+}
+@media (prefers-reduced-motion:reduce){
+  .post_cqb_progress,.post_cqb_toast{transition:none}
+}
+</style>
+<a class="post_cqb_skip" href="#conteudo-principal">Pular para o conteúdo principal</a>
+<div class="post_cqb_wrap post_wrap" id="conteudo-principal">
+  <div class="post_cqb_meta_bar" aria-label="Informações do artigo">
+    <span class="post_cqb_badge"><i class="fas fa-clock"></i> Tempo de leitura: 28 minutos</span>
+    <span class="post_cqb_badge"><i class="fas fa-shield-halved"></i> API Oficial Meta Cloud API</span>
+    <span class="post_cqb_badge"><i class="fas fa-code"></i> Feito com Master Rules Claude v9.6</span>
+  </div>
+
+  <section class="post_cqb_tldr" aria-label="Resumo rápido">
+    <h2><i class="fas fa-list-check" style="color:#28a745"></i> Resumo rápido (TL;DR)</h2>
+    <ul>
+      <li><strong>Esqueça o token temporário da tela inicial:</strong> ele vence em 24 horas e derruba qualquer automação em produção; o caminho oficial e durável é criar ou usar um <strong>Usuário do Sistema</strong> no Meta Business Suite com expiração configurada em <strong>Nunca</strong>.</li>
+      <li><strong>Três ativos obrigatórios na atribuição:</strong> além de vincular o aplicativo ao Portfólio Empresarial e copiar o <strong>Phone Number ID</strong>, você precisa atribuir o <strong>Aplicativo</strong>, a <strong>Conta do WhatsApp</strong> e a <strong>Conta de Mensagens (WABA)</strong> ao Usuário do Sistema com controle total.</li>
+      <li><strong>Valide antes de plugar no bot:</strong> um único comando <code>curl</code> de leitura contra a Graph API confirma se o token permanente e o <code>Phone Number ID</code> respondem <code>HTTP 200</code>, economizando horas de depuração no webhook e protegendo seu servidor com assinatura <code>X-Hub-Signature-256</code>.</li>
+    </ul>
+  </section>
+
+  <div style="margin-bottom:30px;text-align:center">
+    <iframe allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy" height="450" width="100%"
+      src="https://www.youtube.com/embed/DUDla8Bya8M?autoplay=1&mute=1&origin=https://canalqb.com.br/&controls=1&rel=0&enablejsapi=1&cc_load_policy=1"
+      title="Vídeo de @CanalQb — Gerar Token Permanente na WhatsApp Cloud API da Meta" aria-label="Vídeo tutorial @CanalQb" style="border:none;border-radius:10px;max-width:100%"></iframe>
+  </div>
+
+  <p style="background:rgba(33,150,243,0.1);border-left:4px solid #2196f3;padding:15px;border-radius:8px;color:#555555;font-size:0.9em;margin:20px 0">
+    <i class="fas fa-circle-info"></i> <strong>Nota Técnica:</strong> Scripts, comandos e fluxos de automação têm fins exclusivamente educacionais e de engenharia de software. Teste sempre em ambiente controlado, nunca publique seu Access Token ou App Secret em repositórios públicos e consulte os termos vigentes da plataforma antes de ir para produção. @CanalQb não se responsabiliza por danos, custos de conversas fora da janela de serviço ou bloqueios decorrentes do uso indevido.
+  </p>
+
+  <p style="background:rgba(255,193,7,0.15);border-left:4px solid #ffc107;padding:15px;border-radius:8px;color:#555555;font-size:0.9em;margin:20px 0">
+    <i class="fas fa-scale-balanced"></i> <strong>Conformidade e Privacidade:</strong> Ao tratar mensagens de usuários pelo WhatsApp, observe a LGPD (Brasil), GDPR (União Europeia) e demais normas aplicáveis conforme legislação vigente em dezembro de 2026. Consulte o <a href="https://iapp.org/resources/global-privacy-directory" target="_blank" rel="noopener noreferrer">Diretório Global de Privacidade da IAPP</a>. Este material técnico não constitui aconselhamento jurídico.
+  </p>
+
+  <p><strong>O token que a Meta coloca na sua mão no painel de testes expira em 24 horas</strong></p>
+  <p>Quase toda integração caseira com WhatsApp falha no dia seguinte por causa dessa armadilha silenciosa: o desenvolvedor copia o token da tela de configuração rápida, vê a primeira mensagem chegar e acredita que o sistema está pronto. Quando o relógio vira, o robô para de responder sem aviso e a maioria tenta recorrer a bibliotecas paralelas que simulam o WhatsApp Web e colocam o chip em risco de banimento.</p>
+  <p>Nos passos seguintes, você vai executar exatamente a sequência que realmente funciona hoje no Meta for Developers e no Meta Business Suite, incluindo a vinculação do portfólio, a descoberta do Phone Number ID no novo menu de casos de uso, a atribuição tripla de ativos no Usuário do Sistema e a validação real na Graph API.</p>
+
+  <section class="post_cqb_quickfix" aria-label="Soluções rápidas">
+    <h2><i class="fas fa-bolt" style="color:#ffc107"></i> Quais são as soluções rápidas para os problemas mais comuns?</h2>
+    <p>Antes de percorrer o tutorial detalhado, confira os cinco bloqueios que mais interrompem a geração do token permanente da WhatsApp Cloud API. Cada item resume a correção imediata em uma ou duas frases e leva direto para o diagnóstico completo com comandos de verificação.</p>
+    <ul class="post_cqb_quickfix_list">
+      <li><i class="fas fa-screwdriver-wrench" style="color:#28a745"></i> <strong>Phone Number ID não aparece na tela de Configuração da API:</strong> conclua a vinculação do aplicativo ao seu Portfólio Empresarial clicando em Continuar e consulte a URL de envio na Etapa 2 de produção. <a href="#erros-solucoes">ver passo completo</a></li>
+      <li><i class="fas fa-screwdriver-wrench" style="color:#28a745"></i> <strong>Erro HTTP 401 ou OAuthException após 24 horas:</strong> você usou o token temporário do painel do app; gere um token com expiração Nunca pelo Usuário do Sistema no Meta Business Suite. <a href="#erros-solucoes">ver passo completo</a></li>
+      <li><i class="fas fa-screwdriver-wrench" style="color:#28a745"></i> <strong>Erro (#100) Unsupported post request ou permissão negada no envio:</strong> o Usuário do Sistema recebeu apenas o aplicativo, mas faltou atribuir a Conta do WhatsApp e a Conta de Mensagens (WABA) com controle total. <a href="#erros-solucoes">ver passo completo</a></li>
+      <li><i class="fas fa-screwdriver-wrench" style="color:#28a745"></i> <strong>Webhook rejeita mensagens válidas com HTTP 401 na assinatura HMAC:</strong> valide o cabeçalho <code>X-Hub-Signature-256</code> sobre o corpo bruto da requisição antes de fazer parse JSON, usando o App Secret e não o Access Token. <a href="#erros-solucoes">ver passo completo</a></li>
+      <li><i class="fas fa-screwdriver-wrench" style="color:#28a745"></i> <strong>Número brasileiro autorizado na allowlist não dispara resposta:</strong> a Meta pode entregar o remetente sem o 9º dígito (12 dígitos em vez de 13); normalize e compare ambas as variantes no backend. <a href="#erros-solucoes">ver passo completo</a></li>
+    </ul>
+  </section>
+
+  <h2><i class="fas fa-shield-halved" style="color:#28a745"></i> Por que usar a WhatsApp Cloud API oficial com token permanente em vez de bibliotecas não oficiais?</h2>
+  <p>A WhatsApp Business Platform (Cloud API) é a interface oficial hospedada pela própria Meta para enviar e receber mensagens via HTTPS. Diferente de clientes paralelos que emulam o WhatsApp Web via QR Code, ela elimina o risco de banimento por violação de termos, dispensa manter um computador ligado 24 horas e autentica requisições com um token permanente de Usuário do Sistema.</p>
+  <p>Muitos projetos de automação, servidores domésticos e microcontroladores como o ESP32 começam tentando rodar clientes baseados em sessão de navegador para economizar tempo. O problema aparece rapidamente na operação diária: além de consumir memória que dispositivos embarcados não possuem, qualquer atualização interna do protocolo do WhatsApp Web desconecta o telefone sem aviso e exige nova leitura de QR Code. Pior ainda, o uso automatizado de contas pessoais viola os Termos de Serviço da Meta e pode resultar na suspensão definitiva do número.</p>
+  <p>Na Cloud API oficial, a arquitetura se inverte a favor da estabilidade. A Meta mantém os servidores de mensageria ativos o tempo todo e entrega eventos recebidos diretamente ao seu endpoint HTTPS via webhook, enquanto seu backend ou função serverless responde chamando a Graph API com um cabeçalho <code>Authorization: Bearer</code>. Para respostas dentro da janela de atendimento ao cliente de 24 horas iniciada pelo usuário, o modelo de cobrança de conversas de serviço da Meta permite operar assistentes pessoais e bots de consulta com custo previsível e sem depender de máquina ligada em casa. Você encontra outras integrações oficiais de automação pesquisando por <a href="https://www.canalqb.com.br/search?q=automacao+api" target="_blank" rel="noopener noreferrer">automação com APIs no CanalQb</a>.</p>
+
+  <div class="post_cqb_table_wrap">
+    <table class="post_cqb_table">
+      <thead>
+        <tr>
+          <th>Critério técnico</th>
+          <th>WhatsApp Cloud API (Oficial)</th>
+          <th>Emulação WhatsApp Web (QR Code)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Risco de banimento</strong></td>
+          <td>Zero seguindo as políticas comerciais e de mensagens da Meta.</td>
+          <td>Alto; viola os Termos de Serviço e pode bloquear o chip sem aviso.</td>
+        </tr>
+        <tr>
+          <td><strong>Disponibilidade 24/7</strong></td>
+          <td>Roda em nuvem (webhook HTTPS / Edge Functions) mesmo com o PC desligado.</td>
+          <td>Depende de um computador ou VPS rodando o cliente constantemente.</td>
+        </tr>
+        <tr>
+          <td><strong>Estabilidade da sessão</strong></td>
+          <td>Token permanente de Usuário do Sistema com expiração configurada em Nunca.</td>
+          <td>Desconexões frequentes quando o protocolo web muda ou o celular perde rede.</td>
+        </tr>
+        <tr>
+          <td><strong>Segurança criptográfica</strong></td>
+          <td>Assinatura HMAC-SHA256 (<code>X-Hub-Signature-256</code>) e permissões granulares por ativo.</td>
+          <td>Chaves de sessão em disco local com acesso amplo a todas as conversas da conta.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>Existe uma limitação importante que precisa ficar clara antes de começar: um número conectado diretamente na Cloud API em modo padrão não funciona simultaneamente no aplicativo comum de WhatsApp pessoal. Planeje um chip dedicado para o agente ou verifique a disponibilidade de coexistência no WhatsApp Business App no seu país. Um erro recorrente nessa fase é tentar migrar o número pessoal principal sem backup prévio; caso faça isso, o histórico local do aparelho deixa de receber mensagens no app comum assim que o número é registrado na nuvem.</p>
+
+  <h2 data-apoio="true"><i class="fas fa-clipboard-list" style="color:#2196f3"></i> O que você precisa ter pronto antes de abrir o Meta for Developers?</h2>
+  <p>Para concluir o processo sem travar no meio de telas de verificação, você precisa de uma conta ativa no Meta for Developers, acesso de administrador a um Portfólio Empresarial no Meta Business Suite e pelo menos uma conta do WhatsApp Business (WABA) com número conectado ou o número de teste da própria Meta.</p>
+  <p>Essa checagem inicial evita o cenário clássico em que o desenvolvedor cria o aplicativo, chega na etapa de atribuição de permissões e descobre que o perfil logado não é administrador do Portfólio Empresarial. Sem permissão de administrador no Meta Business Suite, o menu de <strong>Usuários do sistema</strong> aparece bloqueado ou impede a geração de tokens sem expiração. Da mesma forma, é essencial manter um cofre de senhas ou um arquivo local fora do Git (como <code>.env</code> listado no <code>.gitignore</code>) pronto antes de gerar o token, pois a interface da Meta exibe o valor completo do token permanente uma única vez na tela.</p>
+
+  <ul class="post_checklist">
+    <li><i class="fas fa-square-check" style="color:#28a745"></i> Conta verificada no Meta for Developers (<code>developers.facebook.com</code>) com autenticação em dois fatores (2FA) ativa para evitar bloqueios ao exibir segredos.</li>
+    <li><i class="fas fa-square-check" style="color:#28a745"></i> Portfólio Empresarial no Meta Business Suite (<code>business.facebook.com</code>) onde seu usuário tenha função de Controle Total.</li>
+    <li><i class="fas fa-square-check" style="color:#28a745"></i> Conta do WhatsApp Business (WABA) já aprovada ou acesso ao número de teste gratuito fornecido pela Meta durante o desenvolvimento.</li>
+    <li><i class="fas fa-square-check" style="color:#28a745"></i> Terminal com <code>curl</code> ou Python 3 instalado para testar o token na Graph API imediatamente após a criação, além de local seguro fora do controle de versão para guardar credenciais.</li>
+  </ul>
+
+  <div class="post_cqb_warn">
+    <i class="fas fa-triangle-exclamation" style="color:#d32f2f"></i> <strong>Erro comum de preparação:</strong> deixar para salvar o token no bloco de notas só depois de fechar o modal da Meta. Assim que você fecha a janela de confirmação do Usuário do Sistema, a Meta não volta a exibir aquele token em texto puro; se perder a cópia, terá de revogar e gerar outro token do zero.
+  </div>
+
+  <h2><i class="fas fa-diagram-project" style="color:#28a745"></i> Como criar ou selecionar o aplicativo no Meta for Developers e vincular ao Portfólio Empresarial?</h2>
+  <p>O primeiro passo prático é acessar o painel Meus Aplicativos no Meta for Developers, criar um aplicativo do tipo Negócios com o caso de uso Conectar no WhatsApp (ou abrir o aplicativo já criado) e vinculá-lo explicitamente ao seu Portfólio Empresarial clicando em Continuar na tela de seleção.</p>
+  <p>Na versão atual da interface da Meta, um aplicativo recém-criado com o caso de uso do WhatsApp pode aparecer em modo Em desenvolvimento sem estar vinculado a nenhum portfólio empresarial. Enquanto essa vinculação não acontece, a seção de Configuração da API oculta os identificadores de produção, não lista os números conectados da sua WABA e bloqueia o vínculo posterior com o Usuário do Sistema. Esse comportamento confunde quem segue tutoriais antigos, que mostravam o <code>Phone Number ID</code> imediatamente ao abrir o menu lateral.</p>
+  <p>Na execução real que documentamos no ambiente do projeto, o aplicativo já possuía o caso de uso <code>WHATSAPP_BUSINESS_MESSAGING</code> adicionado, mas ao abrir <strong>Casos de uso → Conectar no WhatsApp → Configuração da API</strong> o painel exibia apenas o aviso <em>Selecionar um portfólio empresarial</em>. Somente após confirmar o portfólio correto e aceitar os Termos da Plataforma do WhatsApp Business e da API em Nuvem é que as etapas de configuração e os números reais passaram a aparecer.</p>
+
+  <ol class="post_steps">
+    <li><strong>Acesse Meus Aplicativos no Meta for Developers.</strong> Abra <code>https://developers.facebook.com/apps/</code> no navegador logado na conta administradora da sua empresa. Se você ainda não tem um aplicativo dedicado ao WhatsApp, clique em <strong>Criar aplicativo</strong>, escolha o caso de uso <strong>Conectar com clientes pelo WhatsApp</strong> (ou <strong>Outro → Negócios</strong>) e informe um nome objetivo, como <code>MeuAppWhatsApp</code>. Esse isolamento por aplicativo permite revogar permissões do bot sem afetar outras integrações da sua empresa. Quando funcionar, o aplicativo aparece listado no painel principal com um <strong>App ID</strong> numérico de 15 a 16 dígitos. Erro comum: criar aplicativo do tipo Consumidor em vez de Negócios, o que impede a adição da WhatsApp Cloud API; se acontecer, crie um novo aplicativo selecionando o caso de uso comercial.</li>
+    <li><strong>Abra o caso de uso do WhatsApp no menu lateral.</strong> Clique no aplicativo criado e navegue até <strong>Casos de uso → Conectar no WhatsApp → Personalizar</strong> (ou <strong>WhatsApp → Configuração da API</strong> no layout clássico). Esse menu centraliza o vínculo entre o aplicativo de software e os números de telefone hospedados no seu portfólio empresarial. Sem abrir esse painel, o aplicativo existe apenas como casca vazia sem acesso à mensageria. O resultado esperado é a exibição da tela de configuração da API ou da caixa de seleção de portfólio empresarial.</li>
+    <li><strong>Vincule o aplicativo ao seu Portfólio Empresarial.</strong> Se aparecer a tela <strong>Selecionar um portfólio empresarial</strong>, confirme no seletor o nome exato do seu negócio (por exemplo, o portfólio onde sua conta WhatsApp já está ativa) e clique em <strong>Continuar</strong> para aceitar os Termos da Plataforma do WhatsApp Business e da API em Nuvem. Esse passo conecta o App ID ao <code>business_id</code> no Meta Business Suite, condição obrigatória para enxergar o aplicativo dentro de Usuários do Sistema. Ao concluir, a tela recarrega exibindo as etapas de configuração do WhatsApp e o seletor de números. Erro comum: escolher um portfólio recém-criado e vazio em vez do portfólio que já detém sua WABA; confira o <code>business_id</code> na URL do Meta Business Suite antes de confirmar.</li>
+  </ol>
+
+  <p>Lembre-se de uma exceção relevante: se o aplicativo continuar em modo <strong>Em desenvolvimento</strong>, o envio de mensagens funciona para números de teste e para fluxos autorizados pela sua própria conta empresarial, mas integrações abertas ao público geral exigem preencher a Política de Privacidade e alternar o aplicativo para modo <strong>Ao vivo</strong> nas configurações básicas. Para sistemas privados em que o bot responde apenas aos seus próprios números cadastrados na allowlist, já é possível concluir toda a validação técnica ainda nesta etapa.</p>
+
+  <h2><i class="fas fa-fingerprint" style="color:#28a745"></i> Como localizar o Phone Number ID e o WABA ID corretos no novo painel da Meta?</h2>
+  <p>Com o aplicativo vinculado ao portfólio, você precisa coletar dois identificadores numéricos distintos que nunca devem ser confundidos: o <strong>Phone Number ID</strong> (que identifica o número de telefone específico usado na rota <code>/messages</code>) e o <strong>WABA ID</strong> (que identifica a Conta do WhatsApp Business no gerenciador de negócios).</p>
+  <p>Esse é um dos pontos que mais gera chamados de erro 400 e 404 na Graph API. Na interface atualizada do Meta for Developers, o painel do WhatsApp passou a dividir a tela entre configuração inicial de teste e <strong>Etapa 2: Configuração de produção</strong>. Quando você possui mais de um número conectado no mesmo portfólio — por exemplo, um número de teste americano <code>+1 555</code> e um número brasileiro real <code>+55 11</code> — selecionar o número errado no menu suspenso <strong>De</strong> faz você copiar o <code>Phone Number ID</code> do sandbox, e as mensagens simplesmente não saem pelo seu número oficial.</p>
+
+  <div class="post_cqb_callout">
+    <i class="fas fa-lightbulb" style="color:#2196f3"></i> <strong>Atalho prático confirmado na interface atual:</strong> se o card explícito com o rótulo <code>Identificador do número de telefone</code> não aparecer logo de cara na nova tela de casos de uso, abra <strong>Etapa 2 → Configuração de produção → Enviar mensagem → Código</strong> e selecione seu número real. O <code>Phone Number ID</code> exato aparece imediatamente no caminho do endpoint <code>https://graph.facebook.com/v25.0/&lt;PHONE_NUMBER_ID&gt;/messages</code> exibido no exemplo <code>curl</code>.
+  </div>
+
+  <ol class="post_steps">
+    <li><strong>Selecione o número oficial no seletor de origem.</strong> Dentro de <strong>Configuração da API</strong> (ou <strong>Etapa 2. Configuração de produção</strong>), localize o campo <strong>De</strong> e escolha o número de telefone conectado que atuará como remetente da aplicação (no formato internacional, como <code>+55 11 90000-0000</code>). Esse filtro garante que o painel carregue os metadados corretos da linha de produção e não da conta de testes. Quando funcionar, o status ao lado do número aparece como <strong>Conectado</strong>.</li>
+    <li><strong>Anote os três identificadores em separado.</strong> Copie em um bloco local fora do Git o <strong>App ID</strong> (topo do painel do aplicativo), o <strong>Phone Number ID</strong> (número de 15 a 16 dígitos presente na URL <code>/{Phone-Number-ID}/messages</code>) e o <strong>WABA ID / Messaging Account ID</strong> (visível em Meta Business Suite → Contas do WhatsApp). Nunca substitua o <code>Phone Number ID</code> pelo número de telefone formatado com <code>+55</code>: a Graph API rejeita números de telefone na URL e exige o identificador interno gerado pela Meta.</li>
+    <li><strong>Confirme a versão da Graph API no exemplo.</strong> Observe o segmento de versão exibido no painel (por exemplo <code>v21.0</code> ou <code>v25.0</code>). Aplicações estáveis costumam fixar uma versão suportada (como <code>v21.0</code>) nas variáveis de configuração para evitar mudanças inesperadas de schema, atualizando de forma planejada conforme o calendário oficial da Meta.</li>
+  </ol>
+
+  <div class="post_cqb_table_wrap">
+    <table class="post_cqb_table">
+      <thead>
+        <tr>
+          <th>Identificador</th>
+          <th>Onde encontrar</th>
+          <th>Onde usar na aplicação</th>
+          <th>É segredo?</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>App ID</strong></td>
+          <td>Topo do painel em Meta for Developers.</td>
+          <td>Referência do aplicativo e atribuição ao Usuário do Sistema.</td>
+          <td>Não (público).</td>
+        </tr>
+        <tr>
+          <td><strong>WABA ID (Messaging Account)</strong></td>
+          <td>Meta Business Suite → Contas → Contas do WhatsApp.</td>
+          <td>Gestão de templates, assinatura de webhooks e permissões.</td>
+          <td>Não (identificador interno).</td>
+        </tr>
+        <tr>
+          <td><strong>Phone Number ID</strong></td>
+          <td>WhatsApp → Configuração da API / URL <code>/.../messages</code>.</td>
+          <td>Rota principal de envio e roteamento no webhook.</td>
+          <td>Não (mas não exponha sem necessidade).</td>
+        </tr>
+        <tr>
+          <td><strong>Access Token Permanente</strong></td>
+          <td>Meta Business Suite → Usuários do sistema → Gerar token.</td>
+          <td>Cabeçalho <code>Authorization: Bearer</code> no servidor/backend.</td>
+          <td><strong>Sim (crítico).</strong></td>
+        </tr>
+        <tr>
+          <td><strong>App Secret</strong></td>
+          <td>Configurações do app → Básico → Chave secreta do aplicativo.</td>
+          <td>Validação HMAC-SHA256 do cabeçalho <code>X-Hub-Signature-256</code>.</td>
+          <td><strong>Sim (crítico).</strong></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>Um erro sutil encontrado em contas mais antigas é existir um <strong>WhatsApp Account ID</strong> distinto do <strong>Messaging Account ID (WABA)</strong> dentro do Meta Business Suite. Guardar os dois valores anotados facilita conferir qual ativo aparece em cada aba na hora de atribuir permissões ao Usuário do Sistema no próximo passo.</p>
+
+  <h2><i class="fas fa-user-gear" style="color:#28a745"></i> Como atribuir os três ativos obrigatórios no Usuário do Sistema do Meta Business Suite?</h2>
+  <p>Para gerar um token permanente que não falhe com erro de permissão em produção, você deve acessar Configurações da empresa → Usuários → Usuários do sistema no Meta Business Suite, criar ou selecionar um Usuário do Sistema e atribuir a ele <strong>três ativos com controle total</strong>: o Aplicativo, a Conta do WhatsApp e a Conta de Mensagens (WABA).</p>
+  <p>Este é o detalhe técnico que mais separa um tutorial superficial de um ambiente que funciona na primeira tentativa. A maioria dos artigos rápidos manda atribuir apenas o Aplicativo ao Usuário do Sistema. Quando você faz somente isso, a Meta até deixa gerar o token permanente sem reclamar — mas, na primeira chamada real para ler metadados do número ou disparar uma mensagem, a Graph API devolve erro de permissão (<code>(#10)</code> ou <code>(#100) Unsupported get/post request</code>) porque aquele Usuário do Sistema tem autorização sobre o software, mas não sobre o número nem sobre a conta de mensageria.</p>
+  <p>No fluxo real validado no Meta Business Suite, após criar ou selecionar o Usuário do Sistema, abrir <strong>Atribuir ativos</strong> e conceder <strong>Controle total</strong> nas três categorias — e recarregar a página para confirmar que os três ativos permaneceram listados — o token gerado na sequência passou imediatamente no teste real da Graph API com resposta <code>HTTP 200</code>.</p>
+
+  <ol class="post_steps">
+    <li><strong>Abra Usuários do Sistema no Meta Business Suite.</strong> Navegue para <code>https://business.facebook.com/latest/settings/system_users</code> e confira se o portfólio correto está selecionado no canto superior esquerdo. Se ainda não houver um usuário técnico dedicado, clique em <strong>Adicionar</strong>, dê um nome descritivo (como <code>BotWhatsAppSistema</code>) e escolha a função <strong>Administrador</strong> (ou utilize um Usuário do Sistema já existente na sua conta que possua permissão para receber ativos). Isso desacopla o token do seu login pessoal do Facebook, evitando que uma troca de senha derrube o bot.</li>
+    <li><strong>Atribua o Aplicativo com controle total.</strong> Selecione o Usuário do Sistema na lista, clique em <strong>Atribuir ativos</strong>, escolha a categoria <strong>Aplicativos</strong> na coluna esquerda, marque o aplicativo vinculado ao WhatsApp na coluna central e ative a chave <strong>Controle total → Gerenciar app</strong> à direita. Clique em <strong>Salvar alterações</strong>. Sem esse vínculo, o aplicativo sequer aparece no menu suspenso quando você clicar em Gerar token.</li>
+    <li><strong>Atribua a Conta do WhatsApp e a Conta de Mensagens (WABA).</strong> Ainda dentro de <strong>Atribuir ativos</strong> para o mesmo Usuário do Sistema, abra a categoria <strong>Contas do WhatsApp</strong>, selecione a conta correspondente ao seu número oficial e habilite <strong>Controle total (Tudo)</strong>. Em seguida, verifique também a aba <strong>Contas de mensagens</strong> (ou <strong>Contas vinculadas</strong>, quando exibida separadamente no seu portfólio) e conceda <strong>Controle total</strong> para a WABA correspondente. Clique em <strong>Salvar alterações</strong>.</li>
+    <li><strong>Recarregue a página e confirme os ativos atribuídos.</strong> Pressione <code>F5</code> no navegador e abra novamente o cartão do Usuário do Sistema. Esse passo de verificação é indispensável porque a interface do Business Suite às vezes exibe confirmação visual otimista mesmo quando uma permissão secundária não foi persistida. O resultado esperado é visualizar no painel de ativos atribuídos o Aplicativo, a Conta do WhatsApp e a Conta de Mensagens listados com acesso total. Erro comum: atribuir apenas acesso parcial (visualização), o que permite consultar o número mas falha ao enviar mensagens via <code>POST /messages</code>.</li>
+  </ol>
+
+  <p>Se a sua empresa possui vários projetos ou desenvolvedores, crie um Usuário do Sistema separado por aplicação em vez de concentrar tudo em um único usuário técnico. Assim, se um serviço precisar ter o token rotacionado ou revogado, as demais integrações do portfólio continuam operando sem interrupção.</p>
+
+  <h2><i class="fas fa-key" style="color:#28a745"></i> Como gerar o token permanente sem expiração com as permissões corretas?</h2>
+  <p>Com os três ativos confirmados no Usuário do Sistema, clique em <strong>Gerar token</strong>, selecione o aplicativo vinculado ao WhatsApp, defina a expiração como <strong>Nunca</strong>, marque exatamente as permissões <code>whatsapp_business_messaging</code> e <code>whatsapp_business_management</code> e copie o token exibido imediatamente para seu cofre de segredos.</p>
+  <p>Aplicar o princípio do menor privilégio aqui é tão importante quanto a durabilidade do token. Não marque dezenas de permissões de anúncios, páginas ou Instagram no mesmo token do WhatsApp: além de aumentar a superfície de risco caso o segredo vaze, permissões extras podem acionar revisões adicionais do aplicativo. Para receber mensagens via webhook, responder conversas, consultar dados do número e gerenciar configurações da WABA, as duas permissões dedicadas do WhatsApp cobrem todo o escopo necessário.</p>
+
+  <ol class="post_steps">
+    <li><strong>Inicie a geração de token no Usuário do Sistema.</strong> No painel do Usuário do Sistema selecionado, clique no botão <strong>Gerar token</strong> (ou <strong>Gerar novo token</strong>). O modal de configuração do token será aberto mostrando primeiro a seleção do aplicativo. Se o botão estiver desabilitado, confirme que sua conta logada tem perfil de Controle Total no portfólio empresarial.</li>
+    <li><strong>Escolha o aplicativo e defina a expiração como Nunca.</strong> No seletor de aplicativo, escolha exatamente o aplicativo que você vinculou ao portfólio na etapa anterior. No campo <strong>Expiração do token</strong>, selecione a opção <strong>Nunca</strong> em vez de 60 dias. Essa escolha garante que o servidor não perca acesso por vencimento automático de credencial em fins de semana ou feriados.</li>
+    <li><strong>Marque apenas as permissões do WhatsApp.</strong> Role a lista de permissões disponíveis e marque exclusivamente <code>whatsapp_business_messaging</code> (necessária para enviar e receber mensagens na Cloud API) e <code>whatsapp_business_management</code> (necessária para consultar metadados do número, templates e configurações da conta). Clique em <strong>Gerar token</strong> na parte inferior do modal.</li>
+    <li><strong>Copie e armazene o token com segurança antes de fechar.</strong> A Meta exibe uma string longa iniciada tipicamente por <code>EAA...</code> junto com o botão <strong>Copiar</strong>. Clique para copiar e grave imediatamente em um gerenciador de senhas, em uma variável de ambiente cifrada (como secrets do Supabase ou servidor backend) ou em um arquivo local bloqueado no <code>.gitignore</code>. Jamais cole esse token no código-fonte JavaScript de frontend ou na memória flash de um ESP32. Quando funcionar, o modal confirma a geração e você pode fechá-lo sabendo que o valor está salvo com segurança.</li>
+  </ol>
+
+  <h3>Onde recuperar o App Secret para validar assinaturas do webhook</h3>
+  <p>Além do Access Token permanente, toda integração segura precisa do <strong>App Secret</strong> do aplicativo. Volte ao Meta for Developers, abra o mesmo aplicativo e acesse <strong>Configurações do aplicativo → Básico</strong>. No campo <strong>Chave secreta do aplicativo</strong>, clique em <strong>Mostrar</strong>: por segurança, o Facebook solicitará novamente sua senha pessoal (e eventual confirmação 2FA) em um modal próprio. Após confirmar, copie o valor hexadecimal de 32 caracteres e guarde-o junto com o token permanente no backend. Esse segredo nunca é enviado nas requisições de saída; ele serve apenas para verificar no seu servidor se cada <code>POST</code> recebido no webhook realmente veio da Meta.</p>
+
+  <h2><i class="fas fa-terminal" style="color:#28a745"></i> Como testar o token permanente na Graph API antes de configurar o webhook?</h2>
+  <p>Antes de escrever código de bot ou configurar o webhook, execute uma consulta <code>GET</code> de leitura contra o endpoint do seu <code>Phone Number ID</code> na Graph API passando o token permanente no cabeçalho <code>Authorization: Bearer</code>. Uma resposta <code>HTTP 200</code> com <code>display_phone_number</code> e <code>verified_name</code> prova que token, aplicativo e ativos estão corretamente ligados.</p>
+  <p>Validar a credencial isoladamente no terminal elimina a principal fonte de confusão em integrações de API: quando você pula o teste direto e já tenta testar pelo webhook, não sabe se uma eventual falha veio do certificado SSL do servidor, do JSON do payload, da regra de allowlist ou do próprio token da Meta. Com o comando abaixo, a resposta volta em menos de dois segundos e traz um diagnóstico objetivo direto da infraestrutura da Meta. Para outros comandos úteis de diagnóstico no terminal Windows e Linux, consulte a busca por <a href="https://www.canalqb.com.br/search?q=curl+api+teste" target="_blank" rel="noopener noreferrer">testes de API com curl no CanalQb</a>.</p>
+
+  <div class="post_cqb_code_wrap">
+    <button type="button" class="post_cqb_copy" data-copy-target="codeTestCurl" aria-label="Copiar comando curl de validação"><i class="fas fa-copy"></i> Copiar</button>
+    <pre class="post_cqb_terminal" id="codeTestCurl"><span class="comment"># Substitua pelos seus valores reais em variaveis de ambiente (nunca salve no historico do Git)</span>
+export WA_PHONE_ID="123456789012345"
+export WA_TOKEN="EAA_SEU_TOKEN_PERMANENTE_AQUI"
+
+curl -sS -i \
+  -H "Authorization: Bearer ${WA_TOKEN}" \
+  "https://graph.facebook.com/v21.0/${WA_PHONE_ID}?fields=display_phone_number,verified_name,quality_rating,code_verification_status"</pre>
+  </div>
+
+  <p>Se você estiver no Windows PowerShell 5.1, rode a versão equivalente usando <code>curl.exe</code> (evitando o alias interno do PowerShell para <code>Invoke-WebRequest</code>) com variáveis de sessão temporárias que somem ao fechar a janela:</p>
+
+  <div class="post_cqb_code_wrap">
+    <button type="button" class="post_cqb_copy" data-copy-target="codeTestPs" aria-label="Copiar comando PowerShell de validação"><i class="fas fa-copy"></i> Copiar</button>
+    <pre class="post_cqb_terminal" id="codeTestPs"><span class="comment"># Windows PowerShell 5.1 — validacao somente leitura do token permanente</span>
+$env:WA_PHONE_ID = "123456789012345"
+$env:WA_TOKEN    = "EAA_SEU_TOKEN_PERMANENTE_AQUI"
+
+curl.exe -sS -i -H "Authorization: Bearer $env:WA_TOKEN" `
+  "https://graph.facebook.com/v21.0/$env:WA_PHONE_ID?fields=display_phone_number,verified_name,quality_rating,code_verification_status"</pre>
+  </div>
+
+  <h3>Como interpretar cada campo do JSON retornado pela Meta</h3>
+  <p>Quando tudo está configurado corretamente, a Graph API responde <code>HTTP/2 200</code> com um objeto JSON semelhante ao exemplo anonimizado abaixo:</p>
+
+  <div class="post_cqb_code_wrap">
+    <button type="button" class="post_cqb_copy" data-copy-target="codeJsonResp" aria-label="Copiar exemplo de resposta JSON"><i class="fas fa-copy"></i> Copiar</button>
+    <pre class="post_cqb_codeblock" id="codeJsonResp">{
+  "display_phone_number": "+55 11 90000-0000",
+  "verified_name": "SuaEmpresa",
+  "quality_rating": "GREEN",
+  "code_verification_status": "VERIFIED",
+  "id": "123456789012345"
+}</pre>
+  </div>
+
+  <p>Preste atenção especial ao campo <code>code_verification_status</code>. Durante testes reais com números já presentes no portfólio, a Graph API pode devolver <code>HTTP 200</code> (provando que o token e a permissão estão válidos), mas com <code>"code_verification_status": "EXPIRED"</code> e <code>"quality_rating": "UNKNOWN"</code>. Isso indica que o certificado de verificação SMS/voz daquela linha expirou na camada da Cloud API e pode exigir um novo registro do número (com PIN de dois fatores via endpoint <code>/register</code> ou confirmação no WhatsApp Manager) caso o primeiro disparo de mensagem retorne erro de conta não registrada. Verificar esse campo logo no primeiro <code>GET</code> poupa horas de investigação depois.</p>
+
+  <h2><i class="fas fa-plug" style="color:#28a745"></i> Como configurar o Webhook da Meta com verificação GET e assinatura X-Hub-Signature-256?</h2>
+  <p>Para que sua aplicação receba mensagens enviadas por um segundo telefone e responda automaticamente, você precisa expor um endpoint HTTPS público que trate a verificação <code>GET</code> com um <code>Verify Token</code> próprio e valide o cabeçalho <code>X-Hub-Signature-256</code> em toda requisição <code>POST</code> usando o App Secret.</p>
+  <p>A configuração do webhook acontece em duas pontas sincronizadas. No seu backend (por exemplo, uma Edge Function no Supabase publicada sem exigência de JWT do usuário final, já que a chamada parte dos servidores da Meta), o método <code>GET</code> compara <code>hub.verify_token</code> com o segredo gerado pela sua aplicação e devolve exatamente o texto de <code>hub.challenge</code> com status 200. Sem essa resposta literal em texto puro, o painel da Meta recusa salvar a URL de callback.</p>
+  <p>Já no método <code>POST</code>, o ponto mais crítico de segurança é calcular o HMAC-SHA256 usando os <strong>bytes brutos do corpo HTTP</strong> antes de fazer <code>JSON.parse()</code>. Se o framework reformatar espaços ou reordenar chaves antes da verificação, a assinatura não bate nunca. Depois de conferir o hash em tempo constante, aplique deduplicação por <code>messages[0].id</code> (porque a Meta reenvia notificações se o servidor demorar a responder 200) e filtre o remetente contra uma lista fechada de números autorizados. Você pode ler mais sobre arquitetura de webhooks e microserviços em <a href="https://www.canalqb.com.br/search?q=webhook+seguranca" target="_blank" rel="noopener noreferrer">guias de webhook e segurança no CanalQb</a>.</p>
+
+  <div class="post_cqb_code_wrap">
+    <button type="button" class="post_cqb_copy" data-copy-target="codeHmac" aria-label="Copiar código de validação HMAC-SHA256"><i class="fas fa-copy"></i> Copiar</button>
+    <pre class="post_cqb_codeblock" id="codeHmac">// Validacao HMAC-SHA256 segura (Web Crypto API — Deno / Supabase Edge Functions / Node 20+)
+async function verifyMetaSignature(rawBody, signatureHeader, appSecret) {
+  if (!appSecret || !signatureHeader || !signatureHeader.startsWith('sha256=')) {
+    return false;
+  }
+  const givenHex = signatureHeader.slice(7).trim().toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(givenHex)) return false;
+
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw',
+    enc.encode(appSecret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const mac = await crypto.subtle.sign('HMAC', key, enc.encode(rawBody));
+  const expectedHex = Array.from(new Uint8Array(mac))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+
+  if (expectedHex.length !== givenHex.length) return false;
+  let diff = 0;
+  for (let i = 0; i < expectedHex.length; i++) {
+    diff |= expectedHex.charCodeAt(i) ^ givenHex.charCodeAt(i);
+  }
+  return diff === 0;
+}</pre>
+  </div>
+
+  <ol class="post_steps">
+    <li><strong>Abra a seção Webhook no aplicativo da Meta.</strong> No Meta for Developers, dentro do seu aplicativo, vá em <strong>WhatsApp → Configuração</strong> (ou <strong>Casos de uso → Conectar no WhatsApp → Configuração</strong>) e clique em <strong>Editar</strong> no card de Webhook. Esse campo define o endereço HTTPS que a Meta chamará em tempo real sempre que chegar uma nova mensagem.</li>
+    <li><strong>Cole a URL de callback e o Verify Token.</strong> Informe a URL HTTPS completa do seu endpoint (sempre com certificado TLS válido, pois a Meta não aceita HTTP nem certificados autoassinados) e o mesmo <code>Verify Token</code> aleatório configurado no seu servidor. Clique em <strong>Verificar e salvar</strong>. Quando funcionar, a Meta faz um <code>GET</code> imediato, recebe o <code>hub.challenge</code> e salva o webhook sem erro.</li>
+    <li><strong>Assine o campo messages.</strong> Logo abaixo da URL salva, clique em <strong>Gerenciar</strong> nos campos do webhook, localize a linha <strong><code>messages</code></strong> e ative a assinatura. Esse é um passo frequentemente esquecido: salvar a URL de callback sozinha não faz a Meta enviar mensagens recebidas até que o campo <code>messages</code> esteja explicitamente assinado.</li>
+  </ol>
+
+  <h2><i class="fas fa-microchip" style="color:#28a745"></i> Como conectar a Cloud API em projetos com ESP32 e vários usuários sem expor credenciais?</h2>
+  <p>Em arquiteturas com hardware embarcado como o ESP32-S3, o microcontrolador nunca deve armazenar tokens permanentes da Meta na flash ou NVS nem receber webhooks diretamente da internet. O padrão seguro coloca o token cifrado em repouso no armazenamento pessoal de cada usuário ou no backend intermediário, usando o ESP32 apenas como ponte autenticada de configuração.</p>
+  <p>Essa separação resolve três gargalos ao mesmo tempo. Primeiro, protege o equipamento físico: se alguém extrair a flash de um ESP32 ou inspecionar o código-fonte aberto do firmware, não encontrará nenhuma chave da Meta. Segundo, permite arquitetura multiusuário limpa: cada pessoa autenticada na interface conecta seu próprio <code>Phone Number ID</code> e seu próprio token permanente, salvando o acesso cifrado com AES-256-GCM no seu diretório pessoal (como <code>CanalQb_AI/config/config_whatsapp.json</code> no Google Drive) e indexando apenas o roteamento no banco de dados com Row Level Security (RLS) restrito ao servidor. Terceiro, mantém o bot respondendo 24 horas por dia pela nuvem mesmo se o roteador de casa reiniciar. Para aprofundar projetos embarcados com IA, veja também <a href="https://www.canalqb.com.br/search?q=esp32" target="_blank" rel="noopener noreferrer">tutoriais de ESP32 no CanalQb</a>.</p>
+
+  <h3>Armadilha real no Brasil: 9º dígito, allowlist e limite de 4.096 caracteres</h3>
+  <p>Ao implementar a regra em que um segundo número determinado por você envia mensagem e o agente responde apenas para ele, dois detalhes práticos evitam falhas silenciosas em produção no Brasil:</p>
+  <p>O primeiro é a variação do 9º dígito nos celulares brasileiros (DDI 55 + DDD de 2 dígitos). Mesmo que você cadastre <code>5511999998888</code> (13 dígitos) na sua allowlist, os eventos entregues pelo webhook da Meta podem chegar com <code>from: "551199998888"</code> (12 dígitos, sem o dígito 9). Se o seu backend fizer comparação simples por igualdade exata, o seu próprio celular será tratado como desconhecido e ignorado. A solução definitiva é gerar e consultar ambas as variantes (12 e 13 dígitos) sempre que o DDI for 55.</p>
+  <p>O segundo detalhe é o limite de tamanho da Cloud API: cada mensagem do tipo <code>text</code> aceita no máximo 4.096 caracteres. Respostas longas de modelos de IA frequentemente ultrapassam essa marca e devolvem erro 400. Fatie a resposta automaticamente em blocos de até 3.800 caracteres respeitando quebras de parágrafo antes de chamar <code>POST /{Phone-Number-ID}/messages</code>. Além disso, configure um controle alternável entre responder qualquer mensagem do número autorizado ou exigir um gatilho no início (como <code>Agente</code> ou <code>CanalQb</code>), garantindo que ninguém de fora da allowlist receba resposta nem consuma cota de IA.</p>
+
+  <div class="post_cqb_code_wrap">
+    <button type="button" class="post_cqb_copy" data-copy-target="codeBrVariants" aria-label="Copiar função de normalização de telefone BR"><i class="fas fa-copy"></i> Copiar</button>
+    <pre class="post_cqb_codeblock" id="codeBrVariants">// Normalizacao E.164 com suporte automatico ao 9o digito brasileiro na allowlist
+function phoneVariants(raw) {
+  const digits = String(raw || '').replace(/\D+/g, '');
+  if (digits.length &lt; 8 || digits.length &gt; 15) return [];
+  const list = [digits];
+  if (digits.startsWith('55') && digits.length === 13 && digits[4] === '9') {
+    list.push(digits.slice(0, 4) + digits.slice(5));
+  } else if (digits.startsWith('55') && digits.length === 12 && ['6','7','8','9'].includes(digits[4])) {
+    list.push(digits.slice(0, 4) + '9' + digits.slice(4));
+  }
+  return list;
+}</pre>
+  </div>
+
+  <h2><i class="fas fa-paper-plane" style="color:#28a745"></i> Como disparar a primeira mensagem de teste com segurança pela Cloud API?</h2>
+  <p>Depois de confirmar <code>HTTP 200</code> na consulta de leitura do número, você pode testar o envio real chamando <code>POST https://graph.facebook.com/v21.0/{Phone-Number-ID}/messages</code> com o token permanente. Se o destinatário ainda não enviou mensagem nas últimas 24 horas, use um template aprovado (como <code>hello_world</code>); dentro da janela de 24 horas após uma mensagem recebida, o envio de texto livre funciona diretamente.</p>
+  <p>Muitos desenvolvedores acham que o token está quebrado quando tentam enviar um texto livre (<code>"type": "text"</code>) para o próprio celular sem antes ter mandado um "oi" do celular para o número do bot. Essa restrição faz parte da política anti-spam da WhatsApp Business Platform: fora da janela de atendimento ao cliente de 24 horas, a Meta só permite iniciar conversas usando modelos pré-aprovados (templates). No caso de um assistente pessoal em que o seu segundo telefone sempre manda a pergunta primeiro, a resposta do agente ocorre dentro da janela de serviço de 24 horas e aceita texto livre normalmente.</p>
+
+  <div class="post_cqb_code_wrap">
+    <button type="button" class="post_cqb_copy" data-copy-target="codeSendMsg" aria-label="Copiar comando de envio de mensagem"><i class="fas fa-copy"></i> Copiar</button>
+    <pre class="post_cqb_terminal" id="codeSendMsg"><span class="comment"># Exemplo 1: disparo inicial com template padrao hello_world (fora da janela de 24h)</span>
+curl -sS -X POST \
+  "https://graph.facebook.com/v21.0/${WA_PHONE_ID}/messages" \
+  -H "Authorization: Bearer ${WA_TOKEN}" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "messaging_product": "whatsapp",
+    "to": "5511900000000",
+    "type": "template",
+    "template": {
+      "name": "hello_world",
+      "language": { "code": "en_US" }
+    }
+  }'</pre>
+  </div>
+
+  <p>Quando o envio é aceito pela plataforma, a API retorna <code>HTTP 200</code> contendo o array <code>messages</code> com um identificador <code>wamid....</code>. Se você estiver usando o número de teste gratuito da Meta (<code>+1 555</code>), lembre-se de que o número de destino precisa estar previamente cadastrado na lista de até cinco destinatários autorizados no painel de Configuração da API; em números de produção aprovados, qualquer número válido pode interagir respeitando a janela de 24 horas e a sua allowlist interna.</p>
+
+  <h2>Perguntas frequentes</h2>
+  <div class="post_cqb_faq_container">
+    <details class="post_cqb_faq_item">
+      <summary class="post_cqb_faq_question"><i class="fas fa-circle-question"></i> O token permanente de Usuário do Sistema da WhatsApp Cloud API expira algum dia?</summary>
+      <div class="post_cqb_faq_answer">Quando você seleciona a opção Nunca no momento de gerar o token no Usuário do Sistema do Meta Business Suite, ele não possui data de expiração automática e continua funcionando indefinidamente em servidores e webhooks. Porém, ele pode deixar de funcionar se um administrador revogar manualmente o token, remover o aplicativo ou a WABA dos ativos atribuídos ao Usuário do Sistema ou se a conta empresarial sofrer restrição por violar as políticas da Meta. Para rotacionar credenciais com segurança em outros serviços, confira também guias de <a href="https://www.canalqb.com.br/search?q=seguranca+token+api" target="_blank" rel="noopener noreferrer">segurança de tokens no CanalQb</a>.</div>
+    </details>
+    <details class="post_cqb_faq_item">
+      <summary class="post_cqb_faq_question"><i class="fas fa-circle-question"></i> Qual é a diferença entre Access Token, Verify Token e App Secret na integração do WhatsApp?</summary>
+      <div class="post_cqb_faq_answer">Os três valores cumprem papéis completamente distintos e trocá-los causa falhas imediatas. O Access Token permanente (iniciado por <code>EAA...</code>) autentica as requisições que o seu servidor faz para a Graph API da Meta no envio de mensagens. O Verify Token é uma string aleatória criada por você mesmo e cadastrada tanto no seu servidor quanto no painel do webhook para aprovar o handshake inicial via <code>GET</code>. Já o App Secret fica em Configurações do aplicativo → Básico e serve exclusivamente para validar o hash HMAC-SHA256 do cabeçalho <code>X-Hub-Signature-256</code> nos eventos recebidos via <code>POST</code>. Veja mais práticas de arquitetura em <a href="https://www.canalqb.com.br/search?q=api+autenticacao" target="_blank" rel="noopener noreferrer">autenticação de APIs no CanalQb</a>.</div>
+    </details>
+    <details class="post_cqb_faq_item">
+      <summary class="post_cqb_faq_question"><i class="fas fa-circle-question"></i> Usar a WhatsApp Cloud API para meu bot pessoal tem custo mensal obrigatório?</summary>
+      <div class="post_cqb_faq_answer">Não existe mensalidade fixa cobrada pela Meta apenas para manter a Cloud API ativa com um número conectado. No modelo de preços da WhatsApp Business Platform, as respostas enviadas pelo seu sistema dentro da janela de atendimento ao cliente de 24 horas — ou seja, quando você manda uma mensagem do seu segundo número e o agente responde em seguida — enquadram-se em conversas de serviço, que têm cobrança zerada na política vigente da Meta (confira sempre a tabela atualizada na documentação oficial). Já o disparo proativo de templates de marketing ou utilidade fora dessa janela pode exigir forma de pagamento cadastrada no portfólio empresarial. Explore mais sobre <a href="https://www.canalqb.com.br/search?q=whatsapp+cloud+api" target="_blank" rel="noopener noreferrer">integrações com WhatsApp no CanalQb</a>.</div>
+    </details>
+    <details class="post_cqb_faq_item">
+      <summary class="post_cqb_faq_question"><i class="fas fa-circle-question"></i> Posso usar o mesmo número no aplicativo normal do WhatsApp e na Cloud API ao mesmo tempo?</summary>
+      <div class="post_cqb_faq_answer">No fluxo tradicional da Cloud API, o número registrado na nuvem da Meta fica exclusivo para a API e não pode ser usado simultaneamente no aplicativo comum de WhatsApp pessoal no celular. Se você registrar seu número principal sem planejar, perderá o uso normal do aplicativo naquele aparelho até desconectar o número da API. Por isso, a prática mais segura para automações e agentes de IA é separar um segundo chip exclusivamente para o bot — ou verificar se a sua região e conta suportam o recurso oficial de coexistência do WhatsApp Business App antes de migrar. Veja boas práticas em <a href="https://www.canalqb.com.br/search?q=automacao+whatsapp" target="_blank" rel="noopener noreferrer">automação segura no CanalQb</a>.</div>
+    </details>
+    <details class="post_cqb_faq_item">
+      <summary class="post_cqb_faq_question"><i class="fas fa-circle-question"></i> Por que o meu Usuário do Sistema gera o token, mas a Graph API retorna erro de permissão ao enviar?</summary>
+      <div class="post_cqb_faq_answer">Na grande maioria dos casos, o problema acontece porque o administrador atribuiu apenas o Aplicativo ao Usuário do Sistema e esqueceu de atribuir também a Conta do WhatsApp e a Conta de Mensagens (WABA) com Controle Total no Meta Business Suite. Sem os três ativos vinculados ao mesmo Usuário do Sistema, o token até é emitido com sucesso, mas não possui autorização efetiva sobre o <code>Phone Number ID</code> consultado. Volte em Configurações da empresa → Usuários do sistema → Atribuir ativos, adicione os ativos faltantes com acesso total, recarregue a página para conferir e teste novamente com <code>curl</code>. Leia mais sobre depuração em <a href="https://www.canalqb.com.br/search?q=erro+api+403" target="_blank" rel="noopener noreferrer">diagnóstico de erros HTTP no CanalQb</a>.</div>
+    </details>
+    <details class="post_cqb_faq_item">
+      <summary class="post_cqb_faq_question"><i class="fas fa-circle-question"></i> É seguro salvar o token permanente do WhatsApp na memória de um ESP32 ou no código frontend?</summary>
+      <div class="post_cqb_faq_answer">Não é seguro em nenhuma hipótese. O código JavaScript servido ao navegador pode ser lido por qualquer visitante no DevTools, e a memória flash de um microcontrolador como o ESP32 pode ser lida fisicamente pela porta USB se não houver encriptação de flash em hardware. O padrão recomendado é manter o token permanente exclusivamente em variáveis cifradas no backend (por exemplo, Edge Functions do Supabase com AES-256-GCM e RLS ativo) ou em um arquivo pessoal cifrado no Google Drive de cada usuário, usando o ESP32 apenas como proxy autenticado. Consulte também conteúdos de <a href="https://www.canalqb.com.br/search?q=seguranca+esp32" target="_blank" rel="noopener noreferrer">segurança embarcada no CanalQb</a>.</div>
+    </details>
+  </div>
+
+  <section id="erros-solucoes" class="post_cqb_erros" aria-label="Erros e soluções">
+    <h2><i class="fas fa-triangle-exclamation" style="color:#d32f2f"></i> Erros e Soluções</h2>
+    <p>Abaixo estão seis erros reais frequentemente devolvidos pela Graph API e pelo painel do Meta for Developers durante a criação do token permanente e a ativação do webhook. Cada cartão apresenta a mensagem exata, a causa técnica, a correção passo a passo e a medida preventiva.</p>
+
+    <div class="post_cqb_erro_card">
+      <h3><i class="fas fa-circle-xmark" style="color:#d32f2f"></i> Error validating access token: Session has expired (Code 190)</h3>
+      <p><strong>Causa:</strong> A aplicação está autenticando com o token temporário de 24 horas copiado da tela inicial de Configuração da API, ou um token de Usuário do Sistema criado com validade de 60 dias venceu.</p>
+      <p><strong>Solução:</strong> Acesse <code>https://business.facebook.com/latest/settings/system_users</code>, selecione o Usuário do Sistema, clique em <strong>Gerar token</strong>, marque expiração <strong>Nunca</strong> com <code>whatsapp_business_messaging</code> e <code>whatsapp_business_management</code> e substitua a variável <code>WHATSAPP_TOKEN</code> no servidor.</p>
+      <p><strong>Prevenção:</strong> Nunca copie tokens da tela rápida do aplicativo para produção e valide a resposta do <code>GET /{Phone-Number-ID}</code> antes de encerrar o deploy.</p>
+    </div>
+
+    <div class="post_cqb_erro_card">
+      <h3><i class="fas fa-circle-xmark" style="color:#d32f2f"></i> (#100) Unsupported get request / Object with ID does not exist</h3>
+      <p><strong>Causa:</strong> Você passou o WABA ID ou o número de telefone no lugar do <code>Phone Number ID</code>, ou o Usuário do Sistema não recebeu atribuição de Controle Total para a Conta do WhatsApp e para a Conta de Mensagens (WABA).</p>
+      <p><strong>Solução:</strong> Confira o <code>Phone Number ID</code> na URL de exemplo da Etapa 2 de produção (<code>/messages</code>), volte em <strong>Usuários do sistema → Atribuir ativos</strong> e conceda Controle Total para Aplicativo, Conta do WhatsApp e Conta de Mensagens. Recarregue a página e repita o teste <code>curl</code>.</p>
+      <p><strong>Prevenção:</strong> Documente separadamente os três IDs (App ID, WABA ID e Phone Number ID) no seu cofre de configurações desde a criação.</p>
+    </div>
+
+    <div class="post_cqb_erro_card">
+      <h3><i class="fas fa-circle-xmark" style="color:#d32f2f"></i> "code_verification_status": "EXPIRED" ou (#133010) Account not registered</h3>
+      <p><strong>Causa:</strong> O token permanente tem acesso válido ao objeto do número (por isso o <code>GET</code> retorna HTTP 200), mas o certificado de registro do número na Cloud API expirou ou o registro inicial com PIN de 6 dígitos ainda não foi concluído.</p>
+      <p><strong>Solução:</strong> Verifique o número no WhatsApp Manager (Meta Business Suite → Contas do WhatsApp → Números de telefone) e conclua o registro na Cloud API chamando <code>POST /{Phone-Number-ID}/register</code> com <code>messaging_product: "whatsapp"</code> e seu PIN de 6 dígitos.</p>
+      <p><strong>Prevenção:</strong> Sempre solicite o campo <code>code_verification_status</code> no comando de diagnóstico inicial para detectar essa pendência antes de abrir o bot para uso.</p>
+    </div>
+
+    <div class="post_cqb_erro_card">
+      <h3><i class="fas fa-circle-xmark" style="color:#d32f2f"></i> The callback URL or verify token couldn't be validated</h3>
+      <p><strong>Causa:</strong> O endpoint do webhook retornou JSON em vez de texto puro contendo apenas <code>hub.challenge</code>, exigiu cabeçalho JWT de autenticação (como Edge Functions publicadas sem <code>--no-verify-jwt</code>) ou usou certificado SSL inválido.</p>
+      <p><strong>Solução:</strong> Publique o endpoint de webhook público com TLS válido, faça o handler <code>GET</code> validar <code>hub.mode === "subscribe"</code> e <code>hub.verify_token</code> e responder <code>200 text/plain</code> com o valor exato de <code>hub.challenge</code>. Teste manualmente no navegador com <code>?hub.mode=subscribe&amp;hub.verify_token=SEU_TOKEN&amp;hub.challenge=12345</code>.</p>
+      <p><strong>Prevenção:</strong> Mantenha um teste automatizado de handshake <code>GET</code> no pipeline antes de apontar a Meta para o servidor.</p>
+    </div>
+
+    <div class="post_cqb_erro_card">
+      <h3><i class="fas fa-circle-xmark" style="color:#d32f2f"></i> Assinatura X-Hub-Signature-256 inválida (HTTP 401/403 no POST)</h3>
+      <p><strong>Causa:</strong> O servidor leu o corpo já convertido em objeto JSON e serializou de volta com <code>JSON.stringify()</code> antes de calcular o HMAC, ou usou o Access Token / Verify Token no lugar do <strong>App Secret</strong>.</p>
+      <p><strong>Solução:</strong> Capture o texto bruto da requisição (<code>await req.text()</code> ou <code>express.raw</code>) antes de qualquer parse, calcule o HMAC-SHA256 usando a <strong>Chave secreta do aplicativo</strong> obtida em Configurações → Básico e compare em tempo constante com o valor após <code>sha256=</code>.</p>
+      <p><strong>Prevenção:</strong> Escreva um teste unitário com payload fixo e assinatura conhecida para garantir que o middleware não altere o corpo bruto.</p>
+    </div>
+
+    <div class="post_cqb_erro_card">
+      <h3><i class="fas fa-circle-xmark" style="color:#d32f2f"></i> Mensagem do segundo número brasileiro ignorada pela allowlist</h3>
+      <p><strong>Causa:</strong> O número foi cadastrado na allowlist com 13 dígitos (<code>55 + DDD + 9 + 8 dígitos</code>), mas o webhook da Meta entregou o campo <code>from</code> com 12 dígitos sem o 9º dígito (ou o inverso).</p>
+      <p><strong>Solução:</strong> Normaliza o remetente mantendo apenas dígitos e gera ambas as variantes brasileiras (com e sem o dígito 9 após o DDD) antes de consultar a lista de números autorizados no banco de dados.</p>
+      <p><strong>Prevenção:</strong> Inclua testes automatizados com números de 12 e 13 dígitos do Brasil sempre que alterar a lógica de controle de acesso do webhook.</p>
+    </div>
+  </section>
+
+  <section class="post_cqb_cta" aria-label="Chamada para ação">
+    <h2><i class="fab fa-youtube" style="color:#28a745"></i> Continue acompanhando os projetos do @CanalQb</h2>
+    <p>Se este passo a passo ajudou você a colocar sua integração oficial do WhatsApp no ar sem depender de soluções instáveis, inscreva-se no canal e explore nossos projetos práticos de automação, ESP32 e inteligência artificial.</p>
+    <a class="post_cqb_cta_btn" href="https://www.youtube.com/channel/UCdOA_1KzXHIp3gmVyyYv2sg" target="_blank" rel="noopener noreferrer"><i class="fab fa-youtube"></i> Inscrever-se em @CanalQb</a>
+    <a class="post_cqb_cta_btn" href="https://canalqb.com.br" target="_blank" rel="noopener noreferrer"><i class="fas fa-globe"></i> Visitar CanalQb</a>
+    <p style="font-size:.86em;margin-top:12px;color:#555555"><i class="fas fa-shield-halved"></i> Transparência e privacidade internacional: consulte o <a href="https://iapp.org/resources/global-privacy-directory" target="_blank" rel="noopener noreferrer">Global Privacy Directory (IAPP)</a>.</p>
+  </section>
+
+  <section class="post_cqb_refs" aria-label="Fontes e referências">
+    <h2><i class="fas fa-book-open" style="color:#2196f3"></i> Fontes e Referências</h2>
+    <ul>
+      <li>Meta for Developers — <a href="https://developers.facebook.com/docs/whatsapp/cloud-api/get-started" target="_blank" rel="noopener noreferrer">WhatsApp Business Platform: Cloud API Get Started</a> (documentação oficial de endpoints, <code>Phone Number ID</code> e envio de mensagens).</li>
+      <li>Meta for Developers — <a href="https://developers.facebook.com/docs/whatsapp/business-management-api/get-started" target="_blank" rel="noopener noreferrer">WhatsApp Business Management API e System User Access Tokens</a> (geração de tokens permanentes e permissões <code>whatsapp_business_messaging</code> / <code>whatsapp_business_management</code>).</li>
+      <li>Meta for Developers — <a href="https://developers.facebook.com/docs/graph-api/webhooks/getting-started" target="_blank" rel="noopener noreferrer">Graph API Webhooks: Getting Started e X-Hub-Signature-256</a> (verificação <code>GET</code> com <code>hub.challenge</code> e assinatura HMAC-SHA256).</li>
+      <li>Meta Business Help Center — <a href="https://business.facebook.com/latest/settings/system_users" target="_blank" rel="noopener noreferrer">Meta Business Suite: Usuários do Sistema e Atribuição de Ativos</a> (gestão de portfólio empresarial e controle total de ativos).</li>
+      <li>Blogger — <a href="https://www.blogger.com/content-policy" target="_blank" rel="noopener noreferrer">Política de Conteúdo do Blogger</a> (referência de conformidade editorial e privacidade).</li>
+      <li>IAPP — <a href="https://iapp.org/resources/global-privacy-directory" target="_blank" rel="noopener noreferrer">Global Privacy Directory</a> (diretório global de autoridades e legislação de proteção de dados).</li>
+    </ul>
+  </section>
+</div>
+<script>
+(function(){
+  'use strict';
+  function ensureEl(id,cls,attrs){
+    var el=document.getElementById(id);
+    if(el)return el;
+    el=document.createElement('div');
+    el.id=id;el.className=cls;
+    if(attrs){Object.keys(attrs).forEach(function(k){el.setAttribute(k,attrs[k]);});}
+    document.body.appendChild(el);
+    return el;
+  }
+  function showToast(msg){
+    var el=ensureEl('postCqbToast','post_cqb_toast',{'role':'status','aria-live':'polite'});
+    el.textContent=String(msg||'');
+    el.classList.add('on');
+    clearTimeout(el._t);
+    el._t=setTimeout(function(){el.classList.remove('on');},2600);
+  }
+  function updateProgress(){
+    var bar=ensureEl('postCqbProgress','post_cqb_progress',{'aria-hidden':'true'});
+    var h=document.documentElement.scrollHeight-window.innerHeight;
+    var pct=h>0?Math.max(0,Math.min(100,(window.scrollY/h)*100)):0;
+    bar.style.width=pct.toFixed(1)+'%';
+  }
+  document.addEventListener('click',function(ev){
+    var btn=ev.target&&ev.target.closest?ev.target.closest('.post_cqb_copy'):null;
+    if(!btn)return;
+    var id=btn.getAttribute('data-copy-target');
+    var pre=id?document.getElementById(id):null;
+    if(!pre)return;
+    var txt=pre.textContent||'';
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+      navigator.clipboard.writeText(txt).then(function(){showToast('Código copiado!');}).catch(function(){showToast('Não foi possível copiar automaticamente.');});
+    }else{
+      showToast('Selecione e copie o bloco manualmente.');
+    }
+  });
+  var init=function(){
+    updateProgress();
+    window.addEventListener('scroll',updateProgress,{passive:true});
+  };
+  if('requestIdleCallback' in window){window.requestIdleCallback(init);}else{window.addEventListener('load',init);}
+})();
+</script>
+<script type="application/ld+json">
+{
+  "@context":"https://schema.org",
+  "@type":"BlogPosting",
+  "headline":"Gerar Token Permanente na WhatsApp Cloud API da Meta",
+  "description":"Como gerar token permanente na WhatsApp Cloud API da Meta com Usuário do Sistema, pegar Phone Number ID, testar na Graph API e evitar erros.",
+  "author":{"@type":"Person","name":"@CanalQb","url":"https://canalqb.com.br"},
+  "publisher":{"@type":"Organization","name":"@CanalQb","url":"https://canalqb.com.br","logo":{"@type":"ImageObject","url":"https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEgQqQK5vPHrMLTMD42SkDCIJZojTKLFr5-gMjGHx2QTPbPIlY73-r3tUI0DrC_aa5mEmwv86EprkDl-_O4qnvumUteY9lZtODQdpMiIsW4L5InwdXKMsi8BkDeQWeTiSlX-bYBNE5XescSKmE5ZOi2SPWzbGRXiwzRzy7WF-AitD10pLejjoj21Gi1thncR/s1600/image.png"}},
+  "datePublished":"2026-12-23",
+  "dateModified":"2026-12-23",
+  "mainEntityOfPage":"https://canalqb.com.br/token-permanente-whatsapp-cloud-api-meta",
+  "copyrightHolder":{"@type":"Person","name":"@CanalQb"},
+  "license":"https://creativecommons.org/licenses/by-nc-nd/4.0/",
+  "inLanguage":"pt-BR"
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context":"https://schema.org",
+  "@type":"FAQPage",
+  "mainEntity":[
+    {"@type":"Question","name":"O token permanente de Usuário do Sistema da WhatsApp Cloud API expira algum dia?","acceptedAnswer":{"@type":"Answer","text":"Quando gerado com expiração configurada em Nunca no Usuário do Sistema do Meta Business Suite, o token não vence automaticamente. Ele só para de funcionar se for revogado manualmente, se os ativos forem removidos do Usuário do Sistema ou se a conta empresarial sofrer restrição por violação de políticas."}},
+    {"@type":"Question","name":"Qual é a diferença entre Access Token, Verify Token e App Secret na integração do WhatsApp?","acceptedAnswer":{"@type":"Answer","text":"O Access Token permanente autentica as chamadas do seu servidor à Graph API da Meta. O Verify Token é um texto aleatório criado por você para aprovar a verificação GET do webhook. O App Secret fica em Configurações do app > Básico e valida a assinatura HMAC-SHA256 (X-Hub-Signature-256) nos eventos POST."}},
+    {"@type":"Question","name":"Usar a WhatsApp Cloud API para meu bot pessoal tem custo mensal obrigatório?","acceptedAnswer":{"@type":"Answer","text":"Não há mensalidade fixa da Meta para manter a Cloud API ativa. Respostas enviadas dentro da janela de atendimento de 24 horas iniciada pelo usuário entram como conversas de serviço, enquanto disparos proativos fora dessa janela dependem da tabela de tarifas e forma de pagamento cadastrada."}},
+    {"@type":"Question","name":"Posso usar o mesmo número no aplicativo normal do WhatsApp e na Cloud API ao mesmo tempo?","acceptedAnswer":{"@type":"Answer","text":"No fluxo padrão da Cloud API, o número fica dedicado à nuvem da Meta e não opera simultaneamente no aplicativo comum de WhatsApp pessoal. A recomendação segura é usar um chip dedicado ou verificar a disponibilidade oficial de coexistência no WhatsApp Business App."}},
+    {"@type":"Question","name":"Por que o meu Usuário do Sistema gera o token, mas a Graph API retorna erro de permissão ao enviar?","acceptedAnswer":{"@type":"Answer","text":"Na maioria dos casos faltou atribuir os três ativos com Controle Total ao Usuário do Sistema no Meta Business Suite: Aplicativo, Conta do WhatsApp e Conta de Mensagens (WABA). Atribuir apenas o aplicativo permite gerar o token, mas falha nas operações sobre o Phone Number ID."}},
+    {"@type":"Question","name":"É seguro salvar o token permanente do WhatsApp na memória de um ESP32 ou no código frontend?","acceptedAnswer":{"@type":"Answer","text":"Não. O token deve ficar cifrado no backend (por exemplo, Edge Functions com AES-256-GCM e RLS) ou no armazenamento pessoal cifrado de cada usuário, nunca em JavaScript exposto ao navegador ou em texto puro na flash do ESP32."}}
+  ]
+}
+</script>

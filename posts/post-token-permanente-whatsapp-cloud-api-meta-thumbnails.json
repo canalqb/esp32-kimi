@@ -1,0 +1,68 @@
+{
+  "canalqb_thumbnails": {
+    "arquivo": "post-token-permanente-whatsapp-cloud-api-meta-thumbnails.json",
+    "post": "Gerar Token Permanente na WhatsApp Cloud API da Meta",
+    "tema": "Token permanente da WhatsApp Cloud API via Usuário do Sistema da Meta",
+    "palavra_chave": "token permanente WhatsApp Cloud API",
+    "expressao": "determinação focada e autoridade acolhedora",
+    "cor_destaque": "#2196f3",
+    "contexto_visual": "Brasil contemporâneo + casual urbano brasileiro (camiseta minimalista neutra) + 2026",
+    "formato_16x9": {
+      "modelo": "imagen-3.0-generate-002",
+      "aspectRatio": "16:9",
+      "resolucao": "1920x1080",
+      "uso": "YouTube thumbnail principal, capa do post e compartilhamento horizontal",
+      "prompt": "Thumbnail profissional 16:9, 1920x1080 px. Fundo claro em gradiente branco para cinza claríssimo com malha geométrica tech sutil. À esquerda: pessoa adulta fotorrealista fictícia brasileira, expressão de determinação focada e autoridade acolhedora, vestimenta casual urbana brasileira limpa, olhar direto para a câmera, enquadramento de busto. À direita: título 'TOKEN PERMANENTE WHATSAPP API' em tipografia bold escura, palavra 'PERMANENTE' destacada em azul #2196f3, acompanhada de elementos visuais limpos de chave criptográfica, escudo de segurança verde #28a745 e conexão em nuvem. Logotipo @CanalQb discreto no canto inferior direito em #28a745.",
+      "negativePrompt": "fundo escuro, texto ilegível, rosto distorcido, cartoon, anime, dark mode, fantasia, estereótipo cultural, menor de idade, criança, adolescente, pessoa real identificável, celebridade, político, logotipo de terceiros, personagem protegido, conteúdo sexualizado, sangue"
+    },
+    "formato_9x16": {
+      "modelo": "imagen-3.0-generate-002",
+      "aspectRatio": "9:16",
+      "resolucao": "1080x1920",
+      "uso": "YouTube Shorts, Instagram Reels/Stories e TikTok",
+      "prompt": "Thumbnail vertical profissional 9:16, 1080x1920 px. Fundo claro em gradiente branco para cinza claríssimo com linhas sutis de conexão em nuvem. No terço superior (área segura): título bold 'TOKEN PERMANENTE WHATSAPP API' com 'PERMANENTE' em destaque #2196f3. No centro e base: mesma pessoa adulta fotorrealista fictícia brasileira em vestimenta casual urbana neutra, expressão de determinação focada e autoridade acolhedora, cercada por ícones limpos de chave digital e escudo verde #28a745. Marca @CanalQb discreta acima da margem inferior em #28a745.",
+      "negativePrompt": "fundo escuro, texto ilegível, rosto distorcido, cartoon, anime, dark mode, fantasia, estereótipo cultural, menor de idade, criança, adolescente, pessoa real identificável, celebridade, político, logotipo de terceiros, personagem protegido, conteúdo sexualizado, sangue"
+    },
+    "formato_1x1": {
+      "modelo": "imagen-3.0-generate-002",
+      "aspectRatio": "1:1",
+      "resolucao": "1080x1080",
+      "uso": "Grade YouTube, Instagram feed quadrado e Twitter/X",
+      "prompt": "Imagem quadrada profissional 1:1, 1080x1080 px. Fundo claro gradiente branco para cinza claríssimo com textura tech minimalista. À esquerda: mesma pessoa adulta fotorrealista fictícia brasileira em roupa casual urbana contemporânea, expressão de determinação focada e autoridade acolhedora. À direita e topo: título bold 'TOKEN PERMANENTE WHATSAPP API' com destaque em #2196f3 e ilustração limpa de chave de API com escudo #28a745. Marca @CanalQb no canto inferior direito em #28a745.",
+      "negativePrompt": "fundo escuro, texto ilegível, rosto distorcido, cartoon, anime, dark mode, fantasia, estereótipo cultural, menor de idade, criança, adolescente, pessoa real identificável, celebridade, político, logotipo de terceiros, personagem protegido, conteúdo sexualizado, sangue"
+    },
+    "formato_4x5": {
+      "modelo": "imagen-3.0-generate-002",
+      "aspectRatio": "4:5",
+      "resolucao": "1080x1350",
+      "uso": "Instagram feed vertical e Facebook feed com margem de segurança de 60 px",
+      "prompt": "Imagem vertical profissional 4:5, 1080x1350 px com margem de segurança de 60 px em todas as bordas. Fundo claro gradiente branco para cinza claríssimo. No topo: título bold 'TOKEN PERMANENTE WHATSAPP API' com 'PERMANENTE' em #2196f3. Na parte central-inferior: mesma pessoa adulta fotorrealista fictícia brasileira em casual urbano limpo, expressão de determinação focada e autoridade acolhedora, junto a um cartão minimalista de nuvem e cadeado verde #28a745. Assinatura visual @CanalQb no canto inferior direito em #28a745.",
+      "negativePrompt": "fundo escuro, texto ilegível, rosto distorcido, cartoon, anime, dark mode, fantasia, estereótipo cultural, menor de idade, criança, adolescente, pessoa real identificável, celebridade, político, logotipo de terceiros, personagem protegido, conteúdo sexualizado, sangue"
+    },
+    "formato_191x1": {
+      "modelo": "imagen-3.0-generate-002",
+      "aspectRatio": "1.91:1",
+      "resolucao": "1200x628",
+      "uso": "Open Graph para Facebook, LinkedIn e compartilhamento em mensageiros",
+      "prompt": "Banner Open Graph profissional 1.91:1, 1200x628 px. Fundo claro gradiente branco para cinza claríssimo com padrão discreto de circuitos. À esquerda: mesma pessoa adulta fotorrealista fictícia brasileira em casual urbano neutro, expressão de determinação focada e autoridade acolhedora. À direita: título legível 'TOKEN PERMANENTE WHATSAPP CLOUD API' com destaque #2196f3 e elemento gráfico de chave de autenticação e escudo #28a745. Logotipo @CanalQb no canto inferior direito em #28a745.",
+      "negativePrompt": "fundo escuro, texto ilegível, rosto distorcido, cartoon, anime, dark mode, fantasia, estereótipo cultural, menor de idade, criança, adolescente, pessoa real identificável, celebridade, político, logotipo de terceiros, personagem protegido, conteúdo sexualizado, sangue"
+    },
+    "formato_2x3": {
+      "modelo": "imagen-3.0-generate-002",
+      "aspectRatio": "2:3",
+      "resolucao": "1000x1500",
+      "uso": "Pinterest Pin com título grande no topo",
+      "prompt": "Pin vertical profissional 2:3, 1000x1500 px. Fundo claro gradiente branco para cinza claríssimo. No topo em destaque grande: título bold 'COMO GERAR TOKEN PERMANENTE NA WHATSAPP CLOUD API' com 'TOKEN PERMANENTE' em #2196f3. No centro e base: mesma pessoa adulta fotorrealista fictícia brasileira em roupa casual urbana contemporânea, expressão de determinação focada e autoridade acolhedora, acompanhada de badges minimalistas de segurança e nuvem em #28a745. Marca @CanalQb no rodapé em #28a745.",
+      "negativePrompt": "fundo escuro, texto ilegível, rosto distorcido, cartoon, anime, dark mode, fantasia, estereótipo cultural, menor de idade, criança, adolescente, pessoa real identificável, celebridade, político, logotipo de terceiros, personagem protegido, conteúdo sexualizado, sangue"
+    },
+    "instrucoes": {
+      "plataforma": "Google Gemini Imagen API ou AI Studio",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict",
+      "formatos_obrigatorios": "16:9, 9:16, 1:1, 4:5, 1.91:1, 2:3",
+      "nota_fundo": "Fundo SEMPRE claro.",
+      "nota_expressao": "Determinação focada e autoridade acolhedora alinhada a tutorial técnico.",
+      "nota_cultural": "Brasil contemporâneo, casual urbano limpo, sem estereótipos.",
+      "nota_consistencia": "Mesma pessoa fictícia adulta, paleta (#2196f3 e #28a745), fundo claro e expressão em todos os 6 formatos."
+    }
+  }
+}
