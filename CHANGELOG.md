@@ -2,6 +2,18 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.34] — 2026-12-23
+### Alterado
+- **`firmware/web/agent.html`:** logout otimista (`performDriveLogout`/`logoutGoogleOAuth`/`disconnectDrive`): a UI sai imediatamente do estado logado (remove `logged-in`/`is-admin`, oculta botoes/nav, mostra banner e toast `Desconectando conta Google...`), limpa `qb_drive` e envia `POST /api/drive {action:'disconnect'}` direto via `driveFetchNow` com `keepalive:true` (sem depender da fila `apiQueue`); em sucesso limpa os dados da conta (`resetUiLoggedOut`: chat volta ao greeting, sessoes/projetos/biblioteca/portais/`qb_tree` zerados) e mostra `Conta Google desconectada`; em falha restaura `drv`/`drvVerified`/`qb_drive` e mostra `Nao foi possivel desconectar agora. Tente novamente.`.
+- **Protecao contra religamento automatico:** flag `manualLoggedOut` (`sessionStorage['qb_manual_logout']`), epoch `driveEpoch` para ignorar respostas antigas de `checkGate`/`keepDriveAlive`/`trySilentOAuth` e guardas `if(!drv.connected)return` nos loaders; `checkGate` com `manualLoggedOut` e backend `connected:true` reenvia disconnect e mantem deslogado; `trySilentOAuth` nao roda com `manualLoggedOut`; flag limpa em `startOAuth`, `oauthComplete(true)`, `saveGateFolder` e `changeSessionsFolder`.
+- **`firmware/platformio.ini`:** `FW_VERSION` 0.8.34. **`firmware/src/agent_html.h`:** reconstruido (HTML 689.872 B, gzip 192.787 B, ASCII puro, JS validado); `setup_html.h` gzip 4.797 B. **`scratch/test_wifi_audit.js`**, `test_0_8_30.js`, `test_0_8_31.js`, `test_0_8_32.js`, `test_0_8_33.js`: versao 0.8.34; `test_0_8_34.js` e `test_nav_hidden.js` cobrem o logout.
+### Corrigido
+- Ao sair da conta Google, a pagina continuava no estado logado ate dar refresh manual.
+### Verificação
+- Build PlatformIO: RAM **33,0%** (108.048 B / 327.680 B), Flash **82,5%** (1.621.784 B / 1.966.080 B), `firmware.bin` 1.646.496 B; `build_web.py` OK (`agent_html.h` gzip 192.787 B); suites Node + `test_0_8_34.js` OK; `security-check.py` 0 critico / 10 avisos conhecidos.
+- Ao vivo: `fw=0.8.34`, heap 102.876 B, `max_alloc` 42.996 B, `backend=ready`; HTML LAN/publico 689.872 B com os marcadores do logout.
+- Chrome headless/CDP na URL publica: antes do `POST /api/drive` de disconnect resolver, a UI ja saiu do estado logado (`logged-in`/`is-admin` removidos, `#openCfgBtn`/`#logoutOAuthBtn`/nav ocultos, banner visivel, `qb_drive` removido, `qb_manual_logout=1`, toast `Desconectando conta Google...`, fetch com `keepalive:true`); apos resolver com sucesso, sessoes/projetos/biblioteca/`qb_tree` zerados, chat no greeting e toast `Conta Google desconectada`; em falha, `drv`/UI/`qb_drive` restaurados, flag limpa e toast de erro; 0 requisicoes a `127.0.0.1:8769` e 0 excecoes.
+
 ## [0.8.33] — 2026-12-23
 ### Alterado
 - **`firmware/web/agent.html`:** CSS `body:not(.logged-in) #openCfgBtn{display:none!important}` adicionado a regra de ocultacao sem login; botao `<button class="cfgbtn auth-only" id="openCfgBtn" ...>`; `syncAuthNav()` agora inclui `openCfgBtn` na lista de IDs alternados por `drv.connected` (`['navChamados','navProj','navNet','openCfgBtn']`).

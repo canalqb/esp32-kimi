@@ -1438,6 +1438,8 @@ function getCid(){
 const CID=getCid();
 let drvVerified=false,gateRetryPending=false;
 let gateChecking=false,gateCheckPending=0,silentOAuthBusy=false,silentOAuthTried=false,silentOAuthFrame=null,silentOAuthTimer=null;
+let driveEpoch=0,manualLoggedOut=false;
+try{manualLoggedOut=sessionStorage.getItem('qb_manual_logout')==='1';}catch(e){}
 let st={},drv={},prefs={},toks=[],provs=[],portals=[],portalEditId='',portalsMeta={ok:false,error:'',has_key:true},sessions=[],projects=[],sharedProjects=[],netData={consent:false,devices:[],client_devices:[],client_network:null,client_last_scan_at:'',client_scan_count:0,client_last_scan_new:0,bluetooth:{pin:'1234',devices:[]}},netScanning=false,curSessId=null,curSessTitle='',curSessParent='',curSessSubIndex=0,curSessTitleManual=false,curProjId=null,curProjName='',curSharedProjId=null,curSharedLastId=0,sharedPollTimer=null,busy=false,modelDirty=false,gateOpen=false,oauthWin=null,oauthWatch=null,tickets=[],curTicketId=null;
 let apiQueue=Promise.resolve();
 let projEditTarget=null,projEditShared=false,projEditMembers=[];
@@ -1932,17 +1934,68 @@ function applyAdminUi(){
   if($('pNetIntel')&&$('pNetIntel').classList.contains('on')&&typeof renderNetIntel==='function')renderNetIntel();
   if($('cfgModal')&&$('cfgModal').classList.contains('on')&&typeof fillCfgStatus==='function')fillCfgStatus();
 }
-async function logoutGoogleOAuth(){
-  if(!drv.connected){toast('Nenhuma conta Google conectada');return;}
-  if(!await qConfirm('Sair da conta Google conectada neste computador? O ESP32 continua funcionando, mas a sincronizacao com o Drive sera pausada.','Sair (Google)',true))return;
-  let ok=false;
-  try{const r=await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'disconnect',client_id:CID})});const j=await safeJson(r);ok=!!(j&&j.ok);}catch(e){}
-  if(!ok){toast('N\u00e3o foi poss\u00edvel desconectar agora. Tente novamente.');return;}
+function setManualLoggedOut(v){
+  manualLoggedOut=!!v;
+  try{if(v)sessionStorage.setItem('qb_manual_logout','1');else sessionStorage.removeItem('qb_manual_logout');}catch(e){}
+}
+function driveFetchNow(url,opt){
+  try{if(typeof fetch==='function')return fetch(url,opt);}catch(e){}
+  return qFetch(url,opt);
+}
+function resetUiLoggedOut(){
+  try{stopSharedPoll();}catch(e){}
+  const sb=$('sharedProjBar');if(sb)sb.classList.add('hide');
+  try{_arts.length=0;_curArt=null;closeCanvas();}catch(e){}
+  try{chatHistReset([]);}catch(e){}
+  const msgs=$('msgs');
+  if(msgs)msgs.innerHTML='<div class="msg bot"><div class="rt"><p>Ol&aacute;! Sou o agente da <b>Intelig&ecirc;ncia CanalQb</b>. Envie uma mensagem que eu respondo com texto rico, c&oacute;digo para download, tabelas, gr&aacute;ficos, imagens e previews interativos.</p></div></div>';
+  try{syncChatAd();}catch(e){}
+  const srch=$('search');if(srch)srch.value='';
+  sessions=[];projects=[];sharedProjects=[];portals=[];portalEditId='';portalsMeta={ok:false,error:'',has_key:true};
+  libFiles=[];libFolderUrl='';
+  curSessId=null;curSessTitle='';curSessParent='';curSessSubIndex=0;curSessTitleManual=false;
+  curProjId=null;curProjName='';curSharedProjId=null;curSharedLastId=0;curTicketId=null;
+  try{tickets=loadLocalTickets();}catch(e){tickets=[];}
+  try{localStorage.removeItem('qb_tree');}catch(e){}
+  try{renderSessions();}catch(e){}
+  try{renderProjects();}catch(e){}
+  try{renderTickets();}catch(e){}
+  try{renderLibrary([]);}catch(e){}
+  try{syncToolbar();}catch(e){}
+}
+async function performDriveLogout(removePrefs){
+  const prevDrv=Object.assign({},drv),prevVerified=drvVerified;
+  driveEpoch++;
+  try{silentOAuthCancel();}catch(e){}
+  setManualLoggedOut(true);
   try{localStorage.removeItem('qb_drive');}catch(e){}
   drv={connected:false,account:'',folder:'',quota:'',is_admin:false};drvVerified=false;
   applyAdminUi();
-  closeModal();closeGate();syncDriveBanner(false);
+  closeModal();closeGate();syncDriveBanner(false);renderGate();
+  toast('Desconectando conta Google...');
+  let ok=false;
+  try{
+    const r=await driveFetchNow('/api/drive',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'disconnect',client_id:CID})});
+    const j=await safeJson(r);ok=!!(j&&j.ok);
+  }catch(e){}
+  if(!ok){
+    setManualLoggedOut(false);
+    drv=prevDrv;drvVerified=prevVerified;
+    if(drv.connected&&drv.folder)saveLocalDrive(drv);
+    applyAdminUi();syncDriveBanner(false);renderGate();
+    toast('N\u00e3o foi poss\u00edvel desconectar agora. Tente novamente.');
+    return false;
+  }
+  if(removePrefs){try{localStorage.removeItem('qb_prefs');}catch(e){}}
+  resetUiLoggedOut();
+  applyAdminUi();syncDriveBanner(false);
   toast('Conta Google desconectada');
+  return true;
+}
+async function logoutGoogleOAuth(){
+  if(!drv.connected){toast('Nenhuma conta Google conectada');return;}
+  if(!await qConfirm('Sair da conta Google conectada neste computador? O ESP32 continua funcionando, mas a sincronizacao com o Drive sera pausada.','Sair (Google)',true))return;
+  await performDriveLogout(false);
 }
 function saveLocalDrive(d){
   try{
@@ -2045,6 +2098,7 @@ function oauthComplete(ok,err,ts){
   oauthDone=true;
   oauthClosePopup();closeOverlay();silentOAuthCleanup();
   if(ok){
+    setManualLoggedOut(false);
     toast('Login Google conclu\u00eddo. Atualizando o agente...');
     checkGate();
   }else{
@@ -2062,6 +2116,7 @@ function oauthManualCheck(){
 }
 async function startOAuth(){
   if(oauthBusy)return;
+  setManualLoggedOut(false);
   silentOAuthCancel();
   oauthBusy=true;oauthDone=false;oauthUrl='';oauthFlowStartedAt=Date.now();
   oauthSetErr('',false);
@@ -2139,13 +2194,15 @@ function silentOAuthCleanup(){
 }
 function silentOAuthCancel(){silentOAuthTried=true;silentOAuthCleanup();}
 async function trySilentOAuth(){
-  if(silentOAuthTried||silentOAuthBusy||oauthBusy||oauthDone||drv.connected||!drvVerified||drv.error)return;
+  if(manualLoggedOut||silentOAuthTried||silentOAuthBusy||oauthBusy||oauthDone||drv.connected||!drvVerified||drv.error)return;
+  const ep=driveEpoch;
   try{const last=Number(sessionStorage.getItem('qb_oauth_silent_at')||0);if(Date.now()-last<30000)return;sessionStorage.setItem('qb_oauth_silent_at',String(Date.now()));}catch(e){}
   silentOAuthTried=true;silentOAuthBusy=true;oauthFlowStartedAt=Date.now();
   renderGate();
   try{
     const r=await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'start',client_id:CID,return_url:location.origin+'/oauth-done'})});
     const j=await safeJson(r);
+    if(ep!==driveEpoch){silentOAuthCleanup();return;}
     if(!(j&&j.ok&&j.auth_url)||oauthBusy||oauthDone||drv.connected){silentOAuthCleanup();return;}
     let u=String(j.auth_url).replace(/([?&])prompt=consent(?=&|$)/,'$1prompt=none');
     if(!/[?&]prompt=none(?=&|$)/.test(u))u+=(u.indexOf('?')>=0?'&':'?')+'prompt=none';
@@ -2178,6 +2235,7 @@ function downgradeUnverifiedDrive(err){
 }
 async function checkGate(){
   ckSet('qb_esp32_cid',CID);
+  const ep=driveEpoch;
   gateCheckPending++;gateChecking=true;renderGate();
   const body=JSON.stringify({action:'check',client_id:CID,with_config:true});
   try{
@@ -2187,9 +2245,17 @@ async function checkGate(){
       r=await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body});
     }
     const j=await safeJson(r);
+    if(ep!==driveEpoch)return;
     lastDriveCheckAt=Date.now();
     if(j&&j.ok){
       drvVerified=true;
+      if(j.connected&&manualLoggedOut){
+        drv={connected:false,account:'',folder:'',quota:'',is_admin:false};
+        try{localStorage.removeItem('qb_drive');}catch(e){}
+        try{driveFetchNow('/api/drive',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'disconnect',client_id:CID})});}catch(e){}
+        applyAdminUi();syncDriveBanner(false);renderGate();
+        return;
+      }
       drv=j;
       saveLocalDrive(drv);
       if(drv.is_admin&&!st.ip){loadStatus();loadNetContext(true).then(()=>{renderNetwork();renderNetCtx();}).catch(()=>{});}
@@ -2235,10 +2301,12 @@ async function checkGate(){
 async function keepDriveAlive(){
   if(busy||!drv.connected)return;
   ckSet('qb_esp32_cid',CID);
+  const ep=driveEpoch;
   try{
     const r=await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'check',client_id:CID,with_config:false})});
     if(!r.ok){downgradeUnverifiedDrive('falha ao consultar Drive');return;}
     const j=await safeJson(r);
+    if(ep!==driveEpoch)return;
     lastDriveCheckAt=Date.now();
     if(j&&j.ok){
       drvVerified=true;
@@ -2264,6 +2332,7 @@ async function saveGateFolder(){
     const r=await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'setup_folder',client_id:CID,folder_id:v})});
     const j=await r.json();
     if(j.ok){
+      setManualLoggedOut(false);
       drv=j;drvVerified=true;
       saveLocalDrive(drv);
       if(drv.is_admin&&!st.ip){loadStatus();loadNetContext(true).then(()=>{renderNetwork();renderNetCtx();}).catch(()=>{});}
@@ -2286,6 +2355,7 @@ async function changeSessionsFolder(){
     const r=await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'setup_folder',client_id:CID,folder_id:String(val||'').trim()})});
     const j=await safeJson(r);
     if(j&&j.ok){
+      setManualLoggedOut(false);
       drv=j;drvVerified=true;
       saveLocalDrive(drv);
       if(j.config&&typeof j.config==='object'){fillPrefs(j.config);saveLocalPrefs(j.config);}
@@ -2300,13 +2370,7 @@ async function changeSessionsFolder(){
 }
 async function disconnectDrive(){
   if(!await qConfirm('Desconectar a conta Google Drive deste computador?','Desconectar',true))return;
-  let ok=false;
-  try{const r=await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'disconnect',client_id:CID})});const j=await safeJson(r);ok=!!(j&&j.ok);}catch(e){}
-  if(!ok){toast('N\u00e3o foi poss\u00edvel desconectar agora. Tente novamente.');return;}
-  try{localStorage.removeItem('qb_drive');localStorage.removeItem('qb_prefs');}catch(e){}
-  drv={connected:false,account:'',folder:'',quota:''};drvVerified=false;
-  applyAdminUi();
-  closeModal();closeGate();syncDriveBanner(false);
+  await performDriveLogout(true);
 }
 const _arts=[];let _curArt=null;
 const EXT_MAP={python:'py',py:'py',javascript:'js',js:'js',typescript:'ts',ts:'ts',html:'html',htm:'html',css:'css',json:'json',svg:'svg',xml:'xml',sql:'sql',bash:'sh',sh:'sh',shell:'sh',powershell:'ps1',ps1:'ps1',cpp:'cpp',c:'c',ino:'ino',java:'java',go:'go',rust:'rs',php:'php',ruby:'rb',yaml:'yml',yml:'yml',csv:'csv',markdown:'md',md:'md',chart:'svg',txt:'txt'};
@@ -2997,9 +3061,11 @@ function renderPortals(meta){
   });
 }
 async function loadPortals(silent){
+  if(!(drv&&drv.connected))return;
   try{
     const r=await qFetch('/api/portals',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'list',client_id:CID,include_inactive:!!drv.is_admin})});
     const j=await safeJson(r);
+    if(!(drv&&drv.connected))return;
     if(j.ok&&Array.isArray(j.portals)){
       portals=j.portals;
       portalsMeta={ok:true,error:'',has_key:j.has_key!==false};
@@ -4270,6 +4336,7 @@ async function pollSharedProject(){
       action:'shared_project_messages',client_id:CID,project_id:curSharedProjId,since_id:curSharedLastId
     })});
     const j=await safeJson(r);
+    if(!curSharedProjId||!drv.connected)return;
     if(j.ok&&Array.isArray(j.messages)&&j.messages.length){
       j.messages.forEach(renderSharedMsg);
     }
@@ -4296,6 +4363,7 @@ async function openSharedProject(p){
       action:'shared_project_messages',client_id:CID,project_id:p.id
     })});
     const j=await safeJson(r);
+    if(!curSharedProjId||!drv.connected)return;
     if(j.ok){
       const msgs=j.messages||[];
       if(!msgs.length)add('bot','Projeto compartilhado **'+esc(p.name)+'** ativo. Membros: `'+esc(memTxt)+'`. Envie mensagens para conversar entre os ESP32.');
@@ -4361,6 +4429,7 @@ async function loadSessions(){
   try{
     const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'list_all',client_id:CID})});
     const j=await r.json();
+    if(!drv.connected)return;
     if(j.ok){
       if(Array.isArray(j.sessions))sessions=j.sessions;
       if(Array.isArray(j.projects))projects=j.projects;
@@ -8016,6 +8085,7 @@ async function loadLibrary(){
   try{
     const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'list_library',client_id:CID})});
     const j=await safeJson(r);
+    if(!drv.connected)return;
     if(j.ok){
       if(j.folder_url)libFolderUrl=j.folder_url;
       renderLibrary(Array.isArray(j.files)?j.files:[]);
@@ -9189,6 +9259,7 @@ async function loadTickets(){
   try{
     const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'list_tickets',client_id:CID})});
     const j=await r.json();
+    if(!drv.connected)return false;
     if(j&&j.ok&&Array.isArray(j.tickets)){
       tickets=mergeTicketLists(tickets,j.tickets);
       saveLocalTickets(tickets);
