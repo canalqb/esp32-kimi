@@ -2,6 +2,17 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.28] — 2026-12-23
+### Adicionado
+- **Historico de mensagens no campo do chat (setas cima/baixo):** estado `chatHist`/`chatHistIdx`/`chatHistDraft` e helpers `chatHistReset(list)`, `chatHistPush(text)`, `chatHistCancel()`, `chatHistSetValue(q,val)`, `chatHistKeyUp(q,e)` e `chatHistKeyDown(q,e)`. `ArrowUp`/`Up` recupera a ultima mensagem enviada na sessao atual, depois a penultima, ate a primeira mensagem escrita pelo usuario; `ArrowDown`/`Down` avanca e restaura o rascunho anterior. Ignora modificadores (Shift/Ctrl/Meta/Alt) e selecao de texto; em rascunho multilinha so recupera historico com o cursor na primeira linha (ou item recuperado sem edicao) e so avanca com o cursor no fim.
+- **Registro e contextos:** `send(ev,opts)` registra o texto enviado em `chatHist` (exceto `opts.noHist`); `continueLongReply()` usa `{noHist:true}` para nao poluir o historico; `pickAtHost()` cancela a navegacao; `openSession(sid)` reconstroi o historico com as mensagens `role==='user'` da sessao; `renderSharedMsg(m)` registra apenas as mensagens do proprio usuario em projetos compartilhados (sem o prefixo `**Voce (email)**`); `newChat()`, `startAuditSession()` e `openSharedProject(p)` limpam o historico; editar o texto recuperado (evento `input`) cancela a navegacao. Funciona logado e deslogado (visitante mantem historico em memoria na conversa atual).
+- **Teste `scratch/test_chat_history.js`:** valida ausencia de historico, subida/descida com restauracao de rascunho, edicao que cancela navegacao, mensagem multilinha, protecao de rascunho multilinha, modificadores/selecao, envio como visitante, `noHist`, reconstrucao em `openSession`, limpeza em `newChat`/`startAuditSession`, projeto compartilhado (somente proprias mensagens, sem prefixo) e `openSharedProject`.
+### Alterado
+- **`firmware/platformio.ini`:** `FW_VERSION` 0.8.28. **`firmware/src/agent_html.h`:** reconstruido por `build_web.py` (HTML 676.132 B, gzip 189.199 B, ASCII puro, JS validado). **`scratch/test_wifi_audit.js`:** versao 0.8.28.
+### Verificação
+- Build PlatformIO: RAM **33,0%** (108.016 B), Flash **80,2%** (1.576.316 B), `firmware.bin` 1.600.832 B; `test_chat_history.js` + `test_chat_ad.js` + `test_nav_hidden.js` + `test_auth_nav.js` + `test_guest_privacy.js` + `test_session_titles.js` + `test_wifi_audit.js` OK.
+- Ao vivo: `fw=0.8.28`, heap 106.648 B (final 103.908 B), HTML LAN 676.132 B / publico 676.499 B com `chatHist`, `chatHistReset`, `chatHistPush`, `chatHistCancel`, `chatHistSetValue`, `chatHistKeyUp`, `chatHistKeyDown`, `send(ev,opts)`, `noHist`, reconstrucao em `openSession`, `renderSharedMsg` e handler `ArrowUp`; Chrome headless/CDP na URL publica confirmou setas cima/baixo com restauracao de rascunho, protecao de rascunho multilinha, envio real como visitante, reconstrucao em `openSession`, projeto compartilhado (somente proprias mensagens) e limpeza em `newChat()`.
+
 ## [0.8.27] — 2026-12-23
 ### Adicionado
 - **Card fixo de anuncio AdSense no chat:** `#chatAd` (`.chat-ad`) inserido depois da ultima mensagem `.msg.bot` em `#msgs`, com texto pequeno `Aproveite esse an\u00fancio`, card arredondado (`.chat-ad-card`), selo `An\u00fancio` (`.chat-ad-badge`) e link de opcoes `https://adssettings.google.com/`. Com Ad Slot ID configurado, renderiza `<ins class="adsbygoogle" data-ad-format="auto" data-full-width-responsive="true">`; sem slot, exibe card de espaco reservado com botao para abrir as Configuracoes.
