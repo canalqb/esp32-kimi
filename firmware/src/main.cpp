@@ -14,6 +14,7 @@
 #include "wifi_store.h"
 #include "portal_html.h"
 #include "agent_html.h"
+#include "legal_html.h"
 #include "prefs_store.h"
 #include "certs.h"
 #include "supabase_ca.h"
@@ -1252,7 +1253,7 @@ esp_err_t httpsRootHandler(httpd_req_t* req) {
   return httpd_resp_send(req, (const char*)AGENT_HTML_GZ, AGENT_HTML_GZ_LEN);
 }
 
-static const char OAUTH_DONE_HTML[] PROGMEM = R"HTML(<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Concluindo...</title></head><body style="font-family:system-ui,sans-serif;padding:24px;color:#16223d">Concluindo conex&atilde;o...<script>(function(){var q=new URLSearchParams(location.search);var ok=q.get("ok")==="1",err=q.get("err")||"";if(window.opener){try{window.opener.postMessage({type:"drive-oauth",ok:ok,err:err},location.origin)}catch(e){}window.close();setTimeout(function(){location.replace("/")},600);}else{fetch("/api/drive",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"check"})}).finally(function(){location.replace("/")});}})();</script></body></html>)HTML";
+static const char OAUTH_DONE_HTML[] PROGMEM = R"HTML(<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IA no ESP32 - Login Google</title><style>body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f2f6fc;color:#16223d;margin:0;padding:24px;display:flex;min-height:100vh;align-items:center;justify-content:center}.card{background:#fff;border:1px solid #dde5f1;border-radius:16px;padding:24px;max-width:420px;width:100%;box-shadow:0 12px 36px rgba(10,20,40,.12)}.logo{width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,#2563eb,#0f9d76);color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;margin-bottom:12px;font-size:17px}h1{font-size:20px;margin:0 0 8px}p{font-size:14px;line-height:1.55;color:#5d6e8e;margin:0 0 14px}.ok{color:#0b6b52}.err{color:#9b1c2c}.btn{display:inline-block;border:0;border-radius:10px;background:#2563eb;color:#fff;padding:10px 16px;font-size:14px;font-weight:700;cursor:pointer;text-decoration:none;margin:4px 6px 0 0;font-family:inherit}.btn.ghost{background:#eef3fb;color:#1d2c4e;border:1px solid #dde5f1}</style></head><body><div class="card"><div class="logo">Qb</div><h1 id="t">Concluindo conex&atilde;o...</h1><p id="m">Aguarde enquanto o login do Google &eacute; finalizado.</p><div id="acts"></div></div><script>(function(){var q=new URLSearchParams(location.search);var ok=q.get("ok")==="1",err=q.get("err")||"",acc=q.get("account")||"";var payload={type:"drive-oauth",ok:ok,err:err,account:acc,ts:Date.now()};try{localStorage.setItem("qb_oauth_result",JSON.stringify(payload));}catch(e){}try{if(window.BroadcastChannel){var bc=new BroadcastChannel("qb_oauth");bc.postMessage(payload);bc.close();}}catch(e){}try{if(window.opener){window.opener.postMessage(payload,location.origin);}}catch(e){}var t=document.getElementById("t"),m=document.getElementById("m"),a=document.getElementById("acts");if(ok){t.textContent="Login concluido";t.className="ok";m.textContent="Conta Google conectada"+(acc?" ("+acc+")":"")+". Esta janela pode ser fechada; o agente sera atualizado automaticamente.";}else{t.textContent="Autorizacao nao concluida";t.className="err";m.textContent="O Google retornou: "+(err||"cancelado")+". Volte ao agente e tente novamente.";}a.innerHTML='<button type="button" class="btn" onclick="window.close()">Fechar janela</button><a class="btn ghost" href="/">Voltar ao agente</a>';if(ok){fetch("/api/drive",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"check"})}).catch(function(){});}var isPopup=(window.name==="canalqb_oauth");if(ok&&!isPopup){setTimeout(function(){location.replace("/")},900);}else{setTimeout(function(){try{window.close();}catch(e){}},ok?700:200);}})();</script></body></html>)HTML";
 
 esp_err_t httpsOAuthDoneHandler(httpd_req_t* req) {
   httpd_resp_set_type(req, "text/html; charset=utf-8");
@@ -1267,6 +1268,101 @@ esp_err_t httpsAdsTxtHandler(httpd_req_t* req) {
   httpd_resp_set_hdr(req, "Cache-Control", "public, max-age=3600");
   httpd_resp_set_hdr(req, "Connection", "close");
   return httpd_resp_send(req, ADS_TXT, sizeof(ADS_TXT) - 1);
+}
+
+struct LegalPageDef {
+  const char* path;
+  const uint8_t* data;
+  size_t len;
+};
+
+static const LegalPageDef LEGAL_PAGES[] = {
+  {"/sobre", LEGAL_SOBRE_GZ, LEGAL_SOBRE_GZ_LEN},
+  {"/sobre.html", LEGAL_SOBRE_GZ, LEGAL_SOBRE_GZ_LEN},
+  {"/contato", LEGAL_CONTATO_GZ, LEGAL_CONTATO_GZ_LEN},
+  {"/contato.html", LEGAL_CONTATO_GZ, LEGAL_CONTATO_GZ_LEN},
+  {"/privacidade", LEGAL_PRIVACIDADE_GZ, LEGAL_PRIVACIDADE_GZ_LEN},
+  {"/privacidade.html", LEGAL_PRIVACIDADE_GZ, LEGAL_PRIVACIDADE_GZ_LEN},
+  {"/cookies", LEGAL_COOKIES_GZ, LEGAL_COOKIES_GZ_LEN},
+  {"/cookies.html", LEGAL_COOKIES_GZ, LEGAL_COOKIES_GZ_LEN},
+  {"/termos", LEGAL_TERMOS_GZ, LEGAL_TERMOS_GZ_LEN},
+  {"/termos.html", LEGAL_TERMOS_GZ, LEGAL_TERMOS_GZ_LEN},
+  {"/disclaimer", LEGAL_DISCLAIMER_GZ, LEGAL_DISCLAIMER_GZ_LEN},
+  {"/disclaimer.html", LEGAL_DISCLAIMER_GZ, LEGAL_DISCLAIMER_GZ_LEN},
+};
+
+static const LegalPageDef* legalFindPage(const char* uri) {
+  if (!uri) return nullptr;
+  const char* q = strchr(uri, '?');
+  size_t len = q ? (size_t)(q - uri) : strlen(uri);
+  for (size_t i = 0; i < sizeof(LEGAL_PAGES) / sizeof(LEGAL_PAGES[0]); i++) {
+    const char* p = LEGAL_PAGES[i].path;
+    if (strlen(p) == len && strncmp(p, uri, len) == 0) return &LEGAL_PAGES[i];
+  }
+  return nullptr;
+}
+
+esp_err_t httpsLegalHandler(httpd_req_t* req) {
+  const LegalPageDef* pg = legalFindPage(req->uri);
+  if (!pg) return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "404 - pagina nao encontrada");
+  httpd_resp_set_type(req, "text/html; charset=utf-8");
+  httpd_resp_set_hdr(req, "Cache-Control", "public, max-age=600");
+  httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
+  httpd_resp_set_hdr(req, "Vary", "Accept-Encoding");
+  httpd_resp_set_hdr(req, "Connection", "close");
+  return httpd_resp_send(req, (const char*)pg->data, pg->len);
+}
+
+esp_err_t httpsStaticHandler(httpd_req_t* req) {
+  const char* uri = req->uri;
+  const char* ct = "text/plain; charset=utf-8";
+  const char* body = LEGAL_ROBOTS_TXT;
+  if (strncmp(uri, "/sitemap.xml", 12) == 0) {
+    ct = "application/xml; charset=utf-8";
+    body = LEGAL_SITEMAP_XML;
+  } else if (strncmp(uri, "/favicon.svg", 12) == 0) {
+    ct = "image/svg+xml";
+    body = LEGAL_FAVICON_SVG;
+  }
+  httpd_resp_set_type(req, ct);
+  httpd_resp_set_hdr(req, "Cache-Control", "public, max-age=3600");
+  httpd_resp_set_hdr(req, "Connection", "close");
+  return httpd_resp_send(req, body, HTTPD_RESP_USE_STRLEN);
+}
+
+// Proxy opcional para usar https://esp32.canalqb.com.br/oauth-callback como
+// redirect_uri do Google (GOOGLE_REDIRECT_URI no Supabase), mantendo o
+// callback real no Supabase sem expor o dominio supabase.co na URL de retorno.
+esp_err_t httpsOAuthCallbackHandler(httpd_req_t* req) {
+  String loc = String(SB_FUNCTIONS_URL) + "/drive-oauth-callback";
+  const char* q = strchr(req->uri, '?');
+  if (q) loc += q;
+  httpd_resp_set_status(req, "302 Found");
+  httpd_resp_set_hdr(req, "Location", loc.c_str());
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  httpd_resp_set_hdr(req, "Connection", "close");
+  return httpd_resp_send(req, "", 0);
+}
+
+void handleLegal() {
+  const LegalPageDef* pg = legalFindPage(server.uri().c_str());
+  if (!pg) { handleNotFound(); return; }
+  server.sendHeader("Cache-Control", "public, max-age=600");
+  server.sendHeader("Content-Encoding", "gzip");
+  server.sendHeader("Vary", "Accept-Encoding");
+  server.send_P(200, "text/html; charset=utf-8", (const char*)pg->data, pg->len);
+}
+
+void handleStatic() {
+  String uri = server.uri();
+  server.sendHeader("Cache-Control", "public, max-age=3600");
+  if (uri == "/sitemap.xml") {
+    server.send_P(200, "application/xml; charset=utf-8", LEGAL_SITEMAP_XML);
+  } else if (uri == "/favicon.svg") {
+    server.send_P(200, "image/svg+xml", LEGAL_FAVICON_SVG);
+  } else {
+    server.send_P(200, "text/plain; charset=utf-8", LEGAL_ROBOTS_TXT);
+  }
 }
 
 esp_err_t httpsConfigHandler(httpd_req_t* req) {
@@ -2566,7 +2662,7 @@ void startStationWeb() {
   conf.servercert_len = strlen(DEVICE_CERT_PEM) + 1;
   conf.prvtkey_pem = (const uint8_t*)DEVICE_KEY_PEM;
   conf.prvtkey_len = strlen(DEVICE_KEY_PEM) + 1;
-  conf.httpd.max_uri_handlers = 32;
+  conf.httpd.max_uri_handlers = 48;
   conf.httpd.max_open_sockets = 3;
   conf.httpd.stack_size = 32768;
   // Cloudflare/cloudflared injeta muitos cabecalhos (Cf-*, Cdn-Loop,
@@ -2655,6 +2751,30 @@ void startStationWeb() {
     httpd_register_uri_handler(httpsServer, &kb);
     httpd_uri_t kbimg = {}; kbimg.uri = "/api/knowledge/image"; kbimg.method = HTTP_GET; kbimg.handler = httpsKnowledgeImageHandler;
     httpd_register_uri_handler(httpsServer, &kbimg);
+    httpd_uri_t idx = {}; idx.uri = "/index.html"; idx.method = HTTP_GET; idx.handler = httpsRootHandler;
+    httpd_register_uri_handler(httpsServer, &idx);
+    static const char* LEGAL_ROUTES_HTTPS[] = {
+      "/sobre", "/sobre.html", "/contato", "/contato.html",
+      "/privacidade", "/privacidade.html", "/cookies", "/cookies.html",
+      "/termos", "/termos.html", "/disclaimer", "/disclaimer.html"
+    };
+    for (size_t i = 0; i < sizeof(LEGAL_ROUTES_HTTPS) / sizeof(LEGAL_ROUTES_HTTPS[0]); i++) {
+      httpd_uri_t lg = {};
+      lg.uri = LEGAL_ROUTES_HTTPS[i];
+      lg.method = HTTP_GET;
+      lg.handler = httpsLegalHandler;
+      httpd_register_uri_handler(httpsServer, &lg);
+    }
+    static const char* STATIC_ROUTES_HTTPS[] = {"/robots.txt", "/sitemap.xml", "/favicon.svg"};
+    for (size_t i = 0; i < sizeof(STATIC_ROUTES_HTTPS) / sizeof(STATIC_ROUTES_HTTPS[0]); i++) {
+      httpd_uri_t stc = {};
+      stc.uri = STATIC_ROUTES_HTTPS[i];
+      stc.method = HTTP_GET;
+      stc.handler = httpsStaticHandler;
+      httpd_register_uri_handler(httpsServer, &stc);
+    }
+    httpd_uri_t ocb = {}; ocb.uri = "/oauth-callback"; ocb.method = HTTP_GET; ocb.handler = httpsOAuthCallbackHandler;
+    httpd_register_uri_handler(httpsServer, &ocb);
     Serial.printf("[WEB] HTTPS ativo na porta 443 (https://%s/)\n", WiFi.localIP().toString().c_str());
     stationWebStarted = true;
   } else {
@@ -2682,6 +2802,18 @@ void registerRoutes() {
   server.on("/api/status", HTTP_GET, handleStatus);
   server.on("/api/connect", HTTP_POST, handleConnect);
   server.on("/api/reset", HTTP_POST, handleReset);
+  server.on("/index.html", HTTP_GET, handleRoot);
+  static const char* LEGAL_ROUTES_LAN[] = {
+    "/sobre", "/sobre.html", "/contato", "/contato.html",
+    "/privacidade", "/privacidade.html", "/cookies", "/cookies.html",
+    "/termos", "/termos.html", "/disclaimer", "/disclaimer.html"
+  };
+  for (size_t i = 0; i < sizeof(LEGAL_ROUTES_LAN) / sizeof(LEGAL_ROUTES_LAN[0]); i++) {
+    server.on(LEGAL_ROUTES_LAN[i], HTTP_GET, handleLegal);
+  }
+  server.on("/robots.txt", HTTP_GET, handleStatic);
+  server.on("/sitemap.xml", HTTP_GET, handleStatic);
+  server.on("/favicon.svg", HTTP_GET, handleStatic);
   server.onNotFound(handleNotFound);
 }
 

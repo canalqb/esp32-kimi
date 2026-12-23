@@ -55,8 +55,8 @@
 <h2>6. Sinais do navegador</h2>
 <p>O site respeita o sinal <em>Global Privacy Control</em> (GPC) quando enviado pelo navegador: com GPC ativo, cookies de medição e publicidade permanecem desligados. O sinal <em>Do Not Track</em> não tem padrão técnico e não é usado como base isolada.</p>
 
-<h2>7. Cookies e o dispositivo ESP32</h2>
-<p>O assistente em ESP32-S3 não usa cookies. A interface do dispositivo é servida na rede local, com sessão em memória, e não se comunica com este site.</p>
+<h2>7. Cookies e o dispositivo ESP32 (IA no ESP32)</h2>
+<p>O assistente em ESP32-S3 usa armazenamento local do navegador (<code>localStorage</code> e um cookie técnico <code>qb_esp32_cid</code>) para identificar este computador e manter a sessão do agente. Esses dados ficam no seu navegador e não são usados para publicidade ou medição. A interface do dispositivo pode exibir anúncios do Google AdSense quando acessada pela internet pública; nesse caso valem os cookies de publicidade descritos na seção 4, controlados pelo Google.</p>
 
 <h2>8. Dúvidas</h2>
 <p>Escreva para <a href="mailto:{{email_privacidade}}">{{email_privacidade}}</a>. Se a dúvida for sobre um cookie específico que você viu no navegador, envie o nome e a página onde ele apareceu.</p>

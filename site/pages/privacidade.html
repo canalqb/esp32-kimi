@@ -1,7 +1,7 @@
 <!-- title: Política de Privacidade — CanalQb -->
 <!-- description: Como o CanalQb trata dados pessoais: cookies, Google AdSense, medição de audiência, bases legais da LGPD e GDPR, retenção, direitos do titular e contato. -->
 <h1>Política de Privacidade</h1>
-<p class="meta">Vigência: {{data_vigencia}} · Aplica-se a <a href="https://canalqb.com.br">canalqb.com.br</a> e às páginas deste domínio.</p>
+<p class="meta">Vigência: {{data_vigencia}} · Aplica-se a <a href="https://canalqb.com.br">canalqb.com.br</a> e a <a href="https://esp32.canalqb.com.br/">esp32.canalqb.com.br</a> (IA no ESP32).</p>
 
 <p class="lead">Esta política explica quais dados o site coleta, por quê, com base em qual fundamento legal e como você pode exercer seus direitos. Ela vale para o site; o aplicativo local do ESP32 é descrito na seção 9.</p>
 
@@ -19,6 +19,7 @@
   <tr><td>Cookies de publicidade do Google (quando você aceita)</td><td>Após consentimento</td><td>Exibir anúncios e limitar repetição</td><td>Consentimento (art. 7º, I)</td></tr>
   <tr><td>Nome e e-mail que você escreve no contato</td><td>Quando você envia a mensagem</td><td>Responder e corrigir conteúdo</td><td>Consentimento e execução do pedido (art. 7º, I e II)</td></tr>
   <tr><td>Dados de acesso ao servidor (logs de erro)</td><td>Falhas e bloqueios</td><td>Diagnóstico técnico e segurança</td><td>Legítimo interesse (art. 7º, IX)</td></tr>
+  <tr><td>Arquivos e dados sincronizados no Google Drive (quando você conecta sua conta)</td><td>Ao usar o app IA no ESP32</td><td>Sincronizar sessões, projetos, chamados, biblioteca e configurações na sua pasta CanalQb_AI/</td><td>Execução do contrato e consentimento (art. 7º, I e II)</td></tr>
 </table>
 <p>O site <strong>não</strong> coleta CPF, dados bancários, dados de saúde, biometria, localização precisa nem credenciais. Não existe cadastro de usuário nem área logada.</p>
 
@@ -46,6 +47,7 @@
   <li><strong>Google</strong> — publicidade (AdSense) e medição, conforme suas próprias políticas.</li>
   <li><strong>Provedor de hospedagem e CDN</strong> — entrega das páginas, proteção contra abuso e logs de acesso.</li>
   <li><strong>Serviço de e-mail</strong> — recebimento das mensagens enviadas pelo formulário de contato.</li>
+  <li><strong>Supabase</strong> — backend de funções e banco de dados do app IA no ESP32 (autenticação do dispositivo e armazenamento cifrado dos tokens do Google Drive).</li>
 </ul>
 <p>Esses prestadores tratam dados por conta própria ou como operadores, conforme o contrato. Não há venda, aluguel ou cessão de dados pessoais a terceiros para finalidade diversa desta política.</p>
 
@@ -59,9 +61,10 @@
   <li><strong>Cookies:</strong> conforme a duração indicada na <a href="/cookies.html">Política de Cookies</a>; a escolha de consentimento é revista a cada 12 meses.</li>
 </ul>
 
-<h2>9. O dispositivo ESP32 e o Google Drive</h2>
-<p>O projeto do assistente em ESP32-S3 é um dispositivo que roda <strong>na rede local do próprio usuário</strong>. Ele não envia dados para este site. Quando o usuário conecta uma pasta do Google Drive, o acesso é autorizado por ele na tela do Google, com escopo restrito aos arquivos que o próprio aplicativo cria (<code>drive.file</code>). O token de acesso fica no backend do usuário, nunca no dispositivo e nunca neste site.</p>
-<p>Se você usa o dispositivo, os dados das suas conversas pertencem a você e ficam na sua pasta do Drive. Este site não tem acesso a eles.</p>
+<h2>9. O dispositivo ESP32, o app IA no ESP32 e o Google Drive</h2>
+<p>O projeto do assistente em ESP32-S3 (<strong>IA no ESP32</strong>) é um dispositivo que roda <strong>na rede local do próprio usuário</strong>. Ele não envia dados para este site. Quando o usuário conecta uma pasta do Google Drive, o acesso é autorizado por ele na tela do Google, com o escopo <code>https://www.googleapis.com/auth/drive</code>, necessário para criar e sincronizar a pasta <code>CanalQb_AI/</code> (sessões, projetos, chamados, biblioteca, plugins e configurações). O token de acesso é armazenado de forma cifrada no backend do serviço (Supabase Edge Functions), nunca neste site e nunca em texto puro no dispositivo.</p>
+<p>O uso e a transferência para qualquer outro aplicativo das informações recebidas das APIs do Google pelo <strong>IA no ESP32</strong> seguirão a Política de Dados do Usuário dos Serviços de API do Google, incluindo os requisitos de Uso Limitado. <em>The use and transfer to any other app of information received from Google APIs will adhere to Google API Services User Data Policy, including the Limited Use requirements.</em></p>
+<p>Se você usa o dispositivo, os dados das suas conversas pertencem a você e ficam na sua pasta do Drive. Este site não tem acesso a eles. Você pode revogar o acesso do app a qualquer momento em <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">myaccount.google.com/permissions</a> ou pelo botão <strong>Sair (Google)</strong> na interface do agente.</p>
 
 <h2>10. Segurança</h2>
 <p>O site é servido exclusivamente por HTTPS. O acesso ao servidor é restrito, com autenticação e registro de tentativas. Não armazenamos senhas de usuários porque não existe cadastro. Em caso de incidente com risco relevante, os titulares afetados e a ANPD são comunicados nos prazos da LGPD.</p>

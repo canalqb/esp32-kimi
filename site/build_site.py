@@ -218,7 +218,7 @@ def main():
     cnpj = str(cfg.get("cnpj", "")).strip()
     cidade = str(cfg.get("cidade_uf", "")).strip()
     partes = []
-    if razao:
+    if razao and razao != resp:
         partes.append(razao)
     if cnpj:
         partes.append(f"CNPJ {cnpj}")
@@ -237,6 +237,7 @@ def main():
     tokens["responsavel_dados"] = (", " + ", ".join(partes)) if partes else ""
     tokens["endereco_dados"] = (" — " + ", ".join(partes)) if partes else ""
     tokens["responsavel_linha"] = responsavel_linha
+    tokens["localizacao"] = " — ".join(x for x in [cidade, str(cfg.get("pais", "")).strip()] if x)
 
     def aplicar_tokens(texto):
         return re.sub(r"\{\{(\w+)\}\}", lambda m: str(tokens.get(m.group(1), m.group(0))), texto)

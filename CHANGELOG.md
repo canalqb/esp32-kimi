@@ -2,6 +2,31 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.30] — 2026-12-23
+### Adicionado
+- **Rodape legal (AdSense / Google Cloud):** `.legalfoot` dentro de `.maincol` com links `/`, `/sobre`, `/contato`, `/privacidade`, `/cookies`, `/termos`, `/disclaimer` e `© 2026 CanalQb · IA no ESP32`.
+- **Paginas legais servidas pelo ESP32:** `firmware/scripts/build_legal.py` gera `firmware/src/legal_html.h` (6 paginas autocontidas com CSS inline, gzip total 32.970 B, canonicas em `https://esp32.canalqb.com.br/<slug>`) + `LEGAL_ROBOTS_TXT`, `LEGAL_SITEMAP_XML` e `LEGAL_FAVICON_SVG`. Rotas HTTPS e LAN: `/sobre`, `/contato`, `/privacidade`, `/cookies`, `/termos`, `/disclaimer` (+ aliases `.html`), `/robots.txt`, `/sitemap.xml`, `/favicon.svg` e `/index.html`; `max_uri_handlers` 32 -> 48.
+- **Proxy `/oauth-callback`:** `httpsOAuthCallbackHandler` responde 302 para `SB_FUNCTIONS_URL + "/drive-oauth-callback"` preservando a query (preparado para `GOOGLE_REDIRECT_URI=https://esp32.canalqb.com.br/oauth-callback`).
+- **Modal de login Google com marca "IA no ESP32":** `#omask` com titulo `Login Google — IA no ESP32`, status, aviso sobre `X-Frame-Options: DENY`, botao para reabrir o popup, verificacao manual, link "Abrir login nesta aba" e area de erro. `startOAuth()` abre o popup ainda no gesto do usuario com pagina de carregamento (`oauthWriteLoading`), navega para o Google quando `/api/drive` retorna `auth_url`, mantem o modal aberto em erro, aplica timeout de 5 min e conclui por `postMessage`, `localStorage` (`qb_oauth_result`) e `BroadcastChannel('qb_oauth')` (compativel com COOP).
+- **Pagina `/oauth-done` rebrandada:** "IA no ESP32 - Login Google", grava `qb_oauth_result`, publica no `BroadcastChannel`, chama `window.opener.postMessage` e detecta popup via `window.name === "canalqb_oauth"`.
+- **Logos OAuth:** `site/assets/logo-oauth-120.png` e `site/assets/logo-oauth-512.png`.
+- **Testes:** `scratch/test_0_8_30.js`, `scratch/verify_live_0_8_30.py` e `scratch/cdp_ui_test_0_8_30.py`.
+### Alterado
+- **Layout (`agent.html`):** `<main>` contem `<header>` e depois `<div class="shell">` com `<aside class="side" id="side">` e `<div class="maincol">` (banner, area de trabalho, barra de anuncio e rodape); no mobile (`max-width: 820px`) o menu segue como gaveta fixa.
+- **OAuth sem fechar popup silenciosamente:** erros de `/api/drive` aparecem no modal e no gate; `enterAgent()` fecha o overlay.
+- **Agente Bluetooth local (8769):** removidas as chamadas automaticas `btCheckLocalAgent(false)` de `openBtExplorer` e das varreduras BLE/Classica; a verificacao so ocorre por botao explicito ("Verificar agente local").
+- **Site institucional (`site/`):** `site.config.json` preenchido (CanalQb, `qrodrigob@gmail.com`, `pub-3614622181047762`, datas); `build_site.py` corrige nome duplicado do controlador e adiciona token `localizacao`; `privacidade.html` cobre `canalqb.com.br` + `esp32.canalqb.com.br`, escopo real `https://www.googleapis.com/auth/drive`, Supabase e declaracao Google API Services User Data Policy (Limited Use, PT+EN); `cookies.html`, `termos.html` e `sobre.html` atualizados.
+- **`firmware/platformio.ini`:** `FW_VERSION` 0.8.30. **`firmware/src/agent_html.h`:** reconstruido (HTML 683.717 B, gzip 191.105 B, ASCII puro, JS validado). **`firmware/src/legal_html.h`:** novo. **`scratch/test_wifi_audit.js`:** versao 0.8.30.
+### Corrigido
+- Erros `127.0.0.1:8769/status:1 Failed to load resource: net::ERR_CONNECTION_REFUSED` no boot/abertura do painel Bluetooth.
+- Modal de login fechando ao abrir / erro invisivel quando `/api/drive` falhava.
+- Politica de privacidade declarava `drive.file`, mas o OAuth solicita `auth/drive` (escopo completo do Drive); agora declara o escopo real e a politica Limited Use.
+### Verificação
+- Build PlatformIO: RAM **33,0%** (108.016 B), Flash **82,3%** (1.617.876 B / 1.966.080 B), `firmware.bin` 1.642.528 B; `build_web.py` OK (`agent_html.h` gzip 191.105 B) e `build_legal.py` OK (6 paginas, 32.970 B gzip); suites Node + `test_0_8_30.js` OK; `security-check.py` 0 critico / 3 avisos conhecidos.
+- Ao vivo: `fw=0.8.30`, heap 103.256 B, HTML LAN 683.717 B / publico 684.084 B (gzip) com marcadores de layout/rodape/modal OAuth; paginas legais (+ `.html`), `/robots.txt`, `/sitemap.xml`, `/favicon.svg` e `/ads.txt` HTTP 200; `/oauth-callback` HTTP 302 para o callback Supabase preservando query; `/oauth-done` HTTP 200.
+- Chrome headless/CDP na URL publica: aside dentro de `<main>` e abaixo do header (topo 57 px = base do header, largura 250 px), `.shell`/`.maincol` flex, rodape legal visivel com os 7 links, sem overflow horizontal; 0 requisicoes a `127.0.0.1:8769` e 0 erros de console no boot; erro do OAuth mantem o modal aberto com mensagem; inicio real abre popup para `accounts.google.com` com status "Aguardando aprovacao no Google..." e link "Abrir login nesta aba"; evento `storage` de conclusao fecha o modal e mostra toast; mobile 390 px com aside `position: fixed` fora da tela e header no topo.
+- Nome "IA no ESP32" na tela do Google depende de configuracao manual no Google Cloud Console (Google Auth Platform > Branding); deploy de `GOOGLE_REDIRECT_URI`/funcoes no Supabase permanece bloqueado por 401 `Invalid access token` (PAT invalido).
+
 ## [0.8.29] — 2026-12-23
 ### Adicionado
 - **Timeouts de resposta ampliados no firmware:** `callAgent` passa de `longTask ? 92000 : 65000` para `longTask ? 95000 : 75000` e `streamAgentToHttps` de `longTask ? 95000 : 65000` para `longTask ? 95000 : 75000` (`secTimeout` 80 s normal / 100 s longa), dando margem para o orcamento do `ai-router` + overhead de TLS/autenticacao/banco.
