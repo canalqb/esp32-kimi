@@ -1001,6 +1001,39 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
               <div class="fl"><b>Gatilhos aceitos</b><span>Separados por v&iacute;rgula (sem diferenciar mai&uacute;sculas ou acentos)</span></div>
               <div class="fc" style="min-width:240px"><input class="fi" id="waTriggers" value="Agente, CanalQb" placeholder="Agente, CanalQb"></div>
             </div>
+            <div class="frow">
+              <div class="fl"><b>Formato das respostas</b><span>Autom&aacute;tico deixa a IA decidir entre &aacute;udio e texto conforme a mensagem; voc&ecirc; tamb&eacute;m pode for&ccedil;ar um formato</span></div>
+              <div class="fc">
+                <select id="waReplyMode">
+                  <option value="auto">Autom&aacute;tico (IA decide &aacute;udio ou texto)</option>
+                  <option value="text">Sempre texto</option>
+                  <option value="audio">Sempre &aacute;udio (voz)</option>
+                </select>
+              </div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Voz das respostas em &aacute;udio</b><span>Voz neural usada quando a resposta for em &aacute;udio</span></div>
+              <div class="fc">
+                <select id="waReplyVoice">
+                  <option value="Aoede">Aoede (feminina suave)</option>
+                  <option value="Kore">Kore (feminina clara)</option>
+                  <option value="Leda">Leda (feminina jovem)</option>
+                  <option value="Zephyr">Zephyr (feminina leve)</option>
+                  <option value="Puck">Puck (masculina animada)</option>
+                  <option value="Charon">Charon (masculina calma)</option>
+                  <option value="Orus">Orus (masculina madura)</option>
+                  <option value="Fenrir">Fenrir (masculina energ&eacute;tica)</option>
+                </select>
+              </div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Responder em grupos quando chamado com @</b><span>No grupo, s&oacute; responde quando algu&eacute;m mencionar o bot (ex.: @canalqb_esp32). Mensagens diretas continuam exigindo n&uacute;mero autorizado.</span></div>
+              <div class="fc"><label class="sw"><input type="checkbox" id="waGroupEnabled"> Ativado</label></div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Nome de chamada no grupo (@)</b><span>Sem o @. Ex.: canalqb_esp32</span></div>
+              <div class="fc"><input class="fi" id="waGroupMention" placeholder="canalqb_esp32"></div>
+            </div>
             <div class="frow col">
               <div class="fl"><b>Instru&ccedil;&atilde;o extra para o seu WhatsApp (opcional)</b><span>Ex.: respostas curtas, tom espec&iacute;fico ou contexto pr&oacute;prio</span></div>
               <div class="fc"><textarea class="fi" id="waSysPrompt" placeholder="Opcional: orienta&ccedil;&otilde;es extras para respostas no seu WhatsApp"></textarea></div>
@@ -1024,13 +1057,15 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
             </div>
           </div>
           <div class="grp" style="padding:12px">
-            <b style="font-size:13px;display:block;margin-bottom:8px">Seus n&uacute;meros autorizados (segundo telefone)</b>
+            <b style="font-size:13px;display:block;margin-bottom:8px">Seus n&uacute;meros autorizados (voc&ecirc; pode incluir v&aacute;rios)</b>
+            <p class="hint" style="margin:-2px 0 8px">Todos os n&uacute;meros ativos abaixo podem conversar individualmente com o bot. N&uacute;meros fora da lista s&atilde;o ignorados no privado; em grupos o bot responde a qualquer participante que chamar com @.</p>
             <div class="tok" style="grid-template-columns:1fr 1fr auto">
               <input class="fi" id="waNewPhone" placeholder="DDI + DDD + n&uacute;mero (ex.: 5511999999999)">
               <input class="fi" id="waNewLabel" placeholder="Apelido (ex.: Meu celular)">
               <button class="act" type="button" onclick="addWhatsappNumber()">Autorizar n&uacute;mero</button>
             </div>
             <div id="waNumList" style="margin-top:8px"><p class="hint">Carregando seus n&uacute;meros autorizados...</p></div>
+            <p class="hint" style="margin-top:8px">&Aacute;udios recebidos s&atilde;o salvos automaticamente em <code>CanalQb_AI/biblioteca/whatsapp/</code>, separados por contato ou grupo.</p>
           </div>
           <div class="grp" style="padding:12px">
             <b style="font-size:13px;display:block;margin-bottom:8px">Suas &uacute;ltimas mensagens recebidas (auditoria)</b>
@@ -3117,6 +3152,10 @@ function renderWhatsapp(errMsg){
   if($('waMode'))$('waMode').value=(c.require_trigger===false)?'all':'trigger';
   if($('waTriggers'))$('waTriggers').value=Array.isArray(c.triggers)&&c.triggers.length?c.triggers.join(', '):'Agente, CanalQb';
   if($('waSysPrompt'))$('waSysPrompt').value=c.system_prompt||'';
+  if($('waReplyMode'))$('waReplyMode').value=c.reply_mode||'auto';
+  if($('waReplyVoice'))$('waReplyVoice').value=c.reply_voice||'Aoede';
+  if($('waGroupEnabled'))$('waGroupEnabled').checked=(c.group_enabled!==false);
+  if($('waGroupMention'))$('waGroupMention').value=c.group_mention||'canalqb_esp32';
   waSyncModeUi();
   const ch=$('waCredHint');
   if(ch){
@@ -3153,10 +3192,11 @@ function renderWhatsapp(errMsg){
       ll.innerHTML='';
       waLogs.slice(0,12).forEach(m=>{
         const d=document.createElement('div');d.className='frow';
-        const stMap={replied:'Respondida',ignored_unauthorized:'Ignorada (n\u00e3o autorizado)',ignored_no_trigger:'Ignorada (sem gatilho)',ignored_disabled:'Ignorada (desativado)',ignored_non_text:'Ignorada (n\u00e3o-texto)',error:'Erro'};
+        const stMap={replied:'Respondida',session_closed:'Sess\u00e3o encerrada',ignored_unauthorized:'Ignorada (n\u00e3o autorizado)',ignored_no_trigger:'Ignorada (sem gatilho)',ignored_no_mention:'Ignorada (sem @ no grupo)',ignored_group_disabled:'Ignorada (grupo desativado)',ignored_disabled:'Ignorada (desativado)',ignored_non_text:'Ignorada (n\u00e3o-texto)',error:'Erro'};
         const stLbl=stMap[m.status]||m.status||'';
+        const tag=(m.chat_type==='group'?'[Grupo] ':'')+(m.reply_mode==='audio'?'[Audio] ':'');
         const sub=(m.body?('Msg: '+esc(m.body)):'')+(m.error?('<br>Erro: '+esc(m.error)):(m.reply?('<br>Resp: '+esc(m.reply)):''));
-        d.innerHTML='<div class="fl"><b>'+esc(m.from_phone)+' &middot; '+esc(stLbl)+'</b><span>'+sub+'</span></div>';
+        d.innerHTML='<div class="fl"><b>'+tag+esc(m.from_phone)+' &middot; '+esc(stLbl)+'</b><span>'+sub+'</span></div>';
         ll.appendChild(d);
       });
     }
@@ -3199,6 +3239,10 @@ async function saveWhatsapp(rotateVerify){
     require_trigger:($('waMode')?$('waMode').value:'trigger')==='trigger',
     triggers:triggers.length?triggers:['Agente','CanalQb'],
     system_prompt:($('waSysPrompt')?$('waSysPrompt').value:'').trim(),
+    reply_mode:($('waReplyMode')?$('waReplyMode').value:'auto'),
+    reply_voice:($('waReplyVoice')?$('waReplyVoice').value:'Aoede'),
+    group_enabled:!!($('waGroupEnabled')&&$('waGroupEnabled').checked),
+    group_mention:($('waGroupMention')?$('waGroupMention').value:'').trim()||'canalqb_esp32',
     rotate_verify_token:!!rotateVerify
   };
   waMsg('Salvando no seu Google Drive...',true);
