@@ -1,7 +1,7 @@
 # PLANO DE IMPLEMENTAÇÃO — INTELIGÊNCIA CANALQB (ESP32)
 
 - **Endereço ao vivo:** `https://esp32.canalqb.com.br/` (LAN: `https://192.168.0.15/`)
-- **Firmware em produção:** `0.8.26` (ESP32-S3, gravado via COM3 e verificado ao vivo em 23/12/2026; botoes Bluetooth `Autoconectar pareados`, `Explorador GATT / Dispositivos` e `Modulos e perifericos` ocultos sem login via `auth-only` + guardas em `autoConnectBt`/`openBtExplorer`; botao Chamados/Projetos/Rede ocultos sem login com CSS `body:not(.logged-in)` + `syncAuthNav`, identidade isolada `qb_esp32_cid`/`cidValid`, descarte de cache Drive nao verificado e logout confirmado pelo servidor; visitantes sem login não recebem empresas/marcas nem dados internos; nome de sessão gerado pela IA no fim de cada resposta com subsessões; auditoria Wi-Fi com IA direta, `chatBuf` 20 KB, TLS/heap ~106 KB, SSE estável e formato obrigatório de documentos, Flash **~80,1%** com gzip)
+- **Firmware em produção:** `0.8.27` (ESP32-S3, gravado via COM3 e verificado ao vivo em 23/12/2026; card fixo de AdSense no chat apos o ultimo `.msg.bot` com texto `Aproveite esse anúncio`, selo `Anúncio` e link de opcoes, usando Ad Slot ID ou placeholder configuravel, somente em dominio publico HTTPS; botoes Bluetooth `Autoconectar pareados`, `Explorador GATT / Dispositivos` e `Modulos e perifericos` ocultos sem login via `auth-only` + guardas em `autoConnectBt`/`openBtExplorer`; botao Chamados/Projetos/Rede ocultos sem login com CSS `body:not(.logged-in)` + `syncAuthNav`, identidade isolada `qb_esp32_cid`/`cidValid`, descarte de cache Drive nao verificado e logout confirmado pelo servidor; visitantes sem login não recebem empresas/marcas nem dados internos; nome de sessão gerado pela IA no fim de cada resposta com subsessões; auditoria Wi-Fi com IA direta, `chatBuf` 20 KB, TLS/heap ~106 KB, SSE estável e formato obrigatório de documentos, Flash **~80,1%** com gzip)
 - **Fontes consolidadas:** `leitura/Reorganizeioplano.txt`, `leitura/projeto-unificado-canalqb.txt`, `leitura/solucao-anexos-agente-v2.txt` e auditoria direta do código-fonte em 22/12/2026.
 
 ## Como ler
@@ -160,6 +160,7 @@
 | **UI06** | P1 | `[CONCLUÍDO]` | **Privacidade de visitantes sem login (FW 0.8.24):** `buildClientPrompt()` troca `TECHUB_PROMPT`/portais por `GUEST_NO_COMPANY_RULES` (sem empresas, marcas, códigos de unidades, endereços ou links internos; descrições genéricas de recursos e orientação para conectar o Google Drive); `techubQuickReply`, bloco Techub do chamado, comandos/seção de portais e card Techub ficam bloqueados/ocultos sem login; exemplos de manuais e placeholders genericados. |
 | **UI07** | P1 | `[CONCLUÍDO]` | **Botao Chamados oculto sem login (FW 0.8.25):** CSS `body:not(.logged-in)` com `!important` para `#navChamados/#navProj/#navNet/#branch*`; `getCid()` em cookie host-only `qb_esp32_cid` com validação `pc-...` (ignora `qb_cid` externo como `default`, migra `pc-...` legado); `drvVerified`/`downgradeUnverifiedDrive` removem cache `qb_drive` não verificado se a checagem falhar; logout só efetiva com `ok` do servidor; banner correto para Drive conectado sem pasta. |
 | **UI08** | P1 | `[CONCLUÍDO]` | **Botoes Bluetooth restritos a login (FW 0.8.26):** `Autoconectar pareados`, `Explorador GATT / Dispositivos` e `Modulos e perifericos` recebem `auth-only` (ramificacao lateral e painel `pBtAdd`) e ficam ocultos sem login; `autoConnectBt()` e `openBtExplorer()` bloqueados sem `drv.connected`. |
+| **UI09** | P1 | `[CONCLUÍDO]` | **Card fixo de AdSense no chat (FW 0.8.27):** `#chatAd` apos o ultimo `.msg.bot` com texto `Aproveite esse anúncio`, card arredondado, selo `Anúncio` e opcoes `adssettings.google.com`; `<ins class="adsbygoogle" data-ad-format="auto" data-full-width-responsive="true">` quando ha Ad Slot ID, placeholder configuravel quando vazio; somente dominio publico HTTPS (nunca IP local); `add()` insere antes do card e resets chamam `syncChatAd()`. |
 
 ---
 
@@ -167,7 +168,7 @@
 
 | ID | Prio | Status | Evidência / Próximo passo |
 |---|---|---|---|
-| **S01–S05** | P1–P3 | `[VALIDAR]` | `ca-pub-3614622181047762` presente em `agent.html` e `/ads.txt` presente em `main.cpp`. Validar exibição apenas em domínio público HTTPS (S02), `/ads.txt` ao vivo (S03), remover edição pela UI (S01/D04) e cobrir consentimento/Política de Privacidade (S05). |
+| **S01–S05** | P1–P3 | `[VALIDAR]` | `ca-pub-3614622181047762` presente em `agent.html` e `/ads.txt` presente em `main.cpp`; card fixo do chat (FW 0.8.27) exibe AdSense apos o ultimo `.msg.bot` somente em domínio público HTTPS, com placeholder quando o Ad Slot ID esta vazio. Validar exibição apenas em domínio público HTTPS (S02), `/ads.txt` ao vivo (S03), remover edição pela UI (S01/D04) e cobrir consentimento/Política de Privacidade (S05). |
 
 ---
 

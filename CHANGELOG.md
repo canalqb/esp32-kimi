@@ -2,6 +2,17 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.27] — 2026-12-23
+### Adicionado
+- **Card fixo de anuncio AdSense no chat:** `#chatAd` (`.chat-ad`) inserido depois da ultima mensagem `.msg.bot` em `#msgs`, com texto pequeno `Aproveite esse an\u00fancio`, card arredondado (`.chat-ad-card`), selo `An\u00fancio` (`.chat-ad-badge`) e link de opcoes `https://adssettings.google.com/`. Com Ad Slot ID configurado, renderiza `<ins class="adsbygoogle" data-ad-format="auto" data-full-width-responsive="true">`; sem slot, exibe card de espaco reservado com botao para abrir as Configuracoes.
+- **Posicionamento fixo e reatividade:** `add()` insere novas mensagens antes do `#chatAd`; `newChat()`, `openSession()`, `startAuditSession()` e `openSharedProject()` chamam `syncChatAd()`; `MutationObserver` em `#msgs` cobre resets/insercoes; `savePrefs()` aplica `initAdSense()` imediatamente; script do AdSense carregado uma vez e `push({})` unico por `<ins>`; `data-ad-status="unfilled"` ou falha do script ocultam o card.
+- **Teste `scratch/test_chat_ad.js`:** valida marcadores, ordem apos `.msg.bot`, insercao antes do card, placeholder, slot real, push unico, desativacao, IP local, publisher invalido, `newChat()`, reset de `innerHTML` e falha do script.
+### Alterado
+- **`firmware/platformio.ini`:** `FW_VERSION` 0.8.27. **`firmware/src/agent_html.h`:** reconstruido por `build_web.py` (HTML 673.613 B, gzip 188.493 B, ASCII puro, JS validado). **`scratch/test_wifi_audit.js`:** versao 0.8.27.
+### Verificação
+- Build PlatformIO: RAM **33,0%** (108.016 B), Flash **80,1%** (1.575.612 B), `firmware.bin` 1.600.128 B; `test_chat_ad.js` + `test_nav_hidden.js` + `test_auth_nav.js` + `test_guest_privacy.js` + `test_session_titles.js` + `test_wifi_audit.js` OK.
+- Ao vivo: `fw=0.8.27`, heap 106.636 B (final 105.144 B), HTML 673.980 B com `chat-ad`, `syncChatAd`, `Aproveite esse an\u00fancio`, `chat-ad-badge`, `adssettings.google.com`, `initChatAdObserver` e `insertBefore(d,ad)`; Chrome headless/CDP na URL publica confirmou o card apos o ultimo `.msg.bot` (placeholder sem slot, `<ins>` com slot configurado, remocao ao desativar, recriacao em `newChat()`) e ausencia em IP local.
+
 ## [0.8.26] — 2026-12-23
 ### Adicionado
 - **Botoes Bluetooth restritos a login:** `renderBluetooth()` marca `Autoconectar pareados`, `Explorador GATT / Dispositivos` e `Modulos e perifericos` com a classe `auth-only`, e o botao estatico `Autoconectar pareados` do painel `pBtAdd` recebe a mesma classe; o CSS `body:not(.logged-in) .auth-only{display:none!important}` os oculta para visitantes. `Discovery Bluetooth` e `+ Parear manual` continuam disponiveis.
