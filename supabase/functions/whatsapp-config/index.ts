@@ -205,7 +205,7 @@ async function restoreFromDriveIfMissing(deviceId: string, ownerEmail: string, c
 }
 
 async function loadState(deviceId: string, ownerEmail: string) {
-  const [{ data: cfg }, { data: nums }, { data: msgs }] = await Promise.all([
+  const [{ data: cfg }, { data: nums }, { data: msgs }, { data: sessions }] = await Promise.all([
     db.from('whatsapp_config').select('*').eq('device_id', deviceId).eq('owner_email', ownerEmail).maybeSingle(),
     db
       .from('whatsapp_allowed_numbers')
@@ -215,7 +215,14 @@ async function loadState(deviceId: string, ownerEmail: string) {
       .order('created_at', { ascending: true }),
     db
       .from('whatsapp_messages')
-      .select('id, from_phone, body, reply, status, model, error, created_at')
+      .select('id, from_phone, body, reply, status, model, error, session_id, created_at')
+      .eq('device_id', deviceId)
+      .eq('owner_email', ownerEmail)
+      .order('created_at', { ascending: false })
+      .limit(20),
+    db
+      .from('whatsapp_sessions')
+      .select('id, phone_e164, status, title, message_count, started_at, last_message_at, closed_at, closed_by, created_at')
       .eq('device_id', deviceId)
       .eq('owner_email', ownerEmail)
       .order('created_at', { ascending: false })
@@ -225,6 +232,7 @@ async function loadState(deviceId: string, ownerEmail: string) {
     rawConfig: cfg || null,
     config: sanitizeConfig(cfg, ownerEmail),
     allowed_numbers: nums || [],
+    sessions: sessions || [],
     recent_messages: (msgs || []).map((m: any) => ({
       id: m.id,
       from_phone: m.from_phone,
@@ -233,6 +241,7 @@ async function loadState(deviceId: string, ownerEmail: string) {
       status: m.status,
       model: m.model || '',
       error: m.error || '',
+      session_id: m.session_id || null,
       created_at: m.created_at,
     })),
   };
@@ -293,6 +302,7 @@ Deno.serve(async (req) => {
         restored_from_drive: restored,
         config: st.config,
         allowed_numbers: st.allowed_numbers,
+        sessions: st.sessions,
         recent_messages: st.recent_messages,
       });
     }
@@ -410,6 +420,7 @@ Deno.serve(async (req) => {
           : `Configuracao salva no servidor (aviso Drive: ${driveRes.error || 'pasta indisponivel'}).`,
         config: stAfter.config,
         allowed_numbers: stAfter.allowed_numbers,
+        sessions: stAfter.sessions,
         recent_messages: stAfter.recent_messages,
       });
     }
@@ -445,6 +456,7 @@ Deno.serve(async (req) => {
         message: 'WhatsApp desconectado desta conta.',
         config: stAfter.config,
         allowed_numbers: stAfter.allowed_numbers,
+        sessions: stAfter.sessions,
         recent_messages: stAfter.recent_messages,
       });
     }
@@ -479,6 +491,7 @@ Deno.serve(async (req) => {
         message: `Numero ${phone} autorizado na sua conta.`,
         config: st.config,
         allowed_numbers: st.allowed_numbers,
+        sessions: st.sessions,
         recent_messages: st.recent_messages,
       });
     }
@@ -508,6 +521,7 @@ Deno.serve(async (req) => {
         owner_email: ownerEmail,
         config: st.config,
         allowed_numbers: st.allowed_numbers,
+        sessions: st.sessions,
         recent_messages: st.recent_messages,
       });
     }
@@ -529,6 +543,36 @@ Deno.serve(async (req) => {
         message: 'Numero removido da sua lista autorizada.',
         config: st.config,
         allowed_numbers: st.allowed_numbers,
+        sessions: st.sessions,
+        recent_messages: st.recent_messages,
+      });
+    }
+
+    if (action === 'close_session') {
+      const id = String(body.id || '').trim();
+      if (!id) return json({ ok: false, error: 'id obrigatorio' }, 400);
+      const { data: sess } = await db
+        .from('whatsapp_sessions')
+        .select('id, status')
+        .eq('id', id)
+        .eq('device_id', deviceId)
+        .eq('owner_email', ownerEmail)
+        .maybeSingle();
+      if (!sess) return json({ ok: false, error: 'sessao nao encontrada' }, 404);
+      if (sess.status === 'active') {
+        await db
+          .from('whatsapp_sessions')
+          .update({ status: 'closed', closed_at: new Date().toISOString(), closed_by: 'user' })
+          .eq('id', id);
+      }
+      const st = await loadState(deviceId, ownerEmail);
+      return json({
+        ok: true,
+        owner_email: ownerEmail,
+        message: 'Sessao encerrada.',
+        config: st.config,
+        allowed_numbers: st.allowed_numbers,
+        sessions: st.sessions,
         recent_messages: st.recent_messages,
       });
     }

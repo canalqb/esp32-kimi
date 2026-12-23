@@ -16,6 +16,7 @@ import {
   cleanGraphVersion,
   cleanTriggers,
   decryptWhatsappSecret,
+  isCloseSessionCommand,
   matchTrigger,
   normalizePhone,
   phoneVariants,
@@ -176,14 +177,60 @@ async function generateAiReply(
   return { ok: false, content: '', model: '', error: lastErr };
 }
 
-/** Grava/atualiza a sessao do WhatsApp na pasta CanalQb_AI/sessoes/ do Drive pessoal do usuario dono. */
+/** Busca a sessao ativa do telefone (por variantes brasileiras do numero). */
+async function findActiveWhatsappSession(deviceId: string, ownerEmail: string, variants: string[]) {
+  const { data } = await db
+    .from('whatsapp_sessions')
+    .select('*')
+    .eq('device_id', deviceId)
+    .eq('owner_email', ownerEmail)
+    .in('phone_e164', variants)
+    .eq('status', 'active')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return data || null;
+}
+
+/** Retorna a sessao ativa do telefone ou cria uma nova (status active). */
+async function getOrCreateActiveWhatsappSession(
+  deviceId: string,
+  ownerEmail: string,
+  fromPhone: string,
+  variants: string[],
+) {
+  const existing = await findActiveWhatsappSession(deviceId, ownerEmail, variants);
+  if (existing) return existing;
+  const ins = await db
+    .from('whatsapp_sessions')
+    .insert({
+      device_id: deviceId,
+      owner_email: ownerEmail,
+      phone_e164: fromPhone,
+      status: 'active',
+      started_at: new Date().toISOString(),
+    })
+    .select('*')
+    .single();
+  if (ins.data) return ins.data;
+  // Corrida: outra mensagem pode ter criado a sessao ativa ao mesmo tempo.
+  return await findActiveWhatsappSession(deviceId, ownerEmail, variants);
+}
+
+/**
+ * Grava/atualiza a sessao do WhatsApp na pasta CanalQb_AI/sessoes/ do Drive
+ * pessoal do usuario dono. O arquivo whatsapp-<telefone>.json guarda todas as
+ * sessoes daquele telefone (mais recentes primeiro) e a conversa de cada uma.
+ */
 async function syncWhatsappSessionToDrive(
   drv: any,
   allowedRow: any,
   fromPhone: string,
+  session: any,
   userText: string,
   botReply: string,
   model: string,
+  closeInfo?: { closedBy: string; closedAt: string },
 ): Promise<string> {
   try {
     if (!drv?.access || !drv?.conn?.root_folder_id) return '';
@@ -194,20 +241,63 @@ async function syncWhatsappSessionToDrive(
     const existing = await readDriveJsonFile(drv.access, sessFolderId, filename);
     const nowIso = new Date().toISOString();
     const label = allowedRow?.label ? `${allowedRow.label} (${fromPhone})` : fromPhone;
-    const prevMsgs = Array.isArray(existing?.messages) ? existing.messages : [];
+
+    let prevSessions: any[] = Array.isArray(existing?.sessions) ? existing.sessions : [];
+    // Migra o formato antigo (messages no topo) para uma sessao legada fechada.
+    if (!prevSessions.length && Array.isArray(existing?.messages) && existing.messages.length) {
+      prevSessions = [{
+        id: 'legacy',
+        status: 'closed',
+        started_at: existing.created_at || nowIso,
+        closed_at: existing.updated_at || nowIso,
+        closed_by: 'system',
+        message_count: existing.messages.length,
+        messages: existing.messages,
+      }];
+    }
+
+    const sessionId = String(session?.id || '');
+    const idx = prevSessions.findIndex((s: any) => String(s?.id || '') === sessionId);
+    const base = idx >= 0 ? prevSessions[idx] : {
+      id: sessionId,
+      status: 'active',
+      started_at: session?.started_at || nowIso,
+      message_count: 0,
+      messages: [],
+    };
+    const prevMsgs = Array.isArray(base.messages) ? base.messages : [];
     const nextMsgs = [
       ...prevMsgs,
       { role: 'user', content: userText, ts: nowIso, channel: 'whatsapp' },
-      { role: 'assistant', content: botReply, model, ts: nowIso, channel: 'whatsapp' },
+      { role: 'assistant', content: botReply, model: closeInfo ? 'system' : model, ts: nowIso, channel: 'whatsapp' },
     ].slice(-80);
+
+    const entry = {
+      ...base,
+      id: sessionId,
+      status: closeInfo ? 'closed' : 'active',
+      started_at: base.started_at || session?.started_at || nowIso,
+      updated_at: nowIso,
+      last_message_at: nowIso,
+      closed_at: closeInfo ? closeInfo.closedAt : (base.closed_at || ''),
+      closed_by: closeInfo ? closeInfo.closedBy : (base.closed_by || ''),
+      message_count: Number(base.message_count || 0) + 1,
+      messages: nextMsgs,
+    };
+    if (idx >= 0) prevSessions[idx] = entry;
+    else prevSessions.unshift(entry);
+    const sessions = prevSessions.slice(0, 20);
+    const active = sessions.find((s: any) => s.status === 'active');
 
     const doc = {
       title: existing?.title || `WhatsApp - ${label}`,
       channel: 'whatsapp',
       phone: fromPhone,
+      active_session_id: active?.id || '',
       created_at: existing?.created_at || nowIso,
       updated_at: nowIso,
-      messages: nextMsgs,
+      sessions,
+      messages: active?.messages || [],
     };
     const up = await upsertDriveJsonFile(drv.access, sessFolderId, filename, doc);
     return up.ok ? String(up.id || '') : '';
@@ -367,6 +457,53 @@ Deno.serve(async (req) => {
         }
 
         const trig = matchTrigger(textBody, requireTrigger, triggers);
+        const wantClose = isCloseSessionCommand(textBody) || (trig.matched && isCloseSessionCommand(trig.cleanText));
+
+        // Fechamento de sessao pelo usuario via WhatsApp (ex.: "fechar", "sair", "fim").
+        if (wantClose) {
+          const activeSess = await findActiveWhatsappSession(device.id, ownerEmail, variants);
+          const nowIso = new Date().toISOString();
+          if (activeSess) {
+            await db
+              .from('whatsapp_sessions')
+              .update({ status: 'closed', closed_at: nowIso, closed_by: 'user' })
+              .eq('id', activeSess.id);
+          }
+          const confirmText = activeSess
+            ? 'Sess\u00e3o encerrada. Envie uma nova mensagem quando quiser iniciar uma nova sess\u00e3o.'
+            : 'N\u00e3o h\u00e1 sess\u00e3o ativa no momento. Envie uma mensagem para iniciar uma nova sess\u00e3o.';
+          let closeSentOk = false;
+          let closeSendErr = '';
+          if (accessToken) {
+            const sendRes = await sendWhatsAppText(phoneNumberId, accessToken, fromRaw, confirmText, graphVer);
+            closeSentOk = sendRes.ok;
+            closeSendErr = sendRes.ok ? '' : String(sendRes.error || 'falha ao enviar').slice(0, 300);
+          } else {
+            closeSendErr = 'Access Token da Meta nao configurado';
+          }
+          const driveSessId = activeSess && closeSentOk
+            ? await syncWhatsappSessionToDrive(ownerDrv, allowed, fromRaw, activeSess, textBody, confirmText, 'system', {
+              closedBy: 'user',
+              closedAt: nowIso,
+            })
+            : '';
+          await db.from('whatsapp_messages').insert({
+            device_id: device.id,
+            owner_email: ownerEmail,
+            wa_message_id: waMsgId,
+            from_phone: fromRaw,
+            body: textBody.slice(0, 1000),
+            reply: confirmText,
+            model: 'system',
+            drive_session_id: driveSessId,
+            session_id: activeSess?.id || null,
+            status: closeSentOk ? 'session_closed' : 'error',
+            error: closeSentOk ? '' : closeSendErr,
+          });
+          processed++;
+          continue;
+        }
+
         if (!trig.matched) {
           await db.from('whatsapp_messages').insert({
             device_id: device.id,
@@ -381,16 +518,23 @@ Deno.serve(async (req) => {
 
         const userPrompt = trig.cleanText || 'Ol\u00e1! Como voc\u00ea pode me ajudar?';
 
-        // Historico recente das ultimas 6 trocas respondidas desta conta + remetente
-        const { data: prevRows } = await db
-          .from('whatsapp_messages')
-          .select('body, reply')
-          .eq('device_id', device.id)
-          .eq('owner_email', ownerEmail)
-          .in('from_phone', variants)
-          .eq('status', 'replied')
-          .order('created_at', { ascending: false })
-          .limit(6);
+        // Sessao de conversa por telefone: aberta automaticamente na primeira mensagem.
+        const session = await getOrCreateActiveWhatsappSession(device.id, ownerEmail, fromRaw, variants);
+
+        // Historico recente das ultimas 6 trocas respondidas desta sessao
+        let prevRows: any[] = [];
+        if (session?.id) {
+          const { data } = await db
+            .from('whatsapp_messages')
+            .select('body, reply')
+            .eq('device_id', device.id)
+            .eq('owner_email', ownerEmail)
+            .eq('session_id', session.id)
+            .eq('status', 'replied')
+            .order('created_at', { ascending: false })
+            .limit(6);
+          prevRows = data || [];
+        }
 
         const sysBase =
           'Voc\u00ea \u00e9 o assistente da Intelig\u00eancia CanalQb respondendo pelo WhatsApp. ' +
@@ -398,7 +542,7 @@ Deno.serve(async (req) => {
           (cfg.system_prompt ? `Instru\u00e7\u00f5es adicionais: ${cfg.system_prompt}` : '');
 
         const aiMessages: { role: string; content: string }[] = [{ role: 'system', content: sysBase }];
-        for (const r of (prevRows || []).reverse()) {
+        for (const r of prevRows.slice().reverse()) {
           if (r.body) aiMessages.push({ role: 'user', content: String(r.body).slice(0, 1500) });
           if (r.reply) aiMessages.push({ role: 'assistant', content: String(r.reply).slice(0, 2000) });
         }
@@ -412,6 +556,7 @@ Deno.serve(async (req) => {
             wa_message_id: waMsgId,
             from_phone: fromRaw,
             body: userPrompt.slice(0, 2000),
+            session_id: session?.id || null,
             status: 'error',
             error: `IA: ${ai.error || 'sem resposta'}`.slice(0, 300),
           });
@@ -427,6 +572,7 @@ Deno.serve(async (req) => {
             body: userPrompt.slice(0, 2000),
             reply: ai.content.slice(0, 4000),
             model: ai.model,
+            session_id: session?.id || null,
             status: 'error',
             error: 'Access Token da Meta nao configurado',
           });
@@ -435,7 +581,7 @@ Deno.serve(async (req) => {
 
         const sendRes = await sendWhatsAppText(phoneNumberId, accessToken, fromRaw, ai.content, graphVer);
         const driveSessId = sendRes.ok
-          ? await syncWhatsappSessionToDrive(ownerDrv, allowed, fromRaw, userPrompt, ai.content, ai.model)
+          ? await syncWhatsappSessionToDrive(ownerDrv, allowed, fromRaw, session, userPrompt, ai.content, ai.model)
           : '';
 
         await db.from('whatsapp_messages').insert({
@@ -447,9 +593,20 @@ Deno.serve(async (req) => {
           reply: ai.content.slice(0, 4000),
           model: ai.model,
           drive_session_id: driveSessId,
+          session_id: session?.id || null,
           status: sendRes.ok ? 'replied' : 'error',
           error: sendRes.ok ? '' : String(sendRes.error || 'falha ao enviar').slice(0, 300),
         });
+
+        if (session?.id) {
+          await db
+            .from('whatsapp_sessions')
+            .update({
+              message_count: Number(session.message_count || 0) + 1,
+              last_message_at: new Date().toISOString(),
+            })
+            .eq('id', session.id);
+        }
 
         await db
           .from('whatsapp_allowed_numbers')

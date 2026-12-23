@@ -260,3 +260,30 @@ export async function checkWhatsAppPhoneMeta(
   }
   return { ok: true, status: 200, data: j };
 }
+
+/** Normaliza texto de comando: minusculas, sem acentos, sem pontuacao e espacos extras. */
+export function normalizeCommandText(text: string): string {
+  return String(text || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const CLOSE_SESSION_RE =
+  /^(fechar|encerrar|finalizar|sair|fim|close|reset)(\s+(a\s+|essa\s+|esta\s+)?(sessao|conversa|atendimento))?$/;
+
+const CLOSE_SESSION_PREFIX_RE =
+  /^(fechar|encerrar|finalizar)\s+(a\s+|essa\s+|esta\s+)?(sessao|conversa|atendimento)\b/;
+
+/**
+ * Detecta comandos enviados pelo usuario pelo WhatsApp para fechar a sessao
+ * de conversa atual (ex.: "fechar", "encerrar sessao", "sair", "fim").
+ */
+export function isCloseSessionCommand(text: string): boolean {
+  const t = normalizeCommandText(text);
+  if (!t) return false;
+  return CLOSE_SESSION_RE.test(t) || CLOSE_SESSION_PREFIX_RE.test(t);
+}
