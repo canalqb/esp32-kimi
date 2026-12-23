@@ -13,7 +13,19 @@ Esta integração permite que **cada usuário autenticado** conecte e ative o se
    - a Meta chama `whatsapp-webhook` no Supabase;
    - o webhook identifica o `owner_email` pelo `phone_number_id`, valida `X-Hub-Signature-256` (HMAC-SHA256) e deduplica por `wa_message_id`;
    - **números fora da allowlist daquele usuário são ignorados silenciosamente**;
-   - se o remetente estiver autorizado (com tratamento automático do 9º dígito brasileiro) e passar pelo gatilho configurado, a IA responde com contexto das últimas 6 trocas e sincroniza a sessão em `CanalQb_AI/sessoes/whatsapp-<numero>.json` no **Google Drive pessoal daquele usuário**.
+   - se o remetente estiver autorizado (com tratamento automático do 9º dígito brasileiro) e passar pelo gatilho configurado, a IA responde com contexto das últimas 6 trocas **da sessão ativa** e sincroniza a sessão em `CanalQb_AI/sessoes/whatsapp-<numero>.json` no **Google Drive pessoal daquele usuário**.
+
+## Sessões de conversa por telefone
+
+Cada número autorizado tem **sessões de conversa** (`esp32.whatsapp_sessions`), isoladas por `(device_id, owner_email, phone_e164)`:
+
+- **Abertura automática:** a primeira mensagem do número cria uma sessão `active` (só pode existir uma ativa por telefone).
+- **Conversa da sessão:** cada mensagem e resposta fica vinculada à sessão (`esp32.whatsapp_messages.session_id`) e o contexto enviado à IA considera apenas as últimas 6 trocas da sessão ativa.
+- **Fechamento pelo WhatsApp:** o usuário encerra a sessão enviando um comando de fechamento — `fechar`, `encerrar`, `finalizar`, `sair`, `fim`, `close`, `reset`, ou variações como `fechar sessão`, `encerrar conversa`, `finalizar atendimento` (também aceito após o gatilho, ex.: `Agente fechar`). O bot confirma o encerramento e a próxima mensagem abre uma nova sessão com contexto zerado.
+- **Drive:** o arquivo `CanalQb_AI/sessoes/whatsapp-<numero>.json` guarda as sessões do telefone (`sessions[]` com `status`, `started_at`, `closed_at`, `closed_by` e `messages[]`) e o `active_session_id`.
+- **API (`whatsapp-config`):** a ação `get` retorna `sessions` e `recent_messages[].session_id`; a ação `close_session` (`{ action: "close_session", id }`) encerra uma sessão manualmente.
+
+> Migração: `python ferramentas/sb_admin.py --file supabase/migrations/0012_whatsapp_sessions.sql`
 
 ## Passo 1 — Publicar migração e Edge Functions no Supabase (feito uma única vez pelo administrador)
 
