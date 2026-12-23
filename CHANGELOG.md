@@ -2,6 +2,21 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.24] — 2026-12-23
+### Adicionado
+- **Privacidade para visitantes sem login Google Drive (empresas e dados internos):** `GUEST_NO_COMPANY_RULES` é anexado ao `buildClientPrompt()` quando `drv.connected` é falso, no lugar de `TECHUB_PROMPT` e da lista de portais cadastrados (ambos só vão para a IA com login). A regra proíbe citar nomes de empresas, marcas, fabricantes, parceiros ou clientes, códigos de unidades, endereços, links internos, roteamento de marcas e dados operacionais internos; orienta descrições genéricas ("Sistema de Chamados e Integrações: abertura guiada de chamados técnicos, registro de ocorrências e direcionamento para portais parceiros" e "Gestão de Unidades e Logística: consulta a dados operacionais e endereços de centros de distribuição e unidades logísticas") e informar que dados internos exigem conectar a conta Google Drive (exceção: dúvida técnica de equipamento com marca/modelo informada pelo próprio usuário).
+- **`techubQuickReply()` bloqueado sem login:** retorna `null` quando `drv.connected` é falso, impedindo respostas determinísticas com links da Techub (webmail, ponto, portal, reembolso), roteamento Lexmark/Xerox → TECNOSET e Zebra → TRSERVICE e códigos/endereços BRXSP18, BRSP33, BRSP31 e BRSP38.
+- **Fluxo de chamados:** `startTicket()` só anexa o bloco "Portal Techub" quando há login; o restante do fluxo (formulário, salvamento local/Drive) permanece igual.
+- **Portais:** `runPortalCommand()` responde `Conecte a conta Google Drive para acessar os portais internos.` sem login; `showSec('portais')` redireciona para `geral` com aviso; `syncAuthNav()` alterna `body.logged-in`, limpa o cache `portals` ao deslogar e o CSS `body:not(.logged-in) .auth-only{display:none!important}` oculta o card "Portal Techub" da aba Chamados.
+- **Ajuda de manuais:** `runKnowledgeCommand()` sem consulta mostra exemplos genéricos (`<modelo>`) para visitantes e mantém os exemplos com marcas para logados.
+- **HTML estático:** placeholders de Configurações > Portais, rótulo de tipo de portal e endereço de exemplo do CSV de chamados foram genericados (sem Almaq/TECHUB/BRSP38).
+- **Teste `scratch/test_guest_privacy.js` (novo):** valida prompt de visitante sem vazamentos, prompt logado com referências internas, bloqueio de `techubQuickReply`, ajuda de manuais, `runPortalCommand`, `showSec('portais')` e `syncAuthNav` (classe `logged-in` + limpeza de `portals`).
+### Alterado
+- **`firmware/platformio.ini`:** `FW_VERSION` 0.8.24. **`firmware/src/agent_html.h`:** reconstruído por `build_web.py` (HTML 665.277 B, gzip 186.341 B, ASCII puro, JS validado).
+### Verificação
+- Build PlatformIO: RAM **33,0%** (108.016 B), Flash **80,0%** (1.573.452 B), `firmware.bin` 1.597.968 B; `test_guest_privacy.js` + `test_auth_nav.js` + `test_session_titles.js` + `test_fw_0_8_16.js` + `test_subnets.js` + `test_wifi_audit.js` + `test_wifi_agent.py` + `node --check supabase/functions/drive-sessions/index.ts` OK.
+- Ao vivo: `fw=0.8.24`, heap 106.128 B (final 103.084 B), HTML 665.644 B com marcadores de privacidade de visitante e ausencia de strings estaticas internas; `/api/chat` SSE + JSON OK, corpo 16.702 B OK e 21 KB rejeitado, 4/4 requisicoes rapidas OK, `/api/drive check` conectado, `/api/knowledge` 6 procedimentos; IA visitante sem empresas/marcas/dados internos (recursos genericos + pedido de login para endereco de unidade) e IA logada mantendo link do webmail Techub.
+
 ## [0.8.23] — 2026-12-23
 ### Adicionado
 - **Botões restritos ocultos sem login Google Drive (`agent.html`):** os itens da barra lateral **Chamados** (`navChamados`), **Projetos** (`navProj`) e **Rede** (`navNet`) e suas ramificações (`branchChamados`, `branchProj`, `branchNet`) só aparecem quando `drv.connected` é verdadeiro; os três botões nascem com `style="display:none"` no HTML.

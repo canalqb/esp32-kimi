@@ -282,6 +282,7 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
 .gate{position:fixed;inset:0;background:rgba(12,22,40,.52);backdrop-filter:blur(2px);color:var(--txt);z-index:100;overflow-y:auto;padding:20px;display:flex;justify-content:center;align-items:flex-start}
 .gate.hide,.hide{display:none!important}
 body:not(.is-admin) .admin-only{display:none!important}
+body:not(.logged-in) .auth-only{display:none!important}
 .gwrap{max-width:740px;width:100%;margin:16px auto;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px 20px;box-shadow:0 22px 60px rgba(10,20,40,.38)}
 .gtop{display:flex;align-items:center;gap:10px;margin-bottom:18px}
 .gstep{display:flex;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
@@ -885,7 +886,7 @@ body:not(.is-admin) .admin-only{display:none!important}
           <div class="grp admin-only" style="padding:12px">
             <b style="font-size:13px;display:block;margin-bottom:8px">Cadastrar / atualizar portal (somente administrador)</b>
             <div class="tok" style="grid-template-columns:1fr 1fr">
-              <input class="fi" id="ptName" placeholder="Nome (ex.: Almaq / TECHUB)">
+              <input class="fi" id="ptName" placeholder="Nome (ex.: Portal interno)">
               <input class="fi" id="ptUrl" placeholder="Link de acesso (ex.: https://...:8081/)">
             </div>
             <div class="tok" style="grid-template-columns:1fr 1fr;margin-top:8px">
@@ -893,9 +894,9 @@ body:not(.is-admin) .admin-only{display:none!important}
               <input class="fi" id="ptPass" type="password" autocomplete="new-password" placeholder="Senha (em branco = manter a atual)">
             </div>
             <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:8px">
-              <label style="display:flex;gap:6px;align-items:center;font-size:12px"><input type="checkbox" id="ptSelfSigned"> Permitir certificado TLS autoassinado (ex.: Almaq/TECHUB)</label>
+              <label style="display:flex;gap:6px;align-items:center;font-size:12px"><input type="checkbox" id="ptSelfSigned"> Permitir certificado TLS autoassinado (ex.: portal interno)</label>
               <label style="display:flex;gap:6px;align-items:center;font-size:12px"><input type="checkbox" id="ptActive" checked> Portal ativo</label>
-              <select class="fi" id="ptKind" style="max-width:210px"><option value="auto">Detectar tipo (Nextcloud/TECHUB)</option><option value="nextcloud">Nextcloud / TECHUB (OCS + WebDAV)</option><option value="generic">Gen&eacute;rico (somente login)</option></select>
+              <select class="fi" id="ptKind" style="max-width:210px"><option value="auto">Detectar tipo (Nextcloud/Portal)</option><option value="nextcloud">Nextcloud / Portal (OCS + WebDAV)</option><option value="generic">Gen&eacute;rico (somente login)</option></select>
             </div>
             <div class="btnrow" style="margin-top:10px">
               <button class="act" type="button" onclick="savePortal()">Salvar portal no banco</button>
@@ -910,7 +911,7 @@ body:not(.is-admin) .admin-only{display:none!important}
             </div>
             <div id="ptList"><p class="hint">Carregando portais...</p></div>
           </div>
-          <p class="hint">No chat, use <code>/portal almaq</code>, <code>acessar almaq</code>, <code>testar almaq</code> ou <code>listar arquivos almaq</code>. O certificado do Almaq/TECHUB &eacute; autoassinado; marque a op&ccedil;&atilde;o acima apenas para portais confi&aacute;veis.</p>
+          <p class="hint">No chat, use <code>/portal portal</code>, <code>acessar portal</code>, <code>testar portal</code> ou <code>listar arquivos portal</code>. O certificado de um portal interno pode ser autoassinado; marque a op&ccedil;&atilde;o acima apenas para portais confi&aacute;veis.</p>
         </section>
 
         <!-- 10. CLOUDFLARE / ACESSO EXTERNO -->
@@ -1061,7 +1062,7 @@ body:not(.is-admin) .admin-only{display:none!important}
     <div class="pb">
       <div class="st" id="chamadosSt"><span class="dot"></span><span id="chamadosStTxt">Chamados salvos</span></div>
       <div class="pcard"><b>Como funciona</b><span>Pe&ccedil;a a abertura de chamado no chat em texto livre (s&eacute;rie, endere&ccedil;o/CEP, defeito, testes, backup etc.). O assistente completa e corrige os dados, pergunta apenas o que faltar e entrega o script preenchido para copiar e colar. Cada chamado fica salvo nesta aba e, com o Google Drive conectado, em <code>CanalQb_AI/chamados/</code> da conta configurada.</span></div>
-      <div class="pcard"><b>Portal Techub</b><span>Abra o chamado em <a href="https://portal.techub.com.br/#/user/login" target="_blank" rel="noopener">https://portal.techub.com.br/#/user/login</a> (Lexmark, Xerox e Zebra). Para Lexmark e Xerox escolha <b>TECNOSET</b>; para impressoras Zebra do cliente escolha <b>TRSERVICE</b>.</span></div>
+      <div class="pcard auth-only"><b>Portal Techub</b><span>Abra o chamado em <a href="https://portal.techub.com.br/#/user/login" target="_blank" rel="noopener">https://portal.techub.com.br/#/user/login</a> (Lexmark, Xerox e Zebra). Para Lexmark e Xerox escolha <b>TECNOSET</b>; para impressoras Zebra do cliente escolha <b>TRSERVICE</b>.</span></div>
       <div class="frow" style="border:1px solid var(--line);border-radius:11px;margin-bottom:8px">
         <div class="fl"><b>Conta do Google Drive</b><span>Destino privado dos chamados (<code>CanalQb_AI/chamados/</code>)</span></div>
         <div class="fc" style="flex-wrap:wrap;gap:6px"><b id="chamadosAcct">-</b><button class="act" type="button" onclick="openTicketReport()">Relat&oacute;rio</button><button class="act" type="button" onclick="$('ticketImportFile').click()">Importar planilha</button><button class="act ghost" type="button" onclick="downloadTicketModelCsv()">Modelo CSV</button><button class="act ghost" type="button" onclick="loadTickets()">Atualizar</button><input type="file" id="ticketImportFile" accept=".csv,.tsv,.txt,.xlsx" style="display:none" onchange="importTicketsFile(this)"></div>
@@ -1439,6 +1440,7 @@ let lastTicketReport=null;
 let ticketsLastSync={ok:false,at:0,error:''};
 let ticketFeedReSrc='';
 const TECHUB_PROMPT='Refer\u00eancias Techub (informar sempre que o usu\u00e1rio solicitar): Link de acesso ao e-mail da Techub: https://webmail.claramail.com.br/; Sistema de ponto da Techub: https://tecnosetinformatica144050.rm.cloudtotvs.com.br/FrameHTML/web/app/RH/PortalMeuRH/#/login; Portal para abrir chamado: https://portal.techub.com.br/#/user/login (chamados referentes a impressoras Lexmark, Xerox e Zebra). Sempre informe: para Lexmark e Xerox escolher TECNOSET; para impressoras Zebra do cliente escolher TRSERVICE. Link para solicitar reembolso da Techub: https://beta-portal.techub.com.br/select-company. C\u00f3digos de unidades do Mercado Livre: BRXSP18 \u00e9 unidade log\u00edstica Cross Docking (XD) em Santo Andr\u00e9 (SP), voltada a acelerar entregas na Grande S\u00e3o Paulo (incluindo Same Day e Next Day); endere\u00e7o: Av. Ant\u00f4nio Cardoso, 319, Bang\u00fa, Santo Andr\u00e9 - SP, CEP 09280-570. BRSP33, BRSP31 e BRSP38 s\u00e3o siglas operacionais de Centro de Distribui\u00e7\u00e3o (CD) do Mercado Livre em S\u00e3o Bernardo do Campo (SP). Endere\u00e7os: BRSP38: R. Maria Loprete, 20 - Batistini, S\u00e3o Bernardo do Campo - SP, CEP 09850-550; BRSP33/BRSP31: Rua Capivari, 200 - Bairro Batistini, S\u00e3o Bernardo do Campo - SP, CEP 09843-200.';
+const GUEST_NO_COMPANY_RULES='ACESSO DE VISITANTE (sem login Google Drive): NUNCA cite nomes de empresas, marcas, fabricantes, parceiros ou clientes (portais de chamados, fabricantes de impressoras, operadores log\u00edsticos), nem c\u00f3digos de unidades, endere\u00e7os, links internos, roteamento de marcas ou dados operacionais internos. Ao descrever os recursos do sistema, use somente descri\u00e7\u00f5es gen\u00e9ricas: "Sistema de Chamados e Integra\u00e7\u00f5es: abertura guiada de chamados t\u00e9cnicos, registro de ocorr\u00eancias e direcionamento para portais parceiros" e "Gest\u00e3o de Unidades e Log\u00edstica: consulta a dados operacionais e endere\u00e7os de centros de distribui\u00e7\u00e3o e unidades log\u00edsticas", sem citar empresas, marcas, c\u00f3digos ou endere\u00e7os. Se o usu\u00e1rio pedir dados internos de parceiros, clientes ou unidades, informe que \u00e9 necess\u00e1rio conectar a conta Google Drive para acessar informa\u00e7\u00f5es internas. Exce\u00e7\u00e3o: em d\u00favidas t\u00e9cnicas de equipamento, s\u00f3 cite marca/modelo se o pr\u00f3prio usu\u00e1rio tiver informado.';
 const DOC_FORMAT_URL_DEFAULT='https://docs.google.com/document/u/0/d/1DpfNGU-aw27fQywc-fF_u5Y3H6_zERLaw_kD8LWie2s/mobilebasic';
 const DOC_FORMAT_RULES_DEFAULT='FORMATO DE CRIACAO OBRIGATORIO (Prompt Mestre Master Rules 9.6; link configuravel em Configuracoes): todo documento criado (HTML, DOCX, MD, TXT, JSON, CSV etc.) segue este padrao. Variaveis: NOME_CANAL=@CanalQb; dominio https://canalqb.com.br (nunca canalqb.blogspot.com); URL_BUSCA_INTERNA=https://www.canalqb.com.br/search?q=; CSS_PREFIXO=post_cqb_; CSS_WIDGET_PREFIXO=widg_cqb_; CSS_SIGNATURE=/* @CanalQb - Exclusive Design License 2026 */; ASSINATURA=Feito com Master Rules Claude v9.6; cores #28a745/#d32f2f/#ffc107/#2196f3; MINIMO_PALAVRAS=3000. Post completo = 3 arquivos com mesmo slug: post-{slug}.html (blocos 1-15 na ordem: cabecalho 12.1 com Font Awesome e banner; <style> com CSS_PREFIXO e assinatura; H1 30-60 chars (titulo com 30-60 caracteres, keyword nas 4 primeiras palavras, comeca com Promessa/Solucao forte nunca artigo, verbo de acao/numero/pergunta direta, sem clickbait, vetados Tutorial/Guia/Dicas/Como Fazer/Completo/Iniciante/Blog/Post; slug minusculas sem acento com hifen); badge de leitura; TL;DR 3 bullets; video; disclaimer; introducao Pattern Interrupt; Solucoes Rapidas; corpo tecnico com H2 em pergunta, resposta 40-60 palavras e <ol class=\"post_steps\"> com CSS counter; FAQ 5+ perguntas 60+ palavras + JSON-LD FAQPage; Erros e Solucoes 5+ cards; rodape/CTA; Fontes e Referencias por ultimo; JSON-LD BlogPosting), post-{slug}-metadados.md (ordem fixa: Bloco 0 Compartilhado com tags/hashtags/links/roteiro 3+ min; Blogger com exatamente 3 marcadores e descricao de pesquisa <=150 chars; YouTube; Instagram; Twitter/X; Facebook; Reddit; Outras redes; relatorio de qualidade no fim; sem contagens de palavras) e post-{slug}-thumbnails.json (6 formatos 16:9 1920x1080, 9:16 1080x1920, 1:1 1080x1080, 4:5 1080x1350, 1.91:1 1200x628, 2:3 1000x1500 com modelo/aspectRatio/resolucao/uso/prompt/negativePrompt de seguranca). Se nao couber numa resposta, entregar Arquivo 1 de 3, 2 de 3, 3 de 3 sem truncar. HTML: sem emoji/Unicode decorativo (usar <i class=\"fas fa-...\">), links externos target=\"_blank\" rel=\"noopener noreferrer\", HTTPS, imagens com alt/width/height. Nao inventar dados/versoes/URLs; 1a pessoa so com evidencia. DOCX/MD/TXT/JSON/CSV mantem titulo, resumo, secoes, fontes, metadados e checklist no mesmo padrao.';
 let docFormatFetching=false;
@@ -1721,6 +1723,7 @@ function closeModal(){closeSide();$('mask').classList.remove('on');hideAllModals
 function goChat(){closeModal();const q=$('q');if(q)setTimeout(()=>{try{q.focus()}catch(e){}},60)}
 function showSec(id){
   if(id==='ext'&&!drv.is_admin){toast('Acesso restrito ao administrador');id='geral';}
+  if(id==='portais'&&!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');id='geral';}
   document.querySelectorAll('.csec').forEach(s=>s.classList.toggle('on',s.id==='cs-'+id));
   document.querySelectorAll('.cmi').forEach(b=>b.classList.toggle('on',b.getAttribute('data-s')===id));
   $('cContent').scrollTop=0;
@@ -1741,6 +1744,8 @@ function closeGate(){
 function openGate(){gateOpen=true;$('gate').classList.remove('hide');showGateForm();renderGate();checkGate()}
 function syncAuthNav(){
   const on=!!(drv&&drv.connected);
+  try{document.body.classList.toggle('logged-in',on);}catch(e){}
+  if(!on){try{portals=[];portalsMeta={ok:false,error:'',has_key:true};}catch(e){}}
   ['navChamados','navProj','navNet'].forEach(function(id){const el=$(id);if(el)el.style.display=on?'':'none';});
   ['branchChamados','branchProj','branchNet'].forEach(function(id){const el=$(id);if(el)el.style.display=on?'':'none';});
   if(!on){
@@ -2563,8 +2568,9 @@ function buildClientPrompt(){
   if(p.v_extra)s+=' Extras: '+p.v_extra+';';
   if(p.instr)s+=' Instru\u00e7\u00f5es adicionais: '+p.instr;
   if(p.ticket_on!==false)s+=' '+TICKET_PROMPT_SHORT;
-  s+=' '+TECHUB_PROMPT;
-  if(typeof portals!=='undefined'&&portals&&portals.length){
+  if(drv&&drv.connected)s+=' '+TECHUB_PROMPT;
+  else s+=' '+GUEST_NO_COMPANY_RULES;
+  if(drv&&drv.connected&&typeof portals!=='undefined'&&portals&&portals.length){
     s+=' Portais cadastrados pelo administrador (senhas protegidas no banco, nunca exibidas): '+portals.map(x=>x.name+' ('+x.slug+') - '+x.url).join('; ')+'. Para acessar/consultar use os comandos do sistema: "acessar <portal>", "testar <portal>", "listar arquivos <portal>" ou "/portal <portal>". Nunca peca a senha do portal no chat.';
   }
   if(curProjName)s+=' Projeto ativo no Google Drive: '+curProjName+'.';
@@ -2695,7 +2701,7 @@ function renderPortals(meta){
   portals.forEach(p=>{
     const d=document.createElement('div');d.className='frow';
     const passTxt=p.has_password?('senha: '+(p.password_hint||'********')):'sem senha cadastrada';
-    const kindTxt=p.kind==='nextcloud'?'Nextcloud/TECHUB':(p.kind==='generic'?'Gen&eacute;rico':'Autom&aacute;tico');
+    const kindTxt=p.kind==='nextcloud'?'Nextcloud/Portal':(p.kind==='generic'?'Gen&eacute;rico':'Autom&aacute;tico');
     const flags=(p.allow_self_signed?'TLS autoassinado permitido':'TLS validado')+' &middot; '+kindTxt+(p.is_active?'':' &middot; inativo');
     const openBtn='<button class="act" type="button" onclick="openPortal(\''+esc(p.id)+'\')">Abrir portal</button>';
     const testBtn='<button class="act ghost" type="button" onclick="testPortal(\''+esc(p.id)+'\')">Testar acesso</button>';
@@ -9178,7 +9184,7 @@ async function importTicketsFile(inp){
 }
 function downloadTicketModelCsv(){
   const hdr=TICKET_REPORT_COLUMNS.slice();
-  const sample=['22/12/2026 09:30','INC001234','Atolamento de papel na bandeja 1','Limpeza dos roletes de tracao','PROT-9988','00452189','BRSP38 - Rua Maria Loprete, 20, Batistini','22/12/2026 11:15'];
+  const sample=['22/12/2026 09:30','INC001234','Atolamento de papel na bandeja 1','Limpeza dos roletes de tracao','PROT-9988','00452189','Rua Exemplo, 123, Centro','22/12/2026 11:15'];
   const csv='\uFEFF'+[hdr,sample].map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(';')).join('\r\n')+'\r\n';
   downloadBlob('modelo_importacao_chamados.csv',csv,'text/csv;charset=utf-8');
   toast('Modelo CSV baixado');
@@ -9753,7 +9759,7 @@ const createdAt=new Date().toISOString();
 ticketState={data:data,title:ticketTitle(data,createdAt),startedAt:Date.now(),ticketId:'tk_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7),createdAt:createdAt,ticketNumber:ticketNumber,kb:null,kbKey:'',awaitConfirm:false};
 const acct=esc(drv.account||'conectada');
 const dest=drv.connected?'na aba **Chamados** e no Google Drive da conta **'+acct+'** (`CanalQb_AI/chamados/`)':'na aba **Chamados** (Google Drive desconectado; salvamento local neste navegador)';
-const techubInfo='\n\n**Portal Techub:** https://portal.techub.com.br/#/user/login\n- Lexmark e Xerox: escolha **TECNOSET**.\n- Zebra do cliente: escolha **TRSERVICE**.';
+const techubInfo=(drv&&drv.connected)?'\n\n**Portal Techub:** https://portal.techub.com.br/#/user/login\n- Lexmark e Xerox: escolha **TECNOSET**.\n- Zebra do cliente: escolha **TRSERVICE**.':'';
 const miss=ticketMissing(data);
 const filled=TICKET_FIELDS.length-miss.length;
 const intro='Vou abrir o chamado e salvar '+dest+'. '+(miss.length?('Identifiquei '+filled+' de '+TICKET_FIELDS.length+' campos. Vou perguntar todas as informa\u00e7\u00f5es que faltam de uma vez.'):'Todos os dados foram fornecidos.')+techubInfo;
@@ -10323,6 +10329,7 @@ return null;
 async function runPortalCommand(text){
 const cmd=portalCommand(text);
 if(!cmd)return;
+if(!(drv&&drv.connected)){add('bot','Conecte a conta Google Drive para acessar os portais internos.');return;}
 if(!portals.length){
 try{
 const r=await qFetch('/api/portals',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'list',client_id:CID})});
@@ -10420,6 +10427,7 @@ add('bot','**Pagina do portal '+p.name+'**\n- Falha: '+((j&&j.error)||'erro desc
 }
 }
 function techubQuickReply(text){
+if(!(drv&&drv.connected))return null;
 const raw=String(text||'').trim();
 const low=ticketNorm(raw);
 if(!low)return null;
@@ -10616,7 +10624,7 @@ async function runKnowledgeCommand(text){
 const cmd=knowledgeCommand(text);
 const q=cmd&&cmd.query?cmd.query:'';
 if(!q){
-add('bot','**Consulta t\u00e9cnica nos manuais**\nUse, por exemplo:\n- `/manual Lexmark M3350 atolamento de papel 23.04`\n- `consultar manual Zebra ZT411 erro de m\u00eddia`\n- `part number fusor Lexmark MS631`\n- `procedimento para atolamento de papel MB2236`');
+add('bot',(drv&&drv.connected)?'**Consulta t\u00e9cnica nos manuais**\nUse, por exemplo:\n- `/manual Lexmark M3350 atolamento de papel 23.04`\n- `consultar manual Zebra ZT411 erro de m\u00eddia`\n- `part number fusor Lexmark MS631`\n- `procedimento para atolamento de papel MB2236`':'**Consulta t\u00e9cnica nos manuais**\nUse, por exemplo:\n- `/manual <modelo> atolamento de papel 23.04`\n- `consultar manual <modelo> erro de m\u00eddia`\n- `part number fusor <modelo>`\n- `procedimento para atolamento de papel <modelo>`');
 return;
 }
 const ty=add('bot typing','consultando os manuais...');
