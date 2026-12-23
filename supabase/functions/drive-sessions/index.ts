@@ -132,7 +132,7 @@ function titleFromFilename(name: string) {
   const base = name.replace(/\.(?:jsonl|json)$/i, '');
   const idx = base.indexOf('__');
   if (idx >= 0) {
-    const slug = base.slice(idx + 2).replace(/-/g, ' ').trim();
+    const slug = base.slice(idx + 2).replace(/-sub\d+$/i, '').replace(/-/g, ' ').trim();
     if (slug) return slug.charAt(0).toUpperCase() + slug.slice(1);
   }
   return base;
@@ -144,21 +144,106 @@ function stampNow() {
   return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}_${p(d.getUTCHours())}${p(d.getUTCMinutes())}`;
 }
 
+function cleanSessionTitle(v: unknown, max = 60) {
+  let s = String(v == null ? '' : v)
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^[\s"'`*_#>-]+/, '')
+    .replace(/[\s"'`*_]+$/, '')
+    .trim();
+  if (!s) return '';
+  if (s.length > max) s = `${s.slice(0, max - 3).trimEnd()}...`;
+  return s;
+}
+
+function normSessionTitle(v: unknown) {
+  return String(v == null ? '' : v)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[-_]+/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function sessionStampKey(s: any) {
+  const m = String((s && s.name) || '').match(/^(\d{4}-\d{2}-\d{2})_(\d{4})__/);
+  return m ? `${m[1]}_${m[2]}` : String((s && s.updated_at) || '');
+}
+
+function sessionFilename(prefix: string, title: string, subIndex = 0) {
+  return `${prefix}__${slugifyTitle(title)}${subIndex > 0 ? `-sub${subIndex}` : ''}.jsonl`;
+}
+
+function findDuplicateParent(sessions: any[], title: string, excludeId = '') {
+  const key = normSessionTitle(title);
+  if (!key) return { parentId: '', subIndex: 0 };
+  const byId = new Map<string, any>();
+  for (const s of sessions || []) if (s && s.id) byId.set(String(s.id), s);
+  const rootOf = (s: any) => {
+    let cur = s;
+    const seen = new Set<string>();
+    while (cur && cur.parent_id && byId.has(String(cur.parent_id)) && !seen.has(String(cur.id))) {
+      seen.add(String(cur.id));
+      cur = byId.get(String(cur.parent_id));
+    }
+    return cur;
+  };
+  const matches = (sessions || []).filter((s: any) =>
+    s && s.id && String(s.id) !== excludeId && normSessionTitle(s.title) === key
+  );
+  if (!matches.length) return { parentId: '', subIndex: 0 };
+  const roots = new Map<string, any>();
+  for (const m of matches) {
+    const r = rootOf(m);
+    if (r && r.id) roots.set(String(r.id), r);
+  }
+  const list = Array.from(roots.values()).sort((a, b) =>
+    sessionStampKey(a).localeCompare(sessionStampKey(b)) || String(a.id).localeCompare(String(b.id))
+  );
+  const main = list[0];
+  const parentId = String(main.id);
+  let maxIdx = 0;
+  for (const s of sessions || []) {
+    if (!s || !s.id || String(s.id) === excludeId) continue;
+    const r = rootOf(s);
+    if (!r || String(r.id) !== parentId) continue;
+    if (String(s.id) === parentId) continue;
+    const idx = Number(s.subsession_index || 0);
+    if (idx > maxIdx) maxIdx = idx;
+  }
+  // Duplicatas legadas (sem parent_id/subsession_index) tambem ocupam posicoes.
+  let legacy = 0;
+  for (const m of matches) {
+    if (String(m.id) === parentId) continue;
+    if (!Number(m.subsession_index || 0)) legacy++;
+  }
+  if (legacy > maxIdx) maxIdx = legacy;
+  return { parentId, subIndex: maxIdx + 1 };
+}
+
 const SESSION_NAME_RE = /^\d{4}-\d{2}-\d{2}_\d{4}__.+\.jsonl$/i;
 
 function mapSessionFile(f: any) {
+  const ap = (f && f.appProperties) || {};
+  const sub = Math.max(0, parseInt(String(ap.subsession_index || 0), 10) || 0);
   return {
     id: f.id,
     name: f.name,
     title: String(f.description || '').trim() || titleFromFilename(f.name),
     updated_at: f.modifiedTime || '',
     size: Number(f.size || 0),
+    parent_id: String(ap.parent_id || ''),
+    subsession_index: sub,
+    title_source: String(ap.title_source || ''),
   };
 }
 
 async function listSessions(access: string, sessionsFolderId: string) {
   const q = encodeURIComponent(`'${sessionsFolderId}' in parents and trashed = false`);
-  const url = `https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime%20desc&pageSize=30&fields=files(id,name,modifiedTime,size,description)`;
+  const fields = 'files(id,name,modifiedTime,size,description,appProperties)';
+  const url = `https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime%20desc&pageSize=60&fields=${fields}`;
   const r = await fetch(url, { headers: { Authorization: `Bearer ${access}` } });
   if (r.ok) {
     const j = await r.json();
@@ -171,13 +256,13 @@ async function listSessions(access: string, sessionsFolderId: string) {
   // duplicada criada por uma falha transitoria da API), procura as sessoes
   // da conta inteira pelo padrao de nome. O usuario nunca fica sem a lista.
   const q2 = encodeURIComponent("trashed = false and name contains '.jsonl'");
-  const url2 = `https://www.googleapis.com/drive/v3/files?q=${q2}&orderBy=modifiedTime%20desc&pageSize=60&fields=files(id,name,modifiedTime,size,description)`;
+  const url2 = `https://www.googleapis.com/drive/v3/files?q=${q2}&orderBy=modifiedTime%20desc&pageSize=60&fields=${fields}`;
   const r2 = await fetch(url2, { headers: { Authorization: `Bearer ${access}` } });
   if (!r2.ok) return [];
   const j2 = await r2.json();
   return (j2.files || [])
     .filter((f: any) => SESSION_NAME_RE.test(String(f.name || '')))
-    .slice(0, 30)
+    .slice(0, 60)
     .map(mapSessionFile);
 }
 
@@ -295,17 +380,23 @@ async function readTextFile(access: string, fileId: string) {
   return await r.text();
 }
 
-async function createTextFile(access: string, parentId: string, filename: string, content: string, mime = 'application/x-ndjson', description = '') {
+async function createTextFile(access: string, parentId: string, filename: string, content: string, mime = 'application/x-ndjson', description = '', appProperties: Record<string, string> = {}) {
   const boundary = 'canalqb_sess_9a4e1b';
   const metaObj: Record<string, any> = { name: filename, parents: [parentId], mimeType: mime };
   const desc = String(description || '').trim();
   if (desc) metaObj.description = desc.slice(0, 1000);
+  const props: Record<string, string> = {};
+  for (const k of Object.keys(appProperties || {})) {
+    const v = appProperties[k];
+    if (v !== undefined && v !== null) props[k] = String(v);
+  }
+  if (Object.keys(props).length) metaObj.appProperties = props;
   const meta = JSON.stringify(metaObj);
   const body =
     `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n` +
     `--${boundary}\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n${content}\r\n` +
     `--${boundary}--`;
-  const r = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,modifiedTime,description', {
+  const r = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,modifiedTime,description,appProperties', {
     method: 'POST',
     headers: { Authorization: `Bearer ${access}`, 'Content-Type': `multipart/related; boundary=${boundary}` },
     body,
@@ -337,7 +428,7 @@ async function patchJsonFile(access: string, fileId: string, content: string) {
 async function fileInFolder(access: string, fileId: string, folderId: string) {
   const fid = String(fileId || '').trim();
   if (!/^[a-zA-Z0-9_-]{10,}$/.test(fid) || /^tk_/.test(fid)) return null;
-  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${fid}?fields=id,name,parents,trashed,description`, {
+  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${fid}?fields=id,name,parents,trashed,description,appProperties`, {
     headers: { Authorization: `Bearer ${access}` },
   });
   if (!r.ok) return null;
@@ -354,7 +445,7 @@ async function sessionFileAllowed(access: string, fileId: string, sessionsFolder
   if (inFolder) return inFolder;
   const fid = String(fileId || '').trim();
   if (!/^[a-zA-Z0-9_-]{10,}$/.test(fid) || /^tk_/.test(fid)) return null;
-  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${fid}?fields=id,name,trashed,description`, {
+  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${fid}?fields=id,name,trashed,description,appProperties`, {
     headers: { Authorization: `Bearer ${access}` },
   });
   if (!r.ok) return null;
@@ -1121,20 +1212,27 @@ Deno.serve(async (req) => {
     const raw = await readTextFile(drv.access, sid);
     if (raw === null) return json({ ok: false, error: 'sessao nao encontrada no Drive' }, 404);
     let title = '';
+    let parentId = String((allowed.appProperties && allowed.appProperties.parent_id) || '');
+    let subIndex = Math.max(0, parseInt(String((allowed.appProperties && allowed.appProperties.subsession_index) || 0), 10) || 0);
+    let titleSource = String((allowed.appProperties && allowed.appProperties.title_source) || '');
     const messages: Array<{ role: string; content: string; model?: string; ts?: string }> = [];
     for (const line of raw.split(/\r?\n/)) {
       const s = line.trim();
       if (!s) continue;
       try {
         const o = JSON.parse(s);
-        if (o.type === 'meta' && o.title) title = String(o.title);
-        else if (o.role && typeof o.content === 'string') {
+        if (o.type === 'meta') {
+          if (o.title) title = String(o.title);
+          if (!parentId && o.parent_id) parentId = String(o.parent_id);
+          if (!subIndex && o.subsession_index) subIndex = Math.max(0, Number(o.subsession_index) || 0);
+          if (!titleSource && o.title_source) titleSource = String(o.title_source);
+        } else if (o.role && typeof o.content === 'string') {
           messages.push({ role: String(o.role), content: o.content, model: o.model || '', ts: o.ts || '' });
         }
       } catch (_) { /* ignora linha corrompida */ }
     }
     if (!title) title = String(allowed.description || '').trim() || titleFromFilename(allowed.name || '') || 'Sessao';
-    return json({ ok: true, session: { id: sid, title, messages } });
+    return json({ ok: true, session: { id: sid, title, messages, parent_id: parentId, subsession_index: subIndex, title_source: titleSource } });
   }
 
   if (action === 'append') {
@@ -1150,15 +1248,29 @@ Deno.serve(async (req) => {
     if (botMsg) lines.push(JSON.stringify({ role: 'assistant', content: botMsg, model, ts: now }));
 
     if (!sid) {
-      const title = makeTitle(String(body.title || userMsg));
-      const filename = `${stampNow()}__${slugifyTitle(title)}.jsonl`;
-      const metaLine = JSON.stringify({ type: 'meta', title, created_at: now, client_id: cid });
-      const created = await createTextFile(drv.access, sessFolder, filename, `${metaLine}\n${lines.join('\n')}\n`, 'application/x-ndjson', title);
+      const title = cleanSessionTitle(body.title, 60) || makeTitle(userMsg);
+      const titleSource = String(body.title_source || (body.title ? 'ai' : 'fallback')).replace(/[^a-z_]/gi, '').slice(0, 20) || 'fallback';
+      const existing = await listSessions(drv.access, sessFolder);
+      const dup = findDuplicateParent(existing, title, '');
+      const parentId = dup.parentId;
+      const subIndex = dup.subIndex;
+      const filename = sessionFilename(stampNow(), title, subIndex);
+      const metaLine = JSON.stringify({
+        type: 'meta', title, created_at: now, client_id: cid,
+        parent_id: parentId, subsession_index: subIndex, title_source: titleSource,
+      });
+      const created = await createTextFile(
+        drv.access, sessFolder, filename, `${metaLine}\n${lines.join('\n')}\n`, 'application/x-ndjson', title,
+        { parent_id: parentId, subsession_index: String(subIndex), title_source: titleSource },
+      );
       if (!created?.id) return json({ ok: false, error: 'falha ao criar sessao no Google Drive' }, 502);
       await log(deviceId, 'info', `sessao criada no Drive: ${filename}`, { client_id: cid });
       return json({
         ok: true,
-        session: { id: created.id, name: created.name, title, updated_at: created.modifiedTime || now },
+        session: {
+          id: created.id, name: created.name, title, updated_at: created.modifiedTime || now,
+          parent_id: parentId, subsession_index: subIndex, title_source: titleSource,
+        },
       });
     }
 
@@ -1166,13 +1278,23 @@ Deno.serve(async (req) => {
     if (!allowed) return json({ ok: false, error: 'sessao fora de CanalQb_AI/sessoes' }, 403);
     const prev = await readTextFile(drv.access, sid);
     let existingTitle = String(allowed.description || '').trim();
-    if (!existingTitle && prev) {
+    const ap = (allowed.appProperties || {}) as Record<string, string>;
+    let parentId = String(ap.parent_id || '');
+    let subIndex = Math.max(0, parseInt(String(ap.subsession_index || 0), 10) || 0);
+    let titleSource = String(ap.title_source || '');
+    if (prev) {
       for (const line of prev.split(/\r?\n/)) {
         const s = line.trim();
         if (!s) continue;
         try {
           const o = JSON.parse(s);
-          if (o && o.type === 'meta' && o.title) { existingTitle = String(o.title); break; }
+          if (o && o.type === 'meta') {
+            if (!existingTitle && o.title) existingTitle = String(o.title);
+            if (!parentId && o.parent_id) parentId = String(o.parent_id);
+            if (!subIndex && o.subsession_index) subIndex = Math.max(0, Number(o.subsession_index) || 0);
+            if (!titleSource && o.title_source) titleSource = String(o.title_source);
+            break;
+          }
         } catch (_) { /* ignora linha corrompida */ }
       }
     }
@@ -1186,6 +1308,9 @@ Deno.serve(async (req) => {
         name: patched.name,
         title: existingTitle || titleFromFilename(patched.name || ''),
         updated_at: patched.modifiedTime || now,
+        parent_id: parentId,
+        subsession_index: subIndex,
+        title_source: titleSource,
       },
     });
   }
@@ -1193,46 +1318,70 @@ Deno.serve(async (req) => {
   if (action === 'rename') {
     const sid = String(body.session_id || '').trim();
     if (!sid) return json({ ok: false, error: 'session_id obrigatorio' }, 400);
-    const newTitle = String(body.title || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    const newTitle = cleanSessionTitle(body.title, 80);
     if (!newTitle) return json({ ok: false, error: 'titulo obrigatorio' }, 400);
     const allowed = await sessionFileAllowed(drv.access, sid, sessFolder);
     if (!allowed) return json({ ok: false, error: 'sessao fora de CanalQb_AI/sessoes' }, 403);
     const prev = await readTextFile(drv.access, sid);
     if (prev === null) return json({ ok: false, error: 'sessao nao encontrada no Drive' }, 404);
     const now = new Date().toISOString();
+    const ap = (allowed.appProperties || {}) as Record<string, string>;
+    let oldTitle = String(allowed.description || '').trim();
+    let curParent = String(ap.parent_id || '');
+    let curSub = Math.max(0, parseInt(String(ap.subsession_index || 0), 10) || 0);
+    let curSource = String(ap.title_source || '');
+    let origMeta: any = null;
     const outLines: string[] = [];
-    let metaUpdated = false;
     for (const line of prev.split(/\r?\n/)) {
       if (!line.trim()) continue;
       let parsed: any = null;
       try { parsed = JSON.parse(line); } catch (_) { outLines.push(line); continue; }
       if (parsed && parsed.type === 'meta') {
-        if (!metaUpdated) {
-          parsed.title = newTitle;
-          parsed.updated_at = now;
-          outLines.push(JSON.stringify(parsed));
-          metaUpdated = true;
-        }
+        if (!origMeta) origMeta = parsed;
+        if (!oldTitle && parsed.title) oldTitle = String(parsed.title);
+        if (!curParent && parsed.parent_id) curParent = String(parsed.parent_id);
+        if (!curSub && parsed.subsession_index) curSub = Math.max(0, Number(parsed.subsession_index) || 0);
+        if (!curSource && parsed.title_source) curSource = String(parsed.title_source);
         continue;
       }
       outLines.push(line);
     }
-    if (!metaUpdated) {
-      outLines.unshift(JSON.stringify({ type: 'meta', title: newTitle, created_at: now, updated_at: now, client_id: cid }));
+    const titleSource = String(body.title_source || curSource || 'manual').replace(/[^a-z_]/gi, '').slice(0, 20) || 'manual';
+    let parentId = curParent;
+    let subIndex = curSub;
+    if (normSessionTitle(newTitle) !== normSessionTitle(oldTitle)) {
+      const sessions = await listSessions(drv.access, sessFolder);
+      const dup = findDuplicateParent(sessions, newTitle, sid);
+      parentId = dup.parentId;
+      subIndex = dup.subIndex;
     }
+    const metaObj: any = Object.assign({ type: 'meta', created_at: now, client_id: cid }, origMeta || {}, {
+      title: newTitle, updated_at: now,
+      parent_id: parentId, subsession_index: subIndex, title_source: titleSource,
+    });
+    outLines.unshift(JSON.stringify(metaObj));
     const patched = await patchTextFile(drv.access, sid, `${outLines.join('\n')}\n`);
     if (!patched?.id) return json({ ok: false, error: 'falha ao atualizar sessao no Google Drive' }, 502);
     const oldName = String(patched.name || allowed.name || '');
     const prefixMatch = oldName.match(/^(\d{4}-\d{2}-\d{2}_\d{4})__/);
     const prefix = prefixMatch ? prefixMatch[1] : stampNow();
-    const newName = `${prefix}__${slugifyTitle(newTitle)}.jsonl`;
+    const newName = sessionFilename(prefix, newTitle, subIndex);
     let finalName = oldName || newName;
     let updatedAt = patched.modifiedTime || now;
-    if (oldName !== newName || String(allowed.description || '') !== newTitle) {
-      const metaRes = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(sid)}?fields=id,name,modifiedTime,description`, {
+    const needMeta = oldName !== newName
+      || String(allowed.description || '') !== newTitle
+      || String(ap.parent_id || '') !== parentId
+      || String(ap.subsession_index || '0') !== String(subIndex)
+      || String(ap.title_source || '') !== titleSource;
+    if (needMeta) {
+      const metaRes = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(sid)}?fields=id,name,modifiedTime,description,appProperties`, {
         method: 'PATCH',
         headers: { Authorization: `Bearer ${drv.access}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: newName, description: newTitle }),
+        body: JSON.stringify({
+          name: newName,
+          description: newTitle,
+          appProperties: { parent_id: parentId, subsession_index: String(subIndex), title_source: titleSource },
+        }),
       });
       if (!metaRes.ok) return json({ ok: false, error: 'falha ao renomear sessao no Google Drive' }, 502);
       const renamed = await metaRes.json().catch(() => ({}));
@@ -1242,7 +1391,10 @@ Deno.serve(async (req) => {
     await log(deviceId, 'info', `sessao renomeada no Drive: ${finalName}`, { client_id: cid });
     return json({
       ok: true,
-      session: { id: sid, name: finalName, title: newTitle, updated_at: updatedAt },
+      session: {
+        id: sid, name: finalName, title: newTitle, updated_at: updatedAt,
+        parent_id: parentId, subsession_index: subIndex, title_source: titleSource,
+      },
     });
   }
 

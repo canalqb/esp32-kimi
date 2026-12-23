@@ -53,6 +53,10 @@ nav{display:flex;flex-direction:column;gap:2px;overflow-y:auto;flex:1;min-height
 .sit .sedit{border:0;background:none;color:#93c5fd;font-size:13px;cursor:pointer;padding:0 3px;line-height:1;opacity:.65}
 .sit:hover .sedit{opacity:1}
 .sit .sedit:hover{color:#fff}
+.sit.sub{padding-left:22px;font-size:11.5px;color:#9fb3d4;height:30px}
+.sit .sbadge{flex:0 0 auto;font-size:9.5px;padding:1px 5px;border-radius:5px;background:#2b4068;color:#bfdbfe;letter-spacing:.2px}
+.sit.sub .sbadge{background:#233a5e;color:#a9c8f5}
+.sit .sic{flex:0 0 auto;opacity:.65;font-size:10px}
 .sadd{display:flex;align-items:center;gap:6px;height:28px;padding:0 8px;border-radius:7px;font-size:11.5px;color:#93c5fd;cursor:pointer;border:0;background:none;text-align:left;width:100%;font-family:inherit}
 .sadd:hover{background:var(--side2);color:#fff}
 .sfoot{padding:8px 2px 0;border-top:1px solid #22314f;display:flex;flex-direction:column;gap:6px;flex:0 0 auto}
@@ -1370,7 +1374,7 @@ function getCid(){
   }catch(e){return ckGet('qb_cid')||'pc-anon'}
 }
 const CID=getCid();
-let st={},drv={},prefs={},toks=[],provs=[],portals=[],portalEditId='',portalsMeta={ok:false,error:'',has_key:true},sessions=[],projects=[],sharedProjects=[],netData={consent:false,devices:[],client_devices:[],client_network:null,client_last_scan_at:'',client_scan_count:0,client_last_scan_new:0,bluetooth:{pin:'1234',devices:[]}},netScanning=false,curSessId=null,curSessTitle='',curProjId=null,curProjName='',curSharedProjId=null,curSharedLastId=0,sharedPollTimer=null,busy=false,modelDirty=false,gateOpen=false,oauthWin=null,oauthWatch=null,tickets=[],curTicketId=null;
+let st={},drv={},prefs={},toks=[],provs=[],portals=[],portalEditId='',portalsMeta={ok:false,error:'',has_key:true},sessions=[],projects=[],sharedProjects=[],netData={consent:false,devices:[],client_devices:[],client_network:null,client_last_scan_at:'',client_scan_count:0,client_last_scan_new:0,bluetooth:{pin:'1234',devices:[]}},netScanning=false,curSessId=null,curSessTitle='',curSessParent='',curSessSubIndex=0,curSessTitleManual=false,curProjId=null,curProjName='',curSharedProjId=null,curSharedLastId=0,sharedPollTimer=null,busy=false,modelDirty=false,gateOpen=false,oauthWin=null,oauthWatch=null,tickets=[],curTicketId=null;
 let apiQueue=Promise.resolve();
 let projEditTarget=null,projEditShared=false,projEditMembers=[];
 const TICKET_TEMPLATE=[
@@ -1436,7 +1440,7 @@ let ticketsLastSync={ok:false,at:0,error:''};
 let ticketFeedReSrc='';
 const TECHUB_PROMPT='Refer\u00eancias Techub (informar sempre que o usu\u00e1rio solicitar): Link de acesso ao e-mail da Techub: https://webmail.claramail.com.br/; Sistema de ponto da Techub: https://tecnosetinformatica144050.rm.cloudtotvs.com.br/FrameHTML/web/app/RH/PortalMeuRH/#/login; Portal para abrir chamado: https://portal.techub.com.br/#/user/login (chamados referentes a impressoras Lexmark, Xerox e Zebra). Sempre informe: para Lexmark e Xerox escolher TECNOSET; para impressoras Zebra do cliente escolher TRSERVICE. Link para solicitar reembolso da Techub: https://beta-portal.techub.com.br/select-company. C\u00f3digos de unidades do Mercado Livre: BRXSP18 \u00e9 unidade log\u00edstica Cross Docking (XD) em Santo Andr\u00e9 (SP), voltada a acelerar entregas na Grande S\u00e3o Paulo (incluindo Same Day e Next Day); endere\u00e7o: Av. Ant\u00f4nio Cardoso, 319, Bang\u00fa, Santo Andr\u00e9 - SP, CEP 09280-570. BRSP33, BRSP31 e BRSP38 s\u00e3o siglas operacionais de Centro de Distribui\u00e7\u00e3o (CD) do Mercado Livre em S\u00e3o Bernardo do Campo (SP). Endere\u00e7os: BRSP38: R. Maria Loprete, 20 - Batistini, S\u00e3o Bernardo do Campo - SP, CEP 09850-550; BRSP33/BRSP31: Rua Capivari, 200 - Bairro Batistini, S\u00e3o Bernardo do Campo - SP, CEP 09843-200.';
 const DOC_FORMAT_URL_DEFAULT='https://docs.google.com/document/u/0/d/1DpfNGU-aw27fQywc-fF_u5Y3H6_zERLaw_kD8LWie2s/mobilebasic';
-const DOC_FORMAT_RULES_DEFAULT='FORMATO DE CRIACAO OBRIGATORIO (Prompt Mestre Master Rules 9.6; link configuravel em Configuracoes): todo documento criado (HTML, DOCX, MD, TXT, JSON, CSV etc.) segue este padrao. Variaveis: NOME_CANAL=@CanalQb; dominio https://canalqb.com.br (nunca canalqb.blogspot.com); URL_BUSCA_INTERNA=https://www.canalqb.com.br/search?q=; CSS_PREFIXO=post_cqb_; CSS_WIDGET_PREFIXO=widg_cqb_; CSS_SIGNATURE=/* @CanalQb - Exclusive Design License 2026 */; ASSINATURA=Feito com Master Rules Claude v9.6; cores #28a745/#d32f2f/#ffc107/#2196f3; MINIMO_PALAVRAS=3000. Post completo = 3 arquivos com mesmo slug: post-{slug}.html (blocos 1-15 na ordem: cabecalho 12.1 com Font Awesome e banner; <style> com CSS_PREFIXO e assinatura; H1 30-60 chars; badge de leitura; TL;DR 3 bullets; video; disclaimer; introducao Pattern Interrupt; Solucoes Rapidas; corpo tecnico com H2 em pergunta, resposta 40-60 palavras e <ol class=\"post_steps\"> com CSS counter; FAQ 5+ perguntas 60+ palavras + JSON-LD FAQPage; Erros e Solucoes 5+ cards; rodape/CTA; Fontes e Referencias por ultimo; JSON-LD BlogPosting), post-{slug}-metadados.md (ordem fixa: Bloco 0 Compartilhado com tags/hashtags/links/roteiro 3+ min; Blogger com exatamente 3 marcadores e descricao de pesquisa <=150 chars; YouTube; Instagram; Twitter/X; Facebook; Reddit; Outras redes; relatorio de qualidade no fim; sem contagens de palavras) e post-{slug}-thumbnails.json (6 formatos 16:9 1920x1080, 9:16 1080x1920, 1:1 1080x1080, 4:5 1080x1350, 1.91:1 1200x628, 2:3 1000x1500 com modelo/aspectRatio/resolucao/uso/prompt/negativePrompt de seguranca). Se nao couber numa resposta, entregar Arquivo 1 de 3, 2 de 3, 3 de 3 sem truncar. HTML: sem emoji/Unicode decorativo (usar <i class=\"fas fa-...\">), links externos target=\"_blank\" rel=\"noopener noreferrer\", HTTPS, imagens com alt/width/height. Nao inventar dados/versoes/URLs; 1a pessoa so com evidencia. DOCX/MD/TXT/JSON/CSV mantem titulo, resumo, secoes, fontes, metadados e checklist no mesmo padrao.';
+const DOC_FORMAT_RULES_DEFAULT='FORMATO DE CRIACAO OBRIGATORIO (Prompt Mestre Master Rules 9.6; link configuravel em Configuracoes): todo documento criado (HTML, DOCX, MD, TXT, JSON, CSV etc.) segue este padrao. Variaveis: NOME_CANAL=@CanalQb; dominio https://canalqb.com.br (nunca canalqb.blogspot.com); URL_BUSCA_INTERNA=https://www.canalqb.com.br/search?q=; CSS_PREFIXO=post_cqb_; CSS_WIDGET_PREFIXO=widg_cqb_; CSS_SIGNATURE=/* @CanalQb - Exclusive Design License 2026 */; ASSINATURA=Feito com Master Rules Claude v9.6; cores #28a745/#d32f2f/#ffc107/#2196f3; MINIMO_PALAVRAS=3000. Post completo = 3 arquivos com mesmo slug: post-{slug}.html (blocos 1-15 na ordem: cabecalho 12.1 com Font Awesome e banner; <style> com CSS_PREFIXO e assinatura; H1 30-60 chars (titulo com 30-60 caracteres, keyword nas 4 primeiras palavras, comeca com Promessa/Solucao forte nunca artigo, verbo de acao/numero/pergunta direta, sem clickbait, vetados Tutorial/Guia/Dicas/Como Fazer/Completo/Iniciante/Blog/Post; slug minusculas sem acento com hifen); badge de leitura; TL;DR 3 bullets; video; disclaimer; introducao Pattern Interrupt; Solucoes Rapidas; corpo tecnico com H2 em pergunta, resposta 40-60 palavras e <ol class=\"post_steps\"> com CSS counter; FAQ 5+ perguntas 60+ palavras + JSON-LD FAQPage; Erros e Solucoes 5+ cards; rodape/CTA; Fontes e Referencias por ultimo; JSON-LD BlogPosting), post-{slug}-metadados.md (ordem fixa: Bloco 0 Compartilhado com tags/hashtags/links/roteiro 3+ min; Blogger com exatamente 3 marcadores e descricao de pesquisa <=150 chars; YouTube; Instagram; Twitter/X; Facebook; Reddit; Outras redes; relatorio de qualidade no fim; sem contagens de palavras) e post-{slug}-thumbnails.json (6 formatos 16:9 1920x1080, 9:16 1080x1920, 1:1 1080x1080, 4:5 1080x1350, 1.91:1 1200x628, 2:3 1000x1500 com modelo/aspectRatio/resolucao/uso/prompt/negativePrompt de seguranca). Se nao couber numa resposta, entregar Arquivo 1 de 3, 2 de 3, 3 de 3 sem truncar. HTML: sem emoji/Unicode decorativo (usar <i class=\"fas fa-...\">), links externos target=\"_blank\" rel=\"noopener noreferrer\", HTTPS, imagens com alt/width/height. Nao inventar dados/versoes/URLs; 1a pessoa so com evidencia. DOCX/MD/TXT/JSON/CSV mantem titulo, resumo, secoes, fontes, metadados e checklist no mesmo padrao.';
 let docFormatFetching=false;
 function docFormatDocId(url){
   const s=String(url||'').trim();
@@ -1487,7 +1491,15 @@ function docFormatDigestFromText(text){
     if(out.join(' | ').length>1900)break;
   }
   let digest='Master Rules v'+ver+' (extraido do link configurado): '+out.join(' | ');
-  if(digest.length>2300)digest=digest.slice(0,2297)+'...';
+  const titleKeys=[/30\s*a\s*60/i,/checklist de t[i\u00ed]tulo/i,/vetad/i,/clickbait/i,/keyword nas 4/i,/promessa ou solu/i];
+  for(const l of lines){
+    if(l.length<12||l.length>300)continue;
+    if(!titleKeys.some(r=>r.test(l)))continue;
+    if(digest.indexOf(l.slice(0,36))>=0)continue;
+    if(digest.length+l.length+3>2900)break;
+    digest+=' | '+l;
+  }
+  if(digest.length>2900)digest=digest.slice(0,2897)+'...';
   return out.length>=4?digest:'';
 }
 function updateDocFormatStatus(){
@@ -1553,11 +1565,115 @@ function docFormatRulesForPrompt(){
   if(cache&&cache.url===url&&cache.digest&&String(cache.digest).length>=300)rules=cache.digest;
   else if(prefs.doc_format_rules&&prefs.doc_format_rules_url===url&&String(prefs.doc_format_rules).length>=300)rules=prefs.doc_format_rules;
   if(!rules)rules=DOC_FORMAT_RULES_DEFAULT;
-  if(rules.length>2300)rules=rules.slice(0,2297)+'...';
+  if(rules.length>2900)rules=rules.slice(0,2897)+'...';
   return rules+' Link do prompt de formato: '+url+'.';
 }
 function docFormatPromptBlock(){
   return ' '+docFormatRulesForPrompt()+' Aplique este formato a TODO documento criado nesta conversa (HTML, DOCX, MD, TXT, JSON, CSV, SVG etc.), mantendo estrutura, metadados, fontes e checklist; se o pedido for apenas conversa, responda normalmente.';
+}
+const SESSION_TITLE_MAX=60;
+const SESSION_TITLE_LINE_RE=/^\s*(?:[-*_]{3,}\s*)?(?:\*\*|__)?\s*Sess(?:\u00e3o|ao)(?:\s+(?:atual|sugerida|do\s+chat))?\s*(?:\*\*|__)?\s*:\s*(?:\*\*|__)?\s*(.+?)\s*$/i;
+const SESSION_TITLE_RULES_DEFAULT='titulo/H1 com 30 a 60 caracteres; keyword principal nas 4 primeiras palavras; comeca com Promessa ou Solucao forte (nunca artigo); verbo de acao, numero ou pergunta direta; sem clickbait, sem promessa de ganho, sem keyword stuffing; vetados Tutorial, Passo a Passo, Guia, Como Fazer, Dicas, Novidades, Completo, Iniciante, Blog, Post; slug em minusculas sem acento separado por hifen.';
+function cleanSessionTitle(v,max){
+  const lim=Number(max)||SESSION_TITLE_MAX;
+  let s=String(v==null?'':v).replace(/[\r\n\t]+/g,' ').replace(/\s+/g,' ').trim();
+  s=s.replace(/^[\s"'`*_#>-]+/,'').replace(/[\s"'`*_]+$/,'').trim();
+  if(!s)return '';
+  if(s.length>lim)s=s.slice(0,lim-3).trimEnd()+'...';
+  return s;
+}
+function normSessionTitle(v){
+  return String(v==null?'':v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[-_]+/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+}
+function sessionStampKey(s){
+  const m=String((s&&s.name)||'').match(/^(\d{4}-\d{2}-\d{2})_(\d{4})__/);
+  return m?(m[1]+'_'+m[2]):String((s&&s.updated_at)||'');
+}
+function splitSessionTitle(reply){
+  const raw=String(reply==null?'':reply).replace(/\r\n?/g,'\n');
+  const lines=raw.split('\n');
+  let idx=-1,title='',seen=0;
+  for(let i=lines.length-1;i>=0;i--){
+    if(!lines[i].trim())continue;
+    seen++;
+    if(seen>4)break;
+    const m=lines[i].match(SESSION_TITLE_LINE_RE);
+    if(m&&cleanSessionTitle(m[1])){idx=i;title=cleanSessionTitle(m[1]);break;}
+  }
+  if(idx<0)return {title:'',body:raw.trim()};
+  lines.splice(idx,1);
+  while(lines.length&&!lines[lines.length-1].trim())lines.pop();
+  if(lines.length&&/^\s*[-*_]{3,}\s*$/.test(lines[lines.length-1]))lines.pop();
+  while(lines.length&&!lines[lines.length-1].trim())lines.pop();
+  return {title:title,body:lines.join('\n').trim()};
+}
+function withSessionTitleAtEnd(body,title){
+  const t=cleanSessionTitle(title);
+  const b=String(body==null?'':body).replace(/\s+$/,'');
+  if(!t)return b;
+  return (b?b+'\n\n---\n':'')+'**Sess\u00e3o:** '+t;
+}
+function extractSessionTitleFromReply(reply){
+  return splitSessionTitle(reply).title;
+}
+function fallbackSessionTitle(userMsg,botMsg){
+  const clean=v=>String(v||'').replace(/```[\s\S]*?```/g,' ').replace(/https?:\/\/\S+/g,' ').replace(/[#*_>`\[\]()|]/g,' ').replace(/\s+/g,' ').trim();
+  let t=clean(userMsg);
+  if(!t){
+    const first=String(botMsg||'').split(/\r?\n/).map(x=>x.trim()).find(Boolean)||'';
+    t=clean(first);
+  }
+  if(!t)return 'Nova conversa';
+  t=t.split(/\s+/).slice(0,9).join(' ');
+  return cleanSessionTitle(t,SESSION_TITLE_MAX)||'Nova conversa';
+}
+function sessionTitleRulesFromPrompt(){
+  let src='';
+  try{
+    const url=docFormatNormalizeUrl(prefs.doc_format_url||DOC_FORMAT_URL_DEFAULT)||DOC_FORMAT_URL_DEFAULT;
+    const cache=docFormatReadCache();
+    if(cache&&cache.url===url&&cache.digest)src=cache.digest;
+    else if(prefs.doc_format_rules&&prefs.doc_format_rules_url===url)src=prefs.doc_format_rules;
+  }catch(e){}
+  if(!src)return SESSION_TITLE_RULES_DEFAULT;
+  const parts=String(src).replace(/Link do prompt de formato:\s*\S+/i,'').split(/\s*\|\s*|\n+/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean);
+  const keys=[/30\s*(?:a|-|\u2013)\s*60/i,/checklist de t[i\u00ed]tulo/i,/vetad/i,/keyword nas 4/i,/promessa ou solu/i,/verbo de a/i,/t[i\u00ed]tulo[^|]{0,60}clickbait/i];
+  const picked=[];
+  for(let p of parts){
+    if(p.length<12||p.length>420)continue;
+    if(!keys.some(r=>r.test(p)))continue;
+    p=p.replace(/\s*Exce(?:c|\u00e7)(?:a|\u00e3)o:.*$/i,'').trim();
+    if(p.length<12)continue;
+    const k=p.toLowerCase();
+    if(picked.some(x=>x.toLowerCase()===k))continue;
+    picked.push(p);
+    if(picked.join(' | ').length>650)break;
+  }
+  return picked.length?picked.join(' | '):SESSION_TITLE_RULES_DEFAULT;
+}
+function sessionNamingPromptBlock(){
+  let rules='';
+  try{rules=sessionTitleRulesFromPrompt();}catch(e){}
+  if(!rules)rules=SESSION_TITLE_RULES_DEFAULT;
+  const cur=cleanSessionTitle(curSessTitle,SESSION_TITLE_MAX);
+  let s=' NOME DA SESSAO (obrigatorio): no FINAL de TODA resposta, em uma linha separada, escreva exatamente **Sess\u00e3o:** seguido do nome curto da sessao (30 a 60 caracteres, em pt-BR, sem emoji, sem aspas e sem ponto final), usando os dados do Prompt Mestre (Master Rules 9.6): '+rules+' O nome deve resumir o assunto real desta conversa. ';
+  if(cur)s+='A sessao atual ja se chama "'+cur+'": reutilize exatamente esse nome se o assunto continuar o mesmo; so proponha outro nome se o foco mudar. ';
+  else s+='Esta e uma conversa nova: crie o nome adequado ao assunto da primeira mensagem. ';
+  s+='Nunca omita essa linha final nem a coloque no meio do texto.';
+  return s;
+}
+function fitSystemPromptForPayload(sys,message,maxBytes){
+  const base=String(sys||'');
+  const lim=Number(maxBytes)||19800;
+  const msgLen=JSON.stringify(String(message||'')).length;
+  const budget=lim-msgLen-400;
+  if(base.length<=budget)return base;
+  const nb=' '+sessionNamingPromptBlock();
+  if(budget>nb.length+600&&base.endsWith(nb)){
+    const head=base.slice(0,budget-nb.length).replace(/\s+\S*$/,'');
+    return head+nb;
+  }
+  return base.slice(0,Math.max(0,budget));
 }
 function qFetch(url,opt){
   const run=()=>fetch(url,opt);
@@ -2444,6 +2560,7 @@ function buildClientPrompt(){
   try{const tc=(typeof getUserTimeContext==='function')?getUserTimeContext():'';if(tc)s+=' '+tc;}catch(e){}
   try{s+=docFormatPromptBlock();}catch(e){}
   s+=' Voc\u00ea pode responder com Markdown rico (t\u00edtulos, listas, tabelas, imagens ![alt](url)), blocos de c\u00f3digo com nome de arquivo (ex.: ```python:script.py), previews visuais interativos (```html ou ```svg) e gr\u00e1ficos (```chart com JSON {"type":"bar|line|pie","title":"...","labels":[...],"values":[...]}).';
+  try{s+=sessionNamingPromptBlock();}catch(e){}
   return s;
 }
 async function savePrefs(silent){
@@ -3435,21 +3552,96 @@ function sbranchList(box,longList){
   box.appendChild(list);
   return list;
 }
+function sessionTreeData(){
+  const list=(sessions||[]).filter(s=>s&&s.id);
+  const byId=new Map();
+  list.forEach(s=>byId.set(String(s.id),s));
+  const childrenOf=new Map();
+  const pushChild=(pid,item)=>{if(!childrenOf.has(pid))childrenOf.set(pid,[]);childrenOf.get(pid).push(item);};
+  const explicit=new Set();
+  list.forEach(s=>{
+    const id=String(s.id),pid=String(s.parent_id||'');
+    if(pid&&pid!==id&&byId.has(pid)){explicit.add(id);pushChild(pid,{session:s,depth:1,subIndex:Number(s.subsession_index||0)||0});}
+  });
+  const legacyGroups=new Map();
+  list.forEach(s=>{
+    const id=String(s.id);
+    if(explicit.has(id)||String(s.parent_id||''))return;
+    const key=normSessionTitle(s.title);
+    if(!key)return;
+    if(!legacyGroups.has(key))legacyGroups.set(key,[]);
+    legacyGroups.get(key).push(s);
+  });
+  const legacyChild=new Set();
+  legacyGroups.forEach(arr=>{
+    if(arr.length<2)return;
+    const sorted=arr.slice().sort((a,b)=>sessionStampKey(a).localeCompare(sessionStampKey(b))||String(a.id).localeCompare(String(b.id)));
+    const main=sorted[0],mainId=String(main.id);
+    let maxIdx=0;
+    (childrenOf.get(mainId)||[]).forEach(c=>{const n=Number(c.subIndex||0);if(n>maxIdx)maxIdx=n;});
+    sorted.slice(1).forEach((s,i)=>{
+      legacyChild.add(String(s.id));
+      pushChild(mainId,{session:s,depth:1,subIndex:maxIdx+i+1,virtual:true});
+    });
+  });
+  const roots=[];
+  list.forEach(s=>{
+    const id=String(s.id);
+    if(explicit.has(id)||legacyChild.has(id))return;
+    roots.push({session:s,depth:0,subIndex:0});
+  });
+  const sortKids=pid=>{
+    const arr=childrenOf.get(pid)||[];
+    arr.sort((a,b)=>{
+      const ia=Number(a.subIndex||0),ib=Number(b.subIndex||0);
+      if(ia&&ib&&ia!==ib)return ia-ib;
+      return sessionStampKey(a.session).localeCompare(sessionStampKey(b.session))||String(a.session.id).localeCompare(String(b.session.id));
+    });
+    arr.forEach(c=>sortKids(String(c.session.id)));
+    return arr;
+  };
+  roots.forEach(r=>sortKids(String(r.session.id)));
+  return {roots,childrenOf};
+}
+function sessionTreeRows(){
+  const {roots,childrenOf}=sessionTreeData();
+  const out=[],seen=new Set();
+  const walk=(node,depth,parentTitle)=>{
+    const s=node.session,id=String(s.id);
+    if(!s||seen.has(id))return;
+    seen.add(id);
+    const sub=depth>0?(Number(node.subIndex||s.subsession_index||0)||1):0;
+    out.push({session:s,depth:depth,subIndex:sub,parentTitle:parentTitle||'',virtual:!!node.virtual});
+    const title=cleanSessionTitle(s.title,80)||String(s.name||'');
+    (childrenOf.get(id)||[]).forEach(k=>walk(k,depth+1,title));
+  };
+  roots.forEach(r=>walk(r,0,''));
+  return out;
+}
 function renderSessions(){
   const box=$('branchSess'),cnt=$('cntSess'),list=$('sesList');
   if(cnt)cnt.textContent=String(sessions.length);
+  const rows=sessionTreeRows();
   if(box){
     const blist=sbranchList(box,true);
-    if(!sessions.length){
+    if(!rows.length){
       blist.innerHTML='<div class="smeta" style="padding:6px 8px">Nenhuma sess\u00e3o salva</div>';
     }else{
-      sessions.forEach(s=>{
+      rows.forEach(it=>{
+        const s=it.session;
         const row=document.createElement('div');
-        row.className='sit'+(s.id===curSessId?' on':'');
-        row.title=s.title||s.name||'';
+        row.className='sit'+(it.depth>0?' sub':'')+(s.id===curSessId?' on':'');
+        const title=cleanSessionTitle(s.title,80)||s.name||'Sess\u00e3o';
+        row.title=(it.depth>0?('Subsess\u00e3o '+it.subIndex+' de '+(it.parentTitle||'sess\u00e3o principal')+' \u2014 '):'')+title;
+        if(it.depth>0)row.style.paddingLeft=(8+Math.min(it.depth,4)*14)+'px';
+        if(it.depth>0){
+          const ic=document.createElement('span');ic.className='sic';ic.textContent='\u21b3';row.appendChild(ic);
+          const bd=document.createElement('span');bd.className='sbadge';bd.textContent='Sub '+it.subIndex;row.appendChild(bd);
+        }
         const sp=document.createElement('span');
-        sp.textContent=s.title||s.name||'Sess\u00e3o';
+        sp.textContent=title;
         sp.onclick=()=>openSession(s.id);
+        row.onclick=()=>openSession(s.id);
         const ed=document.createElement('button');
         ed.className='sedit';ed.type='button';ed.title='Renomear sess\u00e3o';ed.innerHTML='&#9998;';
         ed.onclick=(ev)=>{ev.stopPropagation();renameSession(s.id)};
@@ -3462,14 +3654,18 @@ function renderSessions(){
     }
   }
   if(list){
-    if(!sessions.length){
+    if(!rows.length){
       list.innerHTML='<p class="hint">Nenhuma sess\u00e3o encontrada em <code>CanalQb_AI/sessoes/</code>. Inicie uma conversa que ela ser\u00e1 salva automaticamente aqui.</p>';
     }else{
       list.innerHTML='';
-      sessions.forEach(s=>{
+      rows.forEach(it=>{
+        const s=it.session;
         const d=document.createElement('div');d.className='frow';
+        if(it.depth>0)d.style.marginLeft=(Math.min(it.depth,4)*18)+'px';
         const dt=s.updated_at?new Date(s.updated_at).toLocaleString('pt-BR'):'';
-        d.innerHTML='<div class="fl"><b>'+esc(s.title||s.name)+'</b><span>'+esc(dt)+'</span></div>'
+        const title=cleanSessionTitle(s.title,80)||s.name||'Sess\u00e3o';
+        const prefix=it.depth>0?('<span class="sbadge" style="margin-right:6px">Sub '+it.subIndex+'</span>'):'';
+        d.innerHTML='<div class="fl"><b>'+prefix+esc(title)+'</b><span>'+esc(dt)+'</span></div>'
           +'<div class="fc"><button class="act" style="padding:6px 10px;font-size:11.5px" onclick="openSession(\''+esc(s.id)+'\')">Abrir</button>'
           +'<button class="act ghost" style="padding:6px 9px;font-size:11.5px" onclick="renameSession(\''+esc(s.id)+'\')" data-tip="Renomear">&#9998;</button>'
           +'<button class="act ghost danger" style="padding:6px 9px;font-size:11.5px" onclick="deleteSession(\''+esc(s.id)+'\')" data-tip="Excluir">&#128465;</button></div>';
@@ -3686,7 +3882,7 @@ async function openSharedProject(p){
   stopSharedPoll();
   curSharedProjId=p.id;curSharedLastId=0;
   curProjId=p.drive_folder_id||p.id;curProjName=p.name||'Projeto';
-  curSessId=null;curSessTitle='';
+  curSessId=null;curSessTitle='';curSessParent='';curSessSubIndex=0;curSessTitleManual=false;
   _arts.length=0;_curArt=null;closeCanvas();syncToolbar();
   const bar=$('sharedProjBar'),info=$('sharedProjInfo');
   const memTxt=(p.members||[]).map(m=>m.email).join(', ');
@@ -4587,7 +4783,7 @@ async function removeNetDevice(ip){
 }
 async function startAuditSession(){
   try{await qFetch('/api/clear',{method:'POST'})}catch(e){}
-  curSessId=null;curSessTitle='';
+  curSessId=null;curSessTitle='';curSessParent='';curSessSubIndex=0;curSessTitleManual=false;
   _arts.length=0;_curArt=null;closeCanvas();syncToolbar();
   $('msgs').innerHTML='';
   renderSessions();
@@ -4661,7 +4857,7 @@ async function inspectDevice(ip){
       message:auditPrompt,
       model:prefs.selected_model||st.selected_model||'',
       client_id:CID,
-      system_prompt:buildClientPrompt()
+      system_prompt:fitSystemPromptForPayload(buildClientPrompt(),auditPrompt)
     });
     let cr=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:payload});
     if(cr.status===502||cr.status===504){
@@ -4670,14 +4866,19 @@ async function inspectDevice(ip){
     }
     const cj=await safeJson(cr);t.remove();
     if(cj.ok){
-      lastBotReply=cj.reply||'';
-      if(!/```chart\b/i.test(lastBotReply))lastBotReply+=buildNetAuditCharts(merged,info);
+      const split=splitSessionTitle(cj.reply||'');
+      let body=split.body||cj.reply||'';
+      if(!/```chart\b/i.test(body))body+=buildNetAuditCharts(merged,info);
+      const sessTitle=split.title||('Auditoria @'+netSlug(merged)+' ('+ip+')');
+      lastBotReply=withSessionTitleAtEnd(body,sessTitle);
       add('bot',lastBotReply);
       saveTurnToSession('Auditoria @'+netSlug(merged)+' ('+ip+')',lastBotReply,cj.model||'');
     }else{
       const localMd='### Auditoria local de '+esc(merged.hostname)+' ('+ip+')'+buildNetAuditCharts(merged,info)+'\n```json:'+netSlug(merged)+'_audit.json\n'+JSON.stringify(info,null,2)+'\n```';
-      add('bot',localMd);
-      saveTurnToSession('Auditoria @'+netSlug(merged)+' ('+ip+')',localMd,'local');
+      const sessTitle='Auditoria @'+netSlug(merged)+' ('+ip+')';
+      const finalMd=withSessionTitleAtEnd(localMd,sessTitle);
+      add('bot',finalMd);
+      saveTurnToSession('Auditoria @'+netSlug(merged)+' ('+ip+')',finalMd,'local');
     }
   }catch(e){t.remove();add('err','Falha na auditoria de '+ip+': '+e)}
   busy=false;$('btn').disabled=false;loadStatus();
@@ -4989,12 +5190,14 @@ async function analyzeWifiWithAI(){
   const t=add('bot typing','Analisando os '+resumo.length+' SSIDs, canais e tecnologias de cada rede...');
   busy=true;$('btn').disabled=true;
   try{
-    const payload=JSON.stringify({message:prompt,model:prefs.selected_model||st.selected_model||'',client_id:CID,system_prompt:buildClientPrompt()});
+    const payload=JSON.stringify({message:prompt,model:prefs.selected_model||st.selected_model||'',client_id:CID,system_prompt:fitSystemPromptForPayload(buildClientPrompt(),prompt)});
     let r=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:payload});
     if(r.status===502||r.status===504){await new Promise(res=>setTimeout(res,1200));r=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:payload});}
     const j=await safeJson(r);t.remove();
     if(j.ok){
-      lastBotReply=j.reply||'';
+      const split=splitSessionTitle(j.reply||'');
+      const sessTitle=split.title||title;
+      lastBotReply=withSessionTitleAtEnd(split.body||j.reply||'',sessTitle);
       add('bot',lastBotReply);
       saveTurnToSession(title,lastBotReply,j.model||'');
     }else add('err','Erro: '+(j.error||'falha ao consultar IA'));
@@ -5008,6 +5211,7 @@ function buildWifiAuditSystemPrompt(){
   s+=' Depois das tabelas: an\u00e1lise de congestionamento/sobreposi\u00e7\u00e3o em 2,4/5/6 GHz, canais recomendados, riscos por SSID (aberta, WEP, WPA legado, WPS, PMF desligado, oculta, MAC aleat\u00f3rio) e recomenda\u00e7\u00f5es defensivas para o roteador do usu\u00e1rio (WPA2/WPA3 misto, PMF, desativar WPS, 20 MHz em 2,4 GHz, 80 MHz em 5 GHz, rede de visitantes isolada, firmware atualizado, DNS seguro). Sem qualquer instru\u00e7\u00e3o ofensiva.';
   s+=' Se a varredura falhou ou n\u00e3o h\u00e1 redes, seja honesto e oriente a ativar Localiza\u00e7\u00e3o do Windows e executar o agente local.';
   try{s+=' '+docFormatPromptBlock().slice(0,1200);}catch(e){}
+  try{s+=sessionNamingPromptBlock();}catch(e){}
   return s;
 }
 function buildWifiAuditPrompt(j){
@@ -5207,8 +5411,11 @@ async function runWifiAuditAI(){
     });
     if(progTimer){clearInterval(progTimer);progTimer=null;}
     if(jr.ok){
-      let reply=jr.reply||'';
-      if(!/\|\s*:?-{3,}/.test(reply))reply+='\n\n---\n\n'+buildWifiAuditFallbackTable(j);
+      const split=splitSessionTitle(jr.reply||'');
+      let body=split.body||jr.reply||'';
+      if(!/\|\s*:?-{3,}/.test(body))body+='\n\n---\n\n'+buildWifiAuditFallbackTable(j);
+      const sessTitle=split.title||'Auditoria Wi-Fi da rede atual (computador que esta acessando)';
+      const reply=withSessionTitleAtEnd(body,sessTitle);
       t.remove();
       lastBotReply=reply;
       add('bot',reply);
@@ -5513,7 +5720,7 @@ async function inspectBtDevice(id,auto){
     const pinTxt=d.pin?String(d.pin):'automatico (informado pelo equipamento)';
     const summary=String(btAuditSummary(d)||'').slice(0,2200);
     const prompt='Elabore uma AUDITORIA DEFENSIVA DE EQUIPAMENTO BLUETOOTH em portugu\u00eas UTF-8 para @'+netSlug({hostname:d.name,ip:d.id})+'. Inclua:\n1. Identifica\u00e7\u00e3o e desempenho (bateria, conectividade, firmware se dispon\u00edvel).\n2. Seguran\u00e7a Bluetooth (risco de PIN '+pinTxt+', pareamento, exposi\u00e7\u00e3o BLE/Classic).\n3. Um gr\u00e1fico ```chart JSON {"type":"bar","title":"...","labels":[...],"values":[...]}.\n4. Plano pr\u00e1tico de prote\u00e7\u00e3o.\nN\u00e3o invente dados ausentes.\nDados:\n'+summary;
-    const btSys='Voc\u00ea \u00e9 o auditor defensivo da Intelig\u00eancia CanalQb. Responda em portugu\u00eas do Brasil (pt-BR) com base estrita nos dados Bluetooth enviados, separando fato confirmado de hip\u00f3tese e sem inventar especifica\u00e7\u00f5es.';
+    const btSys='Voc\u00ea \u00e9 o auditor defensivo da Intelig\u00eancia CanalQb. Responda em portugu\u00eas do Brasil (pt-BR) com base estrita nos dados Bluetooth enviados, separando fato confirmado de hip\u00f3tese e sem inventar especifica\u00e7\u00f5es.'+sessionNamingPromptBlock();
     const payload=JSON.stringify({
       message:prompt,model:prefs.selected_model||st.selected_model||'',client_id:CID,system_prompt:btSys,ephemeral:true
     });
@@ -5529,16 +5736,19 @@ async function inspectBtDevice(id,auto){
     const elapsedMs=Date.now()-t0;
     t.remove();
     if(j.ok){
-      lastBotReply=j.reply||'';
-      if(!/```chart\b/i.test(lastBotReply)){
+      const split=splitSessionTitle(j.reply||'');
+      let body=split.body||j.reply||'';
+      if(!/```chart\b/i.test(body)){
         const weakPin=(!d.pin||d.pin==='1234'||d.pin==='0000')?1:0;
-        lastBotReply+='\n\n```chart\n'+JSON.stringify({
+        body+='\n\n```chart\n'+JSON.stringify({
           type:'bar',
           title:'Auditoria Bluetooth - '+(d.name||d.id),
           labels:['Conectado','Pareado','Bateria %','Alerta PIN'],
           values:[d.connected?100:0,d.paired?100:0,Number(d.battery||0),weakPin?100:0]
         })+'\n```';
       }
+      const sessTitle=split.title||('Auditoria Bluetooth '+(d.name||d.id));
+      lastBotReply=withSessionTitleAtEnd(body,sessTitle);
       add('bot',lastBotReply);
       playNotifSound();
       saveTurnToSession('Auditoria Bluetooth '+(d.name||d.id),lastBotReply,j.model||'');
@@ -7080,6 +7290,7 @@ async function openSession(sid){
     if(!j.ok||!j.session){toast('N\u00e3o foi poss\u00edvel abrir sess\u00e3o: '+(j.error||'erro'));return false}
     await qFetch('/api/clear',{method:'POST'}).catch(()=>{});
     curSessId=j.session.id;curSessTitle=j.session.title||'Sess\u00e3o';
+    curSessParent=String(j.session.parent_id||'');curSessSubIndex=Number(j.session.subsession_index||0)||0;curSessTitleManual=(j.session.title_source==='manual');
     $('msgs').innerHTML='';
     (j.session.messages||[]).forEach(m=>{
       add(m.role==='user'?'user':'bot',m.content||'');
@@ -7096,7 +7307,7 @@ async function deleteSession(sid){
     const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete',client_id:CID,session_id:sid})});
     const j=await r.json();
     if(j.ok){
-      if(curSessId===sid){curSessId=null;curSessTitle='';}
+      if(curSessId===sid){curSessId=null;curSessTitle='';curSessParent='';curSessSubIndex=0;curSessTitleManual=false;}
       sessions=j.sessions||[];saveLocalTree();renderSessions();toast('Sess\u00e3o removida');
     }
   }catch(e){toast('Falha ao remover sess\u00e3o')}
@@ -7108,33 +7319,81 @@ async function renameSession(sid){
   const cur=String(s.title||s.name||(curSessId===key?curSessTitle:'')||'').trim();
   const val=await qPrompt('Novo nome da sess\u00e3o:',cur||'Nome da sess\u00e3o','Salvar',cur);
   if(val===null)return false;
-  const title=String(val).replace(/\s+/g,' ').trim().slice(0,80);
+  const title=cleanSessionTitle(val,80);
   if(!title){toast('Informe um nome para a sess\u00e3o');return false;}
   if(title===cur){toast('Nenhuma altera\u00e7\u00e3o');return true;}
   try{
-    const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'rename',client_id:CID,session_id:key,title:title})});
+    const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'rename',client_id:CID,session_id:key,title:title,title_source:'manual'})});
     const j=await safeJson(r);
     if(!j.ok||!j.session)throw new Error(j.error||'falha ao renomear sess\u00e3o');
     const updated=Object.assign({},s,j.session,{title:j.session.title||title});
     sessions=[updated].concat((sessions||[]).filter(x=>x.id!==key));
-    if(curSessId===key)curSessTitle=updated.title;
+    if(curSessId===key){
+      curSessTitle=updated.title;
+      curSessParent=String(updated.parent_id||'');
+      curSessSubIndex=Number(updated.subsession_index||0)||0;
+      curSessTitleManual=true;
+    }
     saveLocalTree();renderSessions();toast('Sess\u00e3o renomeada: '+updated.title);
     return true;
   }catch(e){toast('Erro ao renomear sess\u00e3o: '+(e&&e.message?e.message:String(e)));return false;}
 }
+async function autoRenameSessionTitle(sid,title){
+  const key=String(sid||'').trim();
+  const t=cleanSessionTitle(title,60);
+  if(!key||!t)return false;
+  try{
+    const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'rename',client_id:CID,session_id:key,title:t,title_source:'ai'})});
+    const j=await safeJson(r);
+    if(!j.ok||!j.session)return false;
+    const s=(sessions||[]).find(x=>x.id===key)||{id:key};
+    const updated=Object.assign({},s,j.session,{title:j.session.title||t});
+    sessions=[updated].concat((sessions||[]).filter(x=>x.id!==key));
+    if(curSessId===key){
+      curSessTitle=updated.title;
+      curSessParent=String(updated.parent_id||'');
+      curSessSubIndex=Number(updated.subsession_index||0)||0;
+    }
+    saveLocalTree();renderSessions();
+    return true;
+  }catch(e){return false;}
+}
 async function saveTurnToSession(userMsg,botMsg,model,title){
   if(!drv.connected)return null;
   try{
+    const aiTitle=extractSessionTitleFromReply(botMsg);
+    const fallback=cleanSessionTitle(title,60)||fallbackSessionTitle(userMsg,botMsg);
+    const isNew=!curSessId;
+    const prevTitle=cleanSessionTitle(curSessTitle,60);
+    let desiredTitle='';
+    let titleSource='';
+    if(isNew){
+      desiredTitle=aiTitle||fallback;
+      titleSource=aiTitle?'ai':(title?'explicit':'fallback');
+    }else{
+      if(aiTitle&&!curSessTitleManual&&normSessionTitle(aiTitle)!==normSessionTitle(prevTitle)){
+        desiredTitle=aiTitle;titleSource='ai';
+      }else{
+        desiredTitle=prevTitle||aiTitle||fallback;
+        titleSource=curSessTitleManual?'manual':(aiTitle?'ai':'');
+      }
+    }
     const body={action:'append',client_id:CID,session_id:curSessId||'',user_message:userMsg,assistant_reply:botMsg,model:model||''};
-    if(title)body.title=title;
+    if(isNew){body.title=desiredTitle;body.title_source=titleSource||'fallback';}
     const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const j=await r.json();
     if(j.ok&&j.session&&j.session.id){
-      const isNew=!curSessId;
-      curSessId=j.session.id;curSessTitle=j.session.title||curSessTitle||title||'';
+      curSessId=j.session.id;
+      curSessTitle=j.session.title||desiredTitle||prevTitle||'';
+      curSessParent=String(j.session.parent_id||'');
+      curSessSubIndex=Number(j.session.subsession_index||0)||0;
+      if(isNew)curSessTitleManual=false;
       sessions=[j.session].concat(sessions.filter(x=>x.id!==j.session.id));
       saveLocalTree();renderSessions();
       if(isNew)toast('Sess\u00e3o criada no Drive: '+curSessTitle);
+      if(!isNew&&titleSource==='ai'&&desiredTitle&&normSessionTitle(desiredTitle)!==normSessionTitle(prevTitle)){
+        await autoRenameSessionTitle(curSessId,desiredTitle);
+      }
       return j.session;
     }
   }catch(e){}
@@ -7143,7 +7402,7 @@ async function saveTurnToSession(userMsg,botMsg,model,title){
 async function newChat(){
   closeSide();
   try{await qFetch('/api/clear',{method:'POST'})}catch(e){}
-  curSessId=null;curSessTitle='';
+  curSessId=null;curSessTitle='';curSessParent='';curSessSubIndex=0;curSessTitleManual=false;
   _arts.length=0;_curArt=null;closeCanvas();syncToolbar();
   $('msgs').innerHTML='<div class="msg bot">Nova conversa. A primeira mensagem cria automaticamente uma sess\u00e3o no seu Google Drive com o assunto para voc\u00ea retomar depois.</div>';
   $('search').value='';renderSessions();toast('Nova conversa iniciada');loadStatus();
@@ -10932,8 +11191,8 @@ else if(ticketLinkPending)await ticketLinkAnswer(text);
 else if(pCmd)await runPortalCommand(text);
 else if(tCmd||tLooks)await startTicket(text);
 else if(kCmd)await runKnowledgeCommand(text);
-else if(tTime){add('bot',tTime);await saveTurnToSession(text,tTime,'sistema');}
-else if(tQuick){add('bot',tQuick);await saveTurnToSession(text,tQuick,'sistema');}
+else if(tTime){const rep=withSessionTitleAtEnd(tTime,(curSessId&&curSessTitle)?curSessTitle:fallbackSessionTitle(text,tTime));add('bot',rep);await saveTurnToSession(text,rep,'sistema');}
+else if(tQuick){const rep=withSessionTitleAtEnd(tQuick,(curSessId&&curSessTitle)?curSessTitle:fallbackSessionTitle(text,tQuick));add('bot',rep);await saveTurnToSession(text,rep,'sistema');}
 }catch(e){add('err','Falha no atendimento: '+e);}
 busy=false;$('btn').disabled=false;q.focus();loadStatus();
 return;
@@ -10977,7 +11236,7 @@ const validationLine=valParts.length?('\n\n---\n**Valida\u00e7\u00e3o pr\u00e9vi
 const basePrompt=buildClientPrompt();
 let netCtx=injectNetworkMentions(text);
 if(netCtx.length>1200)netCtx=trimPromptContext(netCtx,1200);
-const MAX_SYS=6500;
+const MAX_SYS=Math.max(6500,Math.min(10000,19800-JSON.stringify(text).length));
 let kbCtx=kbCtx0;
 let siteCtx=siteCtx0;
 const remaining=Math.max(0,MAX_SYS-basePrompt.length-netCtx.length);
@@ -10987,11 +11246,14 @@ const siteMax=Math.max(0,remaining-kbMax);
 kbCtx=trimPromptContext(kbCtx,kbMax);
 siteCtx=trimPromptContext(siteCtx,siteMax);
 }
+let sysPrompt=basePrompt+netCtx+kbCtx+siteCtx;
+const sysBudget=19800-JSON.stringify(text).length-400;
+if(sysPrompt.length>sysBudget)sysPrompt=fitSystemPromptForPayload(basePrompt,text);
 const payloadObj={
 message:text,
 model:prefs.selected_model||st.selected_model||'',
 client_id:CID,
-system_prompt:basePrompt+netCtx+kbCtx+siteCtx
+system_prompt:sysPrompt
 };
 const longTask=isLongTaskPrompt(text);
 if(longTask){
@@ -11072,7 +11334,9 @@ if(progTimer){clearInterval(progTimer);progTimer=null;}
 }
 t.remove();
 const partialNote=stillPartial?'\n\n> *Conte\u00fado extenso pausado pelo limite de tamanho/tempo. Clique em **Continuar** ou digite "continuar" para prosseguir.*':'';
-lastBotReply=(rawReply||'(resposta vazia)')+partialNote+validationLine;
+const splitReply=splitSessionTitle(rawReply||'(resposta vazia)');
+const sessTitle=splitReply.title||((curSessId&&curSessTitle)?curSessTitle:fallbackSessionTitle(text,splitReply.body));
+lastBotReply=withSessionTitleAtEnd((splitReply.body||rawReply||'(resposta vazia)')+partialNote+validationLine,sessTitle);
 const botEl=add('bot',lastBotReply);
 if(stillPartial&&botEl){
 try{
