@@ -1162,10 +1162,6 @@ body:not(.is-admin) .admin-only{display:none!important}
           <div class="fl"><b>Scanner ativo</b><span>Ligado: varre sozinho a cada 30 min em segundo plano. Desligado: s&oacute; quando voc&ecirc; mandar.</span></div>
           <div class="fc"><button class="act ghost" type="button" id="netToggleBtn" onclick="toggleScanner()">Ativado</button></div>
         </div>
-        <div class="frow col">
-          <div class="fl"><b>Faixas / CIDR a escanear (separadas por v&iacute;rgula, m&aacute;x. /22)</b><span id="netSubnetsHint">Aceita prefixo <code>192.168.0</code> ou CIDR RFC1918 at&eacute; <code>/22</code> (ex.: <code>192.168.0.0/24</code>). Bloqueia <code>127/8</code> e IPs p&uacute;blicos.</span></div>
-          <div class="fc"><input class="fi" id="netSubnets" value="" placeholder="192.168.0, 192.168.0.0/24"></div>
-        </div>
         <div class="frow">
           <div class="fl"><b>Profundidade</b><span>R&aacute;pido: DLNA/UPnP + ARP. Completo: 254 endere&ccedil;os, portas e SNMP.</span></div>
           <div class="fc">
@@ -3802,11 +3798,8 @@ function netScopeLabel(scope){
   return sc==='client'?'Rede atual (dispositivo)':'Rede de casa (ESP32)';
 }
 function netActiveSubnet(){
-  if(netCurrentScope()==='client'){
-    const n=(netData.client_network&&netData.client_network.subnet)||(netLocalAgent.network&&netLocalAgent.network.subnet)||(netCtx&&netCtx.client_subnet)||'';
-    return n;
-  }
-  return (netCtx&&netCtx.esp_subnet)||(netData.subnets&&netData.subnets[0])||'';
+  if(netCurrentScope()==='client')return netClientSubnets()[0]||'';
+  return netHomeSubnets()[0]||'';
 }
 function netActiveLastScan(){
   if(netCurrentScope()==='client')return netData.client_last_scan_at||'';
@@ -4010,7 +4003,7 @@ function renderNetCtx(){
       if(n.ssid||n.wifi_connected)h+='<div class="frow"><div class="fl"><b>Wi-Fi atual do dispositivo</b><span>SSID '+esc(n.ssid||'-')+(n.wifi_error?' &middot; varredura Wi-Fi bloqueada: '+esc(n.wifi_error):'')+'</span></div><div class="fc"><b>'+(n.wifi_connected?'conectado':'sem Wi-Fi')+'</b></div></div>';
       if(n.wifi_hint)h+='<div class="pcard"><b>Dica para o Windows</b><span>'+esc(n.wifi_hint)+'</span></div>';
     }else{
-      h+='<div class="pcard" style="border-left:3px solid #d97706"><b>Agente local de rede: '+(ag.checked?'offline':'nao verificado')+'</b><span>O navegador n&atilde;o consegue varrer Wi-Fi nem ARP/portas da rede local sozinho. Execute o agente no dispositivo que est&aacute; acessando:<br><code>python ferramentas/network-local-agent.py --port 8775</code><br>ou, no Windows, <code>ferramentas/iniciar-network-local-agent.bat</code>. Depois clique em <b>Verificar agente local</b>. No Windows, ative Localiza&ccedil;&atilde;o e, se necess&aacute;rio, execute como administrador para o <code>netsh wlan</code>.</span></div>';
+      h+='<div class="pcard" style="border-left:3px solid #d97706"><b>Agente local de rede: '+(ag.checked?'offline':'nao verificado')+'</b><span>O navegador n&atilde;o consegue varrer Wi-Fi nem ARP/portas da rede local sozinho. Execute o agente no dispositivo que est&aacute; acessando:<br><code>python ferramentas/network-local-agent.py --port 8775</code><br>ou, no Windows, <code>ferramentas/iniciar-network-local-agent.bat</code>. Depois clique em <b>Verificar rede</b>. No Windows, ative Localiza&ccedil;&atilde;o e, se necess&aacute;rio, execute como administrador para o <code>netsh wlan</code>.</span></div>';
       if(ag.error)h+='<div class="pcard"><b>Detalhe do erro</b><span>'+esc(ag.error)+'</span></div>';
     }
   }
@@ -4032,21 +4025,40 @@ function syncScannerUi(){
   }
   const d=$('netDepth');
   if(d){d.value=netData.depth||'full';d.disabled=netScanning||(clientUi&&scope==='client');}
-  const sub=$('netSubnets');
-  if(sub){
-    sub.disabled=netScanning||(clientUi&&scope==='client');
-    if(clientUi&&scope==='client'){
-      const a=netAutoSubnets();
-      sub.value=a.join(', ');
-    }
-  }
-  const hint=$('netSubnetsHint');
-  if(hint)hint.innerHTML=(clientUi&&scope==='client')?'Rede atual detectada pelo agente local no dispositivo. A rede de casa do ESP32 fica separada.':'Rede atual medida pelo dispositivo (agente local) ou rede de casa do ESP32. Ex.: <code>192.168.0</code>';
 }
-function readSubnets(){
-  if((netIsRemote()||(typeof isAdminUser==='function'&&!isAdminUser()))&&netCurrentScope()==='client')return netAutoSubnets();
-  const raw=($('netSubnets')?$('netSubnets').value:'').split(/[,;\s]+/).map(s=>s.trim()).filter(Boolean);
-  return raw.length?raw:netAutoSubnets();
+function netSubnetPrefix(v){
+  const t=String(v||'').trim().replace(/\/(?:2[0-9]|3[0-2])$/,'');
+  const p=t.split('.');
+  if(p.length===3&&p.every(x=>/^\d{1,3}$/.test(x)&&Number(x)<=255))return p.join('.');
+  if(p.length===4&&p.every(x=>/^\d{1,3}$/.test(x)&&Number(x)<=255))return p.slice(0,3).join('.');
+  return '';
+}
+function netClientSubnets(){
+  const out=[];
+  const add=(v)=>{const t=netSubnetPrefix(v);if(t&&!out.includes(t))out.push(t)};
+  const ag=netLocalAgent.network||{};
+  const cn=netData.client_network||{};
+  const ctx=netCtx||{};
+  // 1) Faixa medida ao vivo pelo agente local no computador que esta acessando
+  if(netLocalAgent.online){add(ag.subnet);if(!out.length)add(ag.cidr);if(!out.length)add(ag.local_ip);}
+  // 2) IP do computador que esta acessando (quando privado, ex.: acesso direto na LAN)
+  if(!out.length&&ctx.client_private)add(ctx.client_subnet||ctx.client_ip);
+  // 3) Ultima rede conhecida do agente local (persistida)
+  if(!out.length){add(cn.subnet);if(!out.length)add(cn.local_ip);}
+  // 4) Admin na mesma rede do ESP32: a faixa do computador e a mesma da rede de casa
+  if(!out.length&&ctx.same_network)add(ctx.esp_subnet);
+  return out.slice(0,3);
+}
+function netHomeSubnets(){
+  const out=[];
+  const add=(v)=>{const t=netSubnetPrefix(v);if(t&&!out.includes(t))out.push(t)};
+  if(netCtx&&netCtx.esp_subnet)add(netCtx.esp_subnet);
+  if(!out.length&&st&&st.ip)add(st.ip);
+  return out.slice(0,3);
+}
+function readSubnets(target){
+  if(target==='esp32')return netHomeSubnets();
+  return netClientSubnets();
 }
 async function openNetDiscovery(){
   if(netScanning){toast('Varredura j\u00e1 em andamento...');return}
@@ -4061,12 +4073,6 @@ async function openNetDiscovery(){
     if(netLocalAgent.online)await netLoadAgentNetwork();
   }
   renderNetCtx();renderNetwork();
-  const subEl=$('netSubnets');
-  if(subEl){
-    const auto=(netIsRemote()||!admin)?netAutoSubnets():((netData.subnets&&netData.subnets.length)?netData.subnets:netAutoSubnets());
-    subEl.value=auto.join(', ');
-    subEl.dataset.inited='1';
-  }
   syncScannerUi();
 }
 async function toggleScanner(){
@@ -4082,7 +4088,7 @@ async function toggleScanner(){
       await netLoadAgentNetwork();
       runNetworkDiscovery(false,{target:'client'});
     }else{
-      netData.subnets=readSubnets();runNetworkDiscovery(false,{target:'esp32'});
+      netData.subnets=readSubnets('esp32');runNetworkDiscovery(false,{target:'esp32'});
     }
   }
 }
@@ -4102,21 +4108,21 @@ async function startScanner(){
         return;
       }
       netData.consent=true;
-      if(admin)netData.subnets=netAutoSubnets();
+      if(admin)netData.subnets=netClientSubnets();
       netData.depth='full';
       await saveNetworkDrive();
       runNetworkDiscovery(false,{target:'client'});
       return;
     }
     netData.consent=true;
-    netData.subnets=readSubnets();
+    netData.subnets=readSubnets('esp32');
     netData.depth=($('netDepth')?$('netDepth').value:'full');
     await saveNetworkDrive();
     runNetworkDiscovery(false,{target:'esp32'});
     return;
   }
   netData.consent=true;
-  netData.subnets=readSubnets();
+  netData.subnets=readSubnets('esp32');
   netData.depth=($('netDepth')?$('netDepth').value:'full');
   await saveNetworkDrive();
   runNetworkDiscovery(false,{target:'esp32'});
@@ -4130,10 +4136,8 @@ async function startHomeScan(){
   if(!ok)return;
   netViewScope='esp32';
   renderNetCtx();syncScannerUi();renderNetwork();
-  const subEl=$('netSubnets');
-  if(subEl)subEl.value=(netCtx&&netCtx.esp_subnet)?netCtx.esp_subnet:'';
   netData.consent=true;
-  netData.subnets=readSubnets();
+  netData.subnets=readSubnets('esp32');
   netData.depth=($('netDepth')?$('netDepth').value:'full');
   await saveNetworkDrive();
   runNetworkDiscovery(false,{target:'esp32'});
@@ -4177,8 +4181,6 @@ async function runFullNetworkCheck(){
     if(admin){
       if(remote){
         netViewScope='esp32';
-        const subEl=$('netSubnets');
-        if(subEl&&netCtx&&netCtx.esp_subnet)subEl.value=netCtx.esp_subnet;
         renderNetCtx();syncScannerUi();renderNetwork();
       }
       gMsg('netScanProg',(remote?'Verificando rede de casa (ESP32)':'Verificando rede (ESP32)')+': DLNA + varredura...',true);
@@ -4269,8 +4271,9 @@ async function netProbeHostBrowser(ip,ports,timeoutMs,masterSig){
 }
 async function runBrowserLayerCScan(skipConfirm){
   if(netScanning){toast('J\u00e1 existe uma varredura em andamento');return}
-  const subs=($('netSubnets')?$('netSubnets').value:'').split(/[,;\s]+/).map(s=>s.trim()).filter(Boolean);
-  const first=subs[0]||(netAutoSubnets()[0]||'192.168.0.0/24');
+  const subs=netClientSubnets();
+  const first=subs[0]||'';
+  if(!first){const msg='N\u00e3o foi poss\u00edvel detectar a faixa de IP do computador que est\u00e1 acessando. Ligue o agente local (porta 8775) ou acesse pela rede local.';gMsg('netScanProg',msg,false);toast(msg);return}
   const exp=netExpandCidrIps(first);
   if(!exp.ok){gMsg('netScanProg',exp.error,true);toast(exp.error);return}
   const isHttps=location.protocol==='https:';
@@ -4373,31 +4376,6 @@ async function runDlnaOnly(){
   }catch(e){toast('Falha DLNA: '+e)}
   netScanning=false;renderNetwork();syncScannerUi();
 }
-function netAutoSubnets(){
-  const out=[];
-  if(typeof isAdminUser==='function'&&!isAdminUser()){
-    const n=(netData.client_network&&netData.client_network.subnet)||(netLocalAgent.network&&netLocalAgent.network.subnet)||(netCtx&&netCtx.client_subnet)||'';
-    return n?[n]:[];
-  }
-  if(netCtx){
-    if(netIsRemote()){
-      if(netCurrentScope()==='client'){
-        const n=(netData.client_network&&netData.client_network.subnet)||(netLocalAgent.network&&netLocalAgent.network.subnet)||netCtx.client_subnet||'';
-        if(n)out.push(n);
-        return out;
-      }
-      if(netCtx.esp_subnet)out.push(netCtx.esp_subnet);
-      return out;
-    }
-    if(netCtx.same_network&&netCtx.client_subnet)out.push(netCtx.client_subnet);
-    if(netCtx.esp_subnet)out.push(netCtx.esp_subnet);
-  }
-  if(!out.length){
-    const p=String(st.ip||'').split('.');
-    if(p.length===4)out.push(p[0]+'.'+p[1]+'.'+p[2]);
-  }
-  return Array.from(new Set(out)).slice(0,3);
-}
 let autoDiscoverAt=0;
 async function autoDiscover(force){
   if(netScanning)return;
@@ -4412,11 +4390,7 @@ async function autoDiscover(force){
     await runNetworkDiscovery(true,{target:'client'});
     return;
   }
-  const auto=netAutoSubnets();
-  if(auto.length&&(!netData.subnets||!netData.subnets.length)){
-    netData.subnets=auto;
-    if($('netSubnets')){$('netSubnets').value=auto.join(', ');$('netSubnets').dataset.inited='1'}
-  }
+  netData.subnets=readSubnets('esp32');
   await runNetworkDiscovery(true,{target:'esp32'});
 }
 async function runClientNetworkDiscovery(silent){
@@ -4501,7 +4475,7 @@ async function runNetworkDiscovery(silent,opts){
     return;
   }
   netScanning=true;netStop=false;renderNetwork();syncScannerUi();
-  const subs=readSubnets();
+  const subs=readSubnets('esp32');
   const depth=(!silent&&$('netDepth')?$('netDepth').value:(netData.depth||'full'));
   netData.subnets=subs;netData.depth=depth;
   const byIp=new Map((netData.devices||[]).map(d=>[d.ip,d]));

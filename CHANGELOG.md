@@ -2,6 +2,15 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.20] — 2026-12-23
+### Alterado
+- **Scanner de rede sem campo manual de faixas/CIDR:** removidos de `#pNetConsent` o input `#netSubnets`, o rótulo "Faixas / CIDR a escanear (separadas por vírgula, máx. /22)" e o hint `#netSubnetsHint` ("Rede atual detectada pelo agente local no dispositivo. A rede de casa do ESP32 fica separada.").
+- **Faixa detectada automaticamente pelo IP do computador que está acessando (`netClientSubnets()`):** prioridade para a rede medida ao vivo pelo agente local (`network-local-agent.py`, porta 8775), depois o IP privado do cliente visto pelo `/api/net/context` (acesso direto na LAN), depois a última rede conhecida do agente (`client_network`) e, para admin na mesma rede, a faixa da rede de casa. `runBrowserLayerCScan()` deixou de usar o fallback fixo `192.168.0.0/24` e avisa quando nenhuma faixa do computador é detectada.
+- **Rede de casa (admin):** varredura do ESP32 usa `netHomeSubnets()` (`esp_subnet`), preservando o isolamento admin-only; removida a função antiga `netAutoSubnets()` e referências mortas a `#netSubnets`/`#netSubnetsHint`; hint do agente offline atualizado para o botão **Verificar rede**.
+### Verificação
+- Build PlatformIO: RAM **29,8%** (97.776 B), Flash **79,5%** (1.562.780 B); `build_web.py` ASCII puro e JS validado; `test_fw_0_8_16.js` + `test_subnets.js` OK.
+- Ao vivo: `fw=0.8.20`, `heap=116.396 B` (final `114.388 B`), `home_restricted=true`; HTML sem `netSubnets`/`Faixas / CIDR`/hint e com `netClientSubnets()`/`netHomeSubnets()`; SSE + JSON + 4/4 rajadas OK; `/api/drive` OK; `/api/knowledge` OK (6 procedimentos).
+
 ## [0.8.19] — 2026-12-23
 ### Alterado
 - **Limpeza de UI no `agent.html`:**
