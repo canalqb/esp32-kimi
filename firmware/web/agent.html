@@ -85,6 +85,13 @@ h1{font-size:15px;margin:0}
 .msg.bot.rich{width:100%;max-width:100%}
 .msg.err{align-self:flex-start;background:#fdecee;border:1px solid #f5b5bd;color:#9b1c2c;white-space:pre-wrap}
 .msg.typing{color:var(--mut);font-style:italic}
+.sprog{display:flex;flex-direction:column;gap:6px;padding:8px 10px;margin-bottom:8px;border:1px solid var(--line);border-radius:11px;background:var(--bg);min-width:270px}
+.sprog-top{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px}
+.sprog-lbl{font-weight:600;color:var(--txt);display:flex;align-items:center;gap:6px}
+.sprog-pct{font-weight:700;color:var(--ac);white-space:nowrap}
+.sprog-bar{height:6px;border-radius:999px;background:var(--line);overflow:hidden}
+.sprog-fill{height:100%;border-radius:999px;background:var(--ac);transition:width .22s linear}
+.sprog-sub{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:11px;color:var(--mut)}
 .msg.hit{outline:2px solid #f59e0b;outline-offset:2px}
 /* Rich-text content inside bot replies */
 .rt{line-height:1.6}
@@ -770,6 +777,17 @@ body:not(.is-admin) .admin-only{display:none!important}
               <div class="fc"><textarea class="fi" id="pInstr" maxlength="600" placeholder="Ex.: responda com exemplos pr&aacute;ticos e comandos prontos para PowerShell."></textarea></div>
             </div>
             <div class="frow col">
+              <div class="fl"><b>Formato de cria&ccedil;&atilde;o de documentos (Google Docs)</b><span>Link do prompt que define o formato obrigat&oacute;rio de todos os documentos criados (HTML, DOCX, MD, TXT, JSON, CSV etc.). Padr&atilde;o: Master Rules 9.6. Ao alterar o link, clique em <b>Atualizar regras</b> para ler o documento.</span></div>
+              <div class="fc" style="display:flex;flex-direction:column;gap:8px;width:100%">
+                <input class="fi" id="pDocFormatUrl" placeholder="https://docs.google.com/document/d/..." onchange="onDocFormatUrlChange()">
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                  <button class="act ghost" type="button" onclick="refreshDocFormatRules(true).then(function(ok){if(ok)savePrefs(true)})">Atualizar regras</button>
+                  <button class="act ghost" type="button" onclick="openDocFormatLink()">Abrir link</button>
+                  <span class="hint" id="pDocFormatStatus" style="font-size:12px"></span>
+                </div>
+              </div>
+            </div>
+            <div class="frow col">
               <div class="fl"><b>Prompt de abertura de chamado</b><span>Inclui no prompt do sistema o modelo de chamado e ativa o assistente passo a passo. O chamado fica salvo na aba <b>Chamados</b> e, com o Google Drive conectado, em <code>CanalQb_AI/chamados/</code>.</span></div>
               <div class="fc"><label class="sw"><input type="checkbox" id="pTicketOn" checked onchange="savePrefs(true)"> Ativo</label></div>
             </div>
@@ -1432,6 +1450,130 @@ let lastTicketReport=null;
 let ticketsLastSync={ok:false,at:0,error:''};
 let ticketFeedReSrc='';
 const TECHUB_PROMPT='Refer\u00eancias Techub (informar sempre que o usu\u00e1rio solicitar): Link de acesso ao e-mail da Techub: https://webmail.claramail.com.br/; Sistema de ponto da Techub: https://tecnosetinformatica144050.rm.cloudtotvs.com.br/FrameHTML/web/app/RH/PortalMeuRH/#/login; Portal para abrir chamado: https://portal.techub.com.br/#/user/login (chamados referentes a impressoras Lexmark, Xerox e Zebra). Sempre informe: para Lexmark e Xerox escolher TECNOSET; para impressoras Zebra do cliente escolher TRSERVICE. Link para solicitar reembolso da Techub: https://beta-portal.techub.com.br/select-company. C\u00f3digos de unidades do Mercado Livre: BRXSP18 \u00e9 unidade log\u00edstica Cross Docking (XD) em Santo Andr\u00e9 (SP), voltada a acelerar entregas na Grande S\u00e3o Paulo (incluindo Same Day e Next Day); endere\u00e7o: Av. Ant\u00f4nio Cardoso, 319, Bang\u00fa, Santo Andr\u00e9 - SP, CEP 09280-570. BRSP33, BRSP31 e BRSP38 s\u00e3o siglas operacionais de Centro de Distribui\u00e7\u00e3o (CD) do Mercado Livre em S\u00e3o Bernardo do Campo (SP). Endere\u00e7os: BRSP38: R. Maria Loprete, 20 - Batistini, S\u00e3o Bernardo do Campo - SP, CEP 09850-550; BRSP33/BRSP31: Rua Capivari, 200 - Bairro Batistini, S\u00e3o Bernardo do Campo - SP, CEP 09843-200.';
+const DOC_FORMAT_URL_DEFAULT='https://docs.google.com/document/u/0/d/1DpfNGU-aw27fQywc-fF_u5Y3H6_zERLaw_kD8LWie2s/mobilebasic';
+const DOC_FORMAT_RULES_DEFAULT='FORMATO DE CRIACAO OBRIGATORIO (Prompt Mestre Master Rules 9.6; link configuravel em Configuracoes): todo documento criado (HTML, DOCX, MD, TXT, JSON, CSV etc.) segue este padrao. Variaveis: NOME_CANAL=@CanalQb; dominio https://canalqb.com.br (nunca canalqb.blogspot.com); URL_BUSCA_INTERNA=https://www.canalqb.com.br/search?q=; CSS_PREFIXO=post_cqb_; CSS_WIDGET_PREFIXO=widg_cqb_; CSS_SIGNATURE=/* @CanalQb - Exclusive Design License 2026 */; ASSINATURA=Feito com Master Rules Claude v9.6; cores #28a745/#d32f2f/#ffc107/#2196f3; MINIMO_PALAVRAS=3000. Post completo = 3 arquivos com mesmo slug: post-{slug}.html (blocos 1-15 na ordem: cabecalho 12.1 com Font Awesome e banner; <style> com CSS_PREFIXO e assinatura; H1 30-60 chars; badge de leitura; TL;DR 3 bullets; video; disclaimer; introducao Pattern Interrupt; Solucoes Rapidas; corpo tecnico com H2 em pergunta, resposta 40-60 palavras e <ol class=\"post_steps\"> com CSS counter; FAQ 5+ perguntas 60+ palavras + JSON-LD FAQPage; Erros e Solucoes 5+ cards; rodape/CTA; Fontes e Referencias por ultimo; JSON-LD BlogPosting), post-{slug}-metadados.md (ordem fixa: Bloco 0 Compartilhado com tags/hashtags/links/roteiro 3+ min; Blogger com exatamente 3 marcadores e descricao de pesquisa <=150 chars; YouTube; Instagram; Twitter/X; Facebook; Reddit; Outras redes; relatorio de qualidade no fim; sem contagens de palavras) e post-{slug}-thumbnails.json (6 formatos 16:9 1920x1080, 9:16 1080x1920, 1:1 1080x1080, 4:5 1080x1350, 1.91:1 1200x628, 2:3 1000x1500 com modelo/aspectRatio/resolucao/uso/prompt/negativePrompt de seguranca). Se nao couber numa resposta, entregar Arquivo 1 de 3, 2 de 3, 3 de 3 sem truncar. HTML: sem emoji/Unicode decorativo (usar <i class=\"fas fa-...\">), links externos target=\"_blank\" rel=\"noopener noreferrer\", HTTPS, imagens com alt/width/height. Nao inventar dados/versoes/URLs; 1a pessoa so com evidencia. DOCX/MD/TXT/JSON/CSV mantem titulo, resumo, secoes, fontes, metadados e checklist no mesmo padrao.';
+let docFormatFetching=false;
+function docFormatDocId(url){
+  const s=String(url||'').trim();
+  if(!s)return '';
+  let m=s.match(/\/d\/([a-zA-Z0-9_-]{20,})/);
+  if(m)return m[1];
+  m=s.match(/[?&]id=([a-zA-Z0-9_-]{20,})/);
+  if(m)return m[1];
+  if(/^[a-zA-Z0-9_-]{20,}$/.test(s))return s;
+  return '';
+}
+function docFormatNormalizeUrl(url){
+  const s=String(url||'').trim();
+  if(!s)return DOC_FORMAT_URL_DEFAULT;
+  const id=docFormatDocId(s);
+  if(!id)return '';
+  if(/^https:\/\/docs\.google\.com\/document\//i.test(s))return s;
+  return 'https://docs.google.com/document/d/'+id+'/edit';
+}
+function docFormatExportUrl(url){
+  const id=docFormatDocId(url);
+  return id?('https://docs.google.com/document/d/'+id+'/export?format=txt'):'';
+}
+function docFormatReadCache(){
+  try{const raw=localStorage.getItem('qb_doc_format_cache');if(!raw)return null;const j=JSON.parse(raw);return (j&&j.url&&j.digest)?j:null;}catch(e){return null;}
+}
+function docFormatWriteCache(obj){
+  try{localStorage.setItem('qb_doc_format_cache',JSON.stringify(obj));}catch(e){}
+}
+function docFormatVersionFromText(t){
+  const plain=String(t||'').replace(/\*\*/g,'');
+  const m=plain.match(/(?:Vers(?:a|\u00e3)o|Master Rules)\s*:?\s*([0-9]+\.[0-9]+)/i);
+  return m?m[1]:'';
+}
+function docFormatDigestFromText(text){
+  const raw=String(text||'').replace(/\r/g,'');
+  if(raw.length<200)return '';
+  const ver=docFormatVersionFromText(raw)||'9.6';
+  const lines=raw.split('\n').map(l=>l.replace(/\*\*/g,'').replace(/\s+/g,' ').trim()).filter(Boolean);
+  const keys=[/post-\{slug\}/i,/MINIMO_PALAVRAS/i,/Ordem FIXA/i,/Bloco Compartilhado/i,/exatamente 3/i,/150 caracteres/i,/6 formatos/i,/negativePrompt/i,/contexto_visual/i,/post_steps/i,/FAQPage/i,/BlogPosting/i,/Font Awesome/i,/CSS_PREFIXO/i,/CSS_SIGNATURE/i,/ASSINATURA_PROMPT/i,/URL_BUSCA_INTERNA/i,/Pattern Interrupt/i,/Solu(?:c|\u00e7)(?:o|\u00f5)es R(?:a|\u00e1)pidas/i,/Erros e Solu(?:c|\u00e7)(?:o|\u00f5)es/i,/Fontes e Refer(?:e|\u00ea)ncias/i,/Arquivo X de 3|um por mensagem/i,/DOMINIO\s*=/i,/canalqb\.blogspot\.com/i,/noopener noreferrer/i,/JSON-LD/i,/thumbnails\.json/i,/metadados\.md/i];
+  const out=[];const seen=new Set();
+  for(const l of lines){
+    if(l.length<12||l.length>260)continue;
+    if(!keys.some(r=>r.test(l)))continue;
+    const k=l.slice(0,90);
+    if(seen.has(k))continue;
+    seen.add(k);out.push(l);
+    if(out.join(' | ').length>1900)break;
+  }
+  let digest='Master Rules v'+ver+' (extraido do link configurado): '+out.join(' | ');
+  if(digest.length>2300)digest=digest.slice(0,2297)+'...';
+  return out.length>=4?digest:'';
+}
+function updateDocFormatStatus(){
+  const el=$('pDocFormatStatus');if(!el)return;
+  const input=$('pDocFormatUrl');
+  const url=docFormatNormalizeUrl(input?input.value:(prefs.doc_format_url||DOC_FORMAT_URL_DEFAULT))||DOC_FORMAT_URL_DEFAULT;
+  const cache=docFormatReadCache();
+  if(cache&&cache.url===url&&cache.digest){
+    const dt=cache.fetched_at?new Date(cache.fetched_at):null;
+    const ds=dt&&!isNaN(dt)?dt.toLocaleString('pt-BR'):'';
+    el.textContent='Regras ativas: Master Rules v'+(cache.version||'9.6')+(cache.extracted?' (lidas do link)':' (embutidas)')+(ds?' \u00b7 atualizado em '+ds:'');
+  }else{
+    el.textContent='Regras ativas: Master Rules v9.6 embutidas (clique em Atualizar regras para ler o link).';
+  }
+}
+async function refreshDocFormatRules(showToast){
+  if(docFormatFetching)return false;
+  const input=$('pDocFormatUrl');
+  const url=docFormatNormalizeUrl(input?input.value:(prefs.doc_format_url||DOC_FORMAT_URL_DEFAULT));
+  if(!url){if(showToast)toast('Link invalido: informe um link do Google Docs');return false;}
+  if(input&&input.value.trim()!==url)input.value=url;
+  const id=docFormatDocId(url);
+  const ex=docFormatExportUrl(url);
+  docFormatFetching=true;
+  if($('pDocFormatStatus'))$('pDocFormatStatus').textContent='Buscando regras do link...';
+  try{
+    const ctrl=(typeof AbortController!=='undefined')?new AbortController():null;
+    const timer=ctrl?setTimeout(()=>ctrl.abort(),12000):null;
+    const r=await fetch(ex,{cache:'no-store',signal:ctrl?ctrl.signal:undefined});
+    if(timer)clearTimeout(timer);
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    const txt=await r.text();
+    const digest=docFormatDigestFromText(txt);
+    const ver=docFormatVersionFromText(txt)||'9.6';
+    const cache={url:url,doc_id:id,version:ver,fetched_at:new Date().toISOString(),digest:digest||DOC_FORMAT_RULES_DEFAULT,chars:txt.length,extracted:!!digest};
+    docFormatWriteCache(cache);
+    prefs.doc_format_url=url;prefs.doc_format_rules=cache.digest;prefs.doc_format_rules_url=url;prefs.doc_format_rules_at=cache.fetched_at;prefs.doc_format_version=ver;
+    updateDocFormatStatus();
+    if(showToast)toast(digest?('Regras atualizadas do Google Docs (v'+ver+')'):'Link lido, mas sem regras reconhecidas; usando regras embutidas');
+    return !!digest;
+  }catch(e){
+    if($('pDocFormatStatus'))$('pDocFormatStatus').textContent='Falha ao buscar o link ('+String(e&&e.message?e.message:e)+'). Usando regras embutidas v9.6.';
+    if(showToast)toast('Nao foi possivel ler o link agora; regras embutidas mantidas');
+    return false;
+  }finally{docFormatFetching=false;}
+}
+function onDocFormatUrlChange(){
+  const input=$('pDocFormatUrl');if(!input)return;
+  const norm=docFormatNormalizeUrl(input.value);
+  if(!norm){toast('Link invalido: informe um link do Google Docs');return;}
+  input.value=norm;
+  refreshDocFormatRules(true).then(()=>savePrefs(true));
+}
+function openDocFormatLink(){
+  const input=$('pDocFormatUrl');
+  const url=docFormatNormalizeUrl(input?input.value:(prefs.doc_format_url||DOC_FORMAT_URL_DEFAULT));
+  if(url)window.open(url,'_blank','noopener');
+}
+function docFormatRulesForPrompt(){
+  const url=docFormatNormalizeUrl(prefs.doc_format_url||DOC_FORMAT_URL_DEFAULT)||DOC_FORMAT_URL_DEFAULT;
+  const cache=docFormatReadCache();
+  let rules='';
+  if(cache&&cache.url===url&&cache.digest&&String(cache.digest).length>=300)rules=cache.digest;
+  else if(prefs.doc_format_rules&&prefs.doc_format_rules_url===url&&String(prefs.doc_format_rules).length>=300)rules=prefs.doc_format_rules;
+  if(!rules)rules=DOC_FORMAT_RULES_DEFAULT;
+  if(rules.length>2300)rules=rules.slice(0,2297)+'...';
+  return rules+' Link do prompt de formato: '+url+'.';
+}
+function docFormatPromptBlock(){
+  return ' '+docFormatRulesForPrompt()+' Aplique este formato a TODO documento criado nesta conversa (HTML, DOCX, MD, TXT, JSON, CSV, SVG etc.), mantendo estrutura, metadados, fontes e checklist; se o pedido for apenas conversa, responda normalmente.';
+}
 function qFetch(url,opt){
   const run=()=>fetch(url,opt);
   const p=apiQueue.then(run,run);
@@ -1671,6 +1813,7 @@ async function checkGate(){
       saveLocalDrive(drv);
       if(drv.is_admin&&!st.ip){loadStatus();loadNetContext(true).then(()=>{renderNetwork();renderNetCtx();}).catch(()=>{});}
       if(j.config&&typeof j.config==='object'){try{fillPrefs(j.config);saveLocalPrefs(j.config);}catch(pe){console.error('[prefs]',pe)}}
+      setTimeout(function(){try{const c=docFormatReadCache();const u=docFormatNormalizeUrl(prefs.doc_format_url||DOC_FORMAT_URL_DEFAULT);const age=c&&c.fetched_at?(Date.now()-Date.parse(c.fetched_at)):9e15;if(!c||c.url!==u||age>86400000)refreshDocFormatRules(false);}catch(e){}},1200);
       renderGate();
       if(drv.connected&&drv.folder){
         loadLocalTree();
@@ -2227,6 +2370,16 @@ function fillPrefs(p){
   $('pTone').value=prefs.tone||'direto';
   $('pEmoji').value=prefs.emoji||'pouco';
   $('pInstr').value=prefs.instr||'';
+  if($('pDocFormatUrl'))$('pDocFormatUrl').value=prefs.doc_format_url||DOC_FORMAT_URL_DEFAULT;
+  if(prefs.doc_format_rules&&prefs.doc_format_url){
+    const dfu=docFormatNormalizeUrl(prefs.doc_format_url);
+    if(dfu&&!prefs.doc_format_rules_url)prefs.doc_format_rules_url=dfu;
+    const dfc=docFormatReadCache();
+    if(dfu&&(!dfc||dfc.url!==dfu||!dfc.digest)){
+      docFormatWriteCache({url:dfu,doc_id:docFormatDocId(dfu),version:prefs.doc_format_version||'9.6',fetched_at:prefs.doc_format_rules_at||'',digest:prefs.doc_format_rules,chars:String(prefs.doc_format_rules).length,extracted:true});
+    }
+  }
+  updateDocFormatStatus();
   if($('pTicketOn'))$('pTicketOn').checked=(prefs.ticket_on!==false);
   if($('pPreValidate'))$('pPreValidate').checked=(prefs.prevalidate!==false);
   if($('pVoiceDict'))$('pVoiceDict').value=prefs.voice_dict||'';
@@ -2248,6 +2401,12 @@ function fillPrefs(p){
   renderCfYaml();
 }
 function collectPrefs(){
+  const dfu=docFormatNormalizeUrl($('pDocFormatUrl')?$('pDocFormatUrl').value:DOC_FORMAT_URL_DEFAULT)||DOC_FORMAT_URL_DEFAULT;
+  const dfc=docFormatReadCache();
+  const dfr=(dfc&&dfc.url===dfu&&dfc.digest)?dfc.digest:'';
+  const dfru=(dfc&&dfc.url===dfu)?dfu:(prefs.doc_format_rules_url===dfu?dfu:'');
+  const dfv=(dfc&&dfc.url===dfu&&dfc.version)?dfc.version:'9.6';
+  const dfat=(dfc&&dfc.url===dfu&&dfc.fetched_at)?dfc.fetched_at:'';
   return{
     lang:$('pLang').value,enter:$('pEnter').value,
     v_canal:$('vNomeCanal').value.trim(),v_pag:$('vNomePag').value.trim(),
@@ -2262,7 +2421,7 @@ function collectPrefs(){
     voice_auto:!!$('pAutoSpeak').checked,voice_autosend:!!$('pVoiceAutoSend').checked,
     dict_lang:$('pDictLang').value||'pt-BR',dict_on:!!$('pDictOn').checked,
     tone:$('pTone').value,emoji:$('pEmoji').value,
-    instr:$('pInstr').value.trim(),ticket_on:$('pTicketOn')?!!$('pTicketOn').checked:true,prevalidate:$('pPreValidate')?!!$('pPreValidate').checked:true,voice_dict:$('pVoiceDict')?$('pVoiceDict').value.trim():'',kb_url:$('pKbUrl')?$('pKbUrl').value.trim():'',ext_url:$('pExtUrl').value.trim(),ext_mode:$('pExtMode').value,
+    instr:$('pInstr').value.trim(),doc_format_url:dfu,doc_format_rules:dfr,doc_format_rules_url:dfru,doc_format_version:dfv,doc_format_rules_at:dfat,ticket_on:$('pTicketOn')?!!$('pTicketOn').checked:true,prevalidate:$('pPreValidate')?!!$('pPreValidate').checked:true,voice_dict:$('pVoiceDict')?$('pVoiceDict').value.trim():'',kb_url:$('pKbUrl')?$('pKbUrl').value.trim():'',ext_url:$('pExtUrl').value.trim(),ext_mode:$('pExtMode').value,
     cf_name:$('pCfName').value.trim(),cf_id:$('pCfId').value.trim(),cf_acc:$('pCfAcc').value.trim(),
     cf_zone:$('pCfZone').value.trim(),cf_notls:!!$('pCfNoTls').checked,
     ads_on:$('pAdsOn')?!!$('pAdsOn').checked:true,
@@ -2299,6 +2458,7 @@ function buildClientPrompt(){
   }
   if(curProjName)s+=' Projeto ativo no Google Drive: '+curProjName+'.';
   try{const tc=(typeof getUserTimeContext==='function')?getUserTimeContext():'';if(tc)s+=' '+tc;}catch(e){}
+  try{s+=docFormatPromptBlock();}catch(e){}
   s+=' Voc\u00ea pode responder com Markdown rico (t\u00edtulos, listas, tabelas, imagens ![alt](url)), blocos de c\u00f3digo com nome de arquivo (ex.: ```python:script.py), previews visuais interativos (```html ou ```svg) e gr\u00e1ficos (```chart com JSON {"type":"bar|line|pie","title":"...","labels":[...],"values":[...]}).';
   return s;
 }
@@ -10417,6 +10577,124 @@ const nl=cut.lastIndexOf('\n');
 if(nl>lim*0.55)cut=cut.slice(0,nl);
 return cut.replace(/\s+$/,'')+'...';
 }
+const LONG_TASK_PROMPT_RE=/\b(crie\s+um\s+post|criar\s+um\s+post|prompt\s*9\.?6|master\s*rules|artigo\s+completo|pesquisa\s+extensa|pesquisa\s+profunda|guia\s+completo|dossi[e\u00ea]|relat[o\u00f3]rio\s+completo|3000\s*palavras|texto\s+completo|manual\s+completo|documenta[c\u00e7][a\u00e3]o\s+completa|continue\s+exatamente)\b|\{crie\s+um/i;
+function isLongTaskPrompt(txt){return LONG_TASK_PROMPT_RE.test(String(txt||''));}
+function continueLongReply(){
+  const q=$('q');if(!q||busy)return;
+  q.value='Continue exatamente de onde parou na resposta anterior, mantendo o mesmo formato e sem repetir o que j\u00e1 foi escrito.';
+  send({preventDefault:()=>{}});
+}
+function countWordsPt(s){
+  const t=String(s||'').trim();
+  return t?t.split(/\s+/).filter(Boolean).length:0;
+}
+function estimateTargetWords(promptTxt,isLong){
+  const raw=String(promptTxt||'');
+  const m=raw.match(/\b(\d{1,2}(?:[.,]\d{3})|\d{2,5})\s*palavras\b/i);
+  if(m){
+    const n=parseInt(m[1].replace(/[.,]/g,''),10);
+    if(n>=80&&n<=12000)return n;
+  }
+  if(/\b(prompt\s*9\.?6|master\s*rules|artigo\s+completo|dossi[e\u00ea]|guia\s+completo|pesquisa\s+extensa|pesquisa\s+profunda)\b|\{?crie\s+um\s+post/i.test(raw))return 2100;
+  if(isLong)return 1300;
+  return 240;
+}
+function computeStreamProgress(words,targetWords,elapsedSec,part){
+  const tgt=Math.max(60,Number(targetWords)||240);
+  if(words<=0){
+    const connPct=Math.min(8,2+Math.floor(elapsedSec*1.5));
+    return {donePct:connPct,leftPct:100-connPct,effectiveTarget:tgt};
+  }
+  const eff=(words>=tgt*0.9)?Math.max(tgt,Math.ceil(words*1.08)):tgt;
+  let donePct;
+  if(words<tgt*0.88){
+    donePct=Math.max(8,Math.min(92,Math.round((words/tgt)*100)));
+  }else{
+    const extra=words-tgt*0.88;
+    const scale=Math.max(180,tgt*0.45);
+    donePct=92+Math.min(5,Math.floor(5*(1-Math.exp(-extra/scale))));
+  }
+  if(part>1&&donePct<65)donePct=65;
+  donePct=Math.max(3,Math.min(97,donePct));
+  return {donePct:donePct,leftPct:100-donePct,effectiveTarget:eff};
+}
+function renderLiveStreamingMd(raw){
+  let s=String(raw||'');
+  if(!s)return '';
+  const ticks=(s.match(/```/g)||[]).length;
+  if(ticks%2===1)s+='\n```';
+  const blocks=[];
+  const src=s.replace(/```([^\n]*)\n([\s\S]*?)```/g,function(_,info,code){
+    const idx=blocks.length;
+    const lang=String(info||'').trim()||'c\u00f3digo';
+    blocks.push('<div class="cblk"><div class="chd"><span class="clng">'+esc(lang)+'</span></div><pre>'+esc(code.replace(/\n$/,''))+'</pre></div>');
+    return '\n@@BLK'+idx+'@@\n';
+  });
+  let h=renderMarkdownOnly(src,null);
+  h=h.replace(/@@BLK(\d+)@@/g,(_,n)=>blocks[Number(n)]||'');
+  return h;
+}
+async function chatStreamRequest(payloadObj,onProgress){
+  const bodyStr=JSON.stringify(Object.assign({},payloadObj,{stream:true}));
+  let r=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:bodyStr});
+  if(r.status===502||r.status===504){
+    if(onProgress)onProgress({stage:'reconnecting',model:'',text:''});
+    await new Promise(res=>setTimeout(res,1200));
+    r=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:bodyStr});
+  }
+  const ctype=String((r.headers&&r.headers.get&&r.headers.get('content-type'))||'').toLowerCase();
+  if(ctype.indexOf('text/event-stream')<0||!r.body||!r.body.getReader){
+    const j=await safeJson(r);
+    if(j&&j.ok)return {ok:true,reply:j.reply||'',partial:!!j.partial,model:j.model||''};
+    return {ok:false,error:(j&&j.error)||('HTTP '+r.status)};
+  }
+  const reader=r.body.getReader();
+  const dec=new TextDecoder('utf-8');
+  let buf='',acc='',curModel='',doneObj=null;
+  const handleLine=line=>{
+    const s=line.trim();
+    if(!s||s[0]===':'||s.indexOf('data:')!==0)return;
+    const js=s.slice(5).trim();
+    if(!js||js==='[DONE]')return;
+    let obj=null;
+    try{obj=JSON.parse(js);}catch(_){return;}
+    if(!obj||typeof obj!=='object')return;
+    if(obj.model)curModel=String(obj.model);
+    if(obj.type==='reset'){
+      acc='';
+      if(onProgress)onProgress({stage:'connecting',model:curModel,text:''});
+    }else if(obj.type==='status'){
+      if(onProgress)onProgress({stage:obj.stage||'connecting',model:curModel,text:acc});
+    }else if(obj.type==='delta'){
+      if(typeof obj.d==='string'&&obj.d.length){
+        acc+=obj.d;
+        if(onProgress)onProgress({stage:'generating',model:curModel,text:acc});
+      }
+    }else if(obj.type==='done'){
+      doneObj=obj;
+    }
+  };
+  while(true){
+    const step=await reader.read();
+    if(step.done){
+      buf+=dec.decode();
+      if(buf.trim())buf.split('\n').forEach(handleLine);
+      break;
+    }
+    buf+=dec.decode(step.value,{stream:true});
+    const lines=buf.split('\n');
+    buf=lines.pop()||'';
+    lines.forEach(handleLine);
+    if(doneObj)break;
+  }
+  try{await reader.cancel();}catch(_){}
+  if(doneObj){
+    if(doneObj.ok)return {ok:true,reply:acc,partial:!!doneObj.partial,model:doneObj.model||curModel};
+    return {ok:false,error:doneObj.error||'falha desconhecida'};
+  }
+  if(acc.trim().length>0)return {ok:true,reply:acc,partial:true,model:curModel};
+  return {ok:false,error:'sem resposta do servidor'};
+}
 async function send(ev){
 ev.preventDefault();
 const q=$('q');const text=q.value.trim();if(!text||busy)return;
@@ -10486,7 +10764,7 @@ const validationLine=valParts.length?('\n\n---\n**Valida\u00e7\u00e3o pr\u00e9vi
 const basePrompt=buildClientPrompt();
 let netCtx=injectNetworkMentions(text);
 if(netCtx.length>1200)netCtx=trimPromptContext(netCtx,1200);
-const MAX_SYS=4700;
+const MAX_SYS=6500;
 let kbCtx=kbCtx0;
 let siteCtx=siteCtx0;
 const remaining=Math.max(0,MAX_SYS-basePrompt.length-netCtx.length);
@@ -10495,13 +10773,6 @@ const kbMax=Math.min(kbCtx.length,Math.max(0,Math.floor(remaining*0.65)));
 const siteMax=Math.max(0,remaining-kbMax);
 kbCtx=trimPromptContext(kbCtx,kbMax);
 siteCtx=trimPromptContext(siteCtx,siteMax);
-}
-const LONG_TASK_PROMPT_RE=/\b(crie\s+um\s+post|criar\s+um\s+post|prompt\s*9\.?6|master\s*rules|artigo\s+completo|pesquisa\s+extensa|pesquisa\s+profunda|guia\s+completo|dossi[e\u00ea]|relat[o\u00f3]rio\s+completo|3000\s*palavras|texto\s+completo|manual\s+completo|documenta[c\u00e7][a\u00e3]o\s+completa|continue\s+exatamente)\b|\{crie\s+um/i;
-function isLongTaskPrompt(txt){return LONG_TASK_PROMPT_RE.test(String(txt||''));}
-function continueLongReply(){
-  const q=$('q');if(!q||busy)return;
-  q.value='Continue exatamente de onde parou na resposta anterior, mantendo o mesmo formato e sem repetir o que j\u00e1 foi escrito.';
-  send({preventDefault:()=>{}});
 }
 const payloadObj={
 message:text,
@@ -10513,27 +10784,55 @@ const longTask=isLongTaskPrompt(text);
 if(longTask){
 payloadObj.long_task=true;
 payloadObj.max_tokens=6400;
-t.textContent='gerando conte\u00fado extenso (pode levar at\u00e9 90 s)...';
 }
-const payload=JSON.stringify(payloadObj);
+const targetWords=estimateTargetWords(text,longTask);
+const genStartedAt=Date.now();
+let curStage='connecting',curLiveModel='',curPart=1,prefixReply='',livePartText='',lastRenderAt=0,progTimer=null;
+t.className='msg bot rich';
+const renderLiveBubble=(force)=>{
+  const now=Date.now();
+  if(!force&&(now-lastRenderAt)<140)return;
+  lastRenderAt=now;
+  const fullTxt=prefixReply?(prefixReply+(livePartText?('\n\n'+livePartText):'')):livePartText;
+  const words=countWordsPt(fullTxt);
+  const elapsed=Math.max(0,Math.floor((now-genStartedAt)/1000));
+  const pr=computeStreamProgress(words,targetWords,elapsed,curPart);
+  let stageTxt='Conectando ao modelo...';
+  if(curStage==='reconnecting')stageTxt='Reconectando ao agente...';
+  else if(words>0)stageTxt=(curPart>1?('Continuando gera\u00e7\u00e3o ao vivo (parte '+curPart+')'):'Gerando ao vivo');
+  const modTxt=curLiveModel?(' \u00b7 '+esc(curLiveModel)):'';
+  const wordsInfo=words>0?(words.toLocaleString('pt-BR')+' / ~'+pr.effectiveTarget.toLocaleString('pt-BR')+' palavras'):('meta estimada ~'+pr.effectiveTarget.toLocaleString('pt-BR')+' palavras');
+  const chatEl=$('chat');
+  const stickBottom=!chatEl||(chatEl.scrollHeight-chatEl.scrollTop-chatEl.clientHeight)<120;
+  t.innerHTML='<div class="sprog">'
+    +'<div class="sprog-top"><span class="sprog-lbl"><span class="spin"></span>'+stageTxt+modTxt+'</span><span class="sprog-pct">Faltam ~'+pr.leftPct+'% ('+pr.donePct+'%)</span></div>'
+    +'<div class="sprog-bar"><div class="sprog-fill" style="width:'+pr.donePct+'%"></div></div>'
+    +'<div class="sprog-sub"><span>'+wordsInfo+'</span><span>'+elapsed+' s decorridos</span></div>'
+    +'</div>'
+    +(fullTxt?('<div class="rt">'+renderLiveStreamingMd(fullTxt)+'</div>'):'');
+  if(stickBottom&&chatEl)chatEl.scrollTop=chatEl.scrollHeight;
+};
+renderLiveBubble(true);
+progTimer=setInterval(()=>renderLiveBubble(true),500);
 try{
-let r=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:payload});
-if(r.status===502||r.status===504){
-t.textContent='reconectando ao agente...';
-await new Promise(res=>setTimeout(res,1200));
-r=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:payload});
-}
-const j=await safeJson(r);
+const j=await chatStreamRequest(payloadObj,stUpd=>{
+  curStage=stUpd.stage||curStage;
+  if(stUpd.model)curLiveModel=stUpd.model;
+  livePartText=stUpd.text||'';
+  renderLiveBubble(false);
+});
+if(progTimer){clearInterval(progTimer);progTimer=null;}
 if(j.ok){
 let rawReply=j.reply||'';
 let stillPartial=!!j.partial;
 let usedModel=j.model||'';
-// Continuacao automatica (ate 2 partes extras) quando resposta extensa for interrompida por tempo/tamanho
+// Continuacao automatica (ate 2 partes extras) em streaming ao vivo quando resposta extensa for interrompida
 if(stillPartial&&rawReply.length>=400){
+progTimer=setInterval(()=>renderLiveBubble(true),500);
 for(let part=2;part<=3&&stillPartial;part++){
-t.textContent='continuando gera\u00e7\u00e3o extensa (parte '+part+')...';
+curPart=part;prefixReply=rawReply;livePartText='';curStage='connecting';renderLiveBubble(true);
 const tail=rawReply.slice(-1100);
-const contPayload=JSON.stringify({
+const contObj={
 message:'Continue exatamente a partir do ponto onde o texto abaixo foi interrompido, sem repetir trechos anteriores e mantendo a mesma estrutura at\u00e9 concluir:\n\n[TRECHO FINAL J\u00c1 ESCRITO]\n'+tail,
 model:usedModel||prefs.selected_model||st.selected_model||'',
 client_id:CID,
@@ -10541,10 +10840,14 @@ system_prompt:basePrompt,
 ephemeral:true,
 long_task:true,
 max_tokens:6400
-});
+};
 try{
-const cr=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:contPayload});
-const cj=await safeJson(cr);
+const cj=await chatStreamRequest(contObj,stUpd=>{
+  curStage=stUpd.stage||curStage;
+  if(stUpd.model)curLiveModel=stUpd.model;
+  livePartText=stUpd.text||'';
+  renderLiveBubble(false);
+});
 if(cj.ok&&cj.reply&&String(cj.reply).trim()){
 rawReply+='\n\n'+String(cj.reply).trim();
 stillPartial=!!cj.partial;
@@ -10552,6 +10855,7 @@ if(cj.model)usedModel=cj.model;
 }else{break;}
 }catch(e){break;}
 }
+if(progTimer){clearInterval(progTimer);progTimer=null;}
 }
 t.remove();
 const partialNote=stillPartial?'\n\n> *Conte\u00fado extenso pausado pelo limite de tamanho/tempo. Clique em **Continuar** ou digite "continuar" para prosseguir.*':'';
@@ -10573,21 +10877,21 @@ if(usedModel)$('meta').textContent='\u00faltimo modelo: '+usedModel;
 if(curSharedProjId){
 try{
 const ar=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-action:'shared_project_send',client_id:CID,project_id:curSharedProjId,role:'assistant',content:lastBotReply,model:j.model||prefs.selected_model||''
+action:'shared_project_send',client_id:CID,project_id:curSharedProjId,role:'assistant',content:lastBotReply,model:usedModel||prefs.selected_model||''
 })});
 const aj=await safeJson(ar);
 if(aj.ok&&aj.message&&Number(aj.message.id||0)>curSharedLastId)curSharedLastId=Number(aj.message.id||0);
 }catch(e){}
 }else if(!$('pPersistMem')||$('pPersistMem').checked){
-saveTurnToSession(text,lastBotReply,j.model||prefs.selected_model||'');
+saveTurnToSession(text,lastBotReply,usedModel||prefs.selected_model||'');
 }
 if($('pAutoSpeak').checked&&rawReply)speakText(rawReply);
 playNotifSound();
 if($('pNotif').checked&&document.hidden&&'Notification'in window&&Notification.permission==='granted'){
 new Notification('Intelig\u00eancia CanalQb',{body:rawReply.slice(0,120)});
 }
-}else{t.remove();add('err','Erro: '+(j.error||'falha desconhecida'));}
-}catch(e){t.remove();add('err','Falha ao falar com o ESP32: '+e)}
+}else{if(progTimer)clearInterval(progTimer);t.remove();add('err','Erro: '+(j.error||'falha desconhecida'));}
+}catch(e){if(progTimer)clearInterval(progTimer);t.remove();add('err','Falha ao falar com o ESP32: '+e)}
 busy=false;$('btn').disabled=false;q.focus();loadStatus();
 }
 function isMobileKeyboard(){

@@ -2,6 +2,26 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.18] — 2026-12-22
+### Corrigido
+- **Fim da sobrecarga/TLS concorrente no chat (`sem resposta do servidor.`):**
+  - `firmware/src/main.cpp`: flag `bgTlsBusy` + `waitBgTls()` serializa TLS de fundo (`fetchDeviceConfig`, `sendHeartbeat`) com o `httpd`; substituídos `JsonDocument`/`String` grandes por helpers JSON mínimos (`jsonExtractString/Bool/Int`, `buildAiRouterBody`, `SseForwardStream` sem `JsonDocument`), reduzindo picos de heap e fragmentação durante streaming e respostas extensas.
+  - **`Connection: close`** adicionado às respostas HTTPS (`httpsChatHandler`, `streamAgentToHttps`, `httpsRootHandler`, `httpsStatusHandler`, `httpsClearHandler`, `httpsModelHandler`, OAuth/ads/config) para impedir que conexões keep-alive do Cloudflare fiquem presas consumindo sockets/TLS e heap no ESP32.
+  - **Buffer de sessões dinâmico:** `httpsSessionsPostHandler` deixou de reservar `sbuf[24576]` estático (alocado sob demanda com `malloc`/`free` + novo `sbRequestRaw`), aumentando o heap livre de boot de ~92 KB para **~116 KB** (RAM estática caiu de 37,3% para 29,8%) e garantindo heap suficiente para TLS de entrada + saída simultâneos (`/api/drive`, `/api/chat`).
+  - `chatBuf` ampliado para 10 KB e `dbuf` para 8 KB; `histAdd` limita amostras a 1000/1600 bytes.
+### Adicionado
+- **Formato obrigatório de criação de documentos (HTML, DOCX, MD, TXT, JSON, CSV, SVG):**
+  - `firmware/web/agent.html`: regras embutidas `DOC_FORMAT_RULES_DEFAULT` (resumo compacto do prompt mestre v9.6 — variáveis, 3 arquivos `post-{slug}.html`/`-metadados.md`/`-thumbnails.json`, blocos 1–15, metadados em ordem fixa, 6 miniaturas e consistência entre formatos) injetadas em `buildClientPrompt()` via `docFormatPromptBlock()`, com `MAX_SYS` ampliado para 6500.
+  - **Campo configurável em Configurações > Personalização:** `#pDocFormatUrl` permite atualizar o link do Google Docs (`https://docs.google.com/document/u/0/d/1DpfNGU-aw27fQywc-fF_u5Y3H6_zERLaw_kD8LWie2s/mobilebasic` por padrão), botões **Atualizar regras** (baixa `export?format=txt` via CORS, extrai versão/digest e atualiza o cache local) e **Abrir link**, status de sincronização e persistência em Drive/NVS (`doc_format_url`, `doc_format_rules`, `doc_format_rules_url`, `doc_format_version`, `doc_format_rules_at`).
+  - Cache em `localStorage` (`qb_doc_format_cache`) com atualização automática ao abrir o app (se ausente, URL alterada ou >24 h) e fallback seguro para as regras embutidas quando o Google Docs estiver indisponível.
+
+## [0.8.17] — 2026-12-22
+### Adicionado
+- **Streaming SSE ponta a ponta no chat + barra de `%` restante e contador de palavras ao vivo:**
+  - `supabase/functions/ai-router/index.ts`: suporte a `stream: true` com `ReadableStream` (`text/event-stream`), loteamento de deltas a ~85 ms / 48 chars, padding anti-buffer, fallback transparente (`reset`) e preservação integral da compatibilidade JSON quando `stream` não é solicitado.
+  - `firmware/src/main.cpp`: `SseForwardStream` + `streamAgentToHttps` repassam chunks SSE em tempo real via `HTTPClient::writeToStream` → `httpd_resp_send_chunk`, amostrando apenas até 2 KB para o histórico da RAM (`histAdd`) e eliminando picos de alocação de respostas extensas no heap do ESP32-S3.
+  - `firmware/web/agent.html`: barra `.sprog` ao vivo dentro do balão com **`Faltam ~X% (Y%)`**, contagem real de palavras vs. meta estimada (`estimateTargetWords`, adaptativa em respostas longas e continuações automáticas Parte 2/3), cronômetro decorrido e renderização Markdown ao vivo (`renderLiveStreamingMd`) sem duplicar artefatos em `_arts`.
+
 ## [0.8.16] — 2026-12-22
 ### Adicionado
 - **Isolamento da rede de casa restrito ao administrador (servidor + UI):** `statusJson`, `/api/status`, `/api/net/context`, `/api/net/discover`, `/api/net/dlna`, `/api/net/inspect`, `/api/wifi/diag`, `/api/wifi/roaming/scan` e `/api/wifi/roaming/results` agora validam `is_admin` no servidor via cache de 8 slots (`adminOkCached`/`adminKnownCached`) alimentado por `/drive-status`. Visitantes não-admin nunca recebem SSID, IP, MAC, gateway, sub-rede ou dispositivos da rede de casa do ESP32, operando exclusivamente no escopo `client` (agente local na porta 8775 ou Camada C do navegador).

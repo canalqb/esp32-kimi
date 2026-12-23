@@ -62,6 +62,7 @@ static String lastUsedModel;
 static String availableModels[25];   // catalogo operacional do backend (25 hoje)
 static int availableModelCount = 0;
 static bool agentBusy = false;
+static volatile bool bgTlsBusy = false;  // heartbeat/config em TLS fora do httpd
 static String lastConfigDebug;
 static uint32_t lastCfgTry = 0;      // ultima tentativa de buscar device-config
 static uint32_t lastConfigRefresh = 0;  // ultima atualizacao bem-sucedida do catalogo
@@ -104,9 +105,249 @@ static String trimUtf8Safe(const String& s, size_t maxBytes) {
   return s.substring(0, n);
 }
 
+// ---------------------------------------------------------------------------
+// JSON minimo (evita JsonDocument grande e fragmentacao de heap no ESP32)
+// ---------------------------------------------------------------------------
+static void jsonEscapeAppend(String& out, const String& s) {
+  for (size_t i = 0; i < s.length(); i++) {
+    unsigned char c = (unsigned char)s[i];
+    switch (c) {
+      case '"': out += "\\\""; break;
+      case '\\': out += "\\\\"; break;
+      case '\b': out += "\\b"; break;
+      case '\f': out += "\\f"; break;
+      case '\n': out += "\\n"; break;
+      case '\r': out += "\\r"; break;
+      case '\t': out += "\\t"; break;
+      default:
+        if (c < 0x20) {
+          char buf[8];
+          snprintf(buf, sizeof(buf), "\\u%04x", (unsigned)c);
+          out += buf;
+        } else {
+          out += (char)c;
+        }
+    }
+  }
+}
+
+static const char* jsonSkipWs(const char* p) {
+  while (p && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')) p++;
+  return p;
+}
+
+static const char* jsonSkipString(const char* p) {
+  if (!p || *p != '"') return p;
+  p++;
+  while (*p) {
+    if (*p == '\\') { p++; if (*p) p++; }
+    else if (*p == '"') return p + 1;
+    else p++;
+  }
+  return p;
+}
+
+static const char* jsonSkipValue(const char* p) {
+  p = jsonSkipWs(p);
+  if (!p || !*p) return p;
+  if (*p == '"') return jsonSkipString(p);
+  if (*p == '{' || *p == '[') {
+    char open = *p, close = (open == '{') ? '}' : ']';
+    int depth = 0;
+    while (*p) {
+      if (*p == '"') { p = jsonSkipString(p); continue; }
+      if (*p == open) depth++;
+      else if (*p == close) { depth--; if (depth == 0) return p + 1; }
+      p++;
+    }
+    return p;
+  }
+  while (*p && *p != ',' && *p != '}' && *p != ']' && *p != ' ' && *p != '\t' && *p != '\r' && *p != '\n') p++;
+  return p;
+}
+
+static const char* jsonFindTopLevelValue(const char* json, const char* key) {
+  if (!json || !key) return nullptr;
+  const char* p = jsonSkipWs(json);
+  if (*p != '{') return nullptr;
+  p++;
+  size_t klen = strlen(key);
+  while (*p) {
+    p = jsonSkipWs(p);
+    if (*p == '}') return nullptr;
+    if (*p == ',') { p++; continue; }
+    if (*p != '"') return nullptr;
+    const char* kstart = p + 1;
+    const char* kend = jsonSkipString(p);
+    size_t rawlen = (size_t)(kend - kstart - 1);
+    bool match = (rawlen == klen && strncmp(kstart, key, klen) == 0);
+    p = jsonSkipWs(kend);
+    if (*p != ':') return nullptr;
+    p = jsonSkipWs(p + 1);
+    if (match) return p;
+    p = jsonSkipValue(p);
+    if (!p) return nullptr;
+  }
+  return nullptr;
+}
+
+static int jsonHexVal(char c) {
+  if (c >= '0' && c <= '9') return c - '0';
+  if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+  if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+  return -1;
+}
+
+static void appendUtf8Codepoint(String& out, uint32_t cp) {
+  if (cp <= 0x7F) out += (char)cp;
+  else if (cp <= 0x7FF) {
+    out += (char)(0xC0 | (cp >> 6));
+    out += (char)(0x80 | (cp & 0x3F));
+  } else if (cp <= 0xFFFF) {
+    out += (char)(0xE0 | (cp >> 12));
+    out += (char)(0x80 | ((cp >> 6) & 0x3F));
+    out += (char)(0x80 | (cp & 0x3F));
+  } else {
+    out += (char)(0xF0 | (cp >> 18));
+    out += (char)(0x80 | ((cp >> 12) & 0x3F));
+    out += (char)(0x80 | ((cp >> 6) & 0x3F));
+    out += (char)(0x80 | (cp & 0x3F));
+  }
+}
+
+static bool jsonDecodeStringValue(const char* p, String& out, size_t maxLen = 0) {
+  out = "";
+  if (!p) return false;
+  p = jsonSkipWs(p);
+  if (*p != '"') return false;
+  p++;
+  while (*p) {
+    char c = *p++;
+    if (c == '"') return true;
+    if (c == '\\') {
+      char e = *p++;
+      if (!e) break;
+      char ch = 0;
+      switch (e) {
+        case '"': ch = '"'; break;
+        case '\\': ch = '\\'; break;
+        case '/': ch = '/'; break;
+        case 'b': ch = '\b'; break;
+        case 'f': ch = '\f'; break;
+        case 'n': ch = '\n'; break;
+        case 'r': ch = '\r'; break;
+        case 't': ch = '\t'; break;
+        case 'u': {
+          uint32_t cp = 0;
+          for (int i = 0; i < 4; i++) {
+            int h = jsonHexVal(*p);
+            if (h < 0) break;
+            cp = (cp << 4) | (uint32_t)h;
+            p++;
+          }
+          if (cp >= 0xD800 && cp <= 0xDBFF && p[0] == '\\' && p[1] == 'u') {
+            const char* save = p;
+            p += 2;
+            uint32_t lo = 0;
+            bool ok = true;
+            for (int i = 0; i < 4; i++) {
+              int h = jsonHexVal(*p);
+              if (h < 0) { ok = false; break; }
+              lo = (lo << 4) | (uint32_t)h;
+              p++;
+            }
+            if (ok && lo >= 0xDC00 && lo <= 0xDFFF) cp = 0x10000 + (((cp - 0xD800) << 10) | (lo - 0xDC00));
+            else p = save;
+          }
+          if (maxLen && out.length() + 4 > maxLen) return true;
+          appendUtf8Codepoint(out, cp);
+          continue;
+        }
+        default: ch = e; break;
+      }
+      if (maxLen && out.length() >= maxLen) return true;
+      out += ch;
+    } else {
+      if (maxLen && out.length() >= maxLen) return true;
+      out += c;
+    }
+  }
+  return true;
+}
+
+static bool jsonExtractString(const char* json, const char* key, String& out, size_t maxLen = 0) {
+  const char* v = jsonFindTopLevelValue(json, key);
+  if (!v) { out = ""; return false; }
+  return jsonDecodeStringValue(v, out, maxLen);
+}
+
+static bool jsonExtractBool(const char* json, const char* key, bool defVal = false) {
+  const char* v = jsonFindTopLevelValue(json, key);
+  if (!v) return defVal;
+  if (strncmp(v, "true", 4) == 0) return true;
+  if (strncmp(v, "false", 5) == 0) return false;
+  return defVal;
+}
+
+static int jsonExtractInt(const char* json, const char* key, int defVal = 0) {
+  const char* v = jsonFindTopLevelValue(json, key);
+  if (!v) return defVal;
+  return atoi(v);
+}
+
+static void waitBgTls(uint32_t maxMs = 10000) {
+  uint32_t start = millis();
+  while (bgTlsBusy && (millis() - start) < maxMs) delay(80);
+}
+
+static String buildAiRouterBody(const String& message, const String& clientId, const String& systemContent,
+                                bool useHistory, int maxTokens, bool longTask, bool stream) {
+  String body;
+  size_t est = 220 + systemContent.length() + message.length() + clientId.length() + (selectedModel.length() ? selectedModel.length() + 24 : 0);
+  if (useHistory) {
+    for (int i = 0; i < histCount; i++) {
+      int idx = (histPos - histCount + i + MAX_TURNS) % MAX_TURNS;
+      est += histQ[idx].length() + histA[idx].length() + 80;
+    }
+  }
+  body.reserve(est);
+  body += "{\"messages\":[{\"role\":\"system\",\"content\":\"";
+  jsonEscapeAppend(body, systemContent);
+  body += "\"}";
+  if (useHistory) {
+    for (int i = 0; i < histCount; i++) {
+      int idx = (histPos - histCount + i + MAX_TURNS) % MAX_TURNS;
+      body += ",{\"role\":\"user\",\"content\":\"";
+      jsonEscapeAppend(body, histQ[idx]);
+      body += "\"},{\"role\":\"assistant\",\"content\":\"";
+      jsonEscapeAppend(body, histA[idx]);
+      body += "\"}";
+    }
+  }
+  body += ",{\"role\":\"user\",\"content\":\"";
+  jsonEscapeAppend(body, message);
+  body += "\"}]";
+  if (selectedModel.length()) {
+    body += ",\"model\":\"";
+    jsonEscapeAppend(body, selectedModel);
+    body += "\"";
+  }
+  if (clientId.length()) {
+    body += ",\"client_id\":\"";
+    jsonEscapeAppend(body, clientId);
+    body += "\"";
+  }
+  body += ",\"max_tokens\":";
+  body += String(maxTokens);
+  if (longTask) body += ",\"long_task\":true";
+  if (stream) body += ",\"stream\":true";
+  body += "}";
+  return body;
+}
+
 void histAdd(const String& pergunta, const String& resposta) {
-  histQ[histPos] = trimUtf8Safe(pergunta, 1500);
-  histA[histPos] = trimUtf8Safe(resposta, 2000);
+  histQ[histPos] = trimUtf8Safe(pergunta, 1000);
+  histA[histPos] = trimUtf8Safe(resposta, 1600);
   histPos = (histPos + 1) % MAX_TURNS;
   if (histCount < MAX_TURNS) histCount++;
 }
@@ -203,24 +444,26 @@ String deviceUid() {
 bool deviceAuth(bool force = false);   // declaracao antecipada (usada no retry 401)
 static bool authRetryBusy = false;
 
-bool sbRequest(const char* method, const String& path, const String& body, String& out, int& code, uint32_t timeoutMs = 65000, int maxAttempts = 3) {
+bool sbRequestRaw(const char* method, const String& path, const char* body, size_t bodyLen, String& out, int& code, uint32_t timeoutMs = 65000, int maxAttempts = 3) {
   code = 0;
+  out = "";
   if (maxAttempts < 1) maxAttempts = 1;
   uint32_t secTimeout = (timeoutMs / 1000) + 5;
   for (int attempt = 0; attempt < maxAttempts; attempt++) {
     WiFiClientSecure client;
     client.setCACert(SUPABASE_ROOT_CA);
     client.setTimeout(secTimeout);
+    client.setHandshakeTimeout(15);
     HTTPClient http;
     http.setTimeout(timeoutMs);
     if (!http.begin(client, String(SB_FUNCTIONS_URL) + path)) {
-      delay(250);
+      delay(400);
       continue;
     }
     http.addHeader("Content-Type", "application/json");
     http.addHeader("apikey", SB_ANON_KEY);
     if (deviceToken.length()) http.addHeader("Authorization", String("Bearer ") + deviceToken);
-    code = (strcmp(method, "GET") == 0) ? http.GET() : http.POST((uint8_t*)body.c_str(), body.length());
+    code = (strcmp(method, "GET") == 0) ? http.GET() : http.POST((uint8_t*)body, (size_t)bodyLen);
     if (code > 0) out = http.getString();
     http.end();
     // Sessao do dispositivo vence (30 dias): renova sozinho e repete a chamada,
@@ -237,13 +480,18 @@ bool sbRequest(const char* method, const String& path, const String& body, Strin
     // Falha de rede/TLS (code <= 0): uma nova tentativa costuma resolver quando
     // o httpd esta atendendo outra requisicao ao mesmo tempo.
     if (code <= 0) {
-      Serial.printf("[API] %s falhou (code=%d); tentando de novo\n", path.c_str(), code);
-      delay(350);
+      Serial.printf("[API] %s falhou (code=%d heap=%u max=%u); tentando de novo\n",
+                    path.c_str(), code, (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
+      delay(500);
       continue;
     }
     return true;
   }
   return code > 0;
+}
+
+bool sbRequest(const char* method, const String& path, const String& body, String& out, int& code, uint32_t timeoutMs = 65000, int maxAttempts = 3) {
+  return sbRequestRaw(method, path, body.c_str(), body.length(), out, code, timeoutMs, maxAttempts);
 }
 
 void saveDeviceToken(const String& token, const String& model) {
@@ -276,31 +524,21 @@ void saveSelectedModel(const String& model) {
 
 bool deviceAuth(bool force) {
   if (!force && deviceToken.length()) return true;
-  JsonDocument req;
-  req["device_uid"] = deviceUid();
-  req["mac"] = WiFi.macAddress();
-  req["firmware_version"] = fwVersion();
-  JsonObject hw = req["hardware_info"].to<JsonObject>();
-  hw["chip"] = "ESP32-S3";
-  hw["flash_mb"] = 4;
-  hw["psram_mb"] = 2;
-  String body, out;
-  serializeJson(req, body);
+  String body = String("{\"device_uid\":\"") + deviceUid() + "\",\"mac\":\"" + WiFi.macAddress() +
+                "\",\"firmware_version\":\"" + fwVersion() +
+                "\",\"hardware_info\":{\"chip\":\"ESP32-S3\",\"flash_mb\":4,\"psram_mb\":2}}";
+  String out;
   int code = 0;
   if (!sbRequest("POST", "/device-auth", body, out, code)) {
     Serial.printf("[API] device-auth sem resposta (code=%d)\n", code);
     return false;
   }
-  JsonDocument doc;
-  if (deserializeJson(doc, out)) {
-    Serial.println("[API] device-auth retornou JSON invalido");
+  String tok;
+  if (!jsonExtractString(out.c_str(), "token", tok, 512) || !jsonExtractBool(out.c_str(), "ok", false)) {
+    Serial.printf("[API] device-auth falhou (HTTP %d): %s\n", code, out.substring(0, 120).c_str());
     return false;
   }
-  if (code != 200 || !doc["ok"].as<bool>()) {
-    Serial.printf("[API] device-auth falhou (HTTP %d): %s\n", code, out.c_str());
-    return false;
-  }
-  deviceToken = doc["token"].as<String>();
+  deviceToken = tok;
   saveDeviceToken(deviceToken, "");
   Serial.printf("[API] dispositivo autenticado: %s\n", deviceUid().c_str());
   return true;
@@ -321,21 +559,52 @@ bool fetchDeviceConfig() {
     Serial.printf("[API] device-config HTTP %d\n", code);
     return false;
   }
-  JsonDocument doc;
-  if (deserializeJson(doc, out)) return false;
-  String m = doc["catalog"]["default_model"]["model_id"] | "";
-  if (m.length()) {
-    agentModel = m;
-    saveDeviceToken(deviceToken, agentModel);
-  }
+  // Parse minimo: extrai model_id de cada objeto do array model_list sem montar JsonDocument grande.
+  const char* p = jsonFindTopLevelValue(out.c_str(), "catalog");
+  if (!p) return false;
+  const char* ml = jsonFindTopLevelValue(p, "model_list");
+  int parsed = 0;
   availableModelCount = 0;
-  size_t nModelos = doc["catalog"]["model_list"].size();
-  lastConfigDebug = String("model_list-size=") + nModelos;
-  for (size_t i = 0; i < nModelos && availableModelCount < 25; i++) {
-    String id = doc["catalog"]["model_list"][i]["model_id"] | "";
-    if (id.length()) availableModels[availableModelCount++] = id;
+  if (ml && *ml == '[') {
+    const char* q = ml + 1;
+    while (*q) {
+      q = jsonSkipWs(q);
+      if (*q == ']' || !*q) break;
+      if (*q == ',') { q++; continue; }
+      if (*q == '{') {
+        const char* objEnd = jsonSkipValue(q);
+        if (!objEnd) break;
+        size_t objLen = (size_t)(objEnd - q);
+        String obj;
+        obj.reserve(objLen + 1);
+        for (size_t i = 0; i < objLen; i++) obj += q[i];
+        String id;
+        if (jsonExtractString(obj.c_str(), "model_id", id, 96) && id.length()) {
+          parsed++;
+          if (availableModelCount < 25) availableModels[availableModelCount++] = id;
+        }
+        q = objEnd;
+      } else {
+        q = jsonSkipValue(q);
+      }
+    }
   }
-  lastConfigDebug += String(" parsed=") + availableModelCount;
+  lastConfigDebug = String("model_list-size=") + parsed + String(" parsed=") + availableModelCount;
+  String m;
+  const char* defModel = jsonFindTopLevelValue(p, "default_model");
+  if (defModel && *defModel == '{') {
+    const char* defEnd = jsonSkipValue(defModel);
+    if (defEnd) {
+      String obj;
+      size_t len = (size_t)(defEnd - defModel);
+      obj.reserve(len + 1);
+      for (size_t i = 0; i < len; i++) obj += defModel[i];
+      if (jsonExtractString(obj.c_str(), "model_id", m, 96) && m.length()) {
+        agentModel = m;
+        saveDeviceToken(deviceToken, agentModel);
+      }
+    }
+  }
   // mantem a escolha do usuario somente se o modelo ainda estiver no catalogo
   if (availableModelCount > 0) {
     bool aindaExiste = false;
@@ -346,9 +615,10 @@ bool fetchDeviceConfig() {
   } else if (!selectedModel.length()) {
     selectedModel = agentModel;
   }
-  bool ran = doc["sync"]["ran"] | false;
-  Serial.printf("[API] config recebida: %u modelo(s) ativo(s), padrao=%s, sync=%s\n",
-                (unsigned)(doc["catalog"]["active_models"] | 0), agentModel.c_str(), ran ? "executada agora" : "em dia");
+  int activeModels = jsonExtractInt(p, "active_models", 0);
+  bool ran = jsonExtractBool(out.c_str(), "ran", false);
+  Serial.printf("[API] config recebida: %d modelo(s) ativo(s), padrao=%s, sync=%s\n",
+                activeModels, agentModel.c_str(), ran ? "executada agora" : "em dia");
   backendReady = true;
   lastConfigRefresh = millis();
   return true;
@@ -361,6 +631,7 @@ String callAgent(const String& message, const String& clientId = "", String cust
   agentBusy = true;
   lastReplyPartial = false;
   lastFinishReason = "";
+  waitBgTls();
   if (!backendReady) {
     loadDeviceToken();
     if (!deviceAuth(false) && !deviceAuth(true)) {
@@ -374,34 +645,11 @@ String callAgent(const String& message, const String& clientId = "", String cust
       if (fetchDeviceConfig()) backendReady = true;
     }
   }
-  String body, out;
-  {
-    JsonDocument req;
-    JsonArray msgs = req["messages"].to<JsonArray>();
-    JsonObject sys = msgs.add<JsonObject>();
-    sys["role"] = "system";
-    sys["content"] = customSystem.length() ? customSystem : buildSystemPrompt();
-    if (useHistory) {
-      for (int i = 0; i < histCount; i++) {
-        int idx = (histPos - histCount + i + MAX_TURNS) % MAX_TURNS;
-        JsonObject u = msgs.add<JsonObject>();
-        u["role"] = "user";
-        u["content"] = histQ[idx];
-        JsonObject a = msgs.add<JsonObject>();
-        a["role"] = "assistant";
-        a["content"] = histA[idx];
-      }
-    }
-    JsonObject m = msgs.add<JsonObject>();
-    m["role"] = "user";
-    m["content"] = message;
-    if (selectedModel.length()) req["model"] = selectedModel;
-    if (clientId.length()) req["client_id"] = clientId;
-    req["max_tokens"] = maxTokens;
-    if (longTask) req["long_task"] = true;
-    serializeJson(req, body);
-  }
+  String sysContent = customSystem.length() ? customSystem : buildSystemPrompt();
+  String body = buildAiRouterBody(message, clientId, sysContent, useHistory, maxTokens, longTask, false);
+  sysContent = "";
   customSystem = "";  // libera a copia do prompt antes da conexao TLS
+  String out;
   uint32_t reqTimeout = longTask ? 92000 : 65000;
   int reqAttempts = longTask ? 1 : 2;
   int code = 0;
@@ -415,53 +663,254 @@ String callAgent(const String& message, const String& clientId = "", String cust
     queueLog("error", "ai-router sem resposta");
     return "ERRO: sem resposta do servidor.";
   }
-  JsonDocument doc;
-  if (deserializeJson(doc, out)) {
+  bool okField = jsonExtractBool(out.c_str(), "ok", false);
+  if (code == 200 && okField) {
+    String content;
+    jsonExtractString(out.c_str(), "content", content);
+    String m;
+    if (jsonExtractString(out.c_str(), "model", m) && m.length()) lastUsedModel = m;
+    else lastUsedModel = selectedModel;
+    lastReplyPartial = jsonExtractBool(out.c_str(), "partial", false);
+    jsonExtractString(out.c_str(), "finish_reason", lastFinishReason, 48);
     out = "";
-    queueLog("error", "ai-router retornou JSON invalido");
-    return String("ERRO: resposta invalida do servidor (HTTP ") + code + ").";
-  }
-  out = "";
-  if (code == 200 && doc["ok"].as<bool>()) {
-    String content = doc["content"] | "";
-    lastUsedModel = doc["model"] | selectedModel;
-    lastReplyPartial = doc["partial"] | false;
-    lastFinishReason = doc["finish_reason"] | "";
-    doc.clear();
     if (content.length() == 0) content = "(o modelo nao retornou texto; tente novamente)";
     if (saveHistory) histAdd(message, content);
     return content;
   }
-  String e = doc["error"] | "falha no servidor";
-  doc.clear();
+  String e;
+  if (!jsonExtractString(out.c_str(), "error", e, 240) || !e.length()) e = "falha no servidor";
+  out = "";
   queueLog("error", String("ai-router: ") + e.substring(0, 120));
   return String("ERRO: ") + e;
 }
 
+class SseForwardStream : public Stream {
+public:
+  httpd_req_t* req;
+  bool saveHist;
+  bool clientClosed = false;
+  bool sawDone = false;
+  bool streamOk = false;
+  String histSample;
+  String lineBuf;
+
+  SseForwardStream(httpd_req_t* r, bool sh) : req(r), saveHist(sh) {
+    if (saveHist) histSample.reserve(1700);
+    lineBuf.reserve(512);
+  }
+  int available() override { return 0; }
+  int read() override { return -1; }
+  int peek() override { return -1; }
+  void flush() override {}
+  size_t write(uint8_t b) override { return write(&b, 1); }
+
+  void handleLine(const String& line) {
+    if (!line.startsWith("data:")) return;
+    const char* js = line.c_str() + 5;
+    while (*js == ' ') js++;
+    if (*js != '{') return;
+    if (strstr(js, "\"type\":\"reset\"")) {
+      histSample = "";
+      return;
+    }
+    if (saveHist && histSample.length() < 1600 && strstr(js, "\"type\":\"delta\"")) {
+      String ds;
+      if (jsonExtractString(js, "d", ds) && ds.length()) {
+        size_t room = 1600 - histSample.length();
+        if (ds.length() > room) ds.remove(room);
+        histSample += ds;
+      }
+      return;
+    }
+    if (strstr(js, "\"type\":\"done\"")) {
+      sawDone = true;
+      streamOk = jsonExtractBool(js, "ok", false);
+      String m;
+      if (jsonExtractString(js, "model", m, 96) && m.length()) lastUsedModel = m;
+      lastReplyPartial = jsonExtractBool(js, "partial", false);
+      jsonExtractString(js, "finish_reason", lastFinishReason, 48);
+    }
+  }
+
+  size_t write(const uint8_t* buffer, size_t size) override {
+    if (!size || clientClosed) return 0;
+    if (httpd_resp_send_chunk(req, (const char*)buffer, size) != ESP_OK) {
+      clientClosed = true;
+      return 0;
+    }
+    for (size_t i = 0; i < size; i++) {
+      char c = (char)buffer[i];
+      if (c == '\n') {
+        if (lineBuf.length()) {
+          handleLine(lineBuf);
+          lineBuf = "";
+        }
+      } else if (c != '\r' && lineBuf.length() < 3072) {
+        lineBuf += c;
+      }
+    }
+    return size;
+  }
+};
+
+esp_err_t streamAgentToHttps(httpd_req_t* req, const String& message, const String& clientId, String customSystem, bool useHistory, bool saveHistory, int maxTokens, bool longTask) {
+  agentBusy = true;
+  lastReplyPartial = false;
+  lastFinishReason = "";
+  waitBgTls();
+
+  auto sendSseError = [&](const String& errMsg) -> esp_err_t {
+    httpd_resp_set_type(req, "text/event-stream; charset=utf-8");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-cache, no-transform");
+    httpd_resp_set_hdr(req, "X-Accel-Buffering", "no");
+    httpd_resp_set_hdr(req, "Connection", "close");
+    String s = "data: {\"type\":\"done\",\"ok\":false,\"error\":\"";
+    jsonEscapeAppend(s, errMsg);
+    s += "\"}\n\n";
+    httpd_resp_send_chunk(req, s.c_str(), s.length());
+    return httpd_resp_send_chunk(req, NULL, 0);
+  };
+
+  if (!backendReady) {
+    loadDeviceToken();
+    if (!deviceAuth(false) && !deviceAuth(true)) {
+      agentBusy = false;
+      queueLog("error", "falha ao autenticar o dispositivo no backend");
+      return sendSseError("nao foi possivel autenticar o dispositivo no servidor.");
+    }
+    if (millis() - lastCfgTry > 60000) {
+      lastCfgTry = millis();
+      if (fetchDeviceConfig()) backendReady = true;
+    }
+  }
+
+  String sysContent = customSystem.length() ? customSystem : buildSystemPrompt();
+  String body = buildAiRouterBody(message, clientId, sysContent, useHistory, maxTokens, longTask, true);
+  sysContent = "";
+  customSystem = "";
+
+  uint32_t reqTimeout = longTask ? 95000 : 65000;
+  uint32_t secTimeout = (reqTimeout / 1000) + 5;
+
+  for (int attempt = 0; attempt < 2; attempt++) {
+    WiFiClientSecure client;
+    client.setCACert(SUPABASE_ROOT_CA);
+    client.setTimeout(secTimeout);
+    client.setHandshakeTimeout(15);
+    HTTPClient http;
+    http.setTimeout(reqTimeout);
+    if (!http.begin(client, String(SB_FUNCTIONS_URL) + "/ai-router")) {
+      delay(400);
+      continue;
+    }
+    http.addHeader("Content-Type", "application/json");
+    http.addHeader("apikey", SB_ANON_KEY);
+    if (deviceToken.length()) http.addHeader("Authorization", String("Bearer ") + deviceToken);
+
+    int code = http.POST((uint8_t*)body.c_str(), body.length());
+    if (code == 401 && attempt == 0) {
+      http.end();
+      deviceToken = "";
+      if (deviceAuth(true)) continue;
+      body = "";
+      agentBusy = false;
+      return sendSseError("sessao do dispositivo expirada.");
+    }
+    if (code <= 0 && attempt == 0) {
+      Serial.printf("[API] /ai-router stream falhou (code=%d heap=%u max=%u); tentando de novo\n",
+                    code, (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
+      http.end();
+      delay(500);
+      continue;
+    }
+    body = "";  // libera buffer de envio antes de iniciar streaming
+
+    if (code == 200) {
+      httpd_resp_set_type(req, "text/event-stream; charset=utf-8");
+      httpd_resp_set_hdr(req, "Cache-Control", "no-cache, no-transform");
+      httpd_resp_set_hdr(req, "X-Accel-Buffering", "no");
+      httpd_resp_set_hdr(req, "Connection", "close");
+
+      SseForwardStream fwd(req, saveHistory);
+      http.writeToStream(&fwd);
+      http.end();
+      agentBusy = false;
+
+      if (fwd.lineBuf.length()) fwd.handleLine(fwd.lineBuf);
+      if (!fwd.clientClosed && !fwd.sawDone) {
+        String tail = "data: {\"type\":\"done\",";
+        if (fwd.histSample.length() > 0) {
+          tail += "\"ok\":true,\"partial\":true,\"finish_reason\":\"stream_interrupted\",\"model\":\"";
+          jsonEscapeAppend(tail, lastUsedModel.length() ? lastUsedModel : selectedModel);
+          tail += "\"}";
+          fwd.streamOk = true;
+          lastReplyPartial = true;
+        } else {
+          tail += "\"ok\":false,\"error\":\"conexao interrompida durante a geracao\"}";
+        }
+        tail += "\n\n";
+        httpd_resp_send_chunk(req, tail.c_str(), tail.length());
+      }
+      if (saveHistory && fwd.streamOk && fwd.histSample.length()) {
+        histAdd(message, fwd.histSample);
+      }
+      if (!fwd.clientClosed) {
+        return httpd_resp_send_chunk(req, NULL, 0);
+      }
+      return ESP_OK;
+    }
+
+    String errOut = code > 0 ? http.getString() : "";
+    http.end();
+    agentBusy = false;
+    String errMsg = "sem resposta do servidor.";
+    if (errOut.length()) {
+      String em;
+      if (jsonExtractString(errOut.c_str(), "error", em, 240) && em.length()) errMsg = em;
+      else errMsg = String("HTTP ") + code;
+    } else if (code > 0) {
+      errMsg = String("HTTP ") + code;
+    }
+    queueLog("error", String("ai-router stream: ") + errMsg.substring(0, 120));
+    return sendSseError(errMsg);
+  }
+
+  body = "";
+  agentBusy = false;
+  queueLog("error", "ai-router stream sem resposta");
+  return sendSseError("sem resposta do servidor.");
+}
+
 void sendHeartbeat() {
-  if (agentBusy || WiFi.status() != WL_CONNECTED) return;
+  if (agentBusy || bgTlsBusy || WiFi.status() != WL_CONNECTED) return;
   if (!deviceToken.length()) return;  // a autenticacao acontece no boot ou ao conversar
-  JsonDocument req;
-  req["uptime"] = (millis() - bootMillis) / 1000;
-  req["rssi"] = WiFi.RSSI();
-  req["ip"] = WiFi.localIP().toString();
-  req["ssid"] = WiFi.SSID();
-  req["firmware_version"] = fwVersion();
-  req["model"] = selectedModel.length() ? selectedModel : agentModel;
-  req["turns"] = histCount;
-  JsonArray logs = req["logs"].to<JsonArray>();
+  bgTlsBusy = true;
+  String body;
+  body.reserve(320 + pendingLogCount * 220);
+  body = "{\"uptime\":" + String((millis() - bootMillis) / 1000) +
+         ",\"rssi\":" + String(WiFi.RSSI()) +
+         ",\"ip\":\"" + WiFi.localIP().toString() +
+         "\",\"ssid\":\"" + WiFi.SSID() +
+         "\",\"firmware_version\":\"" + fwVersion() +
+         "\",\"model\":\"";
+  jsonEscapeAppend(body, selectedModel.length() ? selectedModel : agentModel);
+  body += "\",\"turns\":" + String(histCount) + ",\"logs\":[";
   for (int i = 0; i < pendingLogCount; i++) {
     String linha = pendingLogs[i];
     int sep = linha.indexOf('|');
-    JsonObject o = logs.add<JsonObject>();
-    o["level"] = sep > 0 ? linha.substring(0, sep) : "warn";
-    o["message"] = sep > 0 ? linha.substring(sep + 1) : linha;
+    if (i > 0) body += ",";
+    body += "{\"level\":\"";
+    jsonEscapeAppend(body, sep > 0 ? linha.substring(0, sep) : String("warn"));
+    body += "\",\"message\":\"";
+    jsonEscapeAppend(body, sep > 0 ? linha.substring(sep + 1) : linha);
+    body += "\"}";
   }
-  String body, out;
-  serializeJson(req, body);
+  body += "]}";
+  String out;
   int code = 0;
   bool ok = sbRequest("POST", "/device-heartbeat", body, out, code);
   if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/device-heartbeat", body, out, code);
+  bgTlsBusy = false;
   if (ok && code == 200) {
     pendingLogCount = 0;
     Serial.println("[API] heartbeat enviado");
@@ -786,6 +1235,7 @@ esp_err_t httpsRootHandler(httpd_req_t* req) {
   httpd_resp_set_hdr(req, "Cache-Control", "no-store");
   httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
   httpd_resp_set_hdr(req, "Vary", "Accept-Encoding");
+  httpd_resp_set_hdr(req, "Connection", "close");
   return httpd_resp_send(req, (const char*)AGENT_HTML_GZ, AGENT_HTML_GZ_LEN);
 }
 
@@ -794,6 +1244,7 @@ static const char OAUTH_DONE_HTML[] PROGMEM = R"HTML(<!DOCTYPE html><html lang="
 esp_err_t httpsOAuthDoneHandler(httpd_req_t* req) {
   httpd_resp_set_type(req, "text/html; charset=utf-8");
   httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  httpd_resp_set_hdr(req, "Connection", "close");
   return httpd_resp_send(req, OAUTH_DONE_HTML, HTTPD_RESP_USE_STRLEN);
 }
 
@@ -801,6 +1252,7 @@ esp_err_t httpsAdsTxtHandler(httpd_req_t* req) {
   static const char ADS_TXT[] = "google.com, pub-3614622181047762, DIRECT, f08c47fec0942fa0\n";
   httpd_resp_set_type(req, "text/plain; charset=utf-8");
   httpd_resp_set_hdr(req, "Cache-Control", "public, max-age=3600");
+  httpd_resp_set_hdr(req, "Connection", "close");
   return httpd_resp_send(req, ADS_TXT, sizeof(ADS_TXT) - 1);
 }
 
@@ -808,6 +1260,7 @@ esp_err_t httpsConfigHandler(httpd_req_t* req) {
   httpd_resp_set_status(req, "302 Found");
   httpd_resp_set_hdr(req, "Location", "/?cfg=1");
   httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  httpd_resp_set_hdr(req, "Connection", "close");
   return httpd_resp_send(req, "", 0);
 }
 
@@ -920,41 +1373,42 @@ esp_err_t httpsDriveGetHandler(httpd_req_t* req) {
 }
 
 esp_err_t httpsDrivePostHandler(httpd_req_t* req) {
-  static char dbuf[4096];
+  static char dbuf[8192];
   if (!readHttpsBody(req, dbuf, sizeof(dbuf))) {
     return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido\"}");
-  }
-  JsonDocument doc;
-  if (deserializeJson(doc, dbuf)) {
-    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"JSON invalido\"}");
   }
   if (!deviceToken.length() && !deviceAuth(false)) {
     return sendHttpsJson(req, "{\"ok\":false,\"error\":\"dispositivo nao autenticado no servidor\"}");
   }
-  String act = doc["action"] | "";
+  String act, cidAct;
+  jsonExtractString(dbuf, "action", act, 32);
+  jsonExtractString(dbuf, "client_id", cidAct, 96);
   if (act == "start") {
-    String retUrl = doc["return_url"] | "";
+    String retUrl;
+    jsonExtractString(dbuf, "return_url", retUrl, 220);
     if (!retUrl.length()) retUrl = String("https://") + WiFi.localIP().toString() + "/oauth-done";
-    JsonDocument sreq;
-    sreq["return_url"] = retUrl;
-    sreq["client_id"] = doc["client_id"] | "default";
-    String reqBody, out; serializeJson(sreq, reqBody);
-    int code = 0;
-    bool ok = sbRequest("POST", "/drive-oauth-start", reqBody, out, code);
-    if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/drive-oauth-start", reqBody, out, code);
+    String sreq = "{\"return_url\":\"";
+    jsonEscapeAppend(sreq, retUrl);
+    sreq += "\",\"client_id\":\"";
+    jsonEscapeAppend(sreq, cidAct.length() ? cidAct : String("default"));
+    sreq += "\"}";
+    String out; int code = 0;
+    waitBgTls();
+    bool ok = sbRequest("POST", "/drive-oauth-start", sreq, out, code);
+    if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/drive-oauth-start", sreq, out, code);
     if (!ok) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
     return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
   }
   if (act == "check" || act == "setup_folder" || act == "save_config" || act == "save_cloudflare" || act == "disconnect") {
-    String cid = doc["client_id"] | "";
     String sout; int code = 0;
+    waitBgTls();
     bool ok = sbRequest("POST", "/drive-status", String(dbuf), sout, code);
     if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/drive-status", String(dbuf), sout, code);
     if (!ok) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
-    if (cid.length()) {
-      if (act == "disconnect") adminCacheSet(cid, false);
-      else if (sout.indexOf("\"is_admin\":true") >= 0 || sout.indexOf("\"is_admin\": true") >= 0) adminCacheSet(cid, true);
-      else if (sout.indexOf("\"is_admin\":false") >= 0 || sout.indexOf("\"is_admin\": false") >= 0) adminCacheSet(cid, false);
+    if (cidAct.length()) {
+      if (act == "disconnect") adminCacheSet(cidAct, false);
+      else if (sout.indexOf("\"is_admin\":true") >= 0 || sout.indexOf("\"is_admin\": true") >= 0) adminCacheSet(cidAct, true);
+      else if (sout.indexOf("\"is_admin\":false") >= 0 || sout.indexOf("\"is_admin\": false") >= 0) adminCacheSet(cidAct, false);
     }
     return sendHttpsJson(req, sout.length() ? sout : "{\"ok\":false,\"error\":\"resposta vazia\"}");
   }
@@ -988,16 +1442,28 @@ esp_err_t httpsKeysPostHandler(httpd_req_t* req) {
 }
 
 esp_err_t httpsSessionsPostHandler(httpd_req_t* req) {
-  static char sbuf[24576];
-  if (!readHttpsBody(req, sbuf, sizeof(sbuf))) {
+  int total = req->content_len;
+  if (total <= 0 || total >= 24576) {
     return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido\"}");
   }
+  char* sbuf = (char*)malloc((size_t)total + 1);
+  if (!sbuf) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"memoria insuficiente\"}");
+  int got = 0;
+  while (got < total) {
+    int ret = httpd_req_recv(req, sbuf + got, total - got);
+    if (ret == HTTPD_SOCK_ERR_TIMEOUT) continue;
+    if (ret <= 0) { free(sbuf); return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido\"}"); }
+    got += ret;
+  }
+  sbuf[got] = 0;
   if (!deviceToken.length() && !deviceAuth(false)) {
+    free(sbuf);
     return sendHttpsJson(req, "{\"ok\":false,\"error\":\"dispositivo nao autenticado\"}");
   }
   String out; int code = 0;
-  bool ok = sbRequest("POST", "/drive-sessions", String(sbuf), out, code);
-  if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/drive-sessions", String(sbuf), out, code);
+  bool ok = sbRequestRaw("POST", "/drive-sessions", sbuf, (size_t)got, out, code);
+  if (ok && code == 401 && deviceAuth(true)) ok = sbRequestRaw("POST", "/drive-sessions", sbuf, (size_t)got, out, code);
+  free(sbuf);
   if (!ok) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
   return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
 }
@@ -1029,6 +1495,7 @@ esp_err_t httpsPortalsPostHandler(httpd_req_t* req) {
 // ---------------------------------------------------------------------------
 static bool otaAdminOk(const String& cid) {
   if (!cid.length()) return false;
+  waitBgTls();
   if (!deviceToken.length() && !deviceAuth(false)) return false;
   JsonDocument vreq;
   vreq["action"] = "verify_admin";
@@ -1296,13 +1763,14 @@ esp_err_t httpsResetHandler(httpd_req_t* req) {
 
 // Buffer fora da pilha: o handler roda na tarefa do httpd e acentos em UTF-8
 // ocupam mais de um byte por caractere.
-static char chatBuf[8192];
+static char chatBuf[10240];
 
 esp_err_t httpsChatHandler(httpd_req_t* req) {
   char* buf = chatBuf;
   int total = req->content_len;
   if (total <= 0 || total > (int)sizeof(chatBuf) - 1) {
     httpd_resp_set_type(req, "application/json; charset=utf-8");
+    httpd_resp_set_hdr(req, "Connection", "close");
     return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"corpo invalido\"}");
   }
   int got = 0;
@@ -1311,23 +1779,21 @@ esp_err_t httpsChatHandler(httpd_req_t* req) {
     if (ret == HTTPD_SOCK_ERR_TIMEOUT) continue;
     if (ret <= 0) {
       httpd_resp_set_type(req, "application/json; charset=utf-8");
+      httpd_resp_set_hdr(req, "Connection", "close");
       return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"falha ao ler corpo\"}");
     }
     got += ret;
   }
   buf[got] = 0;
-  JsonDocument doc;
-  if (deserializeJson(doc, buf)) {
-    httpd_resp_set_type(req, "application/json; charset=utf-8");
-    return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"JSON invalido\"}");
-  }
-  String msg = doc["message"] | "";
+  String msg, escolhida, cid, csys;
+  jsonExtractString(buf, "message", msg);
   msg.trim();
   if (!msg.length()) {
     httpd_resp_set_type(req, "application/json; charset=utf-8");
+    httpd_resp_set_hdr(req, "Connection", "close");
     return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"mensagem vazia\"}");
   }
-  String escolhida = doc["model"] | "";
+  jsonExtractString(buf, "model", escolhida, 96);
   escolhida.trim();
   if (escolhida.length()) {
     bool encontrada = availableModelCount == 0;  // sem catalogo: confia no pedido
@@ -1338,29 +1804,46 @@ esp_err_t httpsChatHandler(httpd_req_t* req) {
     if (encontrada) saveSelectedModel(selectedModel);
   }
   Serial.printf("[AGENTE] pergunta (https): %s\n", msg.c_str());
-  String cid = doc["client_id"] | "";
-  String csys = doc["system_prompt"] | "";
-  bool ephemeral = doc["ephemeral"] | false;
-  bool longTask = doc["long_task"] | false;
-  int maxTok = doc["max_tokens"] | (longTask ? 6400 : 3200);
+  jsonExtractString(buf, "client_id", cid, 96);
+  jsonExtractString(buf, "system_prompt", csys);
+  bool ephemeral = jsonExtractBool(buf, "ephemeral", false);
+  bool longTask = jsonExtractBool(buf, "long_task", false);
+  bool wantStream = jsonExtractBool(buf, "stream", false);
+  int maxTok = jsonExtractInt(buf, "max_tokens", longTask ? 6400 : 3200);
   if (maxTok < 64) maxTok = 64;
   if (maxTok > 8192) maxTok = 8192;
-  doc.clear();
+  if (wantStream) {
+    return streamAgentToHttps(req, msg, cid, std::move(csys), !ephemeral, !ephemeral, maxTok, longTask);
+  }
+  httpd_resp_set_hdr(req, "Connection", "close");
   String reply = callAgent(msg, cid, std::move(csys), !ephemeral, !ephemeral, maxTok, longTask);
   bool ok = !reply.startsWith("ERRO:");
   Serial.printf("[AGENTE] resposta (%s): %s\n", ok ? "ok" : "erro", reply.substring(0, 140).c_str());
-  JsonDocument r;
-  r["ok"] = ok;
-  r["model"] = lastUsedModel;
-  r["partial"] = ok && lastReplyPartial;
-  if (ok && lastFinishReason.length()) r["finish_reason"] = lastFinishReason;
-  if (ok) r["reply"] = reply; else r["error"] = reply.substring(6);
-  reply = "";
   String out;
-  serializeJson(r, out);
-  r.clear();
+  out.reserve(reply.length() + 220);
+  out = String("{\"ok\":") + (ok ? "true" : "false") + ",\"model\":\"";
+  jsonEscapeAppend(out, lastUsedModel);
+  out += "\",\"partial\":";
+  out += (ok && lastReplyPartial) ? "true" : "false";
+  if (ok && lastFinishReason.length()) {
+    out += ",\"finish_reason\":\"";
+    jsonEscapeAppend(out, lastFinishReason);
+    out += "\"";
+  }
+  if (ok) {
+    out += ",\"reply\":\"";
+    jsonEscapeAppend(out, reply);
+    out += "\"";
+  } else {
+    out += ",\"error\":\"";
+    jsonEscapeAppend(out, reply.length() > 6 ? reply.substring(6) : reply);
+    out += "\"";
+  }
+  out += "}";
+  reply = "";
   httpd_resp_set_type(req, "application/json; charset=utf-8");
   httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  httpd_resp_set_hdr(req, "Connection", "close");
   return httpd_resp_sendstr(req, out.c_str());
 }
 
@@ -1719,6 +2202,7 @@ esp_err_t httpsClearHandler(httpd_req_t* req) {
   histClear();
   httpd_resp_set_type(req, "application/json; charset=utf-8");
   httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  httpd_resp_set_hdr(req, "Connection", "close");
   return httpd_resp_sendstr(req, "{\"ok\":true}");
 }
 
@@ -1765,6 +2249,7 @@ esp_err_t httpsModelHandler(httpd_req_t* req) {
   }
   httpd_resp_set_type(req, "application/json; charset=utf-8");
   httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  httpd_resp_set_hdr(req, "Connection", "close");
   return httpd_resp_sendstr(req, resp.c_str());
 }
 
@@ -1784,6 +2269,7 @@ esp_err_t httpsStatusHandler(httpd_req_t* req) {
   String j = statusJson(adminKnownCached(cid));
   httpd_resp_set_type(req, "application/json; charset=utf-8");
   httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  httpd_resp_set_hdr(req, "Connection", "close");
   return httpd_resp_send(req, j.c_str(), j.length());
 }
 
@@ -2326,8 +2812,10 @@ void loop() {
       startStationWeb();
       if (!backendTried) {
         backendTried = true;
+        bgTlsBusy = true;
         loadDeviceToken();
         if (!fetchDeviceConfig()) Serial.println("[API] backend indisponivel no momento; o agente tentara de novo ao receber mensagem");
+        bgTlsBusy = false;
       }
     } else {
       if (everConnected) disconnectedAt = millis();
@@ -2339,10 +2827,12 @@ void loop() {
 
   // Atualiza o catalogo a cada SB_SYNC_INTERVAL_H horas de operacao: o backend
   // sincroniza os "Free Endpoint" da NVIDIA quando a ultima sync esta vencida.
-  if (now == WL_CONNECTED && backendReady &&
+  if (now == WL_CONNECTED && backendReady && !agentBusy && !bgTlsBusy &&
       (millis() - lastConfigRefresh) >= (uint32_t)SB_SYNC_INTERVAL_H * 3600000UL) {
     Serial.println("[API] atualizando catalogo de modelos (intervalo de sync)");
+    bgTlsBusy = true;
     fetchDeviceConfig();
+    bgTlsBusy = false;
   }
 
   // Garante o servidor HTTPS ativo enquanto houver conexao
@@ -2367,7 +2857,7 @@ void loop() {
     wifiRoamingPollUdp();
   }
 
-  if (now == WL_CONNECTED && millis() - lastHeartbeat > 300000) {
+  if (now == WL_CONNECTED && !agentBusy && !bgTlsBusy && millis() - lastHeartbeat > 300000) {
     lastHeartbeat = millis();
     sendHeartbeat();
   }

@@ -78,6 +78,7 @@ async function callProviderStreaming(
   ttftMs: number,
   idleMs: number,
   deadlineMs: number,
+  onDelta?: (delta: string) => void,
 ): Promise<StreamResult> {
   const ctrl = new AbortController();
   let abortReason = '';
@@ -130,6 +131,7 @@ async function callProviderStreaming(
       const fr = String(data?.choices?.[0]?.finish_reason ?? '');
       const capped = c.length > MAX_REPLY_CHARS;
       const finalContent = capped ? c.slice(0, MAX_REPLY_CHARS) : c;
+      if (finalContent && onDelta) onDelta(finalContent);
       return {
         ok: !!finalContent.trim(),
         status,
@@ -160,7 +162,12 @@ async function callProviderStreaming(
       if (!ch) return false;
       const delta = ch?.delta?.content;
       if (typeof delta === 'string' && delta.length) {
-        content += delta;
+        const room = MAX_REPLY_CHARS - content.length;
+        const piece = delta.length > room ? delta.slice(0, Math.max(0, room)) : delta;
+        if (piece.length) {
+          content += piece;
+          if (onDelta) onDelta(piece);
+        }
         if (content.length >= MAX_REPLY_CHARS) {
           content = content.slice(0, MAX_REPLY_CHARS);
           sizeCapped = true;
@@ -317,6 +324,132 @@ Deno.serve(async (req) => {
   const deadline = started + totalBudgetMs;
   const attempts: string[] = [];
   let lastError = 'falha desconhecida';
+  const wantStream = body.stream === true;
+
+  if (wantStream) {
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream({
+      async start(controller) {
+        let closed = false;
+        const emitRaw = (txt: string) => {
+          if (closed) return;
+          try { controller.enqueue(encoder.encode(txt)); } catch (_) { closed = true; }
+        };
+        const emit = (obj: Record<string, unknown>) => emitRaw(`data: ${JSON.stringify(obj)}\n\n`);
+
+        // Padding inicial para desabilitar buffering intermediario (Deno/ESP32/Cloudflare)
+        emitRaw(`: ${' '.repeat(256)}\n\n`);
+        emit({ type: 'status', stage: 'connecting', long_task: isLong });
+
+        for (let i = 0; i < candidates.length; i++) {
+          if (closed) break;
+          const c = candidates[i];
+          const remaining = deadline - Date.now();
+          if (remaining < 4000) {
+            lastError = 'orcamento de tempo esgotado';
+            break;
+          }
+          const ttft = Math.min(i === 0 ? ttftPrimaryMs : ttftFallbackMs, remaining - 1000);
+          const url = `${String(c.provider.base_url).replace(/\/+$/, '')}/chat/completions`;
+          const apiKey = resolveKey(c.provider);
+          const t0 = Date.now();
+
+          const reqPayload: Record<string, unknown> = { ...payloadBase, model: c.modelId };
+          if (c.provider.slug === 'gemini' && isLong) {
+            reqPayload.max_tokens = Math.max(Number(payloadBase.max_tokens || 6000), 16384);
+            if (/gemini-2\.5/i.test(c.modelId)) reqPayload.reasoning_effort = 'low';
+          }
+
+          emit({ type: 'status', stage: 'connecting', provider: c.provider.slug, model: c.modelId });
+
+          let pendingDelta = '';
+          let lastFlush = Date.now();
+          let emittedChars = 0;
+          const flushDelta = (force = false) => {
+            if (!pendingDelta) return;
+            const now = Date.now();
+            if (force || pendingDelta.length >= 48 || (now - lastFlush) >= 85) {
+              emittedChars += pendingDelta.length;
+              emit({ type: 'delta', d: pendingDelta, chars: emittedChars });
+              pendingDelta = '';
+              lastFlush = now;
+            }
+          };
+
+          const res = await callProviderStreaming(
+            url,
+            apiKey,
+            reqPayload,
+            ttft,
+            idleMs,
+            deadline - 500,
+            (piece) => {
+              pendingDelta += piece;
+              flushDelta(false);
+            },
+          );
+          flushDelta(true);
+
+          if (res.ok) {
+            await log(device.id, 'info', 'ai-router ok', {
+              provider: c.provider.slug,
+              model: c.modelId,
+              ms: Date.now() - t0,
+              long_task: isLong,
+              stream: true,
+              partial: res.partial,
+              finish_reason: res.finishReason,
+              chars: res.content.length,
+              attempts,
+              usage: res.usage ?? null,
+            });
+            emit({
+              type: 'done',
+              ok: true,
+              provider: c.provider.slug,
+              model: c.modelId,
+              partial: res.partial,
+              finish_reason: res.finishReason || 'stop',
+              chars: res.content.length,
+              ms: Date.now() - started,
+            });
+            try { controller.close(); } catch (_) {}
+            closed = true;
+            return;
+          }
+
+          if (emittedChars > 0) {
+            emit({ type: 'reset' });
+          }
+          lastError = `${c.label}: ${res.error}`;
+          attempts.push(`${c.label} -> ${res.error.slice(0, 60)}`);
+          downUntil.set(c.label, Date.now() + (res.timedOut ? COOLDOWN_TIMEOUT_MS : COOLDOWN_ERROR_MS));
+          await log(device.id, 'warn', 'ai-router fallback', {
+            model: c.label,
+            status: res.status,
+            timed_out: res.timedOut,
+            stream: true,
+            detail: res.error.slice(0, 300),
+          });
+        }
+
+        await log(device.id, 'error', 'ai-router esgotou todos os modelos', { attempts, error: lastError, long_task: isLong, stream: true });
+        emit({ type: 'done', ok: false, error: lastError, attempts });
+        try { controller.close(); } catch (_) {}
+        closed = true;
+      },
+    });
+
+    return new Response(stream, {
+      status: 200,
+      headers: {
+        ...cors,
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        'X-Accel-Buffering': 'no',
+      },
+    });
+  }
 
   for (let i = 0; i < candidates.length; i++) {
     const c = candidates[i];
