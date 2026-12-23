@@ -2,6 +2,17 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.35] — 2026-12-23
+### Alterado
+- **`firmware/web/agent.html` (card fixo de AdSense no chat):** removido o card placeholder (`Anúncio do Google AdSense` / `Espaço reservado para publicidade` / botao `Abrir configurações`). O `#chatAd` agora só é criado quando há Ad Slot numérico configurado (`chatAdConfig` exige `/^\d{6,20}$/`), permanece oculto (sem `.on`) até o AdSense preencher o bloco e só aparece quando o `<ins>` recebe `data-ad-status="filled"`; com `unfilled` ou falha do script (`adsFailed`) o card é ocultado/removido. A barra inferior `#adBar` também exige Ad Slot numérico válido. CSS `.chat-ad-ph` removido.
+- **`firmware/platformio.ini`:** `FW_VERSION` 0.8.35. **`firmware/src/agent_html.h`:** reconstruido (HTML 688.939 B, gzip 192.625 B, ASCII puro, JS validado); `setup_html.h` gzip 4.797 B. **`scratch/test_chat_ad.js`:** atualizado para o novo comportamento (sem placeholder, oculto até `filled`); `test_0_8_30.js`..`test_0_8_34.js` e `test_wifi_audit.js`: versao 0.8.35.
+### Corrigido
+- O card de publicidade do chat exibia um placeholder com texto de configuração mesmo sem anuncio preenchido; agora fica totalmente oculto até começar a receber anuncios no domínio público HTTPS.
+### Verificação
+- Build PlatformIO: RAM **33,0%** (108.048 B / 327.680 B), Flash **82,5%** (1.621.624 B / 1.966.080 B); `build_web.py` OK (`agent_html.h` gzip 192.625 B); 13 suites Node OK; `security-check.py` 0 critico / 10 avisos conhecidos.
+- Ao vivo: `fw=0.8.35`, heap 58.312 B, `max_alloc` 31.732 B, `backend=ready`; HTML LAN 688.939 B e publico 689.306 B sem placeholder; `/ads.txt` HTTP 200 com `pub-3614622181047762`.
+- Chrome headless/CDP na URL publica: sem `#chatAd` ao carregar (slot vazio); com slot `1234567890` o card nasce oculto (`display:none`), fica visivel ao simular `data-ad-status="filled"`, volta a ocultar em `unfilled` e e removido ao limpar o slot; 0 excecoes e 0 requisicoes a `127.0.0.1:8769`.
+
 ## [0.8.34] — 2026-12-23
 ### Alterado
 - **`firmware/web/agent.html`:** logout otimista (`performDriveLogout`/`logoutGoogleOAuth`/`disconnectDrive`): a UI sai imediatamente do estado logado (remove `logged-in`/`is-admin`, oculta botoes/nav, mostra banner e toast `Desconectando conta Google...`), limpa `qb_drive` e envia `POST /api/drive {action:'disconnect'}` direto via `driveFetchNow` com `keepalive:true` (sem depender da fila `apiQueue`); em sucesso limpa os dados da conta (`resetUiLoggedOut`: chat volta ao greeting, sessoes/projetos/biblioteca/portais/`qb_tree` zerados) e mostra `Conta Google desconectada`; em falha restaura `drv`/`drvVerified`/`qb_drive` e mostra `Nao foi possivel desconectar agora. Tente novamente.`.
