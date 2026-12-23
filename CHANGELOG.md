@@ -2,6 +2,18 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.23] — 2026-12-23
+### Adicionado
+- **Botões restritos ocultos sem login Google Drive (`agent.html`):** os itens da barra lateral **Chamados** (`navChamados`), **Projetos** (`navProj`) e **Rede** (`navNet`) e suas ramificações (`branchChamados`, `branchProj`, `branchNet`) só aparecem quando `drv.connected` é verdadeiro; os três botões nascem com `style="display:none"` no HTML.
+- **`syncAuthNav()`:** centraliza a visibilidade dos três itens e ramificações; é chamado por `syncDriveBanner()` e `applyAdminUi()` (boot com cache, `checkGate`, `enterAgent`, `keepDriveAlive`, `logoutGoogleOAuth`, `disconnectDrive`). Se o login cair com um painel restrito aberto (`pChamados`, `pProjetos`, `pRede`), fecha o modal e volta ao chat.
+- **Guardas de acesso:** `toggleBranch('Chamados'|'Proj'|'Net')` retorna sem abrir a ramificação sem login; `openChamados()` mostra `Conecte o Google Drive primeiro` e não abre o painel. `Sessões` e `Bluetooth` permanecem inalterados.
+- **Teste `scratch/test_auth_nav.js` (novo):** valida HTML inicial oculto, `syncAuthNav` logado/deslogado, fechamento de painel restrito no logout, bloqueio de `toggleBranch`/`openChamados` sem login, permissão de `Sess` e chamadas via `syncDriveBanner`/`applyAdminUi`.
+### Alterado
+- **`firmware/platformio.ini`:** `FW_VERSION` 0.8.23. **`firmware/src/agent_html.h`:** reconstruído por `build_web.py` (HTML 663.332 B, gzip 185.813 B, ASCII puro, JS validado).
+### Verificação
+- Build PlatformIO: RAM **33,0%** (108.016 B), Flash **80,0%** (1.572.924 B), `firmware.bin` 1.597.440 B; `test_auth_nav.js` + `test_session_titles.js` + `test_fw_0_8_16.js` + `test_subnets.js` + `test_wifi_audit.js` + `test_wifi_agent.py` + `node --check supabase/functions/drive-sessions/index.ts` OK.
+- Ao vivo: `fw=0.8.23`, `heap=105.840 B` (final `103.832 B`), `home_restricted=true`; HTML servido (663.699 B) com `syncAuthNav`, botões com `style="display:none"` e guardas; SSE + JSON + corpo de 16.702 B aceito + 21.000 B rejeitado (`corpo invalido`) + 4/4 rajadas OK; `/api/drive` OK; `/api/knowledge` OK (6 procedimentos); nomeação por IA ainda terminou com `**Sessão:** WPA3 protege redes Wi-Fi com criptografia avançada contra ataques`.
+
 ## [0.8.22] — 2026-12-23
 ### Adicionado
 - **Nome da sessão gerado pela IA no fim de cada resposta:** `sessionNamingPromptBlock()` é anexado ao final de `buildClientPrompt()`, `buildWifiAuditSystemPrompt()` e do system prompt de Bluetooth; a IA passa a terminar a resposta com `---` e `**Sessão:** <Título>` seguindo as regras de título das Master Rules 9.6 (30 a 60 caracteres, palavra-chave nas 4 primeiras palavras, sem clickbait e sem palavras vetadas: Tutorial, Passo a Passo, Guia, Como Fazer, Dicas, Novidades, Completo, Iniciante, Blog, Post). `sessionTitleRulesFromPrompt()` extrai as regras do digest do documento de formato configurado (fallback `SESSION_TITLE_RULES_DEFAULT`); `docFormatDigestFromText()`/`docFormatRulesForPrompt()` ganharam segunda passada com as linhas de título (inclusive vetados) e o limite do digest subiu de 2300 para 2900 caracteres.
