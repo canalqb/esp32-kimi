@@ -2,6 +2,18 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.19] — 2026-12-23
+### Alterado
+- **Limpeza de UI no `agent.html`:**
+  - Removido o rodapé `<span id="meta">` (IP/RSSI/firmware/Drive) e todas as escritas em `$('meta')` (`refreshStatusLabels()` e pós-envio no chat).
+  - Removido o botão **+ Nova conversa** (`.new`) da barra lateral; o item **Chat** agora usa `goChat()`, que apenas fecha modal/sidebar e foca o campo de mensagem, sem iniciar nova conversa.
+  - Removido o resumo `Rede atual (dispositivo): ... | Celulares: ... | agente local: ...` (`.smeta`) gerado em `renderNetwork()` e os botões extras de `renderNetCtx()`.
+  - **Scanner de rede com um único botão "Verificar rede"** (`#netConsentBtn` → `runFullNetworkCheck()`): executa em sequência contexto/agente local, DLNA + varredura da rede atual (agente local), rede de casa via ESP32 (somente admin) e sondagem Camada C pelo navegador; durante a execução o botão vira **Parar** (`stopScanner()`). Removidos `netStopBtn`, `netLayerCBtn`, `netAgentBtn` e `netHomeScanBtn`.
+  - Removidos os botões duplicados `× Fechar` do rodapé dos modais `#pNetConsent`, `#pNetIntel`, `#pBtExplorer` e `#pWifiDiag` (o cabeçalho de cada modal já tem o `×`).
+### Verificação
+- Build PlatformIO: RAM **29,8%** (97.776 B), Flash **79,5%** (1.563.020 B); `build_web.py` ASCII puro e JS validado; testes unitários OK.
+- Ao vivo: `fw=0.8.19`, `heap=116.648 B`, `home_restricted=true`; SSE + JSON + 4/4 rajadas OK; `/api/drive` OK; `/api/knowledge` OK; HTML sem `id="meta"`/`class="new"`/`smeta`/`× Fechar` duplicado e com `goChat()`/`runFullNetworkCheck()`.
+
 ## [0.8.18] — 2026-12-22
 ### Corrigido
 - **Fim da sobrecarga/TLS concorrente no chat (`sem resposta do servidor.`):**

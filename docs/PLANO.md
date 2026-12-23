@@ -1,7 +1,7 @@
 # PLANO DE IMPLEMENTAÇÃO — INTELIGÊNCIA CANALQB (ESP32)
 
 - **Endereço ao vivo:** `https://esp32.canalqb.com.br/` (LAN: `https://192.168.0.15/`)
-- **Firmware em produção:** `0.8.18` (ESP32-S3, gravado via COM3 e verificado ao vivo em 22/12/2026; correção de TLS concorrente/heap ~116 KB com SSE estável + formato obrigatório de criação de documentos via link Google Docs configurável, Flash **~79,5%** com gzip)
+- **Firmware em produção:** `0.8.19` (ESP32-S3, gravado via COM3 e verificado ao vivo em 23/12/2026; limpeza de UI — sem rodapé `#meta`, sem botão **+ Nova conversa** na sidebar, sem linha `smeta` da rede e sem `× Fechar` duplicado — e scanner de rede com botão único **Verificar rede**; mantém TLS/heap ~116 KB, SSE estável e formato obrigatório de documentos, Flash **~79,5%** com gzip)
 - **Fontes consolidadas:** `leitura/Reorganizeioplano.txt`, `leitura/projeto-unificado-canalqb.txt`, `leitura/solucao-anexos-agente-v2.txt` e auditoria direta do código-fonte em 22/12/2026.
 
 ## Como ler
@@ -152,6 +152,7 @@
 | **A02–A05** | P1–P2 | `[PENDENTE]` | `CONFIGURATION_MANAGER` único, chaves individuais cifradas (`P24`: publicar endurecimento de `device-keys`/`ai-router`/`drive-oauth-*`/`device-auth`/`model-sync` com `USER_KEYS_KEY` e `DEVICE_ENROLL_CODE`), migração com backup. |
 | **Anexos Ctrl+V + Menu `+`** | P1 | `[PENDENTE]` | Especificação e protótipo validado em `leitura/solucao-anexos-agente-v2.txt` (`anexos.css`, `anexos.js` — Ctrl+V global, drag-and-drop, prévia modal, captura de tela, texto longo > 4000 chars → `.txt`, menu `+` acessível, progresso + cancelamento). **Atenção:** como a flash do ESP32 está em **97,2%**, o envio de arquivos deve ir direto ao backend (Supabase/agente local) e o front deve ser servido de forma compacta ou externa (ver R04). |
 | **DOC01** | P1 | `[CONCLUÍDO]` | **Formato obrigatório de criação de documentos (FW 0.8.18):** todos os documentos gerados (HTML, DOCX, MD, TXT, JSON, CSV, SVG) seguem o prompt mestre do Google Docs (`https://docs.google.com/document/u/0/d/1DpfNGU-aw27fQywc-fF_u5Y3H6_zERLaw_kD8LWie2s/mobilebasic`), com regras embutidas `DOC_FORMAT_RULES_DEFAULT` (v9.6), download/cache via `export?format=txt` e campo `#pDocFormatUrl` em **Configurações > Personalização** para atualizar o link e sincronizar as regras. |
+| **UI01** | P1 | `[CONCLUÍDO]` | **Limpeza de UI e scanner unificado (FW 0.8.19):** removidos o rodapé `#meta`, o botão **+ Nova conversa** da sidebar (Chat usa `goChat()` sem nova conversa), a linha `smeta` da rede e o `× Fechar` duplicado nos modais; scanner de rede com botão único **Verificar rede** (`runFullNetworkCheck()`) que executa agente local, DLNA/LAN, rede de casa ESP32 (admin) e Camada C, alternando para **Parar**. |
 
 ---
 

@@ -458,10 +458,9 @@ body:not(.is-admin) .admin-only{display:none!important}
     <div class="logo">Qb</div>
     <div><b>Intelig&ecirc;ncia CanalQb</b><span>Agente no ESP32-S3</span></div>
   </div>
-  <button class="new" onclick="newChat()"><span>+</span> Nova conversa</button>
   <input class="srch" id="search" placeholder="Pesquisar na conversa" oninput="filterMsgs()">
   <nav>
-    <button class="it on" data-p="chat" onclick="closeModal()"><span class="ic">&#128172;</span> Chat</button>
+    <button class="it on" data-p="chat" onclick="goChat()"><span class="ic">&#128172;</span> Chat</button>
     <button class="it" id="navChamados" data-p="pChamados" onclick="openChamados()"><span class="ic">&#128203;</span> Chamados<span class="cnt" id="cntChamados">0</span><span class="chev">&#9656;</span></button>
     <div class="sbranch" id="branchChamados"></div>
     <button class="it" id="navSess" data-p="pSessoes" onclick="toggleBranch('Sess')"><span class="ic">&#128220;</span> Sess&otilde;es<span class="cnt" id="cntSess">0</span><span class="chev">&#9656;</span></button>
@@ -550,7 +549,6 @@ body:not(.is-admin) .admin-only{display:none!important}
     </form>
     <div class="info">
       <span class="pill"><span class="dot"></span><span id="st">Verificando...</span></span>
-      <span id="meta"></span>
       <div class="qmod-wrap" id="qModWrap">
         <button class="qmod" id="qMod" type="button" onclick="toggleQMod()" title="Troca r&aacute;pida de modelo de IA" aria-label="Troca r&aacute;pida de modelo de IA" aria-expanded="false">
           <span class="qm-nm" id="qModLabel">Modelo...</span>
@@ -1184,13 +1182,7 @@ body:not(.is-admin) .admin-only{display:none!important}
       </div>
       <div id="netScanProg" class="gmsg"></div>
       <div class="btnrow">
-        <button class="act" type="button" id="netConsentBtn" onclick="startScanner()">Iniciar varredura</button>
-        <button class="act ghost" type="button" id="netStopBtn" onclick="stopScanner()" disabled>Parar</button>
-        <button class="act ghost" type="button" id="netLayerCBtn" onclick="runBrowserLayerCScan()">Sondar pelo navegador (Camada C)</button>
-        <button class="act ghost" type="button" onclick="runDlnaOnly()">S&oacute; DLNA / UPnP</button>
-        <button class="act ghost" type="button" id="netAgentBtn" onclick="refreshNetAgent()" style="display:none">Verificar agente local</button>
-        <button class="act ghost" type="button" id="netHomeScanBtn" onclick="startHomeScan()" style="display:none">Escanear rede de casa (ESP32)</button>
-        <button class="act ghost" type="button" onclick="closeModal()" data-tip="Fechar">&times; Fechar</button>
+        <button class="act" type="button" id="netConsentBtn" onclick="runFullNetworkCheck()">Verificar rede</button>
       </div>
     </div>
   </div>
@@ -1234,7 +1226,6 @@ body:not(.is-admin) .admin-only{display:none!important}
       <div class="btnrow">
         <button class="act" type="button" onclick="runWifiDiag(true)">&#128225; Escanear agora</button>
         <button class="act ghost" type="button" onclick="analyzeWifiWithAI()">Analisar com a IA</button>
-        <button class="act ghost" type="button" onclick="closeModal()" data-tip="Fechar">&times; Fechar</button>
       </div>
     </div>
   </div>
@@ -1276,7 +1267,6 @@ body:not(.is-admin) .admin-only{display:none!important}
         <button class="act ghost" type="button" onclick="niRefreshAll()">&#128260; Atualizar dados</button>
         <button class="act ghost" type="button" onclick="exportNetworkCsv()">&#11015; Exportar CSV</button>
         <button class="act ghost" type="button" onclick="openNetDiscovery()">&#128269; Abrir scanner</button>
-        <button class="act ghost" type="button" onclick="closeModal()" data-tip="Fechar">&times; Fechar</button>
       </div>
     </div>
   </div>
@@ -1299,7 +1289,6 @@ body:not(.is-admin) .admin-only{display:none!important}
         <button class="act ghost" type="button" onclick="discoverBluetooth()">&#128269; Discovery Bluetooth</button>
         <button class="act ghost" type="button" onclick="btRefreshDiag(true)">&#128300; Diagnosticar BT</button>
         <button class="act ghost" type="button" onclick="btCheckLocalAgent(true)">&#128268; Verificar agente local</button>
-        <button class="act ghost" type="button" onclick="closeModal()" data-tip="Fechar">&times; Fechar</button>
       </div>
     </div>
   </div>
@@ -1617,6 +1606,7 @@ function openCfg(sec){
   if(sec==='tokens')loadProvKeys();
 }
 function closeModal(){closeSide();$('mask').classList.remove('on');hideAllModals();navOn('chat')}
+function goChat(){closeModal();const q=$('q');if(q)setTimeout(()=>{try{q.focus()}catch(e){}},60)}
 function showSec(id){
   if(id==='ext'&&!drv.is_admin){toast('Acesso restrito ao administrador');id='geral';}
   document.querySelectorAll('.csec').forEach(s=>s.classList.toggle('on',s.id==='cs-'+id));
@@ -1674,10 +1664,8 @@ function refreshStatusLabels(){
   if(st.state==='connected'){
     if(isAdminUser()){
       $('st').textContent='Online - '+(st.ssid||'');
-      $('meta').textContent='IP '+st.ip+' | '+(st.rssi||0)+' dBm | fw '+(st.fw||'?')+' | Drive: '+(drv.account||'-');
     }else{
       $('st').textContent='Online';
-      $('meta').textContent='fw '+(st.fw||'?')+' | Drive: '+(drv.account||'-');
     }
   }else if($('st'))$('st').textContent=st.state||'offline';
   if($('sfw'))$('sfw').textContent='fw '+(st.fw||'?')+' | '+(drv.account||'-');
@@ -3896,26 +3884,8 @@ function renderNetwork(){
   if(cnt)cnt.textContent=String(devs.length);
   if(!box)return;
   const parts=sbranchParts(box,false),head=parts.head,list=parts.list;
-  const ctx=document.createElement('div');
-  ctx.className='smeta';ctx.style.padding='4px 8px';
   const scope=netCurrentScope();
   const admin=typeof isAdminUser==='function'&&isAdminUser();
-  const tgt=netActiveSubnet()||(admin&&netData.subnets&&netData.subnets[0])||'';
-  const mobCnt=devs.filter(d=>d.type==='mobile'||d.mac_random).length;
-  let ctxTxt;
-  if(!admin){
-    ctxTxt='Rede atual (dispositivo): '+(tgt?tgt+'.x':'--')+' | Celulares: '+mobCnt+' | agente local: '+(netLocalAgent.online?'online':'offline');
-  }else if(netIsRemote()){
-    if(scope==='client'){
-      ctxTxt='Rede atual (dispositivo): '+(tgt?tgt+'.x':'--')+' | Celulares: '+mobCnt+' | agente local: '+(netLocalAgent.online?'online':'offline');
-    }else{
-      ctxTxt='Rede de casa (ESP32): '+(tgt?tgt+'.x':'--')+' | Celulares: '+mobCnt+' | voce esta em outra rede';
-    }
-  }else{
-    ctxTxt=tgt?('Rede: '+tgt+'.x | Celulares: '+mobCnt+' | '+(netData.consent?'scanner autom\u00e1tico':'scanner manual')):'Scanner da rede do usu\u00e1rio';
-  }
-  ctx.textContent=ctxTxt;
-  head.appendChild(ctx);
   const scanBtn=document.createElement('button');
   scanBtn.className='sadd';scanBtn.type='button';
   scanBtn.innerHTML='<span>'+(netScanning?'&#8987; Varredura em andamento...':((!admin||netIsRemote())?'&#128269; Gerenciar scanner ('+(scope==='client'?'rede atual':'rede de casa')+')':'&#128269; Gerenciar scanner da rede'))+'</span>';
@@ -4039,11 +4009,9 @@ function renderNetCtx(){
       h+='<div class="frow"><div class="fl"><b>Rede atual medida pelo dispositivo</b><span>IP '+esc(n.local_ip||'-')+' &middot; gateway '+esc(n.gateway||'-')+' &middot; m&aacute;scara '+esc(n.mask||'-')+' &middot; MAC '+esc(n.mac||'-')+'</span></div><div class="fc"><b>'+(n.subnet?esc(n.subnet)+'.x':'--')+'</b></div></div>';
       if(n.ssid||n.wifi_connected)h+='<div class="frow"><div class="fl"><b>Wi-Fi atual do dispositivo</b><span>SSID '+esc(n.ssid||'-')+(n.wifi_error?' &middot; varredura Wi-Fi bloqueada: '+esc(n.wifi_error):'')+'</span></div><div class="fc"><b>'+(n.wifi_connected?'conectado':'sem Wi-Fi')+'</b></div></div>';
       if(n.wifi_hint)h+='<div class="pcard"><b>Dica para o Windows</b><span>'+esc(n.wifi_hint)+'</span></div>';
-      h+='<div class="btnrow" style="margin:8px 0 0"><button class="act ghost" type="button" onclick="netSetScope(\'client\')">Ver rede atual (dispositivo)</button>'+(admin?'<button class="act ghost" type="button" onclick="netSetScope(\'esp32\')">Ver rede de casa (ESP32)</button>':'')+'<button class="act ghost" type="button" onclick="refreshNetAgent()">Atualizar agente local</button></div>';
     }else{
       h+='<div class="pcard" style="border-left:3px solid #d97706"><b>Agente local de rede: '+(ag.checked?'offline':'nao verificado')+'</b><span>O navegador n&atilde;o consegue varrer Wi-Fi nem ARP/portas da rede local sozinho. Execute o agente no dispositivo que est&aacute; acessando:<br><code>python ferramentas/network-local-agent.py --port 8775</code><br>ou, no Windows, <code>ferramentas/iniciar-network-local-agent.bat</code>. Depois clique em <b>Verificar agente local</b>. No Windows, ative Localiza&ccedil;&atilde;o e, se necess&aacute;rio, execute como administrador para o <code>netsh wlan</code>.</span></div>';
       if(ag.error)h+='<div class="pcard"><b>Detalhe do erro</b><span>'+esc(ag.error)+'</span></div>';
-      h+='<div class="btnrow" style="margin:8px 0 0"><button class="act" type="button" onclick="refreshNetAgent()">Verificar agente local</button>'+(admin?'<button class="act ghost" type="button" onclick="netSetScope(\'esp32\')">Ver rede de casa (ESP32)</button>':'')+'</div>';
     }
   }
   if(!restricted&&isV6&&!confirmed){
@@ -4057,17 +4025,10 @@ function syncScannerUi(){
   const admin=typeof isAdminUser==='function'&&isAdminUser();
   const remote=netIsRemote(),scope=netCurrentScope();
   const clientUi=!admin||remote;
-  const s=$('netStopBtn');if(s)s.disabled=!netScanning||(clientUi&&scope==='client');
   const b=$('netConsentBtn');
   if(b){
-    b.disabled=netScanning;
-    if(clientUi&&scope==='client'){
-      b.textContent=netScanning?'Varredura em andamento...':(netLocalAgent.online?'Iniciar varredura (rede atual)':'Verificar agente local');
-    }else if(remote&&scope==='esp32'){
-      b.textContent=netScanning?'Varredura em andamento...':'Escanear rede de casa (ESP32)';
-    }else{
-      b.textContent=netScanning?'Varredura em andamento...':'Iniciar varredura';
-    }
+    b.disabled=false;
+    b.textContent=netScanning?'Parar':'Verificar rede';
   }
   const d=$('netDepth');
   if(d){d.value=netData.depth||'full';d.disabled=netScanning||(clientUi&&scope==='client');}
@@ -4079,8 +4040,6 @@ function syncScannerUi(){
       sub.value=a.join(', ');
     }
   }
-  const agBtn=$('netAgentBtn');if(agBtn)agBtn.style.display=clientUi?'':'none';
-  const homeBtn=$('netHomeScanBtn');if(homeBtn)homeBtn.style.display=(admin&&remote)?'':'none';
   const hint=$('netSubnetsHint');
   if(hint)hint.innerHTML=(clientUi&&scope==='client')?'Rede atual detectada pelo agente local no dispositivo. A rede de casa do ESP32 fica separada.':'Rede atual medida pelo dispositivo (agente local) ou rede de casa do ESP32. Ex.: <code>192.168.0</code>';
 }
@@ -4179,11 +4138,70 @@ async function startHomeScan(){
   await saveNetworkDrive();
   runNetworkDiscovery(false,{target:'esp32'});
 }
+let fullCheckActive=false,fullCheckStopped=false;
 function stopScanner(){
-  if(!netScanning){toast('Nenhuma varredura em andamento');return}
+  if(!netScanning&&!fullCheckActive){toast('Nenhuma varredura em andamento');return}
   netStop=true;
+  if(fullCheckActive)fullCheckStopped=true;
   if(netBrowserAbort){try{netBrowserAbort.abort();}catch(e){}}
   gMsg('netScanProg','Parando varredura...',true);
+}
+async function runFullNetworkCheck(){
+  if(netScanning){stopScanner();return}
+  const admin=typeof isAdminUser==='function'&&isAdminUser();
+  fullCheckActive=true;fullCheckStopped=false;
+  netScanning=true;netStop=false;renderNetwork();syncScannerUi();
+  try{
+    gMsg('netScanProg','Verificando contexto da rede e agente local...',true);
+    await loadNetContext(true);
+    await netCheckLocalAgent(false);
+    if(netLocalAgent.online)await netLoadAgentNetwork();
+    renderNetCtx();renderNetwork();
+    if(fullCheckStopped)throw {stop:true};
+    netData.consent=true;
+    netData.depth=($('netDepth')?$('netDepth').value:'full');
+    await saveNetworkDrive();
+    const remote=netIsRemote();
+    const clientScope=!admin||remote;
+    if(clientScope&&netLocalAgent.online){
+      if(admin)netViewScope='client';
+      renderNetCtx();syncScannerUi();renderNetwork();
+      gMsg('netScanProg','Verificando rede atual pelo agente local (DLNA + varredura)...',true);
+      netScanning=false;
+      await runNetworkDiscovery(false,{target:'client'});
+      netScanning=true;
+    }else if(clientScope&&!netLocalAgent.online){
+      gMsg('netScanProg','Agente local offline; usando o navegador (Camada C) na rede atual...',true);
+    }
+    if(fullCheckStopped)throw {stop:true};
+    if(admin){
+      if(remote){
+        netViewScope='esp32';
+        const subEl=$('netSubnets');
+        if(subEl&&netCtx&&netCtx.esp_subnet)subEl.value=netCtx.esp_subnet;
+        renderNetCtx();syncScannerUi();renderNetwork();
+      }
+      gMsg('netScanProg',(remote?'Verificando rede de casa (ESP32)':'Verificando rede (ESP32)')+': DLNA + varredura...',true);
+      netScanning=false;
+      await runNetworkDiscovery(false,{target:'esp32'});
+      netScanning=true;
+    }
+    if(fullCheckStopped)throw {stop:true};
+    if(remote&&admin){
+      netViewScope='client';
+      renderNetCtx();syncScannerUi();renderNetwork();
+    }
+    gMsg('netScanProg','Sondando rede pelo navegador (Camada C)...',true);
+    netScanning=false;
+    await runBrowserLayerCScan(true);
+    netScanning=true;
+    if(!fullCheckStopped)gMsg('netScanProg','Verificacao completa concluida.',true);
+  }catch(e){
+    if(!(e&&e.stop))gMsg('netScanProg','Falha na verificacao: '+e,false);
+  }finally{
+    fullCheckActive=false;fullCheckStopped=false;
+    netScanning=false;netStop=false;renderNetwork();syncScannerUi();
+  }
 }
 let netBrowserAbort=null;
 function netIsPrivateOctets(o){
@@ -4249,7 +4267,7 @@ async function netProbeHostBrowser(ip,ports,timeoutMs,masterSig){
   }
   return {ip:ip,state:'sem-resposta',port:0,ms:timeoutMs};
 }
-async function runBrowserLayerCScan(){
+async function runBrowserLayerCScan(skipConfirm){
   if(netScanning){toast('J\u00e1 existe uma varredura em andamento');return}
   const subs=($('netSubnets')?$('netSubnets').value:'').split(/[,;\s]+/).map(s=>s.trim()).filter(Boolean);
   const first=subs[0]||(netAutoSubnets()[0]||'192.168.0.0/24');
@@ -4258,10 +4276,9 @@ async function runBrowserLayerCScan(){
   const isHttps=location.protocol==='https:';
   const warnMsg=(isHttps?'Aviso: em p\u00e1gina HTTPS o navegador pode bloquear sondagens HTTP (mixed content / Local Network Access). ':'')
     +'Sondagem Camada C (somente navegador) em '+exp.cidr+' ('+exp.ips.length+' IPs). O navegador n\u00e3o l\u00ea ARP nem ICMP; "Sem resposta" n\u00e3o prova que o host esteja offline. Prosseguir?';
-  if(!await qConfirm(warnMsg,'Sondagem pelo navegador (Camada C)',false))return;
+  if(!skipConfirm&&!await qConfirm(warnMsg,'Sondagem pelo navegador (Camada C)',false))return;
   netScanning=true;netStop=false;netBrowserAbort=new AbortController();
   syncScannerUi();
-  if($('netStopBtn'))$('netStopBtn').disabled=false;
   const ports=[80,8080];
   const conc=32;
   const timeoutMs=850;
@@ -4306,7 +4323,6 @@ async function runBrowserLayerCScan(){
   }finally{
     netScanning=false;netStop=false;netBrowserAbort=null;
     syncScannerUi();
-    if($('netStopBtn'))$('netStopBtn').disabled=true;
   }
 }
 async function runDlnaOnly(){
@@ -4406,7 +4422,6 @@ async function autoDiscover(force){
 async function runClientNetworkDiscovery(silent){
   if(netScanning)return;
   netScanning=true;netStop=false;renderNetwork();syncScannerUi();
-  if(!silent&&$('netConsentBtn'))$('netConsentBtn').disabled=true;
   try{
     if(!netLocalAgent.online)await netCheckLocalAgent(false);
     if(!netLocalAgent.online){
@@ -4470,7 +4485,6 @@ async function runClientNetworkDiscovery(silent){
     if(!silent)gMsg('netScanProg','Falha durante a varredura da rede atual: '+err,false);
   }
   netScanning=false;netStop=false;
-  if($('netConsentBtn'))$('netConsentBtn').disabled=false;
   renderNetwork();syncScannerUi();
 }
 async function runNetworkDiscovery(silent,opts){
@@ -4487,7 +4501,6 @@ async function runNetworkDiscovery(silent,opts){
     return;
   }
   netScanning=true;netStop=false;renderNetwork();syncScannerUi();
-  if(!silent&&$('netConsentBtn'))$('netConsentBtn').disabled=true;
   const subs=readSubnets();
   const depth=(!silent&&$('netDepth')?$('netDepth').value:(netData.depth||'full'));
   netData.subnets=subs;netData.depth=depth;
@@ -4560,7 +4573,6 @@ async function runNetworkDiscovery(silent,opts){
     gMsg('netScanProg','Falha durante a varredura: '+err,false);
   }
   netScanning=false;netStop=false;
-  if($('netConsentBtn'))$('netConsentBtn').disabled=false;
   renderNetwork();syncScannerUi();
 }
 function openManualDeviceModal(dev){
@@ -10873,7 +10885,6 @@ bar.appendChild(cb);
 }
 }catch(e){}
 }
-if(usedModel)$('meta').textContent='\u00faltimo modelo: '+usedModel;
 if(curSharedProjId){
 try{
 const ar=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
