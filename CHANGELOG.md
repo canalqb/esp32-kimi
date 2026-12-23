@@ -2,6 +2,28 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.32] — 2026-12-23
+### Adicionado
+- **OAuth silencioso (`firmware/web/agent.html`):** `trySilentOAuth()` chama `/api/drive` `start`, troca `prompt=consent` por `prompt=none` e carrega a URL em iframe oculto (`aria-hidden`, 1x1, fora da tela). Sucesso e detectado por `localStorage`/`BroadcastChannel` (`oauthComplete`); falha e suprimida sem toast/erro. Cooldown de 30 s em `sessionStorage` (`qb_oauth_silent_at`) e limpeza por `onload`/timeout (`silentOAuthCleanup`, `silentOAuthCancel`).
+- **Estado de verificacao no gate:** `gateChecking`/`gateCheckPending` + estilo neutro `.gmsg.chk`; status `Verificando conex\u00e3o...` durante o check e `Conectando automaticamente...` durante o OAuth silencioso.
+- **Protecao contra eventos antigos:** `oauthComplete(ok,err,ts)` ignora eventos com `ts` anterior ao inicio do fluxo atual e os 3 handlers (`message`, `storage`, `BroadcastChannel`) passam `d.ts`.
+- **Testes:** `scratch/test_0_8_32.js`, `scratch/verify_live_0_8_32.py` e `scratch/cdp_gate_0_8_32.py`.
+### Alterado
+- **Passo 1 do gate (`#gs1`):** removidos o paragrafo `hint` longo e o botao `onclick="checkGate()"`; `#gAuthBtn` nasce oculto (`style="display:none"`).
+- **`renderGate()`:** `#gAuthBtn` so fica visivel quando `!ok && !gateChecking && !silentOAuthBusy && drvVerified && !drv.error`; mensagens de status/erro atualizadas conforme o estado.
+- **`openGate()` e `checkGate()`:** abrir o gate marca `gateChecking=true` antes do primeiro render e chama `checkGate()`; o `checkGate` incrementa/decrementa `gateCheckPending` em `finally`, chama `trySilentOAuth()` quando `ok && !connected` e mantem o retry automatico de 12 s em falha.
+- **`startOAuth()`:** cancela o OAuth silencioso (`silentOAuthCancel()`) e registra `oauthFlowStartedAt` para evitar conflito entre fluxos.
+- **`/oauth-done` (`firmware/src/main.cpp`):** detecta `inFrame=window.self!==window.top` e nao executa `location.replace("/")` nem `window.close()` dentro de iframe.
+- **`firmware/platformio.ini`:** `FW_VERSION` 0.8.32. **`firmware/src/agent_html.h`:** reconstruido (HTML 687.175 B, gzip 192.023 B, ASCII puro, JS validado); `setup_html.h` gzip 4.797 B. **`scratch/test_wifi_audit.js`**, `test_0_8_30.js` e `test_0_8_31.js`: versao 0.8.32.
+### Corrigido
+- Excesso de informacao no passo 1 do gate e botao manual "Verificar conexao" que dependia de clique.
+- Botao "Conectar Google Drive" aparecendo mesmo quando a verificacao ainda nao tinha retornado ok ou tinha falhado.
+- Tentativa automatica de conexao usando a sessao Google do navegador (quando o Google permite login silencioso), sem poluir a tela com erro quando o Google exige interacao.
+### Verificação
+- Build PlatformIO: RAM **33,0%** (108.048 B / 327.680 B), Flash **82,4%** (1.621.032 B / 1.966.080 B), `firmware.bin` 1.645.744 B; `build_web.py` OK (`agent_html.h` gzip 192.023 B, `setup_html.h` gzip 4.797 B); suites Node + `test_0_8_32.js` OK; `security-check.py` 0 critico / 10 avisos conhecidos.
+- Ao vivo: `fw=0.8.32`, heap 102.856 B, `max_alloc` 47.092 B, `backend=ready`; HTML LAN/publico 687.175 B (gzip) com marcadores do gate simplificado e do OAuth silencioso, sem `onclick="checkGate()"` nem hint antigo; `/oauth-done` HTTP 200 (2.899 B) com `inFrame=window.self!==window.top`; `check` HTTP 200 (5,02 s) e `start` HTTP 200 (4,91 s).
+- Chrome headless/CDP na URL publica: boot com check automatico (`drvVerified=true`) e tentativa silenciosa (`silentTried=true`, iframe limpo apos falha); gate aberto mostra `Verificando conex\u00e3o...` durante o check e depois o botao "Conectar Google Drive" visivel (sem botao manual/hint); iframe oculto criado com `prompt=none` e status `Conectando automaticamente...`; falha via `storage` sem toast/erro e com botao de volta; sucesso via `storage` conecta `teste@gmail.com`, fecha o gate e mostra toast "Login Google concluido"; 0 requisicoes a `127.0.0.1:8769`.
+
 ## [0.8.31] — 2026-12-23
 ### Adicionado
 - **Diagnostico de falha TLS (`firmware/src/main.cpp`):** `sbRequestRawUnlocked` registra `sbLastFail` (`begin`, `http`, `auth_renovar`, `tls_ocupado`), `sbLastCode`, `sbLastHeap` e `sbLastMaxAlloc`; `sbFailJson()` devolve `{"ok":false,"error":...,"detail":...,"code":...,"heap":...,"max_alloc":...}` em `/api/drive` (`start`, `check`, `status`) e grava aviso em `queueLog`.
