@@ -3915,8 +3915,9 @@ function renderNetwork(){
   head.appendChild(addBtn);
   const wifiBtn=document.createElement('button');
   wifiBtn.className='sadd';wifiBtn.type='button';
-  wifiBtn.innerHTML='<span>&#128225; Diagn&oacute;stico Wi-Fi (pot&ecirc;ncia / canal / WPA3)</span>';
-  wifiBtn.onclick=openWifiDiag;
+  wifiBtn.innerHTML='<span>&#128225; Auditoria Wi-Fi com IA (todos os SSIDs)</span>';
+  wifiBtn.title='Escaneia o Wi-Fi do computador que esta acessando e gera tabela de todos os SSIDs com IA';
+  wifiBtn.onclick=runWifiAuditAI;
   head.appendChild(wifiBtn);
   if(!devs.length){
     const emp=document.createElement('div');emp.className='smeta';emp.style.padding='4px 8px';
@@ -4999,6 +5000,232 @@ async function analyzeWifiWithAI(){
     }else add('err','Erro: '+(j.error||'falha ao consultar IA'));
   }catch(e){t.remove();add('err','Falha: '+e)}
   busy=false;$('btn').disabled=false;loadStatus();
+}
+function buildWifiAuditSystemPrompt(){
+  let s='Voc\u00ea \u00e9 o gerente assistente oficial da Intelig\u00eancia CanalQb (Master Rules 9.6). Responda em portugu\u00eas do Brasil (pt-BR) com acentua\u00e7\u00e3o UTF-8 impec\u00e1vel.';
+  s+=' Tarefa: AUDITORIA DEFENSIVA DE WI-FI da rede atual do computador que est\u00e1 acessando a p\u00e1gina. Use SOMENTE os dados reais fornecidos no bloco DADOS (medidos pelo agente local). Nunca invente SSID, BSSID, sinal, canal, fabricante ou capacidade ausente; quando um campo n\u00e3o existir escreva "n\u00e3o informado".';
+  s+=' Entregue Markdown rico com duas tabelas obrigat\u00f3rias: (1) "Tabela 1 \u2014 Todos os SSIDs vis\u00edveis", uma linha por SSID (inclusive ocultos como "(oculta)"), colunas: SSID, BSSIDs, Bandas, Canais, Largura, Melhor sinal (dBm/%), Dist\u00e2ncia est., Seguran\u00e7a, PMF, WPS, Wi-Fi/Gera\u00e7\u00e3o, Roaming 11r/k/v, Fabricante/OUI, Risco. (2) "Tabela 2 \u2014 Detalhe por BSSID", uma linha por BSSID listado nos dados, colunas: SSID, BSSID, OUI/Fabricante, Banda, Canal, Largura, RSSI, %, Qualidade, Dist\u00e2ncia, Criptografia/Cifra, AKM/PMF, WPS, 802.11r/k/v, Wi-Fi, Taxa m\u00e1x., BSS Load, Pa\u00eds, Observa\u00e7\u00f5es.';
+  s+=' Depois das tabelas: an\u00e1lise de congestionamento/sobreposi\u00e7\u00e3o em 2,4/5/6 GHz, canais recomendados, riscos por SSID (aberta, WEP, WPA legado, WPS, PMF desligado, oculta, MAC aleat\u00f3rio) e recomenda\u00e7\u00f5es defensivas para o roteador do usu\u00e1rio (WPA2/WPA3 misto, PMF, desativar WPS, 20 MHz em 2,4 GHz, 80 MHz em 5 GHz, rede de visitantes isolada, firmware atualizado, DNS seguro). Sem qualquer instru\u00e7\u00e3o ofensiva.';
+  s+=' Se a varredura falhou ou n\u00e3o h\u00e1 redes, seja honesto e oriente a ativar Localiza\u00e7\u00e3o do Windows e executar o agente local.';
+  try{s+=' '+docFormatPromptBlock().slice(0,1200);}catch(e){}
+  return s;
+}
+function buildWifiAuditPrompt(j){
+  const san=v=>String(v===null||v===undefined?'':v).replace(/[|\r\n\t]+/g,' ').replace(/\s+/g,' ').trim();
+  const num=v=>(v===null||v===undefined||v==='')?'-':String(v);
+  const bool=v=>v?'sim':'nao';
+  const pmf=v=>({obrigatorio:'obrigatorio',opcional:'opcional',desligado:'desligado'}[String(v||'').toLowerCase()]||'nao informado');
+  const q=r=>Math.max(0,Math.min(100,2*(Number(r||-100)+100)));
+  const aps=(Array.isArray(j.aps)?j.aps.slice():[]).sort((a,b)=>Number(b.rssi||-999)-Number(a.rssi||-999));
+  const groups=Array.isArray(j.ssid_groups)?j.ssid_groups:[];
+  const meta=j.wifi_scan_meta||{};
+  const own=j.own||{};
+  const cnt=j.counts||{};
+  const pc=(typeof pcNetInfo==='function')?pcNetInfo():{};
+  const net=j.network||{};
+  const head='TAREFA: gere a AUDITORIA DEFENSIVA DE WI-FI da rede atual do computador que esta acessando a pagina, em pt-BR, com as duas tabelas Markdown obrigatorias (Tabela 1 - Todos os SSIDs visiveis; Tabela 2 - Detalhe por BSSID) usando SOMENTE os dados reais abaixo. Nao invente dados; campo ausente = "nao informado". Depois das tabelas: congestionamento e canais recomendados, riscos por SSID e recomendacoes defensivas. Formato: linhas com campos separados por | (TSV).';
+  const fixed=[];
+  fixed.push('META|fonte='+san(j.source||'client-local-agent')+'|agente='+san(meta.tool||'-')+'|interface='+san(meta.interface||meta.adapter||'-')+'|so='+san(meta.platform||j.platform||'-')+'|host='+san(j.hostname||'-')+'|medido_em='+san(j.measured_at||'-')+'|duracao_ms='+num(j.scan_ms)+'|notas='+san(meta.notes||'-'));
+  fixed.push('REDE_ATUAL|conectado='+bool(j.wifi_connected)+'|ssid='+san(own.ssid||'-')+'|bssid='+san(own.bssid||'-')+'|banda='+san(own.band||'-')+'|canal='+num(own.channel)+'|largura_mhz='+num(own.width_mhz)+'|rssi_dbm='+num(own.rssi)+'|qualidade_pct='+num(own.quality)+'|distancia_m='+num(own.distance_m)+'|criptografia='+san(own.enc||'-')+'|cifra='+san(own.cipher||'-')+'|pmf='+pmf(own.pmf)+'|wps='+bool(own.wps)+'|wps_bloqueado='+bool(own.wps_locked)+'|11r='+bool(own.roaming_11r)+'|11k='+bool(own.roaming_11k)+'|11v='+bool(own.roaming_11v)+'|wifi='+san(own.wifi_gen||own.phy||'-')+'|fabricante='+san(own.vendor||'-')+'|taxa_max_mbps='+num(own.max_rate_mbps)+'|bss_load_pct='+num(own.bss_load&&own.bss_load.utilization_pct)+'|bss_load_clientes='+num(own.bss_load&&own.bss_load.stations)+'|pais='+san(own.country||'-')+'|ruido_dbm='+num(own.noise_dbm)+'|snr_db='+num(own.snr_db)+'|nota_saude='+num(j.score));
+  fixed.push('COMPUTADOR|online='+bool(pc.online)+'|tipo_efetivo='+san(pc.effectiveType||'-')+'|tipo='+san(pc.type||'-')+'|downlink_mbps='+num(pc.downlinkMbps)+'|rtt_ms='+num(pc.rttMs)+'|ip='+san(net.local_ip||(j.link&&j.link.ip)||'-')+'|gateway='+san(net.gateway||(j.link&&j.link.gateway)||'-')+'|mascara='+san(net.mask||(j.link&&j.link.mask)||'-')+'|dns='+san(net.dns||(j.link&&j.link.dns)||'-'));
+  fixed.push('CONTAGENS|total_bssids='+num(j.aps_total)+'|total_ssids='+num(cnt.total_ssids)+'|abertas='+num(cnt.open)+'|wep='+num(cnt.wep)+'|wpa_legado='+num(cnt.wpa)+'|wpa2='+num(cnt.wpa2)+'|wpa3='+num(cnt.wpa3)+'|owe='+num(cnt.owe)+'|enterprise='+num(cnt.enterprise)+'|ocultas='+num(cnt.hidden)+'|wps='+num(cnt.wps)+'|pmf_obrigatorio='+num(cnt.pmf_required)+'|pmf_opcional='+num(cnt.pmf_optional)+'|pmf_desligado='+num(cnt.pmf_off)+'|wifi6='+num(cnt.wifi6)+'|wifi7='+num(cnt.wifi7)+'|ghz5='+num(cnt.ghz5)+'|ghz6='+num(cnt.ghz6)+'|roaming_11r='+num(cnt.roaming_11r)+'|roaming_11k='+num(cnt.roaming_11k)+'|roaming_11v='+num(cnt.roaming_11v)+'|mesh_like='+num(cnt.mesh_like)+'|passpoint='+num(cnt.passpoint));
+  fixed.push('BANDAS|detectadas='+san(j.band||'-')+'|canal_recomendado_2g='+num(j.recommended_channel)+'|canal_recomendado_5g='+num(j.recommended_channel_5g)+'|canal_recomendado_6g='+num(j.recommended_channel_6g)+'|motivo='+san(j.recommended_reason||'-'));
+  const loadLine=(name,arr)=>fixed.push(name+'|'+(Array.isArray(arr)&&arr.length?arr.map(c=>'ch'+c.ch+':aps='+num(c.aps)+',carga='+num(c.score)+(c.own?',atual':'')+(c.recommended?',recomendado':'')).join(';'):'sem dados'));
+  loadLine('CARGA_2G',j.channel_load);
+  loadLine('CARGA_5G',j.channel_load_5g);
+  loadLine('CARGA_6G',j.channel_load_6g);
+  fixed.push('ALERTAS|'+((Array.isArray(j.alerts)&&j.alerts.length)?j.alerts.map(a=>'['+san(a.level||'INFO')+'] '+san(a.text)).join(' ; '):'nenhum'));
+  fixed.push('COLUNAS_SSIDS|ssid|bssids|bandas|canais|larguras_mhz|melhor_rssi_dbm|melhor_pct|criptografia|pmf|wpa3|wpa2|wps|11r|11k|11v|wifi_geracao|taxa_max_mbps|fabricantes|mesh|band_steering|oculta|sua_rede');
+  const ssidLines=[];
+  groups.forEach(g=>{
+    ssidLines.push('SSID|'+[san(g.ssid),num(g.bssids),(g.bands||[]).join(','),(g.channels_list||[]).join(','),(g.channel_widths||[]).join(','),num(g.best_rssi),num(g.best_rssi!==undefined&&g.best_rssi!==null?q(g.best_rssi):''),san(g.enc),pmf(g.pmf),bool(g.wpa3),bool(g.wpa2),bool(g.wps),bool(g.roaming_11r),bool(g.roaming_11k),bool(g.roaming_11v),san(g.wifi_gen||'-'),num(g.max_rate_mbps),(g.vendors||[]).join(','),bool(g.mesh_like),bool(g.band_steering),bool(g.hidden),bool(g.own)].join('|'));
+  });
+  const bssHeader='COLUNAS_BSSIDS|ssid|bssid|fabricante_oui|mac_aleatorio|banda|canal|largura_mhz|rssi_dbm|sinal_pct|qualidade_pct|distancia_m|criptografia|cifra|akm|pmf|wpa3|wpa2|wpa|owe|enterprise|wps|wps_bloqueado|11r|11k|11v|neighbor_report|wifi_geracao|taxa_max_mbps|bss_load_pct|bss_load_clientes|pais|passpoint|wmm|ruido_dbm|snr_db|sua_rede|oculta';
+  const bssLines=[];
+  aps.forEach(a=>{
+    bssLines.push('BSSID|'+[san(a.ssid),san(a.bssid),san(a.vendor||'-'),bool(a.randomized_mac),san(a.band||'-'),num(a.ch),num(a.width_mhz),num(a.rssi),num(a.signal_pct),num(a.quality),num(a.distance_m),san(a.enc||'-'),san(a.cipher||'-'),(Array.isArray(a.akms)?a.akms:[]).join(','),pmf(a.pmf),bool(a.wpa3),bool(a.wpa2),bool(a.wpa),bool(a.owe),bool(a.enterprise),bool(a.wps),bool(a.wps_locked),bool(a.roaming_11r),bool(a.roaming_11k),bool(a.roaming_11v),bool(a.neighbor_report),san(a.wifi_gen||a.phy||a.radio||'-'),num(a.max_rate_mbps),num(a.bss_load&&a.bss_load.utilization_pct),num(a.bss_load&&a.bss_load.stations),san(a.country||'-'),bool(a.passpoint),bool(a.wmm),num(a.noise_dbm),num(a.snr_db),bool(a.own),bool(a.hidden)].join('|'));
+  });
+  const MAX_PROMPT=11200;
+  const base=[head].concat(fixed);
+  let used=base.join('\n').length+bssHeader.length+2;
+  const keptSsid=[];
+  let omittedSsid=0;
+  for(const ln of ssidLines){
+    if(used+ln.length+1<=MAX_PROMPT-1900){keptSsid.push(ln);used+=ln.length+1;}
+    else omittedSsid++;
+  }
+  if(omittedSsid)keptSsid.push('SSIDS_OMITIDOS_POR_LIMITE|'+omittedSsid);
+  const keptBss=[];
+  let omittedBss=0;
+  for(const ln of bssLines){
+    if(used+ln.length+1<=MAX_PROMPT-90){keptBss.push(ln);used+=ln.length+1;}
+    else omittedBss++;
+  }
+  if(omittedBss)keptBss.push('BSSIDS_OMITIDOS_POR_LIMITE|'+omittedBss);
+  return base.concat(keptSsid,[bssHeader],keptBss).join('\n');
+}
+function buildWifiAuditFallbackTable(j){
+  const own=j.own||{},cnt=j.counts||{},aps=(Array.isArray(j.aps)?j.aps.slice():[]).sort((a,b)=>Number(b.rssi||-999)-Number(a.rssi||-999));
+  const groups=Array.isArray(j.ssid_groups)?j.ssid_groups:[];
+  const al=Array.isArray(j.alerts)?j.alerts:[];
+  const meta=j.wifi_scan_meta||{};
+  const cell=v=>String(v===null||v===undefined||v===''?'-':v).replace(/\|/g,'/').replace(/\r?\n/g,' ').trim();
+  const bool=v=>v?'sim':'nao';
+  const pmf=v=>({obrigatorio:'obrigat\u00f3rio',opcional:'opcional',desligado:'desligado'}[String(v||'').toLowerCase()]||'n\u00e3o informado');
+  const q=r=>Math.max(0,Math.min(100,2*(Number(r||-100)+100)));
+  let h='## Auditoria Wi-Fi \u2014 tabela local\n\n';
+  h+='> A an\u00e1lise com IA n\u00e3o p\u00f4de ser conclu\u00edda; esta tabela foi montada localmente com os dados reais do agente local.\n\n';
+  h+='**Fonte:** '+cell(j.source_label||j.source||'agente local')+' | **Ferramenta:** '+cell(meta.tool||'-')+' | **Interface:** '+cell(meta.interface||meta.adapter||'-')+' | **Medido em:** '+cell(j.measured_at||'-')+' | **Dura\u00e7\u00e3o:** '+cell(j.scan_ms)+' ms\n\n';
+  h+='**Rede atual:** '+cell(own.ssid||'-')+' ('+cell(own.bssid||'-')+') | Banda '+cell(own.band||'-')+' | Canal '+cell(own.channel)+' | '+cell(own.rssi)+' dBm | '+cell(own.enc||'-')+' | PMF '+pmf(own.pmf)+' | WPS '+bool(own.wps)+' | Nota: '+cell(j.score)+'\n\n';
+  h+='**Contagens:** '+cell(j.aps_total)+' BSSIDs / '+cell(cnt.total_ssids)+' SSIDs vis\u00edveis | WPA3: '+cell(cnt.wpa3)+' | WPA2: '+cell(cnt.wpa2)+' | WPA legado: '+cell(cnt.wpa)+' | Abertas: '+cell(cnt.open)+' | Ocultas: '+cell(cnt.hidden)+' | WPS: '+cell(cnt.wps)+' | 6 GHz: '+cell(cnt.ghz6)+' | Wi-Fi 7: '+cell(cnt.wifi7)+'\n\n';
+  let gs=groups;
+  if(!gs.length&&aps.length){
+    const map={};
+    aps.forEach(a=>{
+      const k=a.hidden?'(oculta)':a.ssid;
+      if(!map[k])map[k]={ssid:k,bssids:0,bands:[],channels_list:[],channel_widths:[],best_rssi:a.rssi,enc:a.enc,pmf:a.pmf,wps:!!a.wps,wpa3:!!a.wpa3,wpa2:!!a.wpa2,roaming_11r:!!a.roaming_11r,roaming_11k:!!a.roaming_11k,roaming_11v:!!a.roaming_11v,wifi_gen:a.wifi_gen,vendors:[],mesh_like:false,band_steering:false,hidden:!!a.hidden,own:!!a.own};
+      const g=map[k];g.bssids++;
+      if(a.band&&g.bands.indexOf(a.band)<0)g.bands.push(a.band);
+      if(a.ch!==undefined&&g.channels_list.indexOf(a.ch)<0)g.channels_list.push(a.ch);
+      if(a.width_mhz&&g.channel_widths.indexOf(a.width_mhz)<0)g.channel_widths.push(a.width_mhz);
+      if(Number(a.rssi)>Number(g.best_rssi))g.best_rssi=a.rssi;
+      if(a.vendor&&g.vendors.indexOf(a.vendor)<0)g.vendors.push(a.vendor);
+      if(a.wps)g.wps=true;if(a.wpa3)g.wpa3=true;if(a.roaming_11r)g.roaming_11r=true;if(a.roaming_11k)g.roaming_11k=true;if(a.roaming_11v)g.roaming_11v=true;if(a.own)g.own=true;
+    });
+    gs=Object.keys(map).map(k=>map[k]);
+    gs.forEach(g=>{g.mesh_like=g.bssids>1;g.band_steering=g.bands.length>1||g.channels_list.length>1;});
+    gs.sort((a,b)=>Number(b.best_rssi||-999)-Number(a.best_rssi||-999));
+  }
+  h+='### Tabela 1 \u2014 Todos os SSIDs vis\u00edveis ('+gs.length+')\n\n';
+  h+='| SSID | BSSIDs | Bandas | Canais | Largura (MHz) | Melhor sinal | Seguran\u00e7a | PMF | WPS | Wi-Fi | Roaming | Fabricante |\n';
+  h+='| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n';
+  gs.forEach(g=>{
+    const roam=[g.roaming_11r?'11r':'',g.roaming_11k?'11k':'',g.roaming_11v?'11v':''].filter(Boolean).join('/')||'-';
+    const row=[cell(g.ssid)+(g.own?' (sua rede)':''),cell(g.bssids),cell((g.bands||[]).join(', ')),cell((g.channels_list||[]).join(', ')),cell((g.channel_widths||[]).join(', ')),cell(g.best_rssi)+' dBm ('+q(g.best_rssi)+'%)',cell(g.enc),pmf(g.pmf),bool(g.wps),cell(g.wifi_gen||'-'),roam,cell((g.vendors||[]).join(', ')||'-')];
+    h+='| '+row.join(' | ')+' |\n';
+  });
+  h+='\n### Tabela 2 \u2014 Detalhe por BSSID ('+aps.length+')\n\n';
+  h+='| SSID | BSSID | Fabricante/OUI | Banda | Canal | Largura (MHz) | RSSI | Sinal % | Qualidade | Dist. (m) | Seguran\u00e7a | Cifra | PMF | WPS | 11r/k/v | Wi-Fi | Taxa m\u00e1x. (Mbps) | BSS Load | Pa\u00eds |\n';
+  h+='| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n';
+  aps.forEach(a=>{
+    const roam=[a.roaming_11r?'11r':'',a.roaming_11k?'11k':'',a.roaming_11v?'11v':''].filter(Boolean).join('/')||'-';
+    const load=a.bss_load?(cell(a.bss_load.utilization_pct)+'% / '+cell(a.bss_load.stations)+' clientes'):'-';
+    const row=[cell(a.ssid)+(a.own?' (sua rede)':''),cell(a.bssid),cell(a.vendor||'-')+(a.randomized_mac?' (MAC aleat\u00f3rio)':''),cell(a.band||'-'),cell(a.ch),cell(a.width_mhz),cell(a.rssi)+' dBm',cell(a.signal_pct),cell(a.quality)+'%',cell(a.distance_m),cell(a.enc),cell(a.cipher||'-'),pmf(a.pmf),bool(a.wps),roam,cell(a.wifi_gen||a.phy||'-'),cell(a.max_rate_mbps),load,cell(a.country||'-')];
+    h+='| '+row.join(' | ')+' |\n';
+  });
+  const loadLine=(name,arr)=>{
+    if(!Array.isArray(arr)||!arr.length)return '';
+    return '- **'+name+':** '+arr.map(c=>'canal '+c.ch+': '+c.aps+' AP(s), carga '+c.score+(c.own?' (atual)':'')+(c.recommended?' (recomendado)':'')).join('; ')+'\n';
+  };
+  h+='\n### Canais e congestionamento\n\n';
+  h+='- **Recomendados:** 2,4 GHz canal '+cell(j.recommended_channel)+' | 5 GHz canal '+cell(j.recommended_channel_5g)+(j.recommended_channel_6g?' | 6 GHz PSC canal '+cell(j.recommended_channel_6g):'')+'\n';
+  h+='- **Motivo:** '+cell(j.recommended_reason||'-')+'\n';
+  h+=loadLine('2,4 GHz',j.channel_load);
+  h+=loadLine('5 GHz',j.channel_load_5g);
+  h+=loadLine('6 GHz',j.channel_load_6g);
+  if(al.length){
+    h+='\n### Alertas\n\n';
+    al.forEach(a=>{h+='- **['+cell(a.level||'INFO')+']** '+cell(a.text)+'\n';});
+  }
+  h+='\n### Recomenda\u00e7\u00f5es defensivas\n\n';
+  h+='- Ative WPA2/WPA3 misto (ou WPA3) com PMF (802.11w) opcional/obrigat\u00f3rio e desative WPS no roteador.\n';
+  h+='- Use 20 MHz em 2,4 GHz, 80 MHz em 5 GHz e canais 1/6/11 em 2,4 GHz; prefira 5 GHz/6 GHz para dispositivos pr\u00f3ximos.\n';
+  h+='- Crie rede de visitantes isolada, mantenha o firmware atualizado e use DNS seguro.\n';
+  h+='- N\u00e3o se conecte a redes abertas ou com WEP/WPA legado.\n';
+  return h;
+}
+async function runWifiAuditAI(){
+  if(busy){toast('Aguarde a resposta atual terminar');return}
+  closeSide();navOn('chat');
+  const userMsg='Auditoria Wi-Fi da rede atual (computador que est\u00e1 acessando) \u2014 todos os SSIDs em tabela com IA';
+  add('user',userMsg);
+  busy=true;$('btn').disabled=true;
+  const t=add('bot typing','Verificando o agente local de rede no computador...');
+  let progTimer=null;
+  try{
+    await loadNetContext(false);
+    await netCheckLocalAgent(false);
+    if(!netLocalAgent.online){
+      t.remove();
+      const errMsg='**Agente local de rede offline.** O navegador n\u00e3o consegue listar os SSIDs vis\u00edveis ao computador sozinho. Execute no computador que est\u00e1 acessando a p\u00e1gina:\n\n```\npython ferramentas/network-local-agent.py --port 8775\n```\n\nNo Windows, voc\u00ea tamb\u00e9m pode usar `ferramentas/iniciar-network-local-agent.bat`. Depois clique novamente em **Auditoria Wi-Fi com IA** na aba Rede.';
+      add('bot',errMsg);
+      toast('Agente local offline (127.0.0.1:8775)');
+      return;
+    }
+    t.textContent='Escaneando redes Wi-Fi vis\u00edveis ao computador...';
+    const j=await netAgentFetch('/wifi/scan',null,30000);
+    const aps=Array.isArray(j&&j.aps)?j.aps:[];
+    if(!j||!j.ok||(!aps.length&&j.wifi_error)){
+      t.remove();
+      const why=(j&&(j.wifi_error||j.error))||'falha ao escanear o Wi-Fi pelo agente local';
+      const hint=(j&&j.wifi_hint)||'';
+      let msg='**N\u00e3o foi poss\u00edvel ler o Wi-Fi deste computador.**\n\n- **Detalhe:** '+String(why).replace(/\n/g,' ')+'\n';
+      if(hint)msg+='- **Como resolver:** '+String(hint).replace(/\n/g,' ')+'\n';
+      msg+='- No Windows, ative **Configura\u00e7\u00f5es > Privacidade e seguran\u00e7a > Localiza\u00e7\u00e3o** e permita que aplicativos da \u00e1rea de trabalho acessem sua localiza\u00e7\u00e3o; se persistir, execute o agente como administrador.\n- Confirme que o Wi-Fi est\u00e1 ligado e que o agente local est\u00e1 rodando em `http://127.0.0.1:8775`.\n\nNenhum dado foi inventado. Corrija o ponto acima e clique novamente em **Auditoria Wi-Fi com IA**.';
+      add('bot',msg);
+      toast('Varredura Wi-Fi indispon\u00edvel');
+      return;
+    }
+    if(!aps.length){
+      t.remove();
+      add('bot','**Nenhuma rede Wi-Fi foi retornada pelo computador.** Verifique se o Wi-Fi est\u00e1 ligado, se a Localiza\u00e7\u00e3o do Windows est\u00e1 ativa e se h\u00e1 redes ao alcance. Depois clique novamente em **Auditoria Wi-Fi com IA**.');
+      toast('Nenhuma rede Wi-Fi encontrada');
+      return;
+    }
+    clientWifiDiag=j;clientWifiAt=Date.now();lastWifiDiag=j;lastWifiDiagSource='client-local-agent';
+    const prompt=buildWifiAuditPrompt(j);
+    const sysPrompt=buildWifiAuditSystemPrompt();
+    const targetWords=1600;
+    const genStartedAt=Date.now();
+    let curStage='connecting',curLiveModel='',liveText='',lastRenderAt=0;
+    t.className='msg bot rich';
+    const renderLive=force=>{
+      const now=Date.now();
+      if(!force&&(now-lastRenderAt)<140)return;
+      lastRenderAt=now;
+      const words=countWordsPt(liveText);
+      const elapsed=Math.max(0,Math.floor((now-genStartedAt)/1000));
+      const pr=computeStreamProgress(words,targetWords,elapsed,1);
+      let stageTxt='Conectando ao modelo...';
+      if(curStage==='reconnecting')stageTxt='Reconectando ao agente...';
+      else if(words>0)stageTxt='Gerando auditoria Wi-Fi ao vivo';
+      const modTxt=curLiveModel?(' \u00b7 '+esc(curLiveModel)):'';
+      const wordsInfo=words>0?(words.toLocaleString('pt-BR')+' / ~'+pr.effectiveTarget.toLocaleString('pt-BR')+' palavras'):('meta estimada ~'+pr.effectiveTarget.toLocaleString('pt-BR')+' palavras');
+      const chatEl=$('chat');
+      const stickBottom=!chatEl||(chatEl.scrollHeight-chatEl.scrollTop-chatEl.clientHeight)<120;
+      t.innerHTML='<div class="sprog"><div class="sprog-top"><span class="sprog-lbl"><span class="spin"></span>'+stageTxt+modTxt+'</span><span class="sprog-pct">Faltam ~'+pr.leftPct+'% ('+pr.donePct+'%)</span></div><div class="sprog-bar"><div class="sprog-fill" style="width:'+pr.donePct+'%"></div></div><div class="sprog-sub"><span>'+wordsInfo+'</span><span>'+elapsed+' s decorridos</span></div></div>'+(liveText?('<div class="rt">'+renderLiveStreamingMd(liveText)+'</div>'):'');
+      if(stickBottom&&chatEl)chatEl.scrollTop=chatEl.scrollHeight;
+    };
+    renderLive(true);
+    progTimer=setInterval(()=>renderLive(true),500);
+    const payloadObj={message:prompt,model:prefs.selected_model||st.selected_model||'',client_id:CID,system_prompt:sysPrompt,max_tokens:4800,long_task:true,ephemeral:true};
+    const jr=await chatStreamRequest(payloadObj,stUpd=>{
+      curStage=stUpd.stage||curStage;
+      if(stUpd.model)curLiveModel=stUpd.model;
+      liveText=stUpd.text||'';
+      renderLive(false);
+    });
+    if(progTimer){clearInterval(progTimer);progTimer=null;}
+    if(jr.ok){
+      let reply=jr.reply||'';
+      if(!/\|\s*:?-{3,}/.test(reply))reply+='\n\n---\n\n'+buildWifiAuditFallbackTable(j);
+      t.remove();
+      lastBotReply=reply;
+      add('bot',reply);
+      try{if(!$('pPersistMem')||$('pPersistMem').checked)saveTurnToSession(userMsg,reply,jr.model||'');}catch(e){}
+      try{playNotifSound();}catch(e){}
+    }else{
+      t.remove();
+      add('bot',buildWifiAuditFallbackTable(j));
+      add('err','Falha na an\u00e1lise com IA: '+(jr.error||'erro desconhecido')+'. A tabela local acima foi gerada com os dados reais.');
+    }
+  }catch(e){
+    if(progTimer){clearInterval(progTimer);progTimer=null;}
+    try{t.remove();}catch(_){}
+    add('err','Falha na auditoria Wi-Fi: '+String((e&&e.message)||e));
+  }finally{
+    busy=false;$('btn').disabled=false;loadStatus();
+  }
 }
 function btPinOf(d){
   const p=d&&d.pin!==undefined&&d.pin!==null?String(d.pin).trim():'';

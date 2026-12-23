@@ -1,7 +1,7 @@
 # PLANO DE IMPLEMENTAÇÃO — INTELIGÊNCIA CANALQB (ESP32)
 
 - **Endereço ao vivo:** `https://esp32.canalqb.com.br/` (LAN: `https://192.168.0.15/`)
-- **Firmware em produção:** `0.8.20` (ESP32-S3, gravado via COM3 e verificado ao vivo em 23/12/2026; scanner de rede sem campo manual de faixas/CIDR — a faixa é detectada automaticamente pelo IP do computador que está acessando — mantendo o botão único **Verificar rede**, limpeza de UI, TLS/heap ~116 KB, SSE estável e formato obrigatório de documentos, Flash **~79,5%** com gzip)
+- **Firmware em produção:** `0.8.21` (ESP32-S3, gravado via COM3 e verificado ao vivo em 23/12/2026; botão **Auditoria Wi-Fi com IA (todos os SSIDs)** executa auditoria direta no chat sem modal, com agente local v1.1.0 lendo `wlanapi.dll`/IEs 802.11/OUI e tabelas Markdown de SSIDs/BSSIDs, `chatBuf` 20 KB, TLS/heap ~106 KB, SSE estável e formato obrigatório de documentos, Flash **~79,8%** com gzip)
 - **Fontes consolidadas:** `leitura/Reorganizeioplano.txt`, `leitura/projeto-unificado-canalqb.txt`, `leitura/solucao-anexos-agente-v2.txt` e auditoria direta do código-fonte em 22/12/2026.
 
 ## Como ler
@@ -154,6 +154,7 @@
 | **DOC01** | P1 | `[CONCLUÍDO]` | **Formato obrigatório de criação de documentos (FW 0.8.18):** todos os documentos gerados (HTML, DOCX, MD, TXT, JSON, CSV, SVG) seguem o prompt mestre do Google Docs (`https://docs.google.com/document/u/0/d/1DpfNGU-aw27fQywc-fF_u5Y3H6_zERLaw_kD8LWie2s/mobilebasic`), com regras embutidas `DOC_FORMAT_RULES_DEFAULT` (v9.6), download/cache via `export?format=txt` e campo `#pDocFormatUrl` em **Configurações > Personalização** para atualizar o link e sincronizar as regras. |
 | **UI01** | P1 | `[CONCLUÍDO]` | **Limpeza de UI e scanner unificado (FW 0.8.19):** removidos o rodapé `#meta`, o botão **+ Nova conversa** da sidebar (Chat usa `goChat()` sem nova conversa), a linha `smeta` da rede e o `× Fechar` duplicado nos modais; scanner de rede com botão único **Verificar rede** (`runFullNetworkCheck()`) que executa agente local, DLNA/LAN, rede de casa ESP32 (admin) e Camada C, alternando para **Parar**. |
 | **UI02** | P1 | `[CONCLUÍDO]` | **Faixa do scanner automática pelo IP do computador (FW 0.8.20):** removidos o campo `#netSubnets`, o rótulo "Faixas / CIDR a escanear" e o hint `#netSubnetsHint`; `netClientSubnets()` detecta a faixa do computador que está acessando (agente local ao vivo → IP privado do cliente → última rede conhecida → mesma rede do ESP32 para admin) e `runBrowserLayerCScan()` não usa mais fallback fixo `192.168.0.0/24`; `netHomeSubnets()` mantém a rede de casa admin-only. |
+| **UI03** | P1 | `[CONCLUÍDO]` | **Auditoria Wi-Fi com IA sem modal (FW 0.8.21):** o botão da aba Rede (`wifiBtn`) passou a executar `runWifiAuditAI()` diretamente no chat (o modal `#pWifiDiag` foi preservado, mas não é mais aberto por esse botão); o fluxo usa o agente local (`127.0.0.1:8775/wifi/scan`) e a IA em streaming para gerar Tabela 1 (todos os SSIDs) e Tabela 2 (detalhe por BSSID) com PMF/WPA3/WPS/roaming/BSS Load/Wi-Fi 6/7/OUI, além de congestionamento e recomendações defensivas; o agente local v1.1.0 lê `wlanapi.dll` + IEs 802.11 no Windows, `nmcli`/`iw` no Linux e `airport`/`system_profiler` no macOS; `chatBuf` ampliado para 20 KB. |
 
 ---
 

@@ -1762,8 +1762,9 @@ esp_err_t httpsResetHandler(httpd_req_t* req) {
 }
 
 // Buffer fora da pilha: o handler roda na tarefa do httpd e acentos em UTF-8
-// ocupam mais de um byte por caractere.
-static char chatBuf[10240];
+// ocupam mais de um byte por caractere. 20 KB cobre a auditoria Wi-Fi com IA
+// (prompt de ate ~11 KB + system_prompt com regras de formato + JSON escapado).
+static char chatBuf[20480];
 
 esp_err_t httpsChatHandler(httpd_req_t* req) {
   char* buf = chatBuf;
