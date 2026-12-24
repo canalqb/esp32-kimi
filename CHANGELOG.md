@@ -2,6 +2,22 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.67] — 2026-12-24
+### Corrigido
+- **OAuth do Base44 e callback pelo ESP32 (`firmware/web/agent.html`, `supabase/functions/_shared/mcp.ts`, funcao `mcp` publicada):**
+  - Teste ao vivo confirmou que o servidor OAuth do Base44 recusa qualquer `redirect_uri` HTTPS, inclusive `https://esp32.canalqb.com.br/mcp/oauth/callback`, com `invalid_request: Redirect URI not allowed for this client` (tanto em registro dinamico quanto em CIMD). O Base44 so aceita retorno em `localhost`/`127.0.0.1`; por isso o redirect do Base44 continua sendo o relay local automatico `http://127.0.0.1:8787/oauth/callback`.
+  - Novo botao **Abrir pelo ESP32** (`mcpOpenEsp32Callback`, `mcpEsp32CallbackUrl`) no grupo "Concluir OAuth pelo ESP32": aceita a URL de retorno colada (inclusive a do relay `127.0.0.1:8787`), extrai `code`/`state`/`iss` e abre `https://esp32.canalqb.com.br/mcp/oauth/callback?...`, que encaminha para o Supabase e conclui a conexao.
+  - Textos de ajuda atualizados: o Base44 recusa HTTPS; o relay local sobe automaticamente com o Portal Engine; se o retorno nao abrir (ex.: navegador em outro aparelho), usar **Abrir pelo ESP32** ou um Personal Access Token do Base44 (Autenticacao = Bearer token).
+  - Aviso `base44RedirectWarning` atualizado com o motivo real e as alternativas.
+  - Nova rota publica `GET /functions/v1/mcp/client-metadata.json` (CIMD) com `client_id` igual a URL e `redirect_uris` incluindo o callback do ESP32 e o relay local.
+- **`firmware/platformio.ini`:** `FW_VERSION` 0.8.67. **`firmware/src/agent_html.h`:** reconstruido (HTML 878.767 B, gzip 239.954 B, ASCII puro, JS validado). **`releases/v0.8.67/`:** `manifest.json`, `SHA256SUMS.txt`, `RELEASE_NOTES.md` e binarios (`firmware.bin` 1.715.104 B, SHA-256 `172f40c30622179a1aedf0eaecb2bbd8233f415b643079a402a65b5977744a21`).
+### Verificacao
+- Base44 ao vivo com `redirect_uri=https://esp32.canalqb.com.br/mcp/oauth/callback`: HTTP 400 `Redirect URI not allowed for this client`; com `http://127.0.0.1:8787/oauth/callback`: HTTP 302 para a tela de consentimento.
+- Relay local ativo (`127.0.0.1:8787/health` 200) e caminho completo testado com state real: relay responde 302 para `/functions/v1/mcp/oauth/callback` do Supabase preservando `code`/`state`/`iss`; com code invalido o Supabase retorna erro limpo `Authorization code is invalid or expired` (sem 500).
+- `mcpEsp32CallbackUrl` validado em Node: reescreve `http://127.0.0.1:8787/oauth/callback?...` para `https://esp32.canalqb.com.br/mcp/oauth/callback?...` preservando `code`, `state` e `iss`.
+- `python ferramentas/security-check.py`: 0 critico / 10 avisos conhecidos.
+- Firmware 0.8.67 compilado (RAM 33,0% / 108.048 B, Flash 86,0% / 1.690.132 B), publicado por OTA (`verified:true`) e verificado ao vivo (`fw=0.8.67`, `backend=ready`, HTML servido com os marcadores do botao "Abrir pelo ESP32").
+
 ## [0.8.66] — 2026-12-24
 ### Corrigido
 - **Vozes distintas no TTS (chat e WhatsApp) (`supabase/functions/_shared/audio.ts`, funcoes `tts` e `whatsapp-webhook` publicadas):**

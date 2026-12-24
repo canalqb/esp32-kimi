@@ -1204,15 +1204,15 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
               <input class="fi" id="mcpNome" placeholder="Apelido (opcional)">
               <button class="act" type="button" onclick="mcpConnectUrl()">Conectar</button>
             </div>
-            <p class="hint" style="margin-top:8px">Exemplos: Base44, Hugging Face, fal.ai, Replicate e outros servidores MCP remotos. O modo autom&aacute;tico tenta Streamable HTTP e depois SSE; se o provedor pedir OAuth, abre a autoriza&ccedil;&atilde;o e usa o callback do pr&oacute;prio ESP32 (<code>https://esp32.canalqb.com.br/mcp/oauth/callback</code>). Servidores locais (STDIO) n&atilde;o s&atilde;o permitidos na nuvem. Para o Base44 (<code>https://app.base44.com/mcp</code>), que s&oacute; aceita retorno em localhost, o CanalQb usa o relay local autom&aacute;tico (<code>http://127.0.0.1:8787/oauth/callback</code>); se o retorno falhar, use <b>Concluir OAuth pelo ESP32</b> colando a URL de retorno.</p>
+            <p class="hint" style="margin-top:8px">Exemplos: Base44, Hugging Face, fal.ai, Replicate e outros servidores MCP remotos. O modo autom&aacute;tico tenta Streamable HTTP e depois SSE; se o provedor pedir OAuth, abre a autoriza&ccedil;&atilde;o e usa o callback do pr&oacute;prio ESP32 (<code>https://esp32.canalqb.com.br/mcp/oauth/callback</code>). Servidores locais (STDIO) n&atilde;o s&atilde;o permitidos na nuvem. Para o Base44 (<code>https://app.base44.com/mcp</code>), o servidor recusa qualquer retorno HTTPS (inclusive <code>https://esp32.canalqb.com.br/...</code>) e s&oacute; aceita localhost; por isso o CanalQb usa o relay local autom&aacute;tico (<code>http://127.0.0.1:8787/oauth/callback</code>). Se o retorno n&atilde;o abrir no seu aparelho, cole a URL em <b>Concluir OAuth pelo ESP32</b> e use <b>Abrir pelo ESP32</b>, ou autentique com um Personal Access Token do Base44 (Autentica&ccedil;&atilde;o = Bearer token).</p>
             <p class="hint" id="mcpMsg" style="margin-top:4px"></p>
           </div>
           <div class="grp">
             <b style="font-size:13px;display:block;margin-bottom:8px">Concluir OAuth pelo ESP32</b>
-            <p class="hint" style="margin:0 0 8px">Se a p&aacute;gina de retorno n&atilde;o abrir (ex.: <code>127.0.0.1</code> recusado) ou voc&ecirc; copiar a URL final da autoriza&ccedil;&atilde;o, cole-a aqui. O ESP32 valida o retorno e conclui a conex&atilde;o do servidor MCP.</p>
+            <p class="hint" style="margin:0 0 8px">Se a p&aacute;gina de retorno n&atilde;o abrir (ex.: <code>127.0.0.1</code> recusado) ou voc&ecirc; copiar a URL final da autoriza&ccedil;&atilde;o, cole-a aqui e clique em <b>Concluir OAuth</b> ou em <b>Abrir pelo ESP32</b> (que reescreve o retorno para <code>https://esp32.canalqb.com.br/mcp/oauth/callback</code>).</p>
             <div class="tok" style="grid-template-columns:1fr auto">
               <input class="fi" id="mcpCallbackUrl" placeholder="Cole aqui a URL de retorno (code=...&amp;state=...)" autocomplete="off" spellcheck="false">
-              <button class="act" type="button" onclick="mcpFinishCallbackUrl()">Concluir OAuth</button>
+              <button class="act" type="button" onclick="mcpFinishCallbackUrl()">Concluir OAuth</button><button class="act ghost" type="button" onclick="mcpOpenEsp32Callback()">Abrir pelo ESP32</button>
             </div>
             <p class="hint" id="mcpCallbackMsg" style="margin-top:4px"></p>
           </div>
@@ -1227,7 +1227,7 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
             <div class="frow"><div class="fl"><b>Nome do header da API Key</b><span>Ex.: X-API-Key (padr&atilde;o)</span></div><div class="fc"><input class="fi" id="mcpFHeader" placeholder="X-API-Key"></div></div>
             <div class="frow"><div class="fl"><b>Usu&aacute;rio / Senha (Basic)</b><span>Preencha apenas se usar autentica&ccedil;&atilde;o Basic</span></div><div class="fc" style="min-width:240px;gap:6px"><input class="fi" id="mcpFUser" placeholder="Usu&aacute;rio" autocomplete="off"><input class="fi secret" id="mcpFPass" type="text" autocomplete="off" placeholder="Senha"></div></div>
             <div class="frow"><div class="fl"><b>OAuth Client ID / Secret (opcional)</b><span>Use se o provedor exigir cliente pr&eacute;-registrado; deixe vazio para registro autom&aacute;tico</span></div><div class="fc" style="min-width:240px;gap:6px"><input class="fi" id="mcpFClientId" placeholder="Client ID (opcional)" autocomplete="off"><input class="fi secret" id="mcpFClientSecret" type="text" placeholder="Client Secret (opcional)" autocomplete="off"></div></div>
-            <div class="frow"><div class="fl"><b>Redirect URI OAuth (opcional)</b><span>Deixe vazio para o callback padr&atilde;o do ESP32 (<code>https://esp32.canalqb.com.br/mcp/oauth/callback</code>). Para Base44, use o relay local: <code>http://127.0.0.1:8787/oauth/callback</code></span></div><div class="fc" style="min-width:260px"><input class="fi" id="mcpFRedirect" placeholder="https://esp32.canalqb.com.br/mcp/oauth/callback" autocomplete="off" spellcheck="false"></div></div>
+            <div class="frow"><div class="fl"><b>Redirect URI OAuth (opcional)</b><span>Deixe vazio para o callback padr&atilde;o do ESP32 (<code>https://esp32.canalqb.com.br/mcp/oauth/callback</code>). Para Base44, use o relay local: <code>http://127.0.0.1:8787/oauth/callback</code> (o Base44 recusa HTTPS). Alternativa: Personal Access Token do Base44 em Autentica&ccedil;&atilde;o = Bearer token</span></div><div class="fc" style="min-width:260px"><input class="fi" id="mcpFRedirect" placeholder="https://esp32.canalqb.com.br/mcp/oauth/callback" autocomplete="off" spellcheck="false"></div></div>
             <div class="frow"><div class="fl"><b>Headers personalizados (JSON)</b><span>Opcional. Ex.: {"X-Tenant":"meu"}. Ao editar, deixe vazio para manter</span></div><div class="fc" style="min-width:260px"><textarea class="fi" id="mcpFHeaders" rows="2" placeholder='{"X-Tenant":"meu"}'></textarea></div></div>
             <div class="frow"><div class="fl"><b>Servidor ativo</b><span>Desmarque para pausar sem remover</span></div><div class="fc"><label class="sw"><input type="checkbox" id="mcpFActive" checked> Ativado</label></div></div>
             <div class="btnrow" style="margin-top:10px">
@@ -3620,7 +3620,7 @@ async function mcpOpenAuth(url){
   if(redir&&mcpIsLocalRedirect(redir)){
     const ok=await mcpRelayReachable(redir);
     if(!ok){
-      mcpMsg('Relay local OAuth n\u00e3o respondeu em '+redir+'. Abrindo a autoriza\u00e7\u00e3o; se o retorno falhar, copie a URL da barra de endere\u00e7os e cole em "Concluir OAuth pelo ESP32".',false);
+      mcpMsg('Relay local OAuth n\u00e3o respondeu em '+redir+'. Abrindo a autoriza\u00e7\u00e3o; se o retorno falhar, copie a URL da barra de endere\u00e7os, cole em "Concluir OAuth pelo ESP32" e use "Abrir pelo ESP32". Se estiver em outro aparelho, use um Personal Access Token do Base44 (Autentica\u00e7\u00e3o = Bearer token).',false);
     }
   }
   let w=null;
@@ -3664,11 +3664,31 @@ async function mcpFinishCallbackUrl(){
     }
   }catch(e){setMsg('Falha ao concluir OAuth pelo ESP32',false);}
 }
+function mcpEsp32CallbackUrl(raw){
+  const p=mcpParseCallbackUrl(raw);
+  if(!p||(!p.code&&!p.error)||!p.state)return '';
+  const q=new URLSearchParams();
+  ['state','code','error','error_description','error_type','iss'].forEach(function(k){if(p[k])q.set(k,p[k]);});
+  return MCP_ESP32_REDIRECT+'?'+q.toString();
+}
+function mcpOpenEsp32Callback(){
+  const inp=$('mcpCallbackUrl');
+  const msg=$('mcpCallbackMsg');
+  const setMsg=function(t,ok){if(msg){msg.textContent=t||'';msg.style.color=ok===false?'#ff8a80':(ok===true?'#81c784':'');}};
+  const raw=inp?inp.value.trim():'';
+  if(!raw){setMsg('Cole a URL de retorno do OAuth (com code=... e state=...).',false);return;}
+  const u=mcpEsp32CallbackUrl(raw);
+  if(!u){setMsg('URL inv\u00e1lida: n\u00e3o encontrei code/error e state.',false);return;}
+  setMsg('Abrindo o retorno pelo ESP32...',null);
+  let w=null;
+  try{w=window.open(u,'qb_mcp_oauth_cb','width=560,height=720');}catch(e){w=null;}
+  if(!w){location.href=u;}
+}
 async function mcpHandleOAuthResult(ok,serverId,error){
   toast(ok?'MCP autorizado. Atualizando servidor...':('Autoriza\u00e7\u00e3o MCP falhou: '+(error||'erro')));
   await loadMcp(true);
   if(ok)mcpMsg('Servidor MCP autorizado e conectado.',true);
-  else if(/Redirect URI not allowed/i.test(String(error||'')))mcpMsg('Autoriza\u00e7\u00e3o MCP falhou: '+(error||'erro')+' - para Base44, use o relay local (http://127.0.0.1:8787/oauth/callback) ou conclua colando a URL de retorno em "Concluir OAuth pelo ESP32".',false);
+  else if(/Redirect URI not allowed/i.test(String(error||'')))mcpMsg('Autoriza\u00e7\u00e3o MCP falhou: '+(error||'erro')+' - para Base44, use o relay local (http://127.0.0.1:8787/oauth/callback) ou conclua colando a URL de retorno em "Concluir OAuth pelo ESP32" (botao "Abrir pelo ESP32"); o Base44 recusa redirect HTTPS. Alternativa: Personal Access Token do Base44 com Autenticacao = Bearer token.',false);
   else mcpMsg('Autoriza\u00e7\u00e3o MCP falhou: '+(error||'erro'),false);
 }
 function renderMcp(errMsg){
@@ -3701,7 +3721,7 @@ function renderMcp(errMsg){
           +(s.protocolo?(' &middot; Protocolo: '+esc(s.protocolo)):'')
           +'</span>'
           +(s.erro?('<span style="color:#ff8a80">Erro: '+esc(s.erro)+'</span>'):'')
-          +((mcpIsBase44Url(s.url)&&!(s.oauth_redirect_url&&mcpIsLocalRedirect(s.oauth_redirect_url))&&s.status!=='conectado')?'<span style="color:#ffb74d">Para o Base44, use o relay local: edite o servidor e informe <code>http://127.0.0.1:8787/oauth/callback</code> (o relay autom&aacute;tico do CanalQb j&aacute; usa esse endere&ccedil;o) ou conclua colando a URL em <b>Concluir OAuth pelo ESP32</b>.</span>':'')
+          +((mcpIsBase44Url(s.url)&&!(s.oauth_redirect_url&&mcpIsLocalRedirect(s.oauth_redirect_url))&&s.status!=='conectado')?'<span style="color:#ffb74d">Para o Base44, use o relay local: edite o servidor e informe <code>http://127.0.0.1:8787/oauth/callback</code> (o relay autom&aacute;tico do CanalQb j&aacute; usa esse endere&ccedil;o; o Base44 recusa redirect HTTPS, inclusive o do ESP32) ou conclua colando a URL em <b>Concluir OAuth pelo ESP32</b> e clique em <b>Abrir pelo ESP32</b>. Alternativa: Personal Access Token do Base44 (Autentica&ccedil;&atilde;o = Bearer token).</span>':'')
           +'</div>'
           +'<div class="fc" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">'
           +(s.status==='autorizar'?'<button class="act" type="button" onclick="mcpOAuthStart(\''+mcpJsArg(s.id)+'\')">Autorizar</button>':'')
@@ -3783,7 +3803,7 @@ async function mcpConnectUrl(){
     if($('mcpUrl'))$('mcpUrl').value='';
     if($('mcpNome'))$('mcpNome').value='';
     if(j.status==='autorizar'&&j.auth_url){
-      mcpMsg(j.warning?j.warning:(isB44?'Base44 exige retorno OAuth em localhost. Abrindo a autoriza\u00e7\u00e3o; se o retorno falhar, use "Concluir OAuth pelo ESP32".':'O provedor pediu autoriza\u00e7\u00e3o. Abrindo a tela de login...'),j.warning?false:true);
+      mcpMsg(j.warning?j.warning:(isB44?'Base44 exige retorno OAuth em localhost (recusa HTTPS). Abrindo a autoriza\u00e7\u00e3o; se o retorno falhar, cole a URL em "Concluir OAuth pelo ESP32" e use "Abrir pelo ESP32", ou use um Personal Access Token do Base44.':'O provedor pediu autoriza\u00e7\u00e3o. Abrindo a tela de login...'),j.warning?false:true);
       await mcpOpenAuth(j.auth_url);
     }else if(j.status==='personalizar'){
       mcpMsg('N\u00e3o foi poss\u00edvel configurar automaticamente: '+(j.erro||j.message||'ajuste no modo personalizado'),false);

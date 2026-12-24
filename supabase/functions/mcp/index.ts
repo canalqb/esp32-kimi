@@ -38,6 +38,33 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   const u = new URL(req.url);
 
+  // Documento de metadados do cliente OAuth (CIMD): permite usar o callback
+  // HTTPS do ESP32 sem registro dinamico, em provedores que anunciam
+  // client_id_metadata_document_supported (ex.: Base44).
+  if (
+    req.method === 'GET' &&
+    (u.pathname.toLowerCase().endsWith('/client-metadata.json') ||
+      String(u.searchParams.get('action') || '').toLowerCase() === 'client_metadata')
+  ) {
+    const pubBase = (Deno.env.get('SUPABASE_URL') || u.origin).replace(/^http:/i, 'https:').replace(/\/+$/, '');
+    const selfUrl = `${pubBase}/functions/v1${u.pathname}`;
+    return new Response(JSON.stringify({
+      client_id: selfUrl,
+      client_name: 'CanalQb Agent',
+      client_uri: 'https://esp32.canalqb.com.br/',
+      redirect_uris: [
+        'https://esp32.canalqb.com.br/mcp/oauth/callback',
+        'http://127.0.0.1:8787/oauth/callback',
+      ],
+      grant_types: ['authorization_code', 'refresh_token'],
+      response_types: ['code'],
+      token_endpoint_auth_method: 'none',
+    }), {
+      status: 200,
+      headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300' },
+    });
+  }
+
   // Retorno do provedor OAuth (sem JWT do Supabase): valida state cifrado + nonce no Drive.
   if (isCallbackRequest(req, u)) {
     try {

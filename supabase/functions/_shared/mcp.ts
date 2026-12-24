@@ -664,7 +664,7 @@ export function base44RedirectWarning(serverUrl: string, redirectUrl: string): s
     const isBase44 = host === 'app.base44.com' || host.endsWith('.base44.com');
     const isLocal = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(String(redirectUrl || ''));
     if (isBase44 && !isLocal) {
-      return 'O Base44 so aceita OAuth com redirect_uri em localhost (ex.: http://127.0.0.1:8787/oauth/callback). Use o relay local automatico do CanalQb (ou execute iniciar-mcp-relay.bat); se o retorno falhar, cole a URL em Concluir OAuth pelo ESP32.';
+      return 'O Base44 so aceita OAuth com redirect_uri em localhost (http://127.0.0.1:8787/oauth/callback); ele recusa https://esp32.canalqb.com.br/... com "Redirect URI not allowed for this client". Use o relay local automatico do CanalQb; se o retorno falhar, conclua colando a URL em "Concluir OAuth pelo ESP32" (botao "Abrir pelo ESP32") ou use um Personal Access Token do Base44 (Autenticacao = Bearer token).';
     }
   } catch (_) { /* ignora */ }
   return '';
