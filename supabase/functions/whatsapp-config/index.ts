@@ -978,12 +978,12 @@ Deno.serve(async (req) => {
         .eq('owner_email', ownerEmail)
         .eq('session_id', id)
         .order('created_at', { ascending: false })
-        .limit(30);
+        .limit(20);
       const messages = (msgs || []).slice().reverse().map((m: any) => ({
         id: m.id,
         from_phone: m.from_phone,
-        body: String(m.body || '').slice(0, 400),
-        reply: String(m.reply || '').slice(0, 600),
+        body: String(m.body || '').slice(0, 300),
+        reply: String(m.reply || '').slice(0, 500),
         status: m.status,
         model: m.model || '',
         error: String(m.error || '').slice(0, 300),
@@ -994,7 +994,7 @@ Deno.serve(async (req) => {
         sender_name: m.sender_name || '',
         reply_mode: m.reply_mode || 'text',
         audio_file_id: m.audio_file_id || '',
-        audio_transcript: String(m.audio_transcript || '').slice(0, 300),
+        audio_transcript: String(m.audio_transcript || '').slice(0, 200),
         created_at: m.created_at,
       }));
       return json({ ok: true, owner_email: ownerEmail, session: sess, messages });
