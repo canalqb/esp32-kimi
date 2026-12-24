@@ -2,6 +2,16 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.61] — 2026-12-24
+### Corrigido
+- **`Erro: sem resposta do servidor.` intermitente no chat (inclusive em "ola"):** o corpo JSON enviado ao `/ai-router` era montado em `String` no heap enquanto o `system_prompt` enviado pelo navegador (até ~19 KB) ainda ocupava outro buffer. Com o heap fragmentado, o maior bloco livre caía para ~31 KB e o handshake mbedTLS falhava na hora (`code=-1`), esgotando as tentativas em ~5 s.
+  - **`firmware/src/main.cpp`:** o corpo do `/ai-router` agora é enviado em streaming (`BodyPlan` + `BodyStream` via `HTTPClient::sendRequest("POST", Stream*, size)`), sem alocar o JSON inteiro no heap durante o handshake TLS; o `system_prompt` é reaproveitado como fatia JSON bruta do `chatBuf`, sem decodificar/copiar para outra `String`.
+  - **`firmware/src/main.cpp`:** `callAgent` e `streamAgentToHttps` usam o mesmo plano sob `TlsGuard`; `httpsChatHandler` deixou de extrair `system_prompt` para `String`; novo `releaseString()` devolve de fato buffers temporários ao heap (no `WString` do ESP32, atribuir `""` mantém a capacidade alocada).
+  - **`firmware/src/main.cpp`:** heartbeat só é disparado quando `!sbTlsActive` e há `deviceToken`, e só marca `lastHeartbeat` quando realmente envia, evitando adiar os logs pendentes por 5 min.
+  - **`firmware/platformio.ini`:** `FW_VERSION` 0.8.61.
+### Verificacao
+- Testes ao vivo com prompts de sistema de 9 KB a 19 KB (antes falhavam acima de ~12 KB), histórico completo, streaming e verificação de heap/`max_alloc`.
+
 ## [0.8.59] — 2026-12-24
 ### Corrigido
 - **`Erro: conexao interrompida durante a geracao` no chat em streaming:** o `HTTPClient::writeToStream()` do framework verifica `connected()` antes de drenar o buffer TLS e podia descartar o ultimo chunk da resposta SSE (deltas + evento `done`) quando o Supabase fechava a conexão logo após enviá-lo. O firmware agora lê a resposta SSE diretamente do socket TLS com um leitor próprio (`pumpSseStream`) que drena `available()` antes de tratar EOF, com suporte a `Transfer-Encoding: chunked` e SSE puro.

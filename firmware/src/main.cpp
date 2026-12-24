@@ -327,10 +327,10 @@ static void waitBgTls(uint32_t maxMs = 10000) {
   while (bgTlsBusy && (millis() - start) < maxMs) delay(80);
 }
 
-static size_t jsonEscapedLen(const String& s) {
+static size_t jsonEscapedLen(const char* data, size_t len) {
   size_t n = 0;
-  for (size_t i = 0; i < s.length(); i++) {
-    unsigned char c = (unsigned char)s[i];
+  for (size_t i = 0; i < len; i++) {
+    unsigned char c = (unsigned char)data[i];
     if (c == '"' || c == '\\' || c == '\b' || c == '\f' || c == '\n' || c == '\r' || c == '\t') n += 2;
     else if (c < 0x20) n += 6;
     else n += 1;
@@ -338,49 +338,171 @@ static size_t jsonEscapedLen(const String& s) {
   return n;
 }
 
-static String buildAiRouterBody(const String& message, const String& clientId, const String& systemContent,
-                                bool useHistory, int maxTokens, bool longTask, bool stream) {
-  String body;
-  size_t est = 220 + jsonEscapedLen(systemContent) + jsonEscapedLen(message) + jsonEscapedLen(clientId) + (selectedModel.length() ? jsonEscapedLen(selectedModel) + 24 : 0);
+// Retorna o conteudo bruto (ja escapado como JSON) de uma string de topo.
+static bool jsonFindRawString(const char* json, const char* key, const char*& start, size_t& len) {
+  const char* v = jsonFindTopLevelValue(json, key);
+  if (!v) return false;
+  v = jsonSkipWs(v);
+  if (*v != '"') return false;
+  const char* s = v + 1;
+  const char* e = jsonSkipString(v);
+  if (!e || e <= s) return false;
+  start = s;
+  len = (size_t)(e - s - 1);
+  return true;
+}
+
+// No WString do ESP32, atribuir "" mantem a capacidade alocada; atribuir
+// nullptr chama invalidate() e devolve o buffer ao heap.
+static void releaseString(String& s) {
+  s = static_cast<const char*>(nullptr);
+}
+
+enum BodySegType : uint8_t { SEG_LIT = 0, SEG_RAW = 1, SEG_ESC = 2 };
+struct BodySeg {
+  uint8_t type;
+  const char* ptr;
+  size_t len;
+  size_t outLen;
+};
+
+static const int MAX_BODY_SEGS = 52;
+struct BodyPlan {
+  BodySeg segs[MAX_BODY_SEGS];
+  char numBuf[16];
+  int count;
+  size_t total;
+  bool ok;
+  BodyPlan() : count(0), total(0), ok(true) {}
+  void addLit(const char* s) {
+    if (!ok || !s) return;
+    if (count >= MAX_BODY_SEGS) { ok = false; return; }
+    size_t n = strlen(s);
+    segs[count++] = { SEG_LIT, s, n, n };
+    total += n;
+  }
+  void addInt(int v) {
+    if (!ok) return;
+    snprintf(numBuf, sizeof(numBuf), "%d", v);
+    addLit(numBuf);
+  }
+  void addRaw(const char* p, size_t n) {
+    if (!ok) return;
+    if (count >= MAX_BODY_SEGS) { ok = false; return; }
+    segs[count++] = { SEG_RAW, p ? p : "", n, n };
+    total += n;
+  }
+  void addEsc(const char* p, size_t n) {
+    if (!ok) return;
+    if (count >= MAX_BODY_SEGS) { ok = false; return; }
+    if (!p) { p = ""; n = 0; }
+    size_t out = jsonEscapedLen(p, n);
+    segs[count++] = { SEG_ESC, p, n, out };
+    total += out;
+  }
+  void addEsc(const String& s) { addEsc(s.c_str(), s.length()); }
+};
+
+// Stream que gera o JSON do /ai-router sob demanda, sem alocar o corpo inteiro
+// no heap durante o handshake TLS.
+class BodyStream : public Stream {
+public:
+  const BodyPlan* plan;
+  int segIdx;
+  size_t pos;
+  size_t produced;
+  char pending[8];
+  uint8_t pendingLen;
+  uint8_t pendingPos;
+
+  explicit BodyStream(const BodyPlan* p)
+      : plan(p), segIdx(0), pos(0), produced(0), pendingLen(0), pendingPos(0) {}
+
+  int available() override {
+    if (!plan) return 0;
+    size_t rem = plan->total > produced ? plan->total - produced : 0;
+    return rem > 0x3FFFFFFF ? 0x3FFFFFFF : (int)rem;
+  }
+  int read() override {
+    if (!plan) return -1;
+    if (pendingPos < pendingLen) { produced++; return (unsigned char)pending[pendingPos++]; }
+    while (segIdx < plan->count) {
+      const BodySeg& sg = plan->segs[segIdx];
+      if (sg.type == SEG_LIT || sg.type == SEG_RAW) {
+        if (pos < sg.len) { produced++; return (unsigned char)sg.ptr[pos++]; }
+      } else if (pos < sg.len) {
+        unsigned char c = (unsigned char)sg.ptr[pos++];
+        const char* esc = nullptr;
+        char ubuf[8];
+        switch (c) {
+          case '"': esc = "\\\""; break;
+          case '\\': esc = "\\\\"; break;
+          case '\b': esc = "\\b"; break;
+          case '\f': esc = "\\f"; break;
+          case '\n': esc = "\\n"; break;
+          case '\r': esc = "\\r"; break;
+          case '\t': esc = "\\t"; break;
+          default:
+            if (c < 0x20) { snprintf(ubuf, sizeof(ubuf), "\\u%04x", (unsigned)c); esc = ubuf; }
+            else { produced++; return c; }
+        }
+        size_t el = strlen(esc);
+        pendingLen = 0;
+        pendingPos = 0;
+        for (size_t i = 1; i < el; i++) pending[pendingLen++] = esc[i];
+        produced++;
+        return (unsigned char)esc[0];
+      }
+      segIdx++;
+      pos = 0;
+    }
+    return -1;
+  }
+  int peek() override { return -1; }
+  void flush() override {}
+  size_t write(uint8_t) override { return 0; }
+};
+
+// Monta o plano do JSON do /ai-router. systemIsRaw=true quando systemContent
+// ja e o conteudo escapado de uma string JSON (system_prompt do chatBuf).
+static bool buildAiRouterPlan(BodyPlan& plan,
+                              const char* message, size_t msgLen,
+                              const char* clientId, size_t cidLen,
+                              const char* systemContent, size_t sysLen, bool systemIsRaw,
+                              bool useHistory, int maxTokens, bool longTask, bool stream) {
+  plan.addLit("{\"messages\":[{\"role\":\"system\",\"content\":\"");
+  if (systemIsRaw) plan.addRaw(systemContent, sysLen);
+  else plan.addEsc(systemContent, sysLen);
+  plan.addLit("\"}");
   if (useHistory) {
     for (int i = 0; i < histCount; i++) {
       int idx = (histPos - histCount + i + MAX_TURNS) % MAX_TURNS;
-      est += jsonEscapedLen(histQ[idx]) + jsonEscapedLen(histA[idx]) + 80;
+      plan.addLit(",{\"role\":\"user\",\"content\":\"");
+      plan.addEsc(histQ[idx]);
+      plan.addLit("\"},{\"role\":\"assistant\",\"content\":\"");
+      plan.addEsc(histA[idx]);
+      plan.addLit("\"}");
     }
   }
-  body.reserve(est);
-  body += "{\"messages\":[{\"role\":\"system\",\"content\":\"";
-  jsonEscapeAppend(body, systemContent);
-  body += "\"}";
-  if (useHistory) {
-    for (int i = 0; i < histCount; i++) {
-      int idx = (histPos - histCount + i + MAX_TURNS) % MAX_TURNS;
-      body += ",{\"role\":\"user\",\"content\":\"";
-      jsonEscapeAppend(body, histQ[idx]);
-      body += "\"},{\"role\":\"assistant\",\"content\":\"";
-      jsonEscapeAppend(body, histA[idx]);
-      body += "\"}";
-    }
-  }
-  body += ",{\"role\":\"user\",\"content\":\"";
-  jsonEscapeAppend(body, message);
-  body += "\"}]";
+  plan.addLit(",{\"role\":\"user\",\"content\":\"");
+  plan.addEsc(message, msgLen);
+  plan.addLit("\"}]");
   if (selectedModel.length()) {
-    body += ",\"model\":\"";
-    jsonEscapeAppend(body, selectedModel);
-    body += "\"";
+    plan.addLit(",\"model\":\"");
+    plan.addEsc(selectedModel);
+    plan.addLit("\"");
   }
-  if (clientId.length()) {
-    body += ",\"client_id\":\"";
-    jsonEscapeAppend(body, clientId);
-    body += "\"";
+  if (cidLen) {
+    plan.addLit(",\"client_id\":\"");
+    plan.addEsc(clientId, cidLen);
+    plan.addLit("\"");
   }
-  body += ",\"max_tokens\":";
-  body += String(maxTokens);
-  if (longTask) body += ",\"long_task\":true";
-  if (stream) body += ",\"stream\":true";
-  body += "}";
-  return body;
+  plan.addLit(",\"max_tokens\":");
+  plan.addInt(maxTokens);
+  if (longTask) plan.addLit(",\"long_task\":true");
+  if (stream) plan.addLit(",\"stream\":true");
+  plan.addLit("}");
+  return plan.ok && plan.total > 0;
 }
 
 void histAdd(const String& pergunta, const String& resposta) {
@@ -483,7 +605,7 @@ String deviceUid() {
 bool deviceAuth(bool force = false);   // declaracao antecipada (usada no retry 401)
 static bool authRetryBusy = false;
 
-static bool sbRequestRawUnlocked(const char* method, const String& path, const char* body, size_t bodyLen, String& out, int& code, uint32_t timeoutMs, int maxAttempts) {
+static bool sbRequestRawUnlocked(const char* method, const String& path, const char* body, size_t bodyLen, String& out, int& code, uint32_t timeoutMs, int maxAttempts, const BodyPlan* plan = nullptr) {
   code = 0;
   out = "";
   sbLastFail = "";
@@ -508,7 +630,12 @@ static bool sbRequestRawUnlocked(const char* method, const String& path, const c
     }
     http.addHeader("Content-Type", "application/json");
     if (deviceToken.length()) http.addHeader("Authorization", String("Bearer ") + deviceToken);
-    code = (strcmp(method, "GET") == 0) ? http.GET() : http.POST((uint8_t*)body, (size_t)bodyLen);
+    if (plan) {
+      BodyStream stream(plan);
+      code = http.sendRequest(method, &stream, plan->total);
+    } else {
+      code = (strcmp(method, "GET") == 0) ? http.GET() : http.POST((uint8_t*)body, (size_t)bodyLen);
+    }
     if (code > 0) out = http.getString();
     http.end();
     // Sessao do dispositivo vence (30 dias): renova sozinho e repete a chamada,
@@ -572,6 +699,26 @@ bool sbRequestRaw(const char* method, const String& path, const char* body, size
 
 bool sbRequest(const char* method, const String& path, const String& body, String& out, int& code, uint32_t timeoutMs = 65000, int maxAttempts = 3) {
   return sbRequestRaw(method, path, body.c_str(), body.length(), out, code, timeoutMs, maxAttempts);
+}
+
+// Igual a sbRequestRaw, mas envia o corpo gerado sob demanda por BodyPlan
+// (sem alocar o JSON inteiro no heap durante o handshake TLS).
+bool sbRequestPlan(const char* method, const String& path, const BodyPlan* plan, String& out, int& code, uint32_t timeoutMs = 65000, int maxAttempts = 3) {
+  if (!sbTlsMutex) sbTlsMutex = xSemaphoreCreateRecursiveMutex();
+  if (sbTlsMutex && xSemaphoreTakeRecursive(sbTlsMutex, pdMS_TO_TICKS(30000)) != pdTRUE) {
+    code = -100;
+    out = "";
+    sbLastFail = "tls_ocupado";
+    sbLastCode = code;
+    sbLastHeap = ESP.getFreeHeap();
+    sbLastMaxAlloc = ESP.getMaxAllocHeap();
+    return false;
+  }
+  sbTlsActive = sbTlsActive + 1;
+  bool ok = sbRequestRawUnlocked(method, path, nullptr, plan ? plan->total : 0, out, code, timeoutMs, maxAttempts, plan);
+  sbTlsActive = sbTlsActive - 1;
+  if (sbTlsMutex) xSemaphoreGiveRecursive(sbTlsMutex);
+  return ok;
 }
 
 static String sbFailJson(const char* msg, int code) {
@@ -723,7 +870,7 @@ bool fetchDeviceConfig() {
 bool lastReplyPartial = false;
 String lastFinishReason;
 
-String callAgent(const String& message, const String& clientId = "", String customSystem = "", bool useHistory = true, bool saveHistory = true, int maxTokens = 3200, bool longTask = false) {
+String callAgent(const String& message, const String& clientId = "", String customSystem = "", bool useHistory = true, bool saveHistory = true, int maxTokens = 3200, bool longTask = false, const char* rawRequestJson = nullptr) {
   agentBusy = true;
   lastReplyPartial = false;
   lastFinishReason = "";
@@ -741,21 +888,51 @@ String callAgent(const String& message, const String& clientId = "", String cust
       if (fetchDeviceConfig()) backendReady = true;
     }
   }
-  String sysContent = customSystem.length() ? customSystem : buildSystemPrompt();
-  String body = buildAiRouterBody(message, clientId, sysContent, useHistory, maxTokens, longTask, false);
-  sysContent = "";
-  customSystem = "";  // libera a copia do prompt antes da conexao TLS
+  TlsGuard tlsGuard(30000);
+  if (!tlsGuard.locked) {
+    agentBusy = false;
+    queueLog("error", "ai-router: TLS ocupado");
+    return "ERRO: servidor ocupado, tente novamente.";
+  }
+  const char* sysRaw = nullptr;
+  size_t sysRawLen = 0;
+  bool sysIsRaw = rawRequestJson && jsonFindRawString(rawRequestJson, "system_prompt", sysRaw, sysRawLen) && sysRawLen > 0;
+  String sysBuilt;
+  const char* sysPtr = nullptr;
+  size_t sysLen = 0;
+  if (sysIsRaw) {
+    sysPtr = sysRaw;
+    sysLen = sysRawLen;
+  } else if (customSystem.length()) {
+    sysPtr = customSystem.c_str();
+    sysLen = customSystem.length();
+  } else {
+    sysBuilt = buildSystemPrompt();
+    sysPtr = sysBuilt.c_str();
+    sysLen = sysBuilt.length();
+  }
+  BodyPlan plan;
+  if (!buildAiRouterPlan(plan, message.c_str(), message.length(), clientId.c_str(), clientId.length(),
+                         sysPtr, sysLen, sysIsRaw, useHistory, maxTokens, longTask, false)) {
+    releaseString(sysBuilt);
+    releaseString(customSystem);
+    agentBusy = false;
+    queueLog("error", "ai-router: corpo grande demais");
+    return "ERRO: mensagem muito grande.";
+  }
   String out;
   uint32_t reqTimeout = longTask ? 95000 : 75000;
   int reqAttempts = longTask ? 1 : 4;
   int code = 0;
-  bool ok = sbRequest("POST", "/ai-router", body, out, code, reqTimeout, reqAttempts);
+  bool ok = sbRequestPlan("POST", "/ai-router", &plan, out, code, reqTimeout, reqAttempts);
   if (ok && code == 401) {
-    if (deviceAuth(true)) ok = sbRequest("POST", "/ai-router", body, out, code, reqTimeout, reqAttempts);
+    if (deviceAuth(true)) ok = sbRequestPlan("POST", "/ai-router", &plan, out, code, reqTimeout, reqAttempts);
   }
-  body = "";  // libera buffer de envio antes do parse de respostas extensas
+  releaseString(sysBuilt);
+  releaseString(customSystem);
   agentBusy = false;
   if (!ok) {
+    releaseString(out);
     queueLog("error", "ai-router sem resposta");
     return "ERRO: sem resposta do servidor.";
   }
@@ -768,14 +945,14 @@ String callAgent(const String& message, const String& clientId = "", String cust
     else lastUsedModel = selectedModel;
     lastReplyPartial = jsonExtractBool(out.c_str(), "partial", false);
     jsonExtractString(out.c_str(), "finish_reason", lastFinishReason, 48);
-    out = "";
+    releaseString(out);
     if (content.length() == 0) content = "(o modelo nao retornou texto; tente novamente)";
     if (saveHistory) histAdd(message, content);
     return content;
   }
   String e;
   if (!jsonExtractString(out.c_str(), "error", e, 240) || !e.length()) e = "falha no servidor";
-  out = "";
+  releaseString(out);
   queueLog("error", String("ai-router: ") + e.substring(0, 120));
   return String("ERRO: ") + e;
 }
@@ -1026,7 +1203,7 @@ static int pumpSseStream(WiFiClient* c, SseForwardStream& fwd, uint32_t idleMs) 
   return 1;
 }
 
-esp_err_t streamAgentToHttps(httpd_req_t* req, const String& message, const String& clientId, String customSystem, bool useHistory, bool saveHistory, int maxTokens, bool longTask) {
+esp_err_t streamAgentToHttps(httpd_req_t* req, const String& message, const String& clientId, const char* rawRequestJson, bool useHistory, bool saveHistory, int maxTokens, bool longTask) {
   agentBusy = true;
   lastReplyPartial = false;
   lastFinishReason = "";
@@ -1067,12 +1244,28 @@ esp_err_t streamAgentToHttps(httpd_req_t* req, const String& message, const Stri
     return sendSseError("servidor ocupado, tente novamente.");
   }
 
+  const char* sysRaw = nullptr;
+  size_t sysRawLen = 0;
+  bool sysIsRaw = rawRequestJson && jsonFindRawString(rawRequestJson, "system_prompt", sysRaw, sysRawLen) && sysRawLen > 0;
   String sysBuilt;
-  const String* sysPtr = &customSystem;
-  if (!customSystem.length()) { sysBuilt = buildSystemPrompt(); sysPtr = &sysBuilt; }
-  String body = buildAiRouterBody(message, clientId, *sysPtr, useHistory, maxTokens, longTask, true);
-  sysBuilt = "";
-  customSystem = "";
+  const char* sysPtr = nullptr;
+  size_t sysLen = 0;
+  if (sysIsRaw) {
+    sysPtr = sysRaw;
+    sysLen = sysRawLen;
+  } else {
+    sysBuilt = buildSystemPrompt();
+    sysPtr = sysBuilt.c_str();
+    sysLen = sysBuilt.length();
+  }
+  BodyPlan plan;
+  if (!buildAiRouterPlan(plan, message.c_str(), message.length(), clientId.c_str(), clientId.length(),
+                         sysPtr, sysLen, sysIsRaw, useHistory, maxTokens, longTask, true)) {
+    releaseString(sysBuilt);
+    agentBusy = false;
+    queueLog("error", "ai-router stream: corpo grande demais");
+    return sendSseError("mensagem muito grande.");
+  }
 
   uint32_t reqTimeout = longTask ? 95000 : 75000;
   uint32_t secTimeout = (reqTimeout / 1000) + 5;
@@ -1092,12 +1285,16 @@ esp_err_t streamAgentToHttps(httpd_req_t* req, const String& message, const Stri
     http.addHeader("Content-Type", "application/json");
     if (deviceToken.length()) http.addHeader("Authorization", String("Bearer ") + deviceToken);
 
-    int code = http.POST((uint8_t*)body.c_str(), body.length());
+    int code = 0;
+    {
+      BodyStream stream(&plan);
+      code = http.sendRequest("POST", &stream, plan.total);
+    }
     if (code == 401 && attempt == 0) {
       http.end();
       deviceToken = "";
       if (deviceAuth(true)) continue;
-      body = "";
+      releaseString(sysBuilt);
       agentBusy = false;
       return sendSseError("sessao do dispositivo expirada.");
     }
@@ -1115,12 +1312,11 @@ esp_err_t streamAgentToHttps(httpd_req_t* req, const String& message, const Stri
         waitBgTls();
         continue;
       }
-      body = "";
+      releaseString(sysBuilt);
       agentBusy = false;
       queueLog("error", "ai-router stream sem resposta (timeout)");
       return sendSseError("sem resposta do servidor.");
     }
-    body = "";  // libera buffer de envio antes de iniciar streaming
 
     if (code == 200) {
       httpd_resp_set_type(req, "text/event-stream; charset=utf-8");
@@ -1177,7 +1373,7 @@ esp_err_t streamAgentToHttps(httpd_req_t* req, const String& message, const Stri
     return sendSseError(errMsg);
   }
 
-  body = "";
+  releaseString(sysBuilt);
   agentBusy = false;
   queueLog("error", "ai-router stream sem resposta");
   return sendSseError("sem resposta do servidor.");
@@ -1186,6 +1382,7 @@ esp_err_t streamAgentToHttps(httpd_req_t* req, const String& message, const Stri
 void sendHeartbeat() {
   if (agentBusy || bgTlsBusy || sbTlsActive || WiFi.status() != WL_CONNECTED) return;
   if (!deviceToken.length()) return;  // a autenticacao acontece no boot ou ao conversar
+  lastHeartbeat = millis();
   bgTlsBusy = true;
   String body;
   body.reserve(320 + pendingLogCount * 220);
@@ -2255,7 +2452,7 @@ esp_err_t httpsChatHandler(httpd_req_t* req) {
     got += ret;
   }
   buf[got] = 0;
-  String msg, escolhida, cid, csys;
+  String msg, escolhida, cid;
   jsonExtractString(buf, "message", msg);
   msg.trim();
   if (!msg.length()) {
@@ -2280,7 +2477,6 @@ esp_err_t httpsChatHandler(httpd_req_t* req) {
   }
   Serial.printf("[AGENTE] pergunta (https): %s\n", msg.c_str());
   jsonExtractString(buf, "client_id", cid, 96);
-  jsonExtractString(buf, "system_prompt", csys);
   bool ephemeral = jsonExtractBool(buf, "ephemeral", false);
   bool longTask = jsonExtractBool(buf, "long_task", false);
   bool wantStream = jsonExtractBool(buf, "stream", false);
@@ -2288,10 +2484,10 @@ esp_err_t httpsChatHandler(httpd_req_t* req) {
   if (maxTok < 64) maxTok = 64;
   if (maxTok > 8192) maxTok = 8192;
   if (wantStream) {
-    return streamAgentToHttps(req, msg, cid, std::move(csys), !ephemeral, !ephemeral, maxTok, longTask);
+    return streamAgentToHttps(req, msg, cid, buf, !ephemeral, !ephemeral, maxTok, longTask);
   }
   httpd_resp_set_hdr(req, "Connection", "close");
-  String reply = callAgent(msg, cid, std::move(csys), !ephemeral, !ephemeral, maxTok, longTask);
+  String reply = callAgent(msg, cid, "", !ephemeral, !ephemeral, maxTok, longTask, buf);
   bool ok = !reply.startsWith("ERRO:");
   Serial.printf("[AGENTE] resposta (%s): %s\n", ok ? "ok" : "erro", reply.substring(0, 140).c_str());
   String out;
@@ -3373,8 +3569,8 @@ void loop() {
     wifiRoamingPollUdp();
   }
 
-  if (now == WL_CONNECTED && !agentBusy && !bgTlsBusy && millis() - lastHeartbeat > 300000) {
-    lastHeartbeat = millis();
+  if (now == WL_CONNECTED && !agentBusy && !bgTlsBusy && !sbTlsActive && deviceToken.length() &&
+      millis() - lastHeartbeat > 300000) {
     sendHeartbeat();
   }
 }
