@@ -5,6 +5,7 @@ Os segredos nunca vao para o Drive: apenas arquivos de conhecimento permitidos.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import mimetypes
 import secrets
@@ -30,6 +31,14 @@ DRIVE_UPLOAD = "https://www.googleapis.com/upload/drive/v3"
 
 class DriveSyncError(RuntimeError):
     pass
+
+
+def _file_md5(path: Path) -> str:
+    digest = hashlib.md5()
+    with Path(path).open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def _is_sensitive_path(rel: str) -> bool:
@@ -142,33 +151,31 @@ class GoogleDriveClient:
         local_path = Path(local_path)
         mime = mime_type or mimetypes.guess_type(remote_name)[0] or "application/octet-stream"
         file_id = self._find_file(remote_name, parent_id)
-        if file_id:
-            resp = self.session.patch(
-                f"{DRIVE_UPLOAD}/files/{file_id}",
-                headers={**self._headers(), "Content-Type": mime},
-                params={"uploadType": "media"},
-                data=local_path.read_bytes(),
-                timeout=120,
-            )
-        else:
+        if not file_id:
+            # Cria primeiro os metadados (nome/pasta); uploadType=media sozinho
+            # ignora o nome e envia o arquivo como "Untitled" na raiz.
             meta = {"name": remote_name, "parents": [parent_id]}
-            resp = self.session.post(
-                f"{DRIVE_UPLOAD}/files",
-                headers={**self._headers(), "Content-Type": mime},
-                params={"uploadType": "media"},
-                files={"metadata": (None, json.dumps(meta), "application/json"), "file": (remote_name, local_path.read_bytes(), mime)},
-                timeout=120,
-            )
+            created = self.session.post(f"{DRIVE_API}/files", headers=self._headers(), json=meta, timeout=30)
+            if created.status_code >= 400:
+                raise DriveSyncError(f"Falha ao criar '{remote_name}' no Drive (HTTP {created.status_code})")
+            file_id = created.json()["id"]
+        resp = self.session.patch(
+            f"{DRIVE_UPLOAD}/files/{file_id}",
+            headers={**self._headers(), "Content-Type": mime},
+            params={"uploadType": "media"},
+            data=local_path.read_bytes(),
+            timeout=120,
+        )
         if resp.status_code >= 400:
             raise DriveSyncError(f"Falha ao enviar '{remote_name}' ao Drive (HTTP {resp.status_code})")
         data = resp.json()
-        return {"id": data.get("id"), "name": remote_name, "parent_id": parent_id, "size": local_path.stat().st_size}
+        return {"id": data.get("id") or file_id, "name": remote_name, "parent_id": parent_id, "size": local_path.stat().st_size}
 
     def list_files(self, parent_id: str) -> List[Dict[str, Any]]:
         resp = self.session.get(
             f"{DRIVE_API}/files",
             headers=self._headers(),
-            params={"q": f"'{parent_id}' in parents and trashed=false", "fields": "files(id,name,mimeType,size,modifiedTime)", "pageSize": 1000},
+            params={"q": f"'{parent_id}' in parents and trashed=false", "fields": "files(id,name,mimeType,size,modifiedTime,md5Checksum)", "pageSize": 1000},
             timeout=30,
         )
         if resp.status_code >= 400:
@@ -188,7 +195,9 @@ class GoogleDriveClient:
         root_id = remote_root_id or self.ensure_folder(self.config.drive_folder)
         uploaded: List[Dict[str, Any]] = []
         skipped: List[str] = []
+        unchanged: List[str] = []
         folder_ids: Dict[Path, str] = {local_dir: root_id}
+        remote_cache: Dict[str, Dict[str, Dict[str, Any]]] = {}
         for path in sorted(local_dir.rglob("*")):
             if not path.is_file():
                 continue
@@ -207,8 +216,19 @@ class GoogleDriveClient:
                 if folder not in folder_ids:
                     folder_ids[folder] = self.ensure_folder(folder.name, parent_id)
                 parent_id = folder_ids[folder]
+            if parent_id not in remote_cache:
+                remote_cache[parent_id] = {
+                    str(item.get("name") or ""): item for item in self.list_files(parent_id)
+                }
+            remote = remote_cache[parent_id].get(path.name)
+            if remote and remote.get("md5Checksum") and remote.get("md5Checksum") == _file_md5(path):
+                unchanged.append(rel)
+                continue
             uploaded.append(self.upload_file(path, path.name, parent_id))
-        return {"ok": True, "root_folder_id": root_id, "uploaded": uploaded, "skipped": skipped, "count": len(uploaded)}
+        return {
+            "ok": True, "root_folder_id": root_id, "uploaded": uploaded,
+            "skipped": skipped, "unchanged": unchanged, "count": len(uploaded),
+        }
 
     def sync_portal(self, portal_id: str) -> Dict[str, Any]:
         local = self.config.portals_knowledge_dir / portal_id
