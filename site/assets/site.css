@@ -1,3 +1,4 @@
+/* @CanalQb - Exclusive Design License 2026 */
 /* CanalQb — folha de estilo unica do site institucional.
    Sem dependencia externa, sem JS. Contraste AA, foco visivel, respeita prefers-reduced-motion. */
 :root{
@@ -34,6 +35,18 @@ ul,ol{padding-left:22px}
 li{margin:5px 0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:0 0 16px;box-shadow:0 3px 14px rgba(22,34,61,.05)}
 .meta{font-size:12px;color:var(--mut);margin:0 0 18px}
+.crumbs{font-size:12px;color:var(--mut);margin:0 0 12px}
+.crumbs a{color:var(--ac);text-decoration:none}
+.crumbs a:hover{text-decoration:underline}
+.toc{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:14px 0 18px}
+.toc b{display:block;font-size:13px;margin-bottom:6px;color:var(--ink)}
+.toc ol{margin:0;padding-left:20px;columns:2;column-gap:24px}
+.toc li{font-size:13px;margin:3px 0;break-inside:avoid}
+.toc a{color:var(--ac);text-decoration:none}
+.toc a:hover{text-decoration:underline}
+.callout{background:#f3f7fd;border:1px solid var(--line);border-left:4px solid var(--ac);border-radius:10px;padding:12px 14px;margin:14px 0;font-size:14px}
+.callout b{color:var(--ink)}
+.tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;color:#1f6f4a;background:#e8f6ef;border:1px solid #bfe3d1;border-radius:999px;padding:2px 8px;margin-right:6px}
 .note{background:var(--warnbg);border:1px solid var(--warnline);color:var(--warn);border-radius:12px;padding:12px 14px;font-size:13px;margin:16px 0}
 .note b{color:#6d4700}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin:14px 0}
@@ -57,6 +70,7 @@ footer.site .legal p{margin:4px 0}
 @media(max-width:640px){
   nav.main{margin-left:0;width:100%}
   h1{font-size:22px}
+  .toc ol{columns:1}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @media print{header.site,footer.site,nav.main{display:none}body{background:#fff}}

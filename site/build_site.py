@@ -56,6 +56,7 @@ LAYOUT = """<!DOCTYPE html>
 <link rel="stylesheet" href="{base}assets/site.css">
 <link rel="icon" href="{base}assets/favicon.svg" type="image/svg+xml">
 {extra_head}
+{schema_head}
 </head>
 <body>
 <a class="skip" href="#conteudo">Ir para o conteúdo</a>
@@ -141,6 +142,7 @@ def ler_pagina(arquivo):
 
 
 BLOGGER_CSS = """<style>
+/* @CanalQb - Exclusive Design License 2026 */
 .qb-page{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#16223d;line-height:1.65;max-width:760px}
 .qb-page h1{font-size:26px;line-height:1.25;margin:0 0 6px;color:#0d1a2f}
 .qb-page h2{font-size:18px;margin:26px 0 8px;color:#0d1a2f}
@@ -148,6 +150,16 @@ BLOGGER_CSS = """<style>
 .qb-page p,.qb-page li{font-size:15px}
 .qb-page .lead{color:#5a6b8a;font-size:15px;margin:0 0 18px}
 .qb-page .meta{font-size:12px;color:#5a6b8a;margin:0 0 18px}
+.qb-page .crumbs{font-size:12px;color:#5a6b8a;margin:0 0 12px}
+.qb-page .crumbs a{color:#1f6f4a;text-decoration:none}
+.qb-page .toc{background:#fff;border:1px solid #dde5f1;border-radius:12px;padding:14px 16px;margin:14px 0 18px}
+.qb-page .toc b{display:block;font-size:13px;margin-bottom:6px;color:#0d1a2f}
+.qb-page .toc ol{margin:0;padding-left:20px;columns:2;column-gap:24px}
+.qb-page .toc li{font-size:13px;margin:3px 0;break-inside:avoid}
+.qb-page .toc a{color:#1f6f4a;text-decoration:none}
+.qb-page .callout{background:#f3f7fd;border:1px solid #dde5f1;border-left:4px solid #1f6f4a;border-radius:10px;padding:12px 14px;margin:14px 0;font-size:14px}
+.qb-page .tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;color:#1f6f4a;background:#e8f6ef;border:1px solid #bfe3d1;border-radius:999px;padding:2px 8px;margin-right:6px}
+@media(max-width:640px){.qb-page .toc ol{columns:1}}
 .qb-page .card{background:#fff;border:1px solid #dde5f1;border-radius:14px;padding:18px;margin:0 0 16px}
 .qb-page .note{background:#fdf3e3;border:1px solid #f2d9a8;color:#8a5a00;border-radius:12px;padding:12px 14px;font-size:13px;margin:16px 0}
 .qb-page .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin:14px 0}
@@ -268,6 +280,34 @@ def main():
         description = aplicar_tokens(description)
         body = melhorar_tabelas(aplicar_tokens(body))
         canonical = f"{dominio}/{'' if arquivo == 'index.html' else arquivo}"
+        schema_type = "PrivacyPolicy" if arquivo == "privacidade.html" else "WebPage"
+        schema = {
+            "@context": "https://schema.org",
+            "@type": schema_type,
+            "name": title,
+            "description": description,
+            "url": canonical,
+            "inLanguage": "pt-BR",
+            "dateModified": cfg.get("data_iso", "2026-12-23"),
+            "isPartOf": {
+                "@type": "WebSite",
+                "name": cfg.get("nome_pagina", "CanalQb"),
+                "url": dominio,
+            },
+            "publisher": {
+                "@type": "Organization",
+                "name": cfg.get("nome_pagina", "CanalQb"),
+                "url": dominio,
+            },
+            "breadcrumb": {
+                "@type": "BreadcrumbList",
+                "itemListElement": [
+                    {"@type": "ListItem", "position": 1, "name": "Início", "item": f"{dominio}/"},
+                    {"@type": "ListItem", "position": 2, "name": title, "item": canonical},
+                ],
+            },
+        }
+        schema_head = '<script type="application/ld+json">\n' + json.dumps(schema, ensure_ascii=False, indent=2) + '\n</script>'
         html = LAYOUT.format(
             title=title,
             description=description,
@@ -276,6 +316,7 @@ def main():
             nav=montar_nav(arquivo, base),
             body=body,
             extra_head=extra_head,
+            schema_head=schema_head,
             nome_pagina=cfg.get("nome_pagina", ""),
             nome_canal=cfg.get("nome_canal", ""),
             nicho_curto="tecnologia, automação e ferramentas práticas",

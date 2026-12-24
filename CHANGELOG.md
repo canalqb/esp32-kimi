@@ -2,6 +2,18 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.47] — 2026-12-23
+### Alterado
+- **Páginas legais (Privacidade e Termos) revisadas com o Prompt Mestre Master Rules 9.6 e links corrigidos:**
+  - **`firmware/web/agent.html`:** links de Privacidade, Termos e Contato deixaram de apontar para `https://canalqb.com.br/*.html` (rotas inexistentes no site principal) e passaram a apontar para `https://esp32.canalqb.com.br/privacidade`, `/termos` e `/contato`, com `rel="noopener noreferrer"`.
+  - **`site/pages/privacidade.html`:** versão 2.0 com resumo rápido, sumário, escopo separado entre `canalqb.com.br` e `esp32.canalqb.com.br`, inventário de dados do app (dispositivo, Google Drive, sessões, WhatsApp, portais, rede local, provedores de IA), bases legais LGPD/GDPR, cookies e `localStorage`, AdSense, Google Drive/Limited Use, WhatsApp Cloud API, portais cifrados, subprocessadores, transferência internacional, retenção, segurança, direitos do titular, UE/Reino Unido, menores (ECA Digital), alterações e contato/DPO.
+  - **`site/pages/termos.html`:** versão 2.0 com resumo rápido, sumário, natureza do conteúdo, uso do site e do app, conta Google/dispositivo/segurança, integrações de terceiros (Google, Meta, Supabase, provedores de IA e portais), conteúdo gerado por IA, propriedade intelectual, conduta, links externos, publicidade, disponibilidade, limitação de responsabilidade, isenções, privacidade, alterações, legislação/foro e contato.
+  - **`site/assets/site.css` e `site/build_site.py`:** assinatura `@CanalQb - Exclusive Design License 2026` e estilos para trilha de navegação (`.crumbs`), sumário (`.toc`), destaque (`.callout`) e etiqueta (`.tag`), com fallback para os fragmentos do Blogger.
+  - **`firmware/scripts/build_legal.py`:** trilha de navegação e JSON-LD (`PrivacyPolicy` para `/privacidade`; `WebPage` com `BreadcrumbList` para as demais páginas) no layout gerado; `legal_html.h` reconstruído.
+  - **`firmware/platformio.ini`:** `FW_VERSION` 0.8.47. **`firmware/src/agent_html.h`** e **`firmware/src/legal_html.h`** reconstruídos.
+### Verificação
+- `build_web.py`, `build_legal.py` e `build_site.py` executados; `security-check.py` 0 crítico; links internos/externos e metadados conferidos; firmware compilado e publicado por OTA.
+
 ## [0.8.46] — 2026-12-23
 ### Adicionado
 - **Prioridade para respostas por voz no WhatsApp (backend; firmware permanece 0.8.45):**

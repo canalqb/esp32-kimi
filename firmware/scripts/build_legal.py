@@ -93,6 +93,34 @@ def montar_layout(cfg, title, description, canonical, body, atual, css):
     ano = cfg.get("ano_copyright", "2026")
     data_vig = cfg.get("data_vigencia", "")
     email = cfg.get("email_contato", "")
+    schema_type = "PrivacyPolicy" if atual == "privacidade" else "WebPage"
+    schema = {
+        "@context": "https://schema.org",
+        "@type": schema_type,
+        "name": title,
+        "description": description,
+        "url": canonical,
+        "inLanguage": "pt-BR",
+        "dateModified": cfg.get("data_iso", "2026-12-23"),
+        "isPartOf": {
+            "@type": "WebSite",
+            "name": cfg.get("nome_pagina", "CanalQb"),
+            "url": cfg.get("dominio", "https://canalqb.com.br"),
+        },
+        "publisher": {
+            "@type": "Organization",
+            "name": cfg.get("nome_pagina", "CanalQb"),
+            "url": cfg.get("dominio", "https://canalqb.com.br"),
+        },
+        "breadcrumb": {
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+                {"@type": "ListItem", "position": 1, "name": "Início", "item": BASE_URL + "/"},
+                {"@type": "ListItem", "position": 2, "name": title, "item": canonical},
+            ],
+        },
+    }
+    schema_json = json.dumps(schema, ensure_ascii=False, indent=2)
     return f"""<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -110,6 +138,9 @@ def montar_layout(cfg, title, description, canonical, body, atual, css):
 <meta property="og:description" content="{description}">
 <meta property="og:url" content="{canonical}">
 <meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{schema_json}
+</script>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
 {css}
@@ -134,6 +165,7 @@ def montar_layout(cfg, title, description, canonical, body, atual, css):
 </header>
 <main id="conteudo">
   <div class="wrap">
+    <nav class="crumbs" aria-label="Trilha de navegação"><a href="/">Início</a> / <span aria-current="page">{title}</span></nav>
 {body}
     <p><a class="esp-back" href="/">&larr; Voltar ao agente IA no ESP32</a></p>
   </div>

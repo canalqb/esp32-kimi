@@ -1,96 +1,199 @@
 <!-- title: Política de Privacidade — CanalQb -->
-<!-- description: Como o CanalQb trata dados pessoais: cookies, Google AdSense, medição de audiência, bases legais da LGPD e GDPR, retenção, direitos do titular e contato. -->
+<!-- description: Privacidade no CanalQb e no IA no ESP32: dados tratados, cookies, Google Drive, WhatsApp, IA, segurança, retenção e direitos LGPD/GDPR. -->
 <h1>Política de Privacidade</h1>
-<p class="meta">Vigência: {{data_vigencia}} · Aplica-se a <a href="https://canalqb.com.br">canalqb.com.br</a> e a <a href="https://esp32.canalqb.com.br/">esp32.canalqb.com.br</a> (IA no ESP32).</p>
+<p class="meta">Vigência: {{data_vigencia}} · Versão 2.0 · Aplica-se a <a href="https://canalqb.com.br">canalqb.com.br</a> e a <a href="https://esp32.canalqb.com.br/">esp32.canalqb.com.br</a> (IA no ESP32).</p>
 
-<p class="lead">Esta política explica quais dados o site coleta, por quê, com base em qual fundamento legal e como você pode exercer seus direitos. Ela vale para o site; o aplicativo local do ESP32 é descrito na seção 9.</p>
+<p class="lead">Esta política explica quais dados são tratados no site institucional e no aplicativo <strong>IA no ESP32</strong>, por quê, com base em qual fundamento legal, onde ficam armazenados e como você pode exercer seus direitos. O texto foi escrito para ser lido por qualquer pessoa, sem juridiquês desnecessário.</p>
 
 <div class="card">
-  <h2 style="margin-top:0">1. Quem é o controlador</h2>
-  <p>O controlador dos dados tratados neste site é <strong>{{responsavel}}</strong>{{responsavel_dados}}, com contato em <a href="mailto:{{email_privacidade}}">{{email_privacidade}}</a>.</p>
-  <p>Encarregado de dados (DPO) para fins da LGPD: o mesmo contato acima. Respondemos em até 15 dias corridos, prazo do art. 19 da LGPD.</p>
+  <h2 style="margin-top:0">Resumo rápido</h2>
+  <ul>
+    <li><strong>Site canalqb.com.br:</strong> conteúdo educativo; pode usar Google AdSense e medição de audiência somente após consentimento, quando habilitados.</li>
+    <li><strong>App IA no ESP32:</strong> roda na sua rede local e é acessado por HTTPS em <a href="https://esp32.canalqb.com.br/">esp32.canalqb.com.br</a>; não exige cadastro próprio e usa o login Google Drive escolhido por você.</li>
+    <li><strong>Seus dados ficam com você:</strong> sessões, projetos, chamados, biblioteca e configurações são sincronizados na pasta <code>CanalQb_AI/</code> do seu Google Drive. O backend Supabase guarda apenas o necessário para autenticação, roteamento e operação.</li>
+    <li><strong>Credenciais protegidas:</strong> senhas de portais, tokens do WhatsApp e chaves de API são cifrados no servidor; senhas de portal nunca são devolvidas ao navegador nem gravadas em <code>localStorage</code> ou logs.</li>
+    <li><strong>WhatsApp e IA:</strong> mensagens recebidas pelo número conectado podem ser processadas por provedores de IA configurados; áudios são salvos na sua biblioteca do Drive e transcritos com o Google Gemini.</li>
+    <li><strong>Direitos:</strong> você pode pedir acesso, correção, portabilidade ou eliminação pelo e-mail <a href="mailto:{{email_privacidade}}">{{email_privacidade}}</a>; respondemos em até 15 dias corridos.</li>
+  </ul>
 </div>
 
-<h2>2. Quais dados são tratados</h2>
+<nav class="toc" aria-label="Sumário">
+  <b>Sumário</b>
+  <ol>
+    <li><a href="#controlador">Quem é o controlador e o encarregado</a></li>
+    <li><a href="#escopo">Escopo: site e app IA no ESP32</a></li>
+    <li><a href="#dados-site">Dados tratados no site</a></li>
+    <li><a href="#dados-app">Dados tratados no app IA no ESP32</a></li>
+    <li><a href="#bases-legais">Bases legais</a></li>
+    <li><a href="#cookies">Cookies e armazenamento local</a></li>
+    <li><a href="#adsense">Publicidade do Google (AdSense)</a></li>
+    <li><a href="#drive">Google Drive e API do Google</a></li>
+    <li><a href="#whatsapp">WhatsApp Cloud API (Meta)</a></li>
+    <li><a href="#ia">Provedores de IA e conteúdo gerado</a></li>
+    <li><a href="#portais">Portais e credenciais</a></li>
+    <li><a href="#compartilhamento">Compartilhamento e subprocessadores</a></li>
+    <li><a href="#transferencia">Transferência internacional</a></li>
+    <li><a href="#retencao">Retenção e eliminação</a></li>
+    <li><a href="#seguranca">Segurança</a></li>
+    <li><a href="#direitos">Direitos do titular</a></li>
+    <li><a href="#ue-uk">União Europeia e Reino Unido</a></li>
+    <li><a href="#menores">Crianças e adolescentes</a></li>
+    <li><a href="#alteracoes">Alterações desta política</a></li>
+    <li><a href="#contato">Contato e canais oficiais</a></li>
+  </ol>
+</nav>
+
+<h2 id="controlador">1. Quem é o controlador e o encarregado (DPO)</h2>
+<p>O controlador dos dados tratados neste site e no app IA no ESP32 é <strong>{{responsavel}}</strong>{{responsavel_dados}}, com atuação no Brasil ({{localizacao}}). Contato geral: <a href="mailto:{{email_contato}}">{{email_contato}}</a>. Contato de privacidade e encarregado de dados (DPO) para fins da LGPD: <a href="mailto:{{email_privacidade}}">{{email_privacidade}}</a>.</p>
+<p>Pedidos de titular são respondidos em até 15 dias corridos, conforme o art. 19 da LGPD. Quando o pedido exigir verificação de identidade, podemos solicitar informação adicional apenas para evitar fraude ou acesso indevido; nunca pedimos senha, seed phrase, chave privada ou código de verificação em dois fatores.</p>
+
+<h2 id="escopo">2. Escopo: site institucional e app IA no ESP32</h2>
+<p>Esta política cobre dois ambientes que compartilham a marca CanalQb, mas têm finalidades e fluxos de dados diferentes. Quando uma seção se aplicar só a um deles, isso é indicado expressamente.</p>
+<table>
+  <tr><th>Ambiente</th><th>O que é</th><th>Login</th><th>Publicidade e medição</th><th>Onde ficam os dados</th></tr>
+  <tr><td><strong>canalqb.com.br</strong></td><td>Site/blog institucional com artigos, páginas legais e contato</td><td>Não exige cadastro</td><td>Pode exibir Google AdSense e usar medição somente após consentimento, quando habilitados</td><td>Cookies no navegador e logs do provedor de hospedagem/CDN</td></tr>
+  <tr><td><strong>esp32.canalqb.com.br</strong> (IA no ESP32)</td><td>Interface web do dispositivo ESP32-S3 e do assistente, servida pelo próprio dispositivo ou por túnel HTTPS</td><td>Login Google Drive (OAuth) para sincronizar a pasta pessoal; o dispositivo usa autenticação própria</td><td>Pode exibir anúncio AdSense no card do chat quando o dono habilita e o acesso é por domínio público HTTPS; sem anúncio em IP local</td><td>Google Drive do usuário, backend Supabase (schema <code>esp32</code>) e armazenamento local do navegador</td></tr>
+</table>
+<p>O app não envia dados para o site institucional. Os dois ambientes só compartilham a mesma política e os mesmos canais de contato.</p>
+
+<h2 id="dados-site">3. Dados tratados no site canalqb.com.br</h2>
+<p>O site institucional tem finalidade educativa e informativa. A tabela abaixo lista os dados que podem ser tratados quando você navega ou entra em contato.</p>
 <table>
   <tr><th>Dado</th><th>Quando</th><th>Finalidade</th><th>Base legal (LGPD)</th></tr>
   <tr><td>Endereço IP, data e hora, página acessada, navegador e sistema</td><td>Ao abrir qualquer página</td><td>Segurança, prevenção a abuso e estatística agregada</td><td>Legítimo interesse (art. 7º, IX)</td></tr>
   <tr><td>Cookies de medição (quando você aceita)</td><td>Após consentimento</td><td>Entender quais artigos são úteis</td><td>Consentimento (art. 7º, I)</td></tr>
   <tr><td>Cookies de publicidade do Google (quando você aceita)</td><td>Após consentimento</td><td>Exibir anúncios e limitar repetição</td><td>Consentimento (art. 7º, I)</td></tr>
-  <tr><td>Nome e e-mail que você escreve no contato</td><td>Quando você envia a mensagem</td><td>Responder e corrigir conteúdo</td><td>Consentimento e execução do pedido (art. 7º, I e II)</td></tr>
-  <tr><td>Dados de acesso ao servidor (logs de erro)</td><td>Falhas e bloqueios</td><td>Diagnóstico técnico e segurança</td><td>Legítimo interesse (art. 7º, IX)</td></tr>
-  <tr><td>Arquivos e dados sincronizados no Google Drive (quando você conecta sua conta)</td><td>Ao usar o app IA no ESP32</td><td>Sincronizar sessões, projetos, chamados, biblioteca e configurações na sua pasta CanalQb_AI/</td><td>Execução do contrato e consentimento (art. 7º, I e II)</td></tr>
+  <tr><td>Nome e e-mail que você escreve no contato</td><td>Quando você envia a mensagem</td><td>Responder e corrigir conteúdo</td><td>Consentimento e execução do pedido (art. 7º, I e V)</td></tr>
+  <tr><td>Logs de acesso e erro do servidor</td><td>Falhas, bloqueios e requisições</td><td>Diagnóstico técnico e segurança</td><td>Legítimo interesse (art. 7º, IX)</td></tr>
 </table>
-<p>O site <strong>não</strong> coleta CPF, dados bancários, dados de saúde, biometria, localização precisa nem credenciais. Não existe cadastro de usuário nem área logada.</p>
+<p>O site institucional <strong>não</strong> solicita CPF, dados bancários, dados de saúde, biometria, localização precisa nem credenciais de acesso. Não existe cadastro de usuário nem área logada no site.</p>
 
-<h2>3. Cookies e tecnologias semelhantes</h2>
-<p>Cookies são pequenos arquivos gravados no navegador. O site usa três grupos: <strong>essenciais</strong> (necessários para a página funcionar e para guardar sua escolha de consentimento), <strong>medição</strong> e <strong>publicidade</strong>. Os dois últimos só são ativados depois do seu consentimento.</p>
-<p>A lista completa, com nome, fornecedor, duração e como revogar, está na <a href="/cookies.html">Política de Cookies</a>. Você pode recusar sem perder acesso a qualquer conteúdo: o site é legível por completo com todos os cookies de medição e publicidade desligados.</p>
+<h2 id="dados-app">4. Dados tratados no app IA no ESP32</h2>
+<p>O app combina o dispositivo ESP32-S3, o backend Supabase e os serviços que você conecta. A tabela resume os dados tratados e onde ficam.</p>
+<table>
+  <tr><th>Dado</th><th>Quando é tratado</th><th>Finalidade</th><th>Onde fica</th><th>Base legal (LGPD)</th></tr>
+  <tr><td>Identificação do dispositivo: <code>device_uid</code>, MAC, modelo, versão de firmware, status, heartbeat, IP e user-agent de sessão</td><td>Ao conectar, atualizar ou usar o app</td><td>Autenticar, diagnosticar, entregar configuração e OTA, prevenir abuso</td><td>Supabase (<code>esp32.devices</code>, <code>device_sessions</code>, <code>device_logs</code>) e NVS local do ESP32</td><td>Execução do serviço e legítimo interesse</td></tr>
+  <tr><td>Conta Google e pasta Drive: e-mail, escopo OAuth, tokens cifrados, ID da pasta</td><td>Ao conectar o Google Drive</td><td>Sincronizar <code>CanalQb_AI/</code> e autenticar o dono/admin</td><td>Supabase (<code>drive_connections</code>, tokens cifrados) e navegador (<code>qb_drive</code> com dados básicos)</td><td>Consentimento e execução do serviço</td></tr>
+  <tr><td>Conversas, sessões, projetos, chamados, biblioteca, preferências e configurações</td><td>Ao usar o chat e os recursos do agente</td><td>Prestar o serviço, manter histórico e backup</td><td>Google Drive do usuário (<code>CanalQb_AI/</code>) e cache local (<code>qb_tree</code>, <code>qb_prefs</code>, <code>qb_tickets</code>)</td><td>Execução do serviço e consentimento</td></tr>
+  <tr><td>Mensagens, áudios, transcrições, números autorizados e configuração do WhatsApp</td><td>Ao conectar a WhatsApp Cloud API e trocar mensagens</td><td>Responder, auditar, transcrever e enviar texto/áudio/anexos</td><td>Supabase (<code>whatsapp_config</code>, <code>whatsapp_allowed_numbers</code>, <code>whatsapp_messages</code>, <code>whatsapp_sessions</code>) e Drive (<code>sessoes/whatsapp-*.json</code>, <code>biblioteca/whatsapp/</code>)</td><td>Execução do serviço e consentimento</td></tr>
+  <tr><td>Credenciais de portais: URL, login, senha cifrada, tipo e opção de TLS autoassinado</td><td>Ao cadastrar e usar portais</td><td>Autenticar e consultar dados em nome do usuário</td><td>Supabase (<code>portal_credentials</code>; senha em AES-GCM) e <code>portal_access_logs</code> sem senha/token/cookie</td><td>Execução do serviço e consentimento do administrador</td></tr>
+  <tr><td>Chaves de API dos provedores de IA</td><td>Ao configurar chaves próprias</td><td>Chamar o provedor escolhido</td><td>Supabase (<code>user_model_credentials</code>, cifradas)</td><td>Consentimento e execução do serviço</td></tr>
+  <tr><td>Inventário e métricas da rede local: IP, MAC, hostname, fabricante, SSID, eventos</td><td>Quando você usa scanner ou auditoria de rede</td><td>Diagnóstico e segurança da sua rede</td><td>Google Drive (<code>config_rede.json</code>) e, quando sincronizado, tabelas <code>net_*</code> no Supabase</td><td>Consentimento</td></tr>
+  <tr><td>Prompts, respostas, gráficos, tabelas, documentos e áudios gerados</td><td>Ao conversar com o assistente</td><td>Gerar respostas e materiais solicitados</td><td>Enviados ao provedor de IA escolhido; histórico no Drive/Supabase</td><td>Execução do serviço</td></tr>
+  <tr><td>Logs técnicos e de erro</td><td>Durante a operação</td><td>Diagnóstico, segurança e melhoria</td><td>Supabase (<code>device_logs</code>, <code>whatsapp_messages.error</code>, <code>portal_access_logs</code>)</td><td>Legítimo interesse</td></tr>
+</table>
+<p>O app pode tratar dados pessoais de terceiros que você inserir em conversas, chamados, portais ou mensagens de WhatsApp. Nesse caso, você declara ter base legal e autorização para compartilhá-los e se compromete a não inserir dados sensíveis sem necessidade. Não vendemos dados pessoais e não usamos suas conversas para treinar nossos próprios modelos.</p>
 
-<h2>4. Publicidade do Google (AdSense)</h2>
-<p>Este site pode exibir anúncios veiculados pelo Google. O texto abaixo é a divulgação exigida pelas políticas do Google:</p>
+<h2 id="bases-legais">5. Bases legais</h2>
+<p>Tratamos dados com base em: (i) <strong>consentimento</strong> (art. 7º, I, LGPD) para cookies de medição/publicidade, conexão de serviços e recursos opcionais; (ii) <strong>execução de contrato ou procedimentos preliminares</strong> (art. 7º, V) para entregar o app, sincronizar o Drive, responder no WhatsApp e operar portais; (iii) <strong>legítimo interesse</strong> (art. 7º, IX) para segurança, prevenção a abuso, logs e melhoria; (iv) <strong>cumprimento de obrigação legal ou regulatória</strong> (art. 7º, II), quando aplicável; e (v) <strong>exercício regular de direitos</strong> (art. 7º, VI).</p>
+<p>Quando a LGPD exigir consentimento específico, ele pode ser revogado a qualquer momento, sem afetar tratamentos já realizados. No GDPR (União Europeia e Reino Unido), as bases correspondentes são consentimento, execução de contrato, interesse legítimo e obrigação legal.</p>
+
+<h2 id="cookies">6. Cookies, localStorage e armazenamento no navegador</h2>
+<p>Cookies são pequenos arquivos gravados pelo navegador. O site institucional usa três grupos: <strong>essenciais</strong> (necessários para a página funcionar e guardar sua escolha de consentimento), <strong>medição</strong> e <strong>publicidade</strong>. Os dois últimos só são ativados depois do seu consentimento. A lista completa, com nome, fornecedor e duração, está na <a href="/cookies.html">Política de Cookies</a>.</p>
+<p>No app IA no ESP32, o navegador também usa armazenamento local para funcionar:</p>
+<ul>
+  <li><code>qb_esp32_cid</code> (cookie e <code>localStorage</code>): identificador aleatório do computador/navegador usado para separar preferências e clientes; não é um identificador publicitário.</li>
+  <li><code>qb_prefs</code>, <code>qb_tree</code>, <code>qb_tickets</code>, <code>qb_ticket_history</code>, <code>qb_ticket_links</code>, <code>qb_doc_format_cache</code>, <code>libView</code> e <code>qb_kb_url</code>: preferências de interface, cache local de sessões/projetos/chamados e configurações de exibição.</li>
+  <li><code>qb_drive</code>: dados básicos da conexão Google Drive (conta, pasta, quota e <code>client_id</code>), usados para restaurar a interface; não contém refresh token nem senha.</li>
+  <li><code>qb_manual_logout</code> (<code>sessionStorage</code>): marca de logout manual para impedir reconexão silenciosa naquela aba.</li>
+</ul>
+<p>Senhas de portais, chaves de API, tokens do WhatsApp, tokens OAuth e cookies de sessão de portais não são gravados em <code>localStorage</code>, <code>sessionStorage</code>, prefs ou Drive. Você pode limpar o armazenamento local nas configurações do navegador; isso apaga preferências e cache, mas não apaga os arquivos do seu Google Drive.</p>
+
+<h2 id="adsense">7. Publicidade do Google (AdSense)</h2>
+<p>O site canalqb.com.br pode exibir anúncios do Google AdSense. O app IA no ESP32 também pode exibir um card de anúncio no chat e uma barra inferior quando o dono habilita a opção e o acesso ocorre por domínio público HTTPS; em IP local ou rede privada, os anúncios não são carregados.</p>
+<p>Divulgação exigida pelas políticas do Google:</p>
 <ul>
   <li>Fornecedores terceiros, incluindo o Google, usam cookies para veicular anúncios com base em visitas anteriores do usuário a este ou a outros sites.</li>
   <li>O uso de cookies de publicidade permite ao Google e a seus parceiros exibir anúncios aos usuários com base na visita a este site e/ou a outros sites da internet.</li>
-  <li>Os usuários podem desativar a publicidade personalizada acessando <a href="https://www.google.com/settings/ads" target="_blank" rel="noopener noreferrer">Configurações de anúncios do Google</a>.</li>
+  <li>Os usuários podem desativar a publicidade personalizada em <a href="https://www.google.com/settings/ads" target="_blank" rel="noopener noreferrer">Configurações de anúncios do Google</a>.</li>
   <li>Também é possível desativar o uso de cookies por fornecedores terceiros para publicidade personalizada em <a href="https://optout.aboutads.info/" target="_blank" rel="noopener noreferrer">optout.aboutads.info</a> e, na União Europeia, em <a href="https://www.youronlinechoices.eu/" target="_blank" rel="noopener noreferrer">youronlinechoices.eu</a>.</li>
   <li>O Google pode usar o cookie DoubleClick para veicular anúncios; detalhes em <a href="https://policies.google.com/technologies/ads" target="_blank" rel="noopener noreferrer">Como o Google usa cookies em publicidade</a>.</li>
 </ul>
-<p>Não vendemos dados pessoais. Não usamos dados sensíveis para segmentar anúncios. Não exibimos anúncios personalizados para usuários identificados como menores de idade.</p>
+<p>Não vendemos dados pessoais. Não usamos dados sensíveis para segmentar anúncios. Não exibimos anúncios personalizados para usuários identificados como menores de idade. No app, o dono pode desativar a opção de anúncios em Configurações; no site, você pode recusar cookies de publicidade no banner de consentimento.</p>
 
-<h2>5. Medição de audiência</h2>
-<p>Quando você aceita cookies de medição, ferramentas de estatística registram página visitada, tempo aproximado, origem do acesso e tipo de dispositivo. Os relatórios são lidos de forma agregada, para decidir quais assuntos continuar publicando. Nenhum perfil individual é montado para venda.</p>
+<h2 id="drive">8. Google Drive e API do Google</h2>
+<p>Quando você conecta sua conta Google, o app solicita o escopo <code>https://www.googleapis.com/auth/drive</code>, necessário para criar, ler, atualizar e organizar a pasta <code>CanalQb_AI/</code> (configurações, sessões, projetos, chamados, biblioteca e arquivos auxiliares). O token de acesso/refresh é armazenado de forma cifrada no backend (Supabase Edge Functions), nunca no firmware e nunca em texto puro no dispositivo.</p>
+<p>O uso e a transferência para qualquer outro aplicativo das informações recebidas das APIs do Google pelo <strong>IA no ESP32</strong> seguirão a <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Política de Dados do Usuário dos Serviços de API do Google</a>, incluindo os requisitos de Uso Limitado. <em>The use and transfer to any other app of information received from Google APIs will adhere to Google API Services User Data Policy, including the Limited Use requirements.</em></p>
+<p>Você pode revogar o acesso a qualquer momento em <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">myaccount.google.com/permissions</a> ou pelo botão <strong>Sair (Google)</strong> na interface do agente. Ao revogar, o app deixa de acessar o Drive; os arquivos já criados permanecem na sua conta Google até que você os apague.</p>
 
-<h2>6. Compartilhamento com terceiros</h2>
-<p>Os dados podem ser processados por prestadores necessários à operação do site:</p>
+<h2 id="whatsapp">9. WhatsApp Cloud API (Meta) e mensagens</h2>
+<p>Quando você conecta um número oficial da WhatsApp Business Platform (Cloud API da Meta), o app passa a receber e responder mensagens por meio do webhook <code>whatsapp-webhook</code>. Nessa integração:</p>
 <ul>
-  <li><strong>Google</strong> — publicidade (AdSense) e medição, conforme suas próprias políticas.</li>
-  <li><strong>Provedor de hospedagem e CDN</strong> — entrega das páginas, proteção contra abuso e logs de acesso.</li>
-  <li><strong>Serviço de e-mail</strong> — recebimento das mensagens enviadas pelo formulário de contato.</li>
-  <li><strong>Supabase</strong> — backend de funções e banco de dados do app IA no ESP32 (autenticação do dispositivo e armazenamento cifrado dos tokens do Google Drive).</li>
+  <li><strong>Configuração:</strong> Phone Number ID, tokens e App Secret são cifrados (AES-256-GCM) e salvos no seu Google Drive (<code>CanalQb_AI/config/config_whatsapp.json</code>) e indexados no Supabase para roteamento pelo <code>phone_number_id</code>.</li>
+  <li><strong>Allowlist:</strong> conversas diretas só são respondidas para números ativos cadastrados por você; números desconhecidos são ignorados. Em grupos, o bot só responde quando é mencionado.</li>
+  <li><strong>Mensagens e sessões:</strong> mensagens recebidas, respostas, status e transcrições ficam em <code>esp32.whatsapp_messages</code> e <code>esp32.whatsapp_sessions</code> e em <code>CanalQb_AI/sessoes/whatsapp-*.json</code> no seu Drive. Você pode excluir mensagens da auditoria e encerrar sessões na interface.</li>
+  <li><strong>Áudios:</strong> arquivos de áudio recebidos são salvos em <code>CanalQb_AI/biblioteca/whatsapp/</code> e transcritos com o Google Gemini para que o assistente possa responder; a transcrição é armazenada junto à mensagem.</li>
+  <li><strong>Envio:</strong> respostas em texto, áudio (Gemini TTS) e anexos são enviados pela Cloud API da Meta; o conteúdo trafega pela infraestrutura da Meta conforme as políticas dela.</li>
 </ul>
-<p>Esses prestadores tratam dados por conta própria ou como operadores, conforme o contrato. Não há venda, aluguel ou cessão de dados pessoais a terceiros para finalidade diversa desta política.</p>
+<p>O uso do WhatsApp está sujeito às políticas e termos da Meta/WhatsApp Business. Você é responsável por usar um número que controla, obter consentimento dos participantes e cumprir as regras da plataforma. Consulte a <a href="https://www.whatsapp.com/legal/privacy-policy" target="_blank" rel="noopener noreferrer">Política de Privacidade do WhatsApp</a> e a <a href="https://www.facebook.com/privacy/policy/" target="_blank" rel="noopener noreferrer">Política de Privacidade da Meta</a>.</p>
 
-<h2>7. Transferência internacional</h2>
-<p>Alguns prestadores mantêm servidores fora do Brasil, inclusive nos Estados Unidos e na União Europeia. A transferência ocorre com base no art. 33 da LGPD (garantias contratuais e cláusulas-padrão) e, quando aplicável, no art. 46 do GDPR. O nível de proteção exigido pela legislação brasileira é mantido.</p>
+<h2 id="ia">10. Provedores de IA e conteúdo gerado por IA</h2>
+<p>O assistente usa provedores de modelos de linguagem configurados no servidor ou pelo usuário, incluindo Google Gemini, DeepSeek, NVIDIA NIM, OpenRouter, Ollama Cloud, DeepInfra e TokenRouter, além do Google Gemini para transcrição de áudio e síntese de voz (TTS). As mensagens e o contexto necessários são enviados ao provedor escolhido para gerar a resposta; cada provedor trata os dados conforme sua própria política de privacidade.</p>
+<p>Chaves de API próprias ficam cifradas em <code>esp32.user_model_credentials</code> e nunca são exibidas em texto puro. Não usamos suas conversas para treinar nossos próprios modelos. Respostas, gráficos, tabelas, documentos e áudios gerados por IA podem conter erros, omissões ou informações desatualizadas; você deve revisar antes de usar, especialmente em decisões financeiras, jurídicas, de saúde, segurança ou produção. Em conformidade com o princípio de transparência para conteúdo gerado por IA (art. 50 do Regulamento (UE) 2024/1689, quando aplicável), informamos que a resposta é produzida com apoio de IA e revisada sob responsabilidade do usuário.</p>
 
-<h2>8. Retenção e eliminação</h2>
+<h2 id="portais">11. Portais e credenciais</h2>
+<p>O administrador pode cadastrar portais (nome, URL, login, senha, tipo e opção de aceitar certificado TLS autoassinado). A senha é cifrada no servidor com AES-GCM usando a chave <code>PORTAL_CREDENTIALS_KEY</code>; nunca é retornada por listagem, teste, login, navegação ou consulta, nem gravada em <code>localStorage</code>, prefs, Drive, firmware, HTML ou logs.</p>
+<p>Tokens de acesso e cookies de sessão dos portais ficam apenas em memória no servidor durante a requisição. O backend aplica proteção contra SSRF (bloqueia <code>localhost</code>, IPs privados/loopback/link-local, <code>metadata.google.internal</code>, credenciais na URL e redirecionamentos para hosts privados), valida TLS por padrão (autoassinado é opt-in por portal) e, no portal Techub, usa allowlist somente leitura (GET). Os logs de acesso (<code>portal_access_logs</code>) registram dispositivo, portal, ação, ok, status HTTP, erro resumido e <code>client_id</code>, sem senha, token ou cookie.</p>
+<p>Você só deve cadastrar portais e credenciais que tem autorização para usar. O uso indevido de credenciais de terceiros é proibido.</p>
+
+<h2 id="compartilhamento">12. Compartilhamento e subprocessadores</h2>
+<p>Não vendemos, alugamos nem cedemos dados pessoais para finalidade diversa desta política. Compartilhamos apenas o necessário com prestadores que operam o serviço:</p>
+<table>
+  <tr><th>Prestador</th><th>Finalidade</th><th>Dados envolvidos</th></tr>
+  <tr><td>Google (Drive, Gemini, AdSense e Analytics quando habilitado)</td><td>Armazenamento no Drive, transcrição/TTS, publicidade e medição</td><td>Arquivos do Drive, áudio/texto enviado à IA, cookies de publicidade/medição</td></tr>
+  <tr><td>Supabase</td><td>Edge Functions, banco PostgreSQL (schema <code>esp32</code>), autenticação do dispositivo e segredos cifrados</td><td>Metadados do dispositivo, sessões, mensagens WhatsApp, portais, logs e chaves cifradas</td></tr>
+  <tr><td>Meta / WhatsApp</td><td>Entrega e recebimento de mensagens pela Cloud API</td><td>Número, conteúdo das mensagens, mídia e metadados de entrega</td></tr>
+  <tr><td>Provedores de IA (Gemini, DeepSeek, NVIDIA NIM, OpenRouter, Ollama Cloud, DeepInfra, TokenRouter)</td><td>Geração de respostas e processamento de linguagem</td><td>Mensagens, contexto e anexos necessários à resposta</td></tr>
+  <tr><td>Cloudflare / hospedagem e CDN</td><td>Túnel HTTPS, entrega das páginas e proteção contra abuso</td><td>IP, data/hora, requisição e logs de acesso</td></tr>
+  <tr><td>Serviço de e-mail</td><td>Recebimento de mensagens de contato</td><td>Nome, e-mail e conteúdo da mensagem</td></tr>
+  <tr><td>Agentes locais opcionais (Knowledge, Network e Bluetooth)</td><td>Executam na máquina/rede do usuário quando ativados</td><td>Dados locais da rede/manuais; não são enviados a nós salvo quando você usa o chat</td></tr>
+</table>
+<p>Esses prestadores tratam dados conforme suas próprias políticas e contratos. Quando atuam como operadores, seguem nossas instruções e medidas de segurança.</p>
+
+<h2 id="transferencia">13. Transferência internacional</h2>
+<p>Alguns prestadores mantêm servidores fora do Brasil, inclusive nos Estados Unidos e na União Europeia. A transferência ocorre com base no art. 33 da LGPD (garantias contratuais e cláusulas-padrão) e, quando aplicável, no art. 46 do GDPR, mantendo nível de proteção adequado. Ao usar integrações globais (Google, Meta, Supabase e provedores de IA), você está ciente de que os dados podem transitar por esses países.</p>
+
+<h2 id="retencao">14. Retenção e eliminação</h2>
+<table>
+  <tr><th>Categoria</th><th>Prazo</th><th>Como eliminar</th></tr>
+  <tr><td>Logs de acesso do site</td><td>Até 6 meses (art. 15 do Marco Civil da Internet), salvo investigação</td><td>Expiram automaticamente; pedido pelo e-mail de privacidade</td></tr>
+  <tr><td>Mensagens de contato</td><td>Até 24 meses</td><td>Pedido pelo e-mail de contato/privacidade</td></tr>
+  <tr><td>Cookies do site</td><td>Conforme a Política de Cookies (até 12 meses para consentimento)</td><td>Limpar cookies no navegador ou revogar no banner</td></tr>
+  <tr><td>Mensagens, sessões e transcrições do WhatsApp</td><td>Enquanto a integração estiver ativa ou até exclusão/pedido</td><td>Botão Excluir na auditoria, encerrar sessão, remover número, desconectar WhatsApp ou pedir eliminação</td></tr>
+  <tr><td>Arquivos no Google Drive (sessões, projetos, chamados, biblioteca, áudios)</td><td>Enquanto você mantiver os arquivos na sua conta</td><td>Apagar na sua pasta <code>CanalQb_AI/</code> ou revogar o acesso; o app não apaga seus arquivos sem ação sua</td></tr>
+  <tr><td>Portais e logs de acesso</td><td>Enquanto o portal estiver cadastrado; logs para auditoria e segurança</td><td>Excluir o portal na interface (admin) ou pedir eliminação</td></tr>
+  <tr><td>Logs técnicos do dispositivo/backend</td><td>Conforme necessidade de diagnóstico e segurança</td><td>Pedido pelo e-mail de privacidade</td></tr>
+  <tr><td>Chaves e tokens cifrados</td><td>Enquanto a integração estiver ativa</td><td>Desconectar o serviço ou pedir eliminação</td></tr>
+</table>
+<p>Podemos manter registros anonimizados ou agregados para estatística e segurança, sem possibilidade de identificar você. Obrigações legais de retenção (ex.: Marco Civil) prevalecem sobre pedidos de eliminação quando aplicáveis.</p>
+
+<h2 id="seguranca">15. Segurança</h2>
 <ul>
-  <li><strong>Logs de acesso:</strong> até 6 meses, prazo do art. 15 do Marco Civil da Internet, salvo necessidade de investigação.</li>
-  <li><strong>Mensagens de contato:</strong> até 24 meses, para histórico de correções; depois são apagadas.</li>
-  <li><strong>Cookies:</strong> conforme a duração indicada na <a href="/cookies.html">Política de Cookies</a>; a escolha de consentimento é revista a cada 12 meses.</li>
+  <li>HTTPS em todas as páginas e chamadas; o dispositivo usa certificado local e pode ser exposto por túnel Cloudflare com TLS.</li>
+  <li>Webhook do WhatsApp valida assinatura HMAC-SHA256 (<code>X-Hub-Signature-256</code>) e deduplica por <code>wa_message_id</code>.</li>
+  <li>Banco Supabase com RLS habilitada; acesso somente por <code>service_role</code> nas Edge Functions; chaves e tokens cifrados (AES-256-GCM/AES-GCM) e segredos em Supabase Edge Function Secrets.</li>
+  <li>Senhas de portal nunca são devolvidas, logadas ou gravadas no navegador; tokens de sessão de portal ficam só em memória no servidor.</li>
+  <li>Atualizações OTA verificam magic <code>0xE9</code> e SHA-256 antes de gravar; o firmware preserva Wi-Fi/NVS quando atualizado corretamente.</li>
+  <li>Em incidente com risco relevante, os titulares afetados e a ANPD são comunicados nos prazos da LGPD; também adotamos medidas de contenção e correção.</li>
 </ul>
+<p>Nenhum sistema é 100% imune a falhas. Use senhas fortes, mantenha o dispositivo e o firmware atualizados, restrinja o acesso à sua rede e não compartilhe credenciais.</p>
 
-<h2>9. O dispositivo ESP32, o app IA no ESP32 e o Google Drive</h2>
-<p>O projeto do assistente em ESP32-S3 (<strong>IA no ESP32</strong>) é um dispositivo que roda <strong>na rede local do próprio usuário</strong>. Ele não envia dados para este site. Quando o usuário conecta uma pasta do Google Drive, o acesso é autorizado por ele na tela do Google, com o escopo <code>https://www.googleapis.com/auth/drive</code>, necessário para criar e sincronizar a pasta <code>CanalQb_AI/</code> (sessões, projetos, chamados, biblioteca, plugins e configurações). O token de acesso é armazenado de forma cifrada no backend do serviço (Supabase Edge Functions), nunca neste site e nunca em texto puro no dispositivo.</p>
-<p>O uso e a transferência para qualquer outro aplicativo das informações recebidas das APIs do Google pelo <strong>IA no ESP32</strong> seguirão a Política de Dados do Usuário dos Serviços de API do Google, incluindo os requisitos de Uso Limitado. <em>The use and transfer to any other app of information received from Google APIs will adhere to Google API Services User Data Policy, including the Limited Use requirements.</em></p>
-<p>Se você usa o dispositivo, os dados das suas conversas pertencem a você e ficam na sua pasta do Drive. Este site não tem acesso a eles. Você pode revogar o acesso do app a qualquer momento em <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">myaccount.google.com/permissions</a> ou pelo botão <strong>Sair (Google)</strong> na interface do agente.</p>
+<h2 id="direitos">16. Direitos do titular</h2>
+<p>Nos termos do art. 18 da LGPD, você pode a qualquer momento pedir: confirmação de tratamento; acesso; correção; anonimização, bloqueio ou eliminação de dados desnecessários, excessivos ou tratados em desconformidade; portabilidade; informação sobre compartilhamento; informação sobre a possibilidade de não consentir; e revogação do consentimento.</p>
+<p>Para exercer, escreva para <a href="mailto:{{email_privacidade}}">{{email_privacidade}}</a> indicando o direito e, se possível, a página, data ou serviço envolvido. Não é necessário justificar o pedido. Respondemos em até 15 dias corridos; se não for possível atender de imediato, explicamos o motivo e o prazo.</p>
 
-<h2>10. Segurança</h2>
-<p>O site é servido exclusivamente por HTTPS. O acesso ao servidor é restrito, com autenticação e registro de tentativas. Não armazenamos senhas de usuários porque não existe cadastro. Em caso de incidente com risco relevante, os titulares afetados e a ANPD são comunicados nos prazos da LGPD.</p>
+<h2 id="ue-uk">17. Usuários na União Europeia e no Reino Unido</h2>
+<p>Além dos direitos acima, o GDPR e o UK GDPR garantem acesso, retificação, apagamento, limitação, portabilidade, oposição ao tratamento baseado em interesse legítimo e não sujeição a decisões automatizadas com efeitos significativos. A base legal de cada tratamento está na seção 5. Você pode reclamar à autoridade de proteção de dados do seu país (na UE, a autoridade de controle nacional; no Reino Unido, a ICO; no Brasil, a ANPD em <a href="https://www.gov.br/anpd/" target="_blank" rel="noopener noreferrer">gov.br/anpd</a>).</p>
 
-<h2>11. Direitos do titular</h2>
-<p>Você pode, a qualquer momento, pedir:</p>
-<ul>
-  <li>confirmação de que existe tratamento e acesso aos dados;</li>
-  <li>correção de dado incompleto ou desatualizado;</li>
-  <li>anonimização, bloqueio ou eliminação de dado desnecessário ou excessivo;</li>
-  <li>portabilidade dos dados que você forneceu;</li>
-  <li>informação sobre compartilhamento e sobre a possibilidade de não consentir;</li>
-  <li>revogação do consentimento, com efeito imediato para o futuro.</li>
-</ul>
-<p>Para exercer, escreva para <a href="mailto:{{email_privacidade}}">{{email_privacidade}}</a> indicando o direito e, se possível, a página ou data envolvida. Não é necessário justificar o pedido.</p>
+<h2 id="menores">18. Crianças e adolescentes</h2>
+<p>O conteúdo e o app são destinados a maiores de 18 anos, especialmente pela natureza técnica, financeira e de infraestrutura. Não coletamos intencionalmente dados de crianças e não direcionamos publicidade a menores, em linha com a LGPD, o ECA Digital (Lei nº 15.211/2025) e, quando aplicável, o GDPR/COPPA. Se um responsável identificar dado de menor enviado por engano, basta pedir a eliminação pelo contato de privacidade.</p>
 
-<h2>12. Usuários na União Europeia e no Reino Unido</h2>
-<p>Além dos direitos acima, o GDPR garante acesso, retificação, apagamento, limitação, portabilidade e oposição ao tratamento baseado em interesse legítimo. A base legal de cada tratamento está na tabela da seção 2. Você pode reclamar à autoridade de proteção de dados do seu país; no Brasil, à ANPD (<a href="https://www.gov.br/anpd/" target="_blank" rel="noopener noreferrer">gov.br/anpd</a>).</p>
+<h2 id="alteracoes">19. Alterações desta política</h2>
+<p>Mudança relevante é publicada nesta página com nova data de vigência, versão e um resumo do que mudou. Quando a mudança afetar base legal ou finalidade, destacamos o aviso por pelo menos 15 dias e, se necessário, pedimos novo consentimento. O uso do site ou do app após a atualização indica ciência da versão vigente.</p>
 
-<h2>13. Crianças e adolescentes</h2>
-<p>O conteúdo é técnico e destinado a maiores de 18 anos. O site não coleta dados de crianças de forma consciente e não direciona anúncios a menores. Se um responsável identificar dado de menor enviado por engano, basta pedir a eliminação pelo contato acima.</p>
-
-<h2>14. Alterações desta política</h2>
-<p>Mudança relevante é publicada nesta página com nova data de vigência e um resumo do que mudou. O uso do site após a atualização indica ciência da versão vigente.</p>
-
-<h2>15. Contato</h2>
-<p>Privacidade e proteção de dados: <a href="mailto:{{email_privacidade}}">{{email_privacidade}}</a><br>
-Assuntos gerais e correções de conteúdo: <a href="mailto:{{email_contato}}">{{email_contato}}</a></p>
-<p>Diretório global de autoridades e frameworks de privacidade: <a href="https://iapp.org/resources/global-privacy-directory" target="_blank" rel="noopener noreferrer">IAPP — Global Privacy Directory</a>.</p>
+<h2 id="contato">20. Contato e canais oficiais</h2>
+<p>Privacidade e proteção de dados (DPO): <a href="mailto:{{email_privacidade}}">{{email_privacidade}}</a><br>
+Assuntos gerais, correções e suporte: <a href="mailto:{{email_contato}}">{{email_contato}}</a><br>
+Site institucional: <a href="https://canalqb.com.br">canalqb.com.br</a> · App: <a href="https://esp32.canalqb.com.br/">esp32.canalqb.com.br</a></p>
+<p>Diretório global de autoridades e frameworks de privacidade: <a href="https://iapp.org/resources/global-privacy-directory" target="_blank" rel="noopener noreferrer">IAPP — Global Privacy Directory</a>. Autoridade brasileira: <a href="https://www.gov.br/anpd/" target="_blank" rel="noopener noreferrer">ANPD</a>.</p>
+<p class="meta">Esta política não constitui aconselhamento jurídico e é revisada periodicamente. Última atualização: {{data_vigencia}}.</p>
