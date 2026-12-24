@@ -477,7 +477,6 @@ static bool sbRequestRawUnlocked(const char* method, const String& path, const c
       continue;
     }
     http.addHeader("Content-Type", "application/json");
-    http.addHeader("apikey", SB_ANON_KEY);
     if (deviceToken.length()) http.addHeader("Authorization", String("Bearer ") + deviceToken);
     code = (strcmp(method, "GET") == 0) ? http.GET() : http.POST((uint8_t*)body, (size_t)bodyLen);
     if (code > 0) out = http.getString();
@@ -867,7 +866,6 @@ esp_err_t streamAgentToHttps(httpd_req_t* req, const String& message, const Stri
       continue;
     }
     http.addHeader("Content-Type", "application/json");
-    http.addHeader("apikey", SB_ANON_KEY);
     if (deviceToken.length()) http.addHeader("Authorization", String("Bearer ") + deviceToken);
 
     int code = http.POST((uint8_t*)body.c_str(), body.length());

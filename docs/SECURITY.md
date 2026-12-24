@@ -4,7 +4,7 @@ Politica e auditoria de seguranca do repositorio, do firmware e do backend.
 
 ## Firmware
 
-- Nenhum token de provedor de IA no firmware. Apenas a URL das Edge Functions, a `anon key` publica do Supabase e a CA GTS Root R4 para validar o TLS do backend.
+- Nenhum token de provedor de IA e nenhuma chave do Supabase no firmware. Apenas a URL das Edge Functions e a CA GTS Root R4 para validar o TLS do backend. A autenticacao usa o token de sessao do dispositivo obtido via `device-auth`.
 - Comunicacao com o backend sempre por HTTPS com validacao de certificado (`WiFiClientSecure::setCACert`).
 - Modo estacao expoe somente HTTPS (porta 443). O HTTP (porta 80) existe apenas no AP de configuracao.
 - Certificado do dispositivo assinado por CA local (`CanalQb Local CA`), com SAN para `192.168.0.15`, `192.168.4.1` e `esp32.local`.
@@ -15,7 +15,7 @@ Politica e auditoria de seguranca do repositorio, do firmware e do backend.
 
 ## Backend
 
-- Schema dedicado `esp32` com RLS habilitado e acesso restrito a `service_role` (revogado de `anon` e `authenticated`).
+- Schema dedicado `esp32` com RLS habilitado em todas as tabelas e acesso restrito a `service_role` (revogado de `anon` e `authenticated`, inclusive `USAGE` no schema desde a migracao `0014_security_hardening.sql`).
 - Edge Functions usam `service_role` apenas no servidor; o cliente recebe somente o token de sessao do dispositivo.
 - Chaves de provedores (`NVIDIA_API_KEY`, `GEMINI_API_KEY`, `OLLAMA_CLOUD_KEY`, `TOKENROUTER_API_KEY`, `DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY`, `DEEPINFRA_API_KEY`) ficam nos secrets das Edge Functions.
 - Portais/credenciais do admin: senha cifrada em AES-GCM no banco (`esp32.portal_credentials`) com `PORTAL_CREDENTIALS_KEY`; nunca retornada pela API nem gravada no Drive/firmware/HTML/logs. Ver `docs/PORTAL_CREDENTIALS.md`.
@@ -31,7 +31,7 @@ Politica e auditoria de seguranca do repositorio, do firmware e do backend.
 - Verificacao automatica: `python ferramentas/security-check.py` (e workflow `.github/workflows/security-check.yml` em push/PR).
 - Nunca commitar/pushar segredos; se um segredo vazar, **rotacione primeiro** (revogue token/chave) e so depois limpe o historico (`git filter-repo`/BFG) e forca-push.
 - Nao use o token local de `leitura/dados_faltantes.txt` em CI nem em scripts versionados.
-- `releases/` contem binarios do firmware (sem segredos de provedores, apenas `anon key` publica/URL/CA); mantenha o repositorio privado e confira `SHA256SUMS.txt`.
+- `releases/` contem binarios do firmware (sem chaves/segredos; apenas URL/CA); confira `SHA256SUMS.txt`. O repositorio `canalqb/esp32-kimi` e publico desde 23/12/2026; nunca commitar segredos.
 
 ### Checklist antes de commit/push
 
@@ -53,12 +53,18 @@ Politica e auditoria de seguranca do repositorio, do firmware e do backend.
 ## Auditoria de 21/12/2026
 
 - Nenhuma chave de provedor (`sk-`, `AIza`, `ghp_`, `github_pat_`, `AKIA`, `sb_secret_`, `sbp_`), chave privada ou senha de portal encontrada nos arquivos versionados nem no historico Git.
-- O unico JWT presente e a `SB_ANON_KEY` (role `anon`, chave publica de cliente protegida por RLS); `service_role` so aparece via `Deno.env.get`.
+- O unico JWT que existia era a `SB_ANON_KEY` (role `anon`, chave publica de cliente protegida por RLS); removida do firmware na versao 0.8.39. `service_role` so aparece via `Deno.env.get`.
 - E-mail pessoal removido de `PROJETO.md` e `referencias_solicitacoes.md` (substituido por `q***@gmail.com`); nunca constava do historico Git.
 - `.gitignore` reforcado para WIFs (`wifs_*.txt`, `generate_wifs.py`, `wif_generation_artifact.md`), `ler.pdf`, `scratch/`, bancos, chaves SSH, `.p12/.pfx/.jks/.keystore`, backups e `.local`.
 - Arquivos locais sensiveis (`wifs_0x1_to_0x5546F.txt` ~18,86 MB, `ler.pdf`, `leitura/`, `referencias/`, `manuais/`, `technical-knowledge-data/`) permanecem fora do Git.
 - `ferramentas/security-check.py` e workflow do GitHub Actions adicionados.
 - `docs/RELEASES.md`, `releases/README.md` e `ferramentas/novo-release-firmware.py` criados; release `v0.8.11` documentada em `releases/v0.8.11/`.
+
+## Endurecimento de 23/12/2026
+
+- Firmware 0.8.39: removida a `SB_ANON_KEY` e o cabecalho `apikey` das chamadas as Edge Functions (o gateway nao exige `apikey`; todas as funcoes usam `verify_jwt=false` e autenticacao propria por token de dispositivo).
+- Migracao `0014_security_hardening.sql`: RLS habilitado nas tabelas `shared_project_*`, acesso concedido apenas a `service_role` e `USAGE` do schema `esp32` revogado de `anon` e `authenticated`.
+- Repositorio tornado publico em 23/12/2026; segredos continuam fora do Git e o `security-check.py` permanece em 0 criticos.
 
 ## Endurecimento local (deploy pendente de autorizacao)
 
