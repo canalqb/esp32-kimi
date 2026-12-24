@@ -524,6 +524,8 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
     <button class="it" id="navBt" data-p="pBluetooth" onclick="toggleBranch('Bt')"><span class="ic">&#5842;</span> Bluetooth<span class="cnt" id="cntBt">0</span><span class="chev">&#9656;</span></button>
     <div class="sbranch" id="branchBt"></div>
     <button class="it" data-p="pBiblioteca" onclick="openPanel('pBiblioteca')"><span class="ic">&#128218;</span> Biblioteca</button>
+    <button class="it" id="navWhats" data-p="pWhatsapp" onclick="toggleBranch('Whats')" style="display:none"><span class="ic">&#128241;</span> WhatsApp<span class="cnt" id="cntWhats">0</span><span class="chev">&#9656;</span></button>
+    <div class="sbranch" id="branchWhats"></div>
   </nav>
   <div class="sfoot">
     <button class="cfgbtn auth-only" id="openCfgBtn" onclick="openCfg('geral')"><span>&#9881;</span> Configura&ccedil;&otilde;es</button>
@@ -976,7 +978,10 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
         <section class="csec" id="cs-whatsapp">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px">
             <h2 style="margin:0">WhatsApp (Cloud API)</h2>
-            <button class="act ghost" type="button" onclick="loadWhatsapp()">Atualizar</button>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button class="act" type="button" onclick="openWhatsappReport('')">Relat&oacute;rio de envios</button>
+              <button class="act ghost" type="button" onclick="loadWhatsapp()">Atualizar</button>
+            </div>
           </div>
           <p class="lead">Conecte o <b>seu pr&oacute;prio n&uacute;mero</b> pela <b>WhatsApp Business Platform (Cloud API da Meta)</b>. Seu acesso e seus n&uacute;meros autorizados ficam salvos no <b>seu Google Drive pessoal</b> (<code>CanalQb_AI/config/config_whatsapp.json</code>), isolados por conta Google.</p>
           <p class="hint" id="waOwnerTag" style="margin:-4px 0 10px">Conta Google Drive: -</p>
@@ -1284,6 +1289,26 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
     </div>
   </div>
 
+  <div class="panel" id="pWhatsapp" style="max-width:1080px">
+    <div class="ph"><b>WhatsApp &mdash; Relat&oacute;rio de envios</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar">&times;</button></div>
+    <div class="pb">
+      <div class="st" id="waRepSt"><span class="dot"></span>Relat&oacute;rio do WhatsApp</div>
+      <div class="btnrow" style="margin:0 0 10px;display:flex;gap:6px;flex-wrap:wrap">
+        <button class="act" type="button" onclick="loadWhatsReport()">Atualizar relat&oacute;rio</button>
+        <button class="act ghost" type="button" onclick="openWhatsappReport('')">Todos os contatos</button>
+        <button class="act ghost" type="button" onclick="closeModal();openCfg('whatsapp')">Configura&ccedil;&otilde;es do WhatsApp</button>
+      </div>
+      <div id="waRepSummary" class="trep-cards"></div>
+      <div id="waRepFilterBar" class="frow" style="display:none;border:1px solid var(--line);border-radius:11px;margin-bottom:8px">
+        <div class="fl"><b id="waRepFilterTitle">Filtro</b><span>Relat&oacute;rio filtrado por contato ou grupo</span></div>
+        <div class="fc"><button class="act ghost" type="button" onclick="openWhatsappReport('')">Limpar filtro</button></div>
+      </div>
+      <div id="waRepDetail" style="display:none"></div>
+      <div id="waRepList"><p class="hint">Carregando relat&oacute;rio de envios...</p></div>
+      <p class="hint">Cada telefone autorizado e cada grupo com atividade aparecem com suas sess&otilde;es de conversa. Clique em uma sess&atilde;o na barra lateral ou em <b>Ver mensagens</b> para abrir o hist&oacute;rico daquela sess&atilde;o.</p>
+    </div>
+  </div>
+
   <div class="panel" id="pBiblioteca" style="max-width:920px">
     <div class="ph"><b>Biblioteca (Google Drive)</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar">&times;</button></div>
     <div class="pb" id="bibRoot">
@@ -1551,7 +1576,7 @@ let drvVerified=false,gateRetryPending=false;
 let gateChecking=false,gateCheckPending=0,silentOAuthBusy=false,silentOAuthTried=false,silentOAuthFrame=null,silentOAuthTimer=null;
 let driveEpoch=0,manualLoggedOut=false;
 try{manualLoggedOut=sessionStorage.getItem('qb_manual_logout')==='1';}catch(e){}
-let st={},drv={},prefs={},toks=[],provs=[],portals=[],portalLastRef='',portalsLoadedAt=0,portalEditId='',portalsMeta={ok:false,error:'',has_key:true},waCfg=null,waNumbers=[],waLogs=[],sessions=[],projects=[],sharedProjects=[],netData={consent:false,devices:[],client_devices:[],client_network:null,client_last_scan_at:'',client_scan_count:0,client_last_scan_new:0,bluetooth:{pin:'1234',devices:[]}},netScanning=false,curSessId=null,curSessTitle='',curSessParent='',curSessSubIndex=0,curSessTitleManual=false,curProjId=null,curProjName='',curSharedProjId=null,curSharedLastId=0,sharedPollTimer=null,busy=false,modelDirty=false,gateOpen=false,oauthWin=null,oauthWatch=null,tickets=[],curTicketId=null;
+let st={},drv={},prefs={},toks=[],provs=[],portals=[],portalLastRef='',portalsLoadedAt=0,portalEditId='',portalsMeta={ok:false,error:'',has_key:true},waCfg=null,waNumbers=[],waLogs=[],waReport=null,waRepFilter='',waRepSession=null,waRepSessionData=null,waRepLoading=false,waRepLoadedAt=0,sessions=[],projects=[],sharedProjects=[],netData={consent:false,devices:[],client_devices:[],client_network:null,client_last_scan_at:'',client_scan_count:0,client_last_scan_new:0,bluetooth:{pin:'1234',devices:[]}},netScanning=false,curSessId=null,curSessTitle='',curSessParent='',curSessSubIndex=0,curSessTitleManual=false,curProjId=null,curProjName='',curSharedProjId=null,curSharedLastId=0,sharedPollTimer=null,busy=false,modelDirty=false,gateOpen=false,oauthWin=null,oauthWatch=null,tickets=[],curTicketId=null;
 let apiQueue=Promise.resolve();
 let projEditTarget=null,projEditShared=false,projEditMembers=[];
 let chatHist=[],chatHistIdx=-1,chatHistDraft='';
@@ -1940,6 +1965,7 @@ function openPanel(id){
   if(id==='pChamados'){setDrvEl('chamadosSt');renderTickets();loadTickets();}
   if(id==='pProjetos')setDrvEl('prjSt');
   if(id==='pBiblioteca'){setDrvEl('bibSt');loadLibrary();}
+  if(id==='pWhatsapp'){waRepStatus(drv&&drv.connected?'Google Drive conectado':'Google Drive n\u00e3o conectado',!!(drv&&drv.connected));if(!(drv&&drv.connected)){renderWhatsappReport('Conecte o Google Drive primeiro');}else{renderWhatsappReport();loadWhatsReport(true);}}
   $(id).classList.add('on');$('mask').classList.add('on');navOn(id);
 }
 function openCfg(sec){
@@ -1977,13 +2003,14 @@ function openGate(){gateOpen=true;$('gate').classList.remove('hide');showGateFor
 function syncAuthNav(){
   const on=!!(drv&&drv.connected);
   try{document.body.classList.toggle('logged-in',on);}catch(e){}
-  if(!on){try{portals=[];portalLastRef='';portalsLoadedAt=0;portalsMeta={ok:false,error:'',has_key:true};waCfg=null;waNumbers=[];waLogs=[];}catch(e){}}
-  ['navChamados','navProj','navNet','openCfgBtn'].forEach(function(id){const el=$(id);if(el)el.style.display=on?'':'none';});
-  ['branchChamados','branchProj','branchNet'].forEach(function(id){const el=$(id);if(el)el.style.display=on?'':'none';});
+  if(!on){try{portals=[];portalLastRef='';portalsLoadedAt=0;portalsMeta={ok:false,error:'',has_key:true};waCfg=null;waNumbers=[];waLogs=[];waReport=null;waRepFilter='';waRepSession=null;waRepSessionData=null;waRepLoadedAt=0;}catch(e){}}
+  ['navChamados','navProj','navNet','navWhats','openCfgBtn'].forEach(function(id){const el=$(id);if(el)el.style.display=on?'':'none';});
+  ['branchChamados','branchProj','branchNet','branchWhats'].forEach(function(id){const el=$(id);if(el)el.style.display=on?'':'none';});
   if(!on){
-    const openRestricted=['pChamados','pProjetos','pRede'].some(function(id){const p=$(id);return !!(p&&p.classList&&p.classList.contains('on'));});
+    const openRestricted=['pChamados','pProjetos','pRede','pWhatsapp'].some(function(id){const p=$(id);return !!(p&&p.classList&&p.classList.contains('on'));});
     if(openRestricted&&$('mask')&&$('mask').classList.contains('on'))closeModal();
   }
+  try{renderWhatsappBranch();}catch(e){}
 }
 function syncDriveBanner(checking){
   syncAuthNav();
@@ -2063,7 +2090,7 @@ function resetUiLoggedOut(){
   if(msgs)msgs.innerHTML='<div class="msg bot"><div class="rt"><p>Ol&aacute;! Sou o agente da <b>Intelig&ecirc;ncia CanalQb</b>. Envie uma mensagem que eu respondo com texto rico, c&oacute;digo para download, tabelas, gr&aacute;ficos, imagens e previews interativos.</p></div></div>';
   try{syncChatAd();}catch(e){}
   const srch=$('search');if(srch)srch.value='';
-  sessions=[];projects=[];sharedProjects=[];portals=[];portalLastRef='';portalsLoadedAt=0;portalEditId='';portalsMeta={ok:false,error:'',has_key:true};waCfg=null;waNumbers=[];waLogs=[];
+  sessions=[];projects=[];sharedProjects=[];portals=[];portalLastRef='';portalsLoadedAt=0;portalEditId='';portalsMeta={ok:false,error:'',has_key:true};waCfg=null;waNumbers=[];waLogs=[];waReport=null;waRepFilter='';waRepSession=null;waRepSessionData=null;waRepLoadedAt=0;
   libFiles=[];libFolderUrl='';
   curSessId=null;curSessTitle='';curSessParent='';curSessSubIndex=0;curSessTitleManual=false;
   curProjId=null;curProjName='';curSharedProjId=null;curSharedLastId=0;curTicketId=null;
@@ -3201,6 +3228,7 @@ function renderWhatsapp(errMsg){
         const stTxt=(n.is_active?'Ativo':'Pausado')+' &middot; '+(n.message_count||0)+' msg(s)';
         d.innerHTML='<div class="fl"><b>'+esc(n.label||n.phone_e164)+'</b><span><code>'+esc(n.phone_e164)+'</code> &middot; '+stTxt+'</span></div>'
           +'<div class="fc" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">'
+          +'<button class="act ghost" type="button" onclick="openWhatsappReport(\''+waJsArg(waChatKey('direct',waDigits(n.phone_e164)))+'\')">Relat\u00f3rio</button>'
           +'<button class="act ghost" type="button" onclick="editWhatsappNumber(\''+esc(n.id)+'\')">Editar</button>'
           +'<button class="act ghost" type="button" onclick="sendWhatsappTest(\''+esc(n.phone_e164)+'\')">Testar envio</button>'
           +'<button class="act ghost" type="button" onclick="toggleWhatsappNumber(\''+esc(n.id)+'\')">'+(n.is_active?'Pausar':'Ativar')+'</button>'
@@ -3223,12 +3251,15 @@ function renderWhatsapp(errMsg){
         const tag=(m.chat_type==='group'?'[Grupo] ':'')+(m.reply_mode==='audio'?'[Audio] ':'');
         const lbl=waLabelForPhone(m.from_phone);
         const sub=(m.body?('Msg: '+esc(m.body)):'')+(m.error?('<br>Erro: '+esc(m.error)):(m.reply?('<br>Resp: '+esc(m.reply)):''));
+        const ck=waChatKey(m.chat_type==='group'?'group':'direct',m.chat_type==='group'?(m.group_id||m.chat_id||m.from_phone):waDigits(m.chat_id||m.from_phone));
+        const sessBtn=m.session_id?'<button class="act ghost" type="button" onclick="openWhatsappSession(\''+waJsArg(ck)+'\',\''+waJsArg(m.session_id)+'\')">Sess\u00e3o</button>':'';
         d.innerHTML='<div class="fl"><b>'+tag+esc(lbl||m.from_phone)+' &middot; '+esc(stLbl)+'</b><span>'+sub+'</span></div>'
-          +(m.id?'<div class="fc" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="act danger" type="button" onclick="deleteWhatsappMessage(\''+esc(m.id)+'\')">Excluir</button></div>':'');
+          +((m.id||m.session_id)?'<div class="fc" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">'+sessBtn+(m.id?'<button class="act danger" type="button" onclick="deleteWhatsappMessage(\''+esc(m.id)+'\')">Excluir</button>':'')+'</div>':'');
         ll.appendChild(d);
       });
     }
   }
+  renderWhatsappBranch();
 }
 async function loadWhatsapp(silent){
   if(!(drv&&drv.connected))return;
@@ -3370,6 +3401,315 @@ async function deleteWhatsappMessage(id){
     if(j&&j.ok){waCfg=j.config||waCfg;waNumbers=Array.isArray(j.allowed_numbers)?j.allowed_numbers:waNumbers;waLogs=Array.isArray(j.recent_messages)?j.recent_messages:waLogs;renderWhatsapp();toast('Mensagem exclu\u00edda');}
     else toast('Erro: '+((j&&j.error)||'falha'));
   }catch(e){toast('Falha: '+e)}
+}
+function waDigits(s){return String(s||'').replace(/\D+/g,'')}
+function waJsArg(s){return String(s||'').replace(/[^a-zA-Z0-9_.:@-]/g,'')}
+function waChatKey(chatType,id){return (chatType==='group'?'group:':'direct:')+String(id||'')}
+function waFmtDate(s){
+  if(!s)return '-';
+  const d=new Date(s);
+  if(isNaN(d.getTime()))return String(s);
+  return d.toLocaleString('pt-BR');
+}
+function waContactLabel(c){
+  if(!c)return '';
+  return String(c.label||c.chat_name||c.phone_e164||c.chat_id||c.key||'').trim();
+}
+function waContactStatusLabel(c){
+  if(!c)return '';
+  if(c.chat_type==='group')return c.allowed===false?'Grupo desativado':'Grupo ativo';
+  if(c.allowed===false)return 'N\u00e3o autorizado';
+  return c.is_active===false?'Pausado':'Ativo';
+}
+function waRepStatus(txt,ok){
+  const el=$('waRepSt');if(!el)return;
+  el.className='st'+(ok?' ok':'');
+  el.innerHTML='<span class="dot"></span>'+esc(txt||'');
+}
+function waReportContacts(){
+  return (waReport&&Array.isArray(waReport.chat_report))?waReport.chat_report:[];
+}
+function waFallbackContacts(){
+  const map=new Map();
+  (waNumbers||[]).forEach(n=>{
+    const d=waDigits(n.phone_e164);
+    if(!d)return;
+    const key=waChatKey('direct',d);
+    map.set(key,{key:key,chat_type:'direct',chat_id:String(n.phone_e164||d),phone_e164:String(n.phone_e164||d),label:String(n.label||n.phone_e164||d),allowed:true,is_active:n.is_active!==false,total_messages:Number(n.message_count||0),received_count:Number(n.message_count||0),sent_count:0,replied_count:0,closed_count:0,audio_count:0,text_count:0,error_count:0,ignored_count:0,session_count:0,active_sessions:0,last_message_at:n.last_message_at||null,last_sent_at:null,sessions:[]});
+  });
+  (waLogs||[]).forEach(m=>{
+    const isG=m.chat_type==='group';
+    const rawId=isG?(m.group_id||m.chat_id||m.from_phone):(m.chat_id||m.from_phone);
+    const id=isG?String(rawId||''):waDigits(rawId);
+    if(!id)return;
+    const key=waChatKey(isG?'group':'direct',id);
+    let c=map.get(key);
+    if(!c){
+      c={key:key,chat_type:isG?'group':'direct',chat_id:id,phone_e164:id,label:isG?('Grupo '+id):(waLabelForPhone(id)||id),allowed:isG?true:false,is_active:isG?true:false,total_messages:0,received_count:0,sent_count:0,replied_count:0,closed_count:0,audio_count:0,text_count:0,error_count:0,ignored_count:0,session_count:0,active_sessions:0,last_message_at:null,last_sent_at:null,sessions:[]};
+      map.set(key,c);
+    }
+    c.received_count++;
+    if(m.status==='replied'||m.status==='session_closed'){
+      c.sent_count++;
+      if(m.status==='replied')c.replied_count++;
+      if(m.status==='session_closed')c.closed_count++;
+      if(m.reply_mode==='audio')c.audio_count++;else c.text_count++;
+      if(m.created_at&&(!c.last_sent_at||String(m.created_at)>String(c.last_sent_at)))c.last_sent_at=m.created_at;
+    }
+    if(m.status==='error')c.error_count++;
+    if(String(m.status||'').indexOf('ignored')===0)c.ignored_count++;
+    if(m.created_at&&(!c.last_message_at||String(m.created_at)>String(c.last_message_at)))c.last_message_at=m.created_at;
+  });
+  const out=Array.from(map.values());
+  out.forEach(c=>{c.total_messages=Math.max(Number(c.total_messages||0),Number(c.received_count||0));});
+  out.sort((a,b)=>{const ta=String(a.last_message_at||''),tb=String(b.last_message_at||'');if(ta!==tb)return tb.localeCompare(ta);return String(a.label||'').localeCompare(String(b.label||''));});
+  return out;
+}
+function renderWhatsappBranch(){
+  const box=$('branchWhats'),cnt=$('cntWhats');
+  const contacts=waReportContacts().length?waReportContacts():waFallbackContacts();
+  if(cnt)cnt.textContent=String(contacts.length);
+  if(!box)return;
+  const parts=sbranchParts(box,true),head=parts.head,list=parts.list;
+  const allBtn=document.createElement('button');
+  allBtn.className='sadd';allBtn.type='button';allBtn.innerHTML='<span>&#128202; Relat\u00f3rio completo</span>';
+  allBtn.onclick=()=>openWhatsappReport('');
+  head.appendChild(allBtn);
+  if(!contacts.length){
+    const emp=document.createElement('div');emp.className='smeta';emp.style.padding='4px 8px';
+    emp.textContent='Nenhum contato ou grupo com atividade';
+    list.appendChild(emp);
+    return;
+  }
+  contacts.forEach(c=>{
+    const parent=document.createElement('div');
+    parent.className='sit'+((waRepFilter===c.key&&!waRepSession)?' on':'');
+    parent.title=waContactLabel(c)+' \u00b7 '+(c.sent_count||0)+' envio(s)';
+    const ic=document.createElement('span');ic.className='sic';ic.textContent=c.chat_type==='group'?'\ud83d\udc65':'\ud83d\udcf1';parent.appendChild(ic);
+    const sp=document.createElement('span');sp.textContent=waContactLabel(c);parent.appendChild(sp);
+    const bd=document.createElement('span');bd.className='sbadge';bd.textContent=(c.sent_count||0)+' env';parent.appendChild(bd);
+    parent.onclick=()=>openWhatsappReport(c.key);
+    list.appendChild(parent);
+    const sess=Array.isArray(c.sessions)?c.sessions:[];
+    if(sess.length){
+      sess.slice(0,20).forEach(s=>{
+        const row=document.createElement('div');
+        row.className='sit sub'+((waRepSession&&String(waRepSession.id)===String(s.id))?' on':'');
+        row.style.paddingLeft='22px';
+        const ic2=document.createElement('span');ic2.className='sic';ic2.textContent='\u21b3';row.appendChild(ic2);
+        const sp2=document.createElement('span');
+        const stTxt=s.status==='active'?'ativa':'encerrada';
+        sp2.textContent=(s.title||('Sess\u00e3o '+waFmtDate(s.started_at)))+' \u00b7 '+stTxt;
+        row.appendChild(sp2);
+        const bd2=document.createElement('span');bd2.className='sbadge';bd2.textContent=(s.message_count||0)+' msg';row.appendChild(bd2);
+        row.title='Sess\u00e3o '+stTxt+' \u00b7 '+(s.message_count||0)+' troca(s)';
+        row.onclick=(ev)=>{ev.stopPropagation();openWhatsappSession(c.key,s.id);};
+        list.appendChild(row);
+      });
+      if(sess.length>20){
+        const more=document.createElement('div');more.className='smeta';more.style.padding='2px 8px 2px 22px';
+        more.textContent='+ '+(sess.length-20)+' sess\u00e3o(\u00f5es) no relat\u00f3rio';
+        list.appendChild(more);
+      }
+    }else{
+      const none=document.createElement('div');none.className='smeta';none.style.padding='2px 8px 2px 22px';
+      none.textContent='Nenhuma sess\u00e3o ainda';
+      list.appendChild(none);
+    }
+  });
+}
+function renderWhatsappReport(errMsg){
+  const sum=$('waRepSummary'),list=$('waRepList'),detail=$('waRepDetail'),fbar=$('waRepFilterBar'),ftitle=$('waRepFilterTitle');
+  const contacts=waReportContacts().length?waReportContacts():waFallbackContacts();
+  if(!contacts.length){
+    if(sum)sum.innerHTML='';
+    if(fbar)fbar.style.display='none';
+    if(detail){detail.style.display='none';detail.innerHTML='';}
+    if(list)list.innerHTML='<p class="hint">'+(errMsg?esc(errMsg):(waReport?'Nenhum contato ou grupo com atividade no WhatsApp ainda.':'Carregando relat\u00f3rio de envios...'))+'</p>';
+    return;
+  }
+  const totalSent=contacts.reduce((a,c)=>a+Number(c.sent_count||0),0);
+  const totalRecv=contacts.reduce((a,c)=>a+Number(c.received_count||c.total_messages||0),0);
+  const totalAudio=contacts.reduce((a,c)=>a+Number(c.audio_count||0),0);
+  const totalText=contacts.reduce((a,c)=>a+Number(c.text_count||0),0);
+  const totalErr=contacts.reduce((a,c)=>a+Number(c.error_count||0),0);
+  const activeSess=contacts.reduce((a,c)=>a+Number(c.active_sessions||0),0);
+  const totalSess=contacts.reduce((a,c)=>a+Number(c.session_count||0),0);
+  let lastAt='';
+  contacts.forEach(c=>{if(c.last_message_at&&String(c.last_message_at)>lastAt)lastAt=String(c.last_message_at);});
+  if(sum){
+    sum.innerHTML=
+      '<div class="trep-card"><b>'+contacts.length+'</b><span>Telefones/grupos</span></div>'
+      +'<div class="trep-card"><b>'+totalSent+'</b><span>Envios realizados</span></div>'
+      +'<div class="trep-card"><b>'+totalRecv+'</b><span>Mensagens recebidas</span></div>'
+      +'<div class="trep-card"><b>'+totalAudio+'</b><span>Respostas em \u00e1udio</span></div>'
+      +'<div class="trep-card"><b>'+totalText+'</b><span>Respostas em texto</span></div>'
+      +'<div class="trep-card"><b>'+activeSess+'/'+totalSess+'</b><span>Sess\u00f5es ativas/total</span></div>'
+      +'<div class="trep-card"><b>'+totalErr+'</b><span>Erros</span></div>'
+      +'<div class="trep-card"><b style="font-size:12px">'+(lastAt?esc(waFmtDate(lastAt)):'-')+'</b><span>\u00daltima atividade</span></div>';
+  }
+  const filtered=waRepFilter?contacts.filter(c=>c.key===waRepFilter):contacts;
+  const fc=waRepFilter?contacts.find(c=>c.key===waRepFilter):null;
+  if(fbar)fbar.style.display=waRepFilter?'':'none';
+  if(ftitle)ftitle.textContent=fc?('Filtro: '+waContactLabel(fc)):('Filtro: '+waRepFilter);
+  if(list){
+    if(!filtered.length){
+      list.innerHTML='<p class="hint">'+(errMsg?esc(errMsg):'Nenhum contato corresponde ao filtro selecionado.')+'</p>';
+    }else{
+      list.innerHTML='';
+      filtered.forEach(c=>{
+        const card=document.createElement('div');
+        card.className='grp';card.style.padding='12px';card.style.marginBottom='8px';
+        const sess=Array.isArray(c.sessions)?c.sessions:[];
+        let h='<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">'
+          +'<b style="font-size:13px">'+esc(waContactLabel(c))+'</b>'
+          +'<span class="trep-badge">'+(c.chat_type==='group'?'Grupo':'Telefone')+' \u00b7 '+esc(waContactStatusLabel(c))+'</span></div>'
+          +'<p class="hint" style="margin:2px 0 8px">'+(c.chat_type==='group'?'Grupo ':'')+'<code>'+esc(c.chat_id||c.phone_e164||'')+'</code>'
+          +' \u00b7 \u00daltima atividade: '+esc(waFmtDate(c.last_message_at))
+          +' \u00b7 \u00daltimo envio: '+esc(waFmtDate(c.last_sent_at))+'</p>'
+          +'<div class="trep-cards">'
+          +'<div class="trep-card"><b>'+Number(c.sent_count||0)+'</b><span>Envios</span></div>'
+          +'<div class="trep-card"><b>'+Number(c.received_count||c.total_messages||0)+'</b><span>Recebidas</span></div>'
+          +'<div class="trep-card"><b>'+Number(c.audio_count||0)+'</b><span>\u00c1udio</span></div>'
+          +'<div class="trep-card"><b>'+Number(c.text_count||0)+'</b><span>Texto</span></div>'
+          +'<div class="trep-card"><b>'+Number(c.error_count||0)+'</b><span>Erros</span></div>'
+          +'<div class="trep-card"><b>'+Number(c.active_sessions||0)+'/'+Number(c.session_count||0)+'</b><span>Sess\u00f5es</span></div>'
+          +'</div>'
+          +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">'
+          +'<button class="act ghost" type="button" onclick="openWhatsappReport(\''+waJsArg(c.key)+'\')">Filtrar este contato</button>'
+          +'<button class="act ghost" type="button" onclick="closeModal();openCfg(\'whatsapp\')">Configura\u00e7\u00f5es do WhatsApp</button>'
+          +'</div>';
+        if(sess.length){
+          h+='<div class="twrap" style="margin:0"><table class="trep-tbl"><thead><tr><th>Sess\u00e3o</th><th>Status</th><th>Trocas</th><th>In\u00edcio</th><th>\u00daltima</th><th>Fechada em</th><th></th></tr></thead><tbody>';
+          sess.forEach(s=>{
+            const stBadge=s.status==='active'?'\u25cf Ativa':'\u25cb Encerrada';
+            h+='<tr>'
+              +'<td><b>'+esc(s.title||('Sess\u00e3o '+waFmtDate(s.started_at)))+'</b></td>'
+              +'<td><span class="trep-badge">'+stBadge+'</span></td>'
+              +'<td>'+Number(s.message_count||0)+'</td>'
+              +'<td>'+esc(waFmtDate(s.started_at))+'</td>'
+              +'<td>'+esc(waFmtDate(s.last_message_at))+'</td>'
+              +'<td>'+esc(waFmtDate(s.closed_at))+(s.closed_by?' ('+esc(s.closed_by)+')':'')+'</td>'
+              +'<td><button class="act ghost" type="button" style="padding:5px 8px;font-size:11px" onclick="openWhatsappSession(\''+waJsArg(c.key)+'\',\''+waJsArg(s.id)+'\')">Ver mensagens</button></td>'
+              +'</tr>';
+          });
+          h+='</tbody></table></div>';
+        }else{
+          h+='<p class="hint">Nenhuma sess\u00e3o de conversa registrada para este contato/grupo ainda.</p>';
+        }
+        card.innerHTML=h;
+        list.appendChild(card);
+      });
+    }
+  }
+  if(detail){
+    if(!waRepSession){
+      detail.style.display='none';detail.innerHTML='';
+    }else{
+      detail.style.display='';
+      const s=waRepSessionData&&waRepSessionData.session?waRepSessionData.session:waRepSession;
+      const msgs=waRepSessionData&&Array.isArray(waRepSessionData.messages)?waRepSessionData.messages:[];
+      const err=waRepSessionData&&waRepSessionData.error?waRepSessionData.error:'';
+      let h='<div class="grp" style="padding:12px;margin-bottom:8px;border:2px solid var(--ac)">'
+        +'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">'
+        +'<b style="font-size:13px">Sess\u00e3o: '+esc(s.title||('Sess\u00e3o '+waFmtDate(s.started_at)))+'</b>'
+        +'<div style="display:flex;gap:6px;flex-wrap:wrap">'
+        +'<button class="act ghost" type="button" onclick="openWhatsappReport(\''+waJsArg(waRepFilter)+'\')">Voltar ao contato</button>'
+        +'<button class="act ghost" type="button" onclick="openWhatsappReport(\'\')">Todos os contatos</button>'
+        +'</div></div>'
+        +'<p class="hint" style="margin:2px 0 8px">Status: '+(s.status==='active'?'Ativa':'Encerrada')
+        +' \u00b7 Trocas: '+Number(s.message_count||0)
+        +' \u00b7 In\u00edcio: '+esc(waFmtDate(s.started_at))
+        +' \u00b7 Fechada em: '+esc(waFmtDate(s.closed_at))+'</p>';
+      if(!waRepSessionData){
+        h+='<p class="hint"><span class="spin"></span>Carregando mensagens da sess\u00e3o...</p>';
+      }else if(err){
+        h+='<p class="hint" style="color:#dc2626">Erro ao carregar mensagens: '+esc(err)+'</p>';
+      }else if(!msgs.length){
+        h+='<p class="hint">Nenhuma mensagem registrada nesta sess\u00e3o.</p>';
+      }else{
+        h+='<div style="display:flex;flex-direction:column;gap:8px">';
+        msgs.forEach(m=>{
+          const stMap={replied:'Respondida',session_closed:'Sess\u00e3o encerrada',error:'Erro'};
+          const stLbl=stMap[m.status]||m.status||'';
+          const who=m.chat_type==='group'&&m.sender_name?m.sender_name:(waLabelForPhone(m.from_phone)||m.from_phone||'');
+          const modeTag=m.reply_mode==='audio'?'[Audio]':'[Texto]';
+          h+='<div class="frow" style="border:1px solid var(--line);border-radius:10px;padding:8px 10px">'
+            +'<div class="fl"><b>'+esc(waFmtDate(m.created_at))+' \u00b7 '+esc(who)+' \u00b7 '+esc(stLbl)+'</b>'
+            +'<span>Msg: '+esc(m.body||'-')+'</span>'
+            +(m.reply?'<span>Resp ('+modeTag+'): '+esc(m.reply)+'</span>':'')
+            +(m.error?'<span style="color:#dc2626">Erro: '+esc(m.error)+'</span>':'')
+            +'</div></div>';
+        });
+        h+='</div>';
+      }
+      h+='</div>';
+      detail.innerHTML=h;
+    }
+  }
+}
+async function loadWhatsReport(silent){
+  if(!(drv&&drv.connected))return;
+  if(waRepLoading)return;
+  waRepLoading=true;
+  waRepStatus('Carregando relat\u00f3rio do WhatsApp...',true);
+  try{
+    const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'report',client_id:CID})});
+    const j=await safeJson(r);
+    if(!(drv&&drv.connected))return;
+    if(j&&j.ok){
+      waReport=j;waRepLoadedAt=Date.now();
+      if(j.config)waCfg=j.config;
+      if(Array.isArray(j.allowed_numbers))waNumbers=j.allowed_numbers;
+      if(Array.isArray(j.recent_messages))waLogs=j.recent_messages;
+      waRepStatus('Relat\u00f3rio atualizado em '+new Date().toLocaleString('pt-BR'),true);
+      renderWhatsappBranch();
+      renderWhatsappReport();
+      if(!silent)toast('Relat\u00f3rio do WhatsApp atualizado');
+    }else{
+      const err=(j&&j.error)||'falha ao carregar relat\u00f3rio';
+      waRepStatus('Erro: '+err,false);
+      renderWhatsappBranch();
+      renderWhatsappReport(err);
+      if(!silent)toast('Erro: '+err);
+    }
+  }catch(e){
+    waRepStatus('Falha ao consultar /api/whatsapp',false);
+    renderWhatsappBranch();
+    renderWhatsappReport('Falha ao consultar /api/whatsapp');
+  }finally{waRepLoading=false;}
+}
+function openWhatsappReport(key){
+  if(!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');return;}
+  waRepFilter=String(key||'');
+  waRepSession=null;waRepSessionData=null;
+  openPanel('pWhatsapp');
+  renderWhatsappBranch();
+}
+function openWhatsappSession(contactKey,sessionId){
+  if(!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');return;}
+  const contacts=waReportContacts().length?waReportContacts():waFallbackContacts();
+  const c=contacts.find(x=>x.key===contactKey);
+  const s=c&&Array.isArray(c.sessions)?c.sessions.find(x=>String(x.id)===String(sessionId)):null;
+  waRepFilter=String(contactKey||'');
+  waRepSession=s||{id:sessionId,title:'Sess\u00e3o'};
+  waRepSessionData=null;
+  openPanel('pWhatsapp');
+  loadWhatsappSessionMessages(sessionId);
+  renderWhatsappBranch();
+}
+async function loadWhatsappSessionMessages(sessionId){
+  if(!sessionId)return;
+  try{
+    const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'session_messages',client_id:CID,id:sessionId})});
+    const j=await safeJson(r);
+    if(j&&j.ok){
+      waRepSessionData={session:j.session||waRepSession,messages:Array.isArray(j.messages)?j.messages:[]};
+    }else{
+      waRepSessionData={session:waRepSession,messages:[],error:(j&&j.error)||'falha ao carregar mensagens'};
+    }
+  }catch(e){waRepSessionData={session:waRepSession,messages:[],error:String(e)};}
+  if(waRepSession&&String(waRepSession.id)===String(sessionId))renderWhatsappReport();
 }
 async function testWhatsappConn(){
   if(!(drv&&drv.connected))return;
@@ -4686,13 +5026,14 @@ function loadLocalTree(){
   }catch(e){}
 }
 function toggleBranch(kind){
-  if(!(drv&&drv.connected)&&(kind==='Chamados'||kind==='Proj'||kind==='Net'))return;
+  if(!(drv&&drv.connected)&&(kind==='Chamados'||kind==='Proj'||kind==='Net'||kind==='Whats'))return;
   const btn=$('nav'+kind),box=$('branch'+kind);
   if(!btn||!box)return;
   const open=box.classList.toggle('open');
   btn.classList.toggle('exp',open);
   if(open){
     if(kind==='Chamados'){loadTickets();return;}
+    if(kind==='Whats'){renderWhatsappBranch();if(!waReport||(Date.now()-waRepLoadedAt)>60000)loadWhatsReport(true);return;}
     if(drv.connected&&((kind==='Sess'&&!sessions.length)||(kind==='Proj'&&!projects.length)||(kind==='Net'&&!netActiveDevices().length)||(kind==='Bt'&&!((netData.bluetooth&&netData.bluetooth.devices)||[]).length))){
       loadSessions();
     }

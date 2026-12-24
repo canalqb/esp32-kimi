@@ -286,6 +286,192 @@ async function resolveUserTokenAndPhone(deviceId: string, ownerEmail: string) {
   return { cfg, phoneId, token, ver };
 }
 
+
+function digitsOnly(raw: unknown): string {
+  return String(raw || '').replace(/\D+/g, '');
+}
+
+function reportChatKey(chatType: string, id: string): string {
+  return `${chatType === 'group' ? 'group' : 'direct'}:${id}`;
+}
+
+function newChatReportEntry(
+  chatType: 'direct' | 'group',
+  chatId: string,
+  label: string,
+  opts?: {
+    allowed?: boolean;
+    is_active?: boolean;
+    phone_e164?: string;
+    total_messages?: number;
+    last_message_at?: string | null;
+  },
+) {
+  return {
+    key: reportChatKey(chatType, chatId),
+    chat_type: chatType,
+    chat_id: chatId,
+    phone_e164: opts?.phone_e164 || chatId,
+    label: label || chatId,
+    allowed: opts?.allowed !== false,
+    is_active: opts?.is_active !== false,
+    total_messages: Number(opts?.total_messages || 0),
+    received_count: 0,
+    sent_count: 0,
+    replied_count: 0,
+    closed_count: 0,
+    audio_count: 0,
+    text_count: 0,
+    error_count: 0,
+    ignored_count: 0,
+    session_count: 0,
+    active_sessions: 0,
+    last_message_at: opts?.last_message_at || null,
+    last_sent_at: null as string | null,
+    sessions: [] as any[],
+  };
+}
+
+function buildChatReport(cfg: any, nums: any[], sessions: any[], aggMsgs: any[]) {
+  const contacts = new Map<string, any>();
+  const directIndex = new Map<string, any>();
+
+  for (const n of nums || []) {
+    const d = digitsOnly(n.phone_e164);
+    if (!d) continue;
+    const entry = newChatReportEntry('direct', d, String(n.label || '').trim() || String(n.phone_e164 || d), {
+      allowed: true,
+      is_active: n.is_active !== false,
+      phone_e164: String(n.phone_e164 || d),
+      total_messages: Number(n.message_count || 0),
+      last_message_at: n.last_message_at || null,
+    });
+    contacts.set(entry.key, entry);
+    for (const v of phoneVariants(d)) directIndex.set(v, entry);
+    directIndex.set(d, entry);
+  }
+
+  const groupEnabled = cfg?.group_enabled !== false;
+
+  for (const s of sessions || []) {
+    const isGroup = String(s.chat_type || '') === 'group';
+    let entry: any = null;
+    if (isGroup) {
+      const gid = String(s.phone_e164 || '').trim();
+      if (!gid) continue;
+      const key = reportChatKey('group', gid);
+      entry = contacts.get(key);
+      if (!entry) {
+        const label = String(s.chat_name || '').trim() || String(s.title || '').trim() || `Grupo ${gid}`;
+        entry = newChatReportEntry('group', gid, label, {
+          allowed: groupEnabled,
+          is_active: groupEnabled,
+          phone_e164: gid,
+        });
+        contacts.set(key, entry);
+      } else if (s.chat_name && (!entry.label || entry.label.startsWith('Grupo '))) {
+        entry.label = String(s.chat_name).trim();
+      }
+    } else {
+      const d = digitsOnly(s.phone_e164);
+      if (!d) continue;
+      entry = directIndex.get(d) || contacts.get(reportChatKey('direct', d));
+      if (!entry) {
+        entry = newChatReportEntry('direct', d, String(s.chat_name || '').trim() || d, {
+          allowed: false,
+          is_active: false,
+          phone_e164: d,
+        });
+        contacts.set(entry.key, entry);
+        for (const v of phoneVariants(d)) directIndex.set(v, entry);
+      }
+    }
+    entry.sessions.push({
+      id: s.id,
+      status: s.status || 'closed',
+      title: s.title || '',
+      message_count: Number(s.message_count || 0),
+      started_at: s.started_at || null,
+      last_message_at: s.last_message_at || null,
+      closed_at: s.closed_at || null,
+      closed_by: s.closed_by || '',
+      reply_mode_pref: s.reply_mode_pref || '',
+      created_at: s.created_at || null,
+    });
+    entry.session_count++;
+    if (s.status === 'active') entry.active_sessions++;
+    const stamp = s.last_message_at || s.created_at || s.started_at;
+    if (stamp && (!entry.last_message_at || String(stamp) > String(entry.last_message_at))) {
+      entry.last_message_at = stamp;
+    }
+  }
+
+  for (const m of aggMsgs || []) {
+    const isGroup = String(m.chat_type || '') === 'group' || !!String(m.group_id || '').trim();
+    let entry: any = null;
+    if (isGroup) {
+      const gid = String(m.group_id || m.chat_id || m.from_phone || '').trim();
+      if (!gid) continue;
+      const key = reportChatKey('group', gid);
+      entry = contacts.get(key);
+      if (!entry) {
+        entry = newChatReportEntry('group', gid, `Grupo ${gid}`, {
+          allowed: groupEnabled,
+          is_active: groupEnabled,
+          phone_e164: gid,
+        });
+        contacts.set(key, entry);
+      }
+    } else {
+      const d = digitsOnly(m.chat_id || m.from_phone);
+      if (!d) continue;
+      entry = directIndex.get(d) || contacts.get(reportChatKey('direct', d));
+      if (!entry) {
+        entry = newChatReportEntry('direct', d, String(m.sender_name || '').trim() || d, {
+          allowed: false,
+          is_active: false,
+          phone_e164: d,
+        });
+        contacts.set(entry.key, entry);
+        for (const v of phoneVariants(d)) directIndex.set(v, entry);
+      }
+    }
+    entry.received_count++;
+    const st = String(m.status || '');
+    const sentOk = st === 'replied' || st === 'session_closed';
+    if (sentOk) {
+      entry.sent_count++;
+      if (st === 'replied') entry.replied_count++;
+      if (st === 'session_closed') entry.closed_count++;
+      if (String(m.reply_mode || '') === 'audio') entry.audio_count++;
+      else entry.text_count++;
+      if (m.created_at && (!entry.last_sent_at || String(m.created_at) > String(entry.last_sent_at))) {
+        entry.last_sent_at = m.created_at;
+      }
+    }
+    if (st === 'error') entry.error_count++;
+    if (st.startsWith('ignored')) entry.ignored_count++;
+    if (m.created_at && (!entry.last_message_at || String(m.created_at) > String(entry.last_message_at))) {
+      entry.last_message_at = m.created_at;
+    }
+  }
+
+  const out = Array.from(contacts.values()).map((c: any) => {
+    c.total_messages = Math.max(Number(c.total_messages || 0), Number(c.received_count || 0));
+    c.sessions.sort((a: any, b: any) =>
+      String(b.created_at || b.started_at || '').localeCompare(String(a.created_at || a.started_at || ''))
+    );
+    return c;
+  });
+  out.sort((a: any, b: any) => {
+    const ta = String(a.last_message_at || '');
+    const tb = String(b.last_message_at || '');
+    if (ta !== tb) return tb.localeCompare(ta);
+    return String(a.label || '').localeCompare(String(b.label || ''));
+  });
+  return out;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return json({ ok: false, error: 'use POST' }, 405);
@@ -702,6 +888,116 @@ Deno.serve(async (req) => {
         sessions: st.sessions,
         recent_messages: st.recent_messages,
       });
+    }
+
+    if (action === 'report') {
+      await restoreFromDriveIfMissing(deviceId, ownerEmail, cid, drv);
+      const [{ data: cfg }, { data: nums }, { data: sessions }, { data: aggMsgs }, { data: recentMsgs }] = await Promise.all([
+        db.from('whatsapp_config').select('*').eq('device_id', deviceId).eq('owner_email', ownerEmail).maybeSingle(),
+        db
+          .from('whatsapp_allowed_numbers')
+          .select('id, phone_e164, label, is_active, last_message_at, message_count, created_at')
+          .eq('device_id', deviceId)
+          .eq('owner_email', ownerEmail)
+          .order('created_at', { ascending: true }),
+        db
+          .from('whatsapp_sessions')
+          .select('id, phone_e164, chat_type, chat_name, status, title, reply_mode_pref, message_count, started_at, last_message_at, closed_at, closed_by, created_at')
+          .eq('device_id', deviceId)
+          .eq('owner_email', ownerEmail)
+          .order('created_at', { ascending: false })
+          .limit(150),
+        db
+          .from('whatsapp_messages')
+          .select('from_phone, status, session_id, chat_type, group_id, chat_id, sender_name, reply_mode, created_at')
+          .eq('device_id', deviceId)
+          .eq('owner_email', ownerEmail)
+          .order('created_at', { ascending: false })
+          .limit(1000),
+        db
+          .from('whatsapp_messages')
+          .select('id, from_phone, body, reply, status, model, error, session_id, chat_type, group_id, chat_id, sender_name, reply_mode, audio_file_id, audio_transcript, created_at')
+          .eq('device_id', deviceId)
+          .eq('owner_email', ownerEmail)
+          .order('created_at', { ascending: false })
+          .limit(20),
+      ]);
+      if (cfg && cfg.drive_client_id !== cid) {
+        await db
+          .from('whatsapp_config')
+          .update({ drive_client_id: cid })
+          .eq('device_id', deviceId)
+          .eq('owner_email', ownerEmail);
+      }
+      const chatReport = buildChatReport(cfg, nums || [], sessions || [], aggMsgs || []);
+      return json({
+        ok: true,
+        owner_email: ownerEmail,
+        generated_at: new Date().toISOString(),
+        config: sanitizeConfig(cfg, ownerEmail),
+        allowed_numbers: nums || [],
+        chat_report: chatReport,
+        recent_messages: (recentMsgs || []).map((m: any) => ({
+          id: m.id,
+          from_phone: m.from_phone,
+          body: String(m.body || '').slice(0, 180),
+          reply: String(m.reply || '').slice(0, 180),
+          status: m.status,
+          model: m.model || '',
+          error: m.error || '',
+          session_id: m.session_id || null,
+          chat_type: m.chat_type || 'direct',
+          group_id: m.group_id || '',
+          chat_id: m.chat_id || '',
+          sender_name: m.sender_name || '',
+          reply_mode: m.reply_mode || 'text',
+          audio_file_id: m.audio_file_id || '',
+          audio_transcript: String(m.audio_transcript || '').slice(0, 180),
+          created_at: m.created_at,
+        })),
+      });
+    }
+
+    if (action === 'session_messages') {
+      const id = String(body.id || '').trim();
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+        return json({ ok: false, error: 'id invalido' }, 400);
+      }
+      const { data: sess } = await db
+        .from('whatsapp_sessions')
+        .select('id, phone_e164, chat_type, chat_name, status, title, reply_mode_pref, message_count, started_at, last_message_at, closed_at, closed_by, created_at')
+        .eq('id', id)
+        .eq('device_id', deviceId)
+        .eq('owner_email', ownerEmail)
+        .maybeSingle();
+      if (!sess) return json({ ok: false, error: 'sessao nao encontrada' }, 404);
+      const { data: msgs } = await db
+        .from('whatsapp_messages')
+        .select('id, from_phone, body, reply, status, model, error, session_id, chat_type, group_id, chat_id, sender_name, reply_mode, audio_file_id, audio_transcript, created_at')
+        .eq('device_id', deviceId)
+        .eq('owner_email', ownerEmail)
+        .eq('session_id', id)
+        .order('created_at', { ascending: false })
+        .limit(30);
+      const messages = (msgs || []).slice().reverse().map((m: any) => ({
+        id: m.id,
+        from_phone: m.from_phone,
+        body: String(m.body || '').slice(0, 400),
+        reply: String(m.reply || '').slice(0, 600),
+        status: m.status,
+        model: m.model || '',
+        error: String(m.error || '').slice(0, 300),
+        session_id: m.session_id || null,
+        chat_type: m.chat_type || 'direct',
+        group_id: m.group_id || '',
+        chat_id: m.chat_id || '',
+        sender_name: m.sender_name || '',
+        reply_mode: m.reply_mode || 'text',
+        audio_file_id: m.audio_file_id || '',
+        audio_transcript: String(m.audio_transcript || '').slice(0, 300),
+        created_at: m.created_at,
+      }));
+      return json({ ok: true, owner_email: ownerEmail, session: sess, messages });
     }
 
     if (action === 'test_connection') {

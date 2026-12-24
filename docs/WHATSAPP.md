@@ -23,10 +23,30 @@ Cada número autorizado tem **sessões de conversa** (`esp32.whatsapp_sessions`)
 - **Conversa da sessão:** cada mensagem e resposta fica vinculada à sessão (`esp32.whatsapp_messages.session_id`) e o contexto enviado à IA considera apenas as últimas 6 trocas da sessão ativa.
 - **Fechamento pelo WhatsApp:** o usuário encerra a sessão enviando um comando de fechamento — `fechar`, `encerrar`, `finalizar`, `sair`, `fim`, `close`, `reset`, ou variações como `fechar sessão`, `encerrar conversa`, `finalizar atendimento` (também aceito após o gatilho, ex.: `Agente fechar`). O bot confirma o encerramento e a próxima mensagem abre uma nova sessão com contexto zerado.
 - **Drive:** o arquivo `CanalQb_AI/sessoes/whatsapp-<numero>.json` guarda as sessões do telefone (`sessions[]` com `status`, `started_at`, `closed_at`, `closed_by` e `messages[]`) e o `active_session_id`.
-- **API (`whatsapp-config`):** a ação `get` retorna `sessions` e `recent_messages[].session_id`; a ação `close_session` (`{ action: "close_session", id }`) encerra uma sessão manualmente; a ação `update_number` (`{ action: "update_number", id, phone_e164, label }`) corrige o telefone ou o apelido de um número autorizado (o botão **Editar** aparece em cada número); a ação `delete_message` (`{ action: "delete_message", id }`) exclui uma mensagem do histórico de auditoria do dono (o botão **Excluir** aparece em cada linha de **Suas últimas mensagens recebidas (auditoria)**, que exibe o **apelido** do número quando cadastrado).
+- **API (`whatsapp-config`):** a ação `get` retorna `sessions` e `recent_messages[].session_id`; a ação `report` (`{ action: "report" }`) retorna `chat_report` com o resumo de envios por telefone/grupo e as sessões de cada um; a ação `session_messages` (`{ action: "session_messages", id }`) retorna as mensagens de uma sessão; a ação `close_session` (`{ action: "close_session", id }`) encerra uma sessão manualmente; a ação `update_number` (`{ action: "update_number", id, phone_e164, label }`) corrige o telefone ou o apelido de um número autorizado (o botão **Editar** aparece em cada número); a ação `delete_message` (`{ action: "delete_message", id }`) exclui uma mensagem do histórico de auditoria do dono (o botão **Excluir** aparece em cada linha de **Suas últimas mensagens recebidas (auditoria)**, que exibe o **apelido** do número quando cadastrado).
 - **Saudação pelo apelido:** respostas de texto e áudio (e o fechamento de sessão) começam chamando a pessoa pelo apelido cadastrado no número autorizado (em grupos, pelo nome do remetente no WhatsApp), conforme instrução enviada ao modelo no `whatsapp-webhook`.
 
 > Migração: `python ferramentas/sb_admin.py --file supabase/migrations/0012_whatsapp_sessions.sql`
+
+
+## Relatório de envios e sessões na barra lateral
+
+- **Item WhatsApp na barra lateral:** aparece depois de **Biblioteca** para usuários com Google Drive conectado (`#navWhats` / `#branchWhats`). O contador mostra quantos telefones autorizados e grupos com atividade existem na conta.
+- **Cada telefone ou grupo autorizado:** aparece como item pai com o total de envios (`N env`). Ao clicar, abre o painel **WhatsApp — Relatório de envios** filtrado para aquele contato/grupo.
+- **Sessões de conversa como subitens:** abaixo de cada telefone/grupo ficam as sessões (`↳`), com status (ativa/encerrada) e quantidade de trocas. Clicar em uma sessão abre o detalhe com as mensagens daquela sessão (`session_messages`).
+- **Relatório completo:** o botão **Relatório completo** no topo da ramificação abre o painel com todos os contatos/grupos, cards de totais (envios, recebidas, áudio, texto, erros, sessões ativas/total, última atividade) e uma tabela de sessões por contato com o botão **Ver mensagens**.
+- **Auditoria:** cada linha de **Suas últimas mensagens recebidas (auditoria)** ganhou o botão **Sessão** (quando a mensagem tem `session_id`) e cada número autorizado ganhou o botão **Relatório**. O cabeçalho de **Configurações → WhatsApp** também tem o botão **Relatório de envios**.
+
+## Ajuda automática na primeira conversa
+
+- **Uma única vez por telefone/grupo:** na primeira mensagem válida de cada telefone autorizado (ou grupo com o bot que foi mencionado), o `whatsapp-webhook` envia uma mensagem de ajuda antes da resposta normal, explicando:
+  - como iniciar a conversa (gatilho configurado no privado ou `@canalqb_esp32` no grupo);
+  - que a sessão abre automaticamente e mantém o contexto;
+  - como encerrar a sessão (`fechar`, `encerrar`, `finalizar`, `sair`, `fim`, `close`, `reset`; no grupo, mencionando o bot);
+  - que é possível escrever ou enviar áudio e pedir resposta em voz.
+- **Sem repetição:** o controle fica na tabela `esp32.whatsapp_chat_help`, com chave única `(device_id, owner_email, chat_type, chat_id)`. A segunda mensagem em diante (inclusive em novas sessões do mesmo contato/grupo) não recebe mais a ajuda.
+- **Falha no envio:** se a mensagem de ajuda não puder ser enviada, o registro é liberado para que a próxima interação tente novamente; a resposta normal segue o fluxo habitual.
+- **Migração:** `python ferramentas/sb_admin.py --file supabase/migrations/0016_whatsapp_chat_help.sql`
 
 ## Vários números autorizados
 
@@ -75,7 +95,10 @@ python ferramentas/sb_admin.py --file supabase/migrations/0011_whatsapp.sql
 # 2. (Opcional) Definir chave dedicada de criptografia dos tokens do WhatsApp
 supabase secrets set WHATSAPP_TOKEN_KEY="<chave-aleatoria-32-bytes>" --project-ref <PROJECT_REF>
 
-# 3. Publicar as duas Edge Functions
+# 3. Aplicar a migracao 0016_whatsapp_chat_help.sql (ajuda inicial unica)
+python ferramentas/sb_admin.py --file supabase/migrations/0016_whatsapp_chat_help.sql
+
+# 4. Publicar as duas Edge Functions
 supabase functions deploy whatsapp-config --project-ref <PROJECT_REF>
 supabase functions deploy whatsapp-webhook --no-verify-jwt --project-ref <PROJECT_REF>
 ```

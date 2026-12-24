@@ -507,6 +507,131 @@ function resolveGroupName(val: any, m: any, groupId: string): string {
   return groupId;
 }
 
+
+function buildFirstHelpText(opts: {
+  isGroup: boolean;
+  personName: string;
+  cfg: any;
+  groupMention: string;
+}): string {
+  const who = String(opts.personName || '').trim();
+  const greet = who ? `Ol\u00e1, ${who}!` : 'Ol\u00e1!';
+  const triggers = cleanTriggers(opts.cfg?.triggers);
+  const requireTrigger = opts.cfg?.require_trigger !== false;
+  const mention = `@${cleanGroupMention(opts.groupMention || opts.cfg?.group_mention)}`;
+  const lines: string[] = [];
+  lines.push(`${greet} Eu sou o assistente da Intelig\u00eancia CanalQb no WhatsApp.`);
+  lines.push('');
+  lines.push('Como funciona esta conversa:');
+  if (opts.isGroup) {
+    lines.push(`\u2022 Para falar comigo no grupo, mencione ${mention} na mensagem (ex.: "${mention} qual a previs\u00e3o do tempo?").`);
+  } else if (requireTrigger) {
+    const list = triggers.map((t) => `"${t}"`).join(', ');
+    lines.push(`\u2022 Para falar comigo, comece a mensagem com um gatilho: ${list} (ex.: "${triggers[0] || 'Agente'} sua pergunta").`);
+  } else {
+    lines.push('\u2022 Pode enviar sua mensagem diretamente, sem precisar de gatilho.');
+  }
+  lines.push('\u2022 A sess\u00e3o de conversa abre automaticamente na primeira mensagem e mant\u00e9m o contexto das mensagens seguintes.');
+  if (opts.isGroup) {
+    lines.push(`\u2022 Para encerrar a sess\u00e3o do grupo, envie ${mention} fechar (ou encerrar, finalizar, sair, fim, close, reset).`);
+  } else {
+    lines.push('\u2022 Para encerrar a sess\u00e3o e come\u00e7ar do zero, envie: fechar (ou encerrar, finalizar, sair, fim, close, reset).');
+  }
+  lines.push('\u2022 Voc\u00ea pode escrever ou enviar \u00e1udio; se preferir, pe\u00e7a a resposta em \u00e1udio.');
+  lines.push('');
+  lines.push('Agora vou responder a sua mensagem.');
+  return lines.join('\n');
+}
+
+async function claimFirstChatHelp(
+  deviceId: string,
+  ownerEmail: string,
+  chat: ChatCtx,
+  personName: string,
+  helpChatId: string,
+): Promise<{ claimed: boolean; id: string }> {
+  const ins = await db
+    .from('whatsapp_chat_help')
+    .insert({
+      device_id: deviceId,
+      owner_email: ownerEmail,
+      chat_type: chat.chatType,
+      chat_id: helpChatId,
+      phone_e164: chat.chatType === 'group' ? chat.groupId : helpChatId,
+      label: String(personName || '').slice(0, 120),
+    })
+    .select('id')
+    .single();
+  if (!ins.error && ins.data?.id) return { claimed: true, id: String(ins.data.id) };
+  const code = String((ins.error as any)?.code || '');
+  if (code !== '23505') {
+    await log(deviceId, 'error', 'whatsapp ajuda inicial claim falhou', {
+      owner: ownerEmail,
+      chat_type: chat.chatType,
+      chat_id: helpChatId,
+      error: String(ins.error?.message || 'sem id').slice(0, 200),
+    });
+  }
+  return { claimed: false, id: '' };
+}
+
+async function releaseFirstChatHelp(id: string) {
+  if (!id) return;
+  try {
+    await db.from('whatsapp_chat_help').delete().eq('id', id);
+  } catch (_) {}
+}
+
+async function sendFirstChatHelpIfNeeded(
+  deviceId: string,
+  ownerEmail: string,
+  chat: ChatCtx,
+  personName: string,
+  allowedRow: any,
+  cfg: any,
+  phoneNumberId: string,
+  accessToken: string,
+  target: string,
+  graphVer: string,
+  recipientType: 'individual' | 'group',
+): Promise<boolean> {
+  // Para conversa direta usa o numero canonico da allowlist (evita ajuda duplicada
+  // quando a Meta alterna entre a variante com e sem o 9o digito brasileiro).
+  const helpChatId = chat.chatType === 'group'
+    ? chat.chatId
+    : (String(allowedRow?.phone_e164 || '').trim() || chat.chatId);
+  const claim = await claimFirstChatHelp(deviceId, ownerEmail, chat, personName, helpChatId);
+  if (!claim.claimed) return false;
+  if (!accessToken) {
+    await releaseFirstChatHelp(claim.id);
+    return false;
+  }
+  const helpText = buildFirstHelpText({
+    isGroup: chat.chatType === 'group',
+    personName,
+    cfg,
+    groupMention: cleanGroupMention(cfg?.group_mention),
+  });
+  const res = await sendWhatsAppText(phoneNumberId, accessToken, target, helpText, graphVer, recipientType);
+  if (!res.ok) {
+    await releaseFirstChatHelp(claim.id);
+    await log(deviceId, 'warn', 'whatsapp ajuda inicial falhou', {
+      owner: ownerEmail,
+      chat_type: chat.chatType,
+      chat_id: helpChatId,
+      error: String(res.error || 'falha ao enviar').slice(0, 200),
+    });
+    return false;
+  }
+  await log(deviceId, 'info', 'whatsapp ajuda inicial enviada', {
+    owner: ownerEmail,
+    chat_type: chat.chatType,
+    chat_id: helpChatId,
+    label: String(personName || '').slice(0, 80),
+  });
+  return true;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
 
@@ -811,6 +936,21 @@ Deno.serve(async (req) => {
           }
           userPrompt = trig.cleanText || 'Ol\u00e1! Como voc\u00ea pode me ajudar?';
         }
+
+        // ---- Primeira conversa do telefone/grupo: envia ajuda antes de responder ----
+        await sendFirstChatHelpIfNeeded(
+          device.id,
+          ownerEmail,
+          chat,
+          personName,
+          allowed,
+          cfg,
+          phoneNumberId,
+          accessToken,
+          target,
+          graphVer,
+          recipientType,
+        );
 
         // Audio que nao pode ser ouvido: avisa o usuario e registra o erro.
         if (isAudio && !effectiveText) {

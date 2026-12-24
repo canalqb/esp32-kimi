@@ -2,6 +2,19 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.49] — 2026-12-24
+### Adicionado
+- **WhatsApp na barra lateral com relatório de envios e sessões por telefone/grupo:**
+  - **`firmware/web/agent.html`:** novo item **WhatsApp** depois de **Biblioteca** (`#navWhats` / `#branchWhats`), visível apenas com Google Drive conectado. A ramificação lista cada telefone autorizado e cada grupo com atividade (contador de envios) e, abaixo de cada um, as **sessões de conversa** como subitens (`↳`), com status e quantidade de trocas. Clicar no contato/grupo abre o painel **WhatsApp — Relatório de envios** filtrado; clicar na sessão abre o detalhe com as mensagens trocadas.
+  - **`firmware/web/agent.html`:** novo painel `#pWhatsapp` com cards de totais (telefones/grupos, envios, recebidas, áudio, texto, sessões ativas/total, erros, última atividade), cards por contato/grupo com tabela de sessões e botão **Ver mensagens**, além de filtro por contato/grupo. Cada número autorizado ganhou o botão **Relatório**, cada linha de auditoria ganhou o botão **Sessão** e o cabeçalho de **Configurações → WhatsApp** ganhou **Relatório de envios**.
+  - **`supabase/functions/whatsapp-config/index.ts`:** novas ações `report` (`{ action: "report" }`) — retorna `chat_report` com totais por telefone/grupo e sessões, sem enviar histórico completo ao ESP32 — e `session_messages` (`{ action: "session_messages", id }`) — retorna até 30 mensagens da sessão do próprio dono. A agregação considera allowlist, sessões, mensagens (até 1.000 recentes) e variações do 9º dígito brasileiro.
+  - **`supabase/functions/whatsapp-webhook/index.ts`:** na primeira conversa de cada telefone autorizado ou grupo mencionado, envia uma mensagem de ajuda explicando como iniciar a conversa (gatilho ou `@canalqb_esp32`), que a sessão abre automaticamente e como encerrá-la (`fechar`, `encerrar`, `finalizar`, `sair`, `fim`, `close`, `reset`), antes da resposta normal. A ajuda é enviada uma única vez por contato/grupo (controle atômico em `esp32.whatsapp_chat_help`); se o envio falhar, o registro é liberado para nova tentativa.
+  - **`supabase/migrations/0016_whatsapp_chat_help.sql`:** tabela `esp32.whatsapp_chat_help` com chave única `(device_id, owner_email, chat_type, chat_id)`, RLS e acesso restrito ao `service_role`.
+  - **`docs/WHATSAPP.md`:** documentados o relatório na barra lateral, as ações `report`/`session_messages`, a ajuda automática da primeira conversa e a migração 0016.
+  - **`firmware/platformio.ini`:** `FW_VERSION` 0.8.49. **`firmware/src/agent_html.h`:** reconstruído (HTML 775.362 B, gzip 213.600 B, ASCII puro, JS validado).
+### Verificação
+- Migração 0016 aplicada; `whatsapp-config` e `whatsapp-webhook` publicados no Supabase; ação `report` testada ao vivo (6 contatos/grupos, 21 KB de resposta, sessões e contadores corretos) e `session_messages` validada (200 com sessão real, 404/400 para casos inválidos); unicidade de `whatsapp_chat_help` testada e limpa; teste Node do frontend (ramificação, relatório, filtro, sessão e carregamento) OK; `build_web.py` OK; `security-check.py` 0 crítico / 10 avisos conhecidos; firmware compilado e publicado por OTA.
+
 ## [0.8.48] — 2026-12-24
 ### Corrigido
 - **Voz indisponível ao trocar de voz em outros dispositivos (especialmente celulares):**
