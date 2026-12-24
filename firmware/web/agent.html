@@ -5204,7 +5204,7 @@ let curAudio=null,curAudioUrl=null,ttsAbort=null,ttsTapTimer=null,ttsResumeTimer
 let ttsState={mode:'unknown',provider:'',voice:'',error:'',at:0};
 let voiceUserTouched=false,_voiceWarned='';
 const ttsBlobCache=new Map();
-const TTS_CACHE_MAX=12;
+const TTS_CACHE_MAX=32;
 const SILENT_WAV='data:audio/wav;base64,UklGRiQFAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAFAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==';
 function isMobileDevice(){
   const ua=navigator.userAgent||'';
@@ -5563,6 +5563,15 @@ function splitSpeechChunks(text,maxLen){
   push();
   return out;
 }
+function splitSpeechStream(text,firstMax,restMax){
+  const raw=String(text||'').replace(/\s+/g,' ').trim();
+  if(!raw)return [];
+  const first=splitSpeechChunks(raw,firstMax);
+  if(first.length<=1)return first;
+  const head=first[0];
+  const rest=first.slice(1).join(' ').trim();
+  return rest?[head].concat(splitSpeechChunks(rest,restMax)):[head];
+}
 async function speakBrowserFallback(clean,opts){
   opts=opts||{};
   if(!('speechSynthesis'in window)||typeof SpeechSynthesisUtterance==='undefined'){
@@ -5650,6 +5659,7 @@ function playAudioBlob(blob,rate){
 async function speakText(txt){
   const clean=cleanForSpeech(txt);if(!clean)return;
   stopSpeak();
+  const token=ttsSpeakToken;
   if(wakeObj&&wakeActive){try{wakeObj.stop()}catch(e){}}
   const selEl=$('pVoice');
   const selVal=(selEl?selEl.value:'')||'hd:Aoede';
@@ -5670,76 +5680,101 @@ async function speakText(txt){
   }
   const voice=selVal.slice(3)||'Aoede';
   const textOut=clean.slice(0,1100);
-  const key=voice+'|'+textOut;
-  const cached=ttsBlobCache.get(key)||null;
-  let blob=cached?cached.blob:null;
-  let provider=cached?cached.provider:'';
-  const fromCache=!!blob;
-  if(!blob){
-    ttsAbort=new AbortController();
-    const sig=ttsAbort.signal;
-    toast('Gerando voz humana ('+voice+')...');
-    try{
-      const r=await fetch(TTS_URL,{
-        method:'POST',
-        headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({text:textOut,voice:voice}),
-        signal:sig
-      });
-      if(!r.ok){
-        let detail='HTTP '+r.status;
-        try{
-          const j=await r.json();
-          if(j&&(j.error||j.detail))detail+=': '+String(j.error||j.detail).slice(0,160);
-        }catch(e){}
-        throw new Error(detail);
-      }
-      const ct=r.headers.get('content-type')||'';
-      if(!ct.startsWith('audio/'))throw new Error('resposta sem audio');
-      blob=await r.blob();
-      if(sig.aborted)return;
-      provider=(r.headers.get('x-tts-provider')||'').toLowerCase();
-      ttsCachePut(key,blob,provider);
-    }catch(e){
-      if(sig.aborted||(e&&e.name==='AbortError'))return;
-      const errMsg=String((e&&e.message)||e||'falha');
-      const res=await speakBrowserFallback(clean,{});
-      if(res&&res.error==='cancelado')return;
-      if(res&&res.ok){
-        ttsState={mode:'fallback',provider:'browser',voice:voice,error:errMsg,at:Date.now()};renderVoiceStatus();
-        toast('Voz HD indispon\u00edvel agora; usando voz local do aparelho');
-        return;
-      }
-      if(res&&res.error==='not-allowed'){
-        ttsState={mode:'blocked',provider:'browser',voice:voice,error:errMsg,at:Date.now()};renderVoiceStatus();
-        showTapToPlay(()=>speakBrowserFallback(clean,{}),'Toque para ouvir');
-        toast('Toque no bot\u00e3o para liberar o \u00e1udio neste aparelho');
-        return;
-      }
-      ttsState={mode:'unavailable',provider:'',voice:voice,error:errMsg,at:Date.now()};renderVoiceStatus();
-      toast('Voz indispon\u00edvel neste aparelho'+(res&&res.error?' ('+res.error+')':''));
-      return;
+  const chunks=splitSpeechStream(textOut,160,420);
+  if(!chunks.length)return;
+  const ac=new AbortController();
+  ttsAbort=ac;
+  const sig=ac.signal;
+  let provider='';
+  let anyPlayed=false;
+  const fetchChunk=async function(text){
+    const key=voice+'|'+text;
+    const cached=ttsBlobCache.get(key)||null;
+    if(cached&&cached.blob)return {blob:cached.blob,provider:cached.provider||'',fromCache:true};
+    const r=await fetch(TTS_URL,{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({text:text,voice:voice}),
+      signal:sig
+    });
+    if(!r.ok){
+      let detail='HTTP '+r.status;
+      try{
+        const j=await r.json();
+        if(j&&(j.error||j.detail))detail+=': '+String(j.error||j.detail).slice(0,160);
+      }catch(e){}
+      throw new Error(detail);
     }
-  }
-  try{
-    await playAudioBlob(blob,rate);
-    ttsState={mode:'hd',provider:provider||(fromCache?'cache':''),voice:voice,error:'',at:Date.now()};renderVoiceStatus();
-  }catch(e){
-    const name=(e&&e.name)||'';
-    if(name==='AbortError')return;
-    if(name==='NotAllowedError'){
-      ttsState={mode:'blocked',provider:provider||'hd',voice:voice,error:'',at:Date.now()};renderVoiceStatus();
+    const ct=r.headers.get('content-type')||'';
+    if(!ct.startsWith('audio/'))throw new Error('resposta sem audio');
+    const blob=await r.blob();
+    if(sig.aborted)throw Object.assign(new Error('cancelado'),{name:'AbortError'});
+    const prov=(r.headers.get('x-tts-provider')||'').toLowerCase();
+    ttsCachePut(key,blob,prov);
+    return {blob:blob,provider:prov,fromCache:false};
+  };
+  const playChunk=function(blob){
+    return new Promise(function(resolve,reject){
       const a=ensureAudioEl();
-      showTapToPlay(()=>a.play(),'Toque para ouvir a resposta');
+      if(curAudioUrl){try{URL.revokeObjectURL(curAudioUrl)}catch(e){}curAudioUrl=null;}
+      curAudioUrl=URL.createObjectURL(blob);
+      a.onended=function(){resolve();};
+      a.onerror=function(){reject(new Error('falha ao tocar audio'));};
+      a.playbackRate=rate||1;
+      a.src=curAudioUrl;
+      try{a.currentTime=0;}catch(e){}
+      let p;
+      try{p=a.play();}catch(e){reject(e);return;}
+      if(p&&p.catch)p.catch(function(e){reject(e);});
+    });
+  };
+  let nextPromise=null;
+  let idx=0;
+  try{
+    toast('Gerando voz humana ('+voice+')...');
+    while(idx<chunks.length){
+      if(token!==ttsSpeakToken||sig.aborted)return;
+      let item;
+      if(idx===0){item=await fetchChunk(chunks[0]);}
+      else{item=await nextPromise;}
+      if(token!==ttsSpeakToken||sig.aborted)return;
+      if(!item||!item.blob)throw new Error('sem audio');
+      if(item.provider)provider=item.provider;
+      if(idx+1<chunks.length){
+        nextPromise=fetchChunk(chunks[idx+1]).catch(function(e){return {error:e};});
+      }
+      if(!anyPlayed){
+        anyPlayed=true;
+        ttsState={mode:'hd',provider:provider||'gemini',voice:voice,error:'',at:Date.now()};renderVoiceStatus();
+      }
+      await playChunk(item.blob);
+      if(token!==ttsSpeakToken||sig.aborted)return;
+      idx++;
+    }
+    if(ttsAbort===ac)ttsAbort=null;
+    stopSpeak();
+    if(wakeActive&&!recOn)startWakeLoop();
+  }catch(e){
+    if(token!==ttsSpeakToken||sig.aborted||(e&&e.name==='AbortError'))return;
+    const errMsg=String((e&&e.message)||e||'falha');
+    if((e&&e.name)==='NotAllowedError'){
+      ttsState={mode:'blocked',provider:provider||'hd',voice:voice,error:'',at:Date.now()};renderVoiceStatus();
+      showTapToPlay(function(){speakText(txt);},'Toque para ouvir a resposta');
       toast('Toque no bot\u00e3o para liberar o \u00e1udio neste aparelho');
       return;
     }
-    const errMsg=String((e&&e.message)||e||'falha ao tocar');
-    const res=await speakBrowserFallback(clean,{});
+    const remaining=chunks.slice(idx).join(' ')||clean;
+    const res=await speakBrowserFallback(remaining,{});
     if(res&&res.error==='cancelado')return;
     if(res&&res.ok){
       ttsState={mode:'fallback',provider:'browser',voice:voice,error:errMsg,at:Date.now()};renderVoiceStatus();
-      toast('N\u00e3o foi poss\u00edvel tocar a voz HD; usando voz local do aparelho');
+      toast('Voz HD indispon\u00edvel agora; usando voz local do aparelho');
+      return;
+    }
+    if(res&&res.error==='not-allowed'){
+      ttsState={mode:'blocked',provider:'browser',voice:voice,error:errMsg,at:Date.now()};renderVoiceStatus();
+      showTapToPlay(function(){speakBrowserFallback(remaining,{});},'Toque para ouvir');
+      toast('Toque no bot\u00e3o para liberar o \u00e1udio neste aparelho');
       return;
     }
     ttsState={mode:'unavailable',provider:'',voice:voice,error:errMsg,at:Date.now()};renderVoiceStatus();

@@ -29,6 +29,7 @@ function audioResponse(
   voice: string,
   provider: string,
   cacheHit: boolean,
+  model = '',
 ): Response {
   return new Response(bytes, {
     status: 200,
@@ -38,6 +39,7 @@ function audioResponse(
       'Cache-Control': 'no-store',
       'X-TTS-Voice': voice,
       'X-TTS-Provider': provider,
+      'X-TTS-Model': model || provider,
       'X-TTS-Cache': cacheHit ? 'hit' : 'miss',
     },
   });
@@ -60,9 +62,10 @@ Deno.serve(async (req) => {
 
   const reqVoice = String(body.voice || 'Aoede').trim();
   const voiceName = ALLOWED_VOICES.has(reqVoice) ? reqVoice : 'Aoede';
-  const cacheKey = await sha256Hex(`${voiceName}|${text}`);
+  // v2: ignora cache antigo gerado pelo fallback generico do Google Tradutor.
+  const cacheKey = await sha256Hex(`v2|${voiceName}|${text}`);
 
-  // 1) Cache: evita gastar a cota gratuita do Gemini (10 req/dia) com textos repetidos.
+  // 1) Cache: evita gastar a cota gratuita do Gemini TTS com textos repetidos.
   try {
     const { data: row } = await db
       .from('tts_cache')
@@ -76,20 +79,21 @@ Deno.serve(async (req) => {
           .update({ last_used_at: new Date().toISOString() })
           .eq('cache_key', cacheKey)
           .then(() => {}, () => {});
-        return audioResponse(bytes, row.mime || 'audio/mpeg', voiceName, row.provider || 'cache', true);
+        return audioResponse(bytes, row.mime || 'audio/mpeg', voiceName, row.provider || 'cache', true, row.provider || 'cache');
       }
     }
   } catch (_) {
     /* cache e opcional: segue para sintese */
   }
 
-  // 2) Sintese: Gemini TTS (HD) com fallback automatico para o TTS pt-BR do Google Tradutor.
+  // 2) Sintese: Gemini TTS (modelos 3.x com fallback entre modelos e vozes distintas).
   const apiKey = Deno.env.get('GEMINI_API_KEY') || '';
   const tts = await synthesizeSpeechMp3(text, voiceName, apiKey, 64);
   if (!tts.ok || !tts.bytes?.length) {
     return json({ ok: false, error: tts.error || 'falha ao sintetizar audio', fallback: true }, 502);
   }
   const provider = tts.provider || 'gemini';
+  const model = tts.model || provider;
   const mime = 'audio/mpeg';
 
   // 3) Grava no cache (best-effort) e limpa registros antigos de vez em quando.
@@ -114,5 +118,5 @@ Deno.serve(async (req) => {
     /* falha de cache nao impede a resposta */
   }
 
-  return audioResponse(tts.bytes, mime, voiceName, provider, false);
+  return audioResponse(tts.bytes, mime, voiceName, provider, false, model);
 });

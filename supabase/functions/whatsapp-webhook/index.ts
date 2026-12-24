@@ -26,6 +26,7 @@ import {
 import { decryptUserSecret } from '../_shared/secrets.ts';
 import {
   audioExtension,
+  concatMp3,
   normalizeAudioMime,
   splitSpeechChunks,
   synthesizeSpeechMp3,
@@ -1147,40 +1148,51 @@ Deno.serve(async (req) => {
         let audioFallbackErr = '';
 
         if (desiredMode === 'audio') {
-          const chunks = splitSpeechChunks(replyText, 1100);
-          let audioSentChunks = 0;
-          let lastAudioRes: { ok: boolean; status: number; messageId?: string; error?: string } = { ok: false, status: 0 };
-          for (const chunk of chunks) {
-            const tts = await synthesizeSpeechMp3(chunk, replyVoice, geminiKey);
-            if (!tts.ok || !tts.bytes?.length) {
-              audioFallbackErr = tts.error || 'falha ao sintetizar audio';
-              break;
+          // Divide em blocos menores e sintetiza em paralelo (ate 3 por vez),
+          // junta os MP3 e envia um unico audio: reduz bastante a espera em
+          // respostas longas mantendo a voz escolhida.
+          const chunks = splitSpeechChunks(replyText, 420);
+          let audioBytes: Uint8Array | null = null;
+          let audioSent = false;
+          if (chunks.length) {
+            const results: Array<{ ok: boolean; bytes?: Uint8Array; error?: string }> = new Array(chunks.length);
+            let nextChunk = 0;
+            const worker = async () => {
+              while (true) {
+                const idx = nextChunk++;
+                if (idx >= chunks.length) return;
+                results[idx] = await synthesizeSpeechMp3(chunks[idx], replyVoice, geminiKey);
+              }
+            };
+            await Promise.all(Array.from({ length: Math.min(3, chunks.length) }, () => worker()));
+            const bad = results.find((r) => !r || !r.ok || !r.bytes?.length);
+            if (bad) {
+              audioFallbackErr = bad.error || 'falha ao sintetizar audio';
+            } else {
+              audioBytes = concatMp3(results.map((r) => r.bytes as Uint8Array));
             }
-            const ares = await sendWhatsAppAudio(phoneNumberId, accessToken, target, tts.bytes, graphVer, recipientType);
-            if (!ares.ok) {
-              audioFallbackErr = ares.error || 'falha ao enviar audio';
-              break;
-            }
-            lastAudioRes = ares;
-            audioSentChunks++;
           }
-          if (chunks.length > 0 && audioSentChunks === chunks.length) {
-            sendRes = lastAudioRes;
-            sentMode = 'audio';
-          } else {
+          if (audioBytes && audioBytes.length) {
+            const ares = await sendWhatsAppAudio(phoneNumberId, accessToken, target, audioBytes, graphVer, recipientType);
+            if (ares.ok) {
+              sendRes = ares;
+              sentMode = 'audio';
+              audioSent = true;
+            } else {
+              audioFallbackErr = ares.error || 'falha ao enviar audio';
+            }
+          }
+          if (!audioSent) {
             if (!audioFallbackErr) audioFallbackErr = 'recurso de audio indisponivel';
             const notice =
-              (audioSentChunks > 0
-                ? 'Nao consegui enviar o audio completo agora'
-                : 'Nao consegui gerar o audio agora') +
-              ` (${audioFallbackErr}). Segue a resposta em texto:\n\n`;
+              `Nao consegui gerar o audio agora (${audioFallbackErr}). Segue a resposta em texto:\n\n`;
             sendRes = await sendWhatsAppText(phoneNumberId, accessToken, target, notice + replyText, graphVer, recipientType);
             sentMode = 'text';
             await log(device.id, 'warn', 'whatsapp audio indisponivel', {
               owner: ownerEmail,
               error: audioFallbackErr.slice(0, 200),
               chunks: chunks.length,
-              sent_chunks: audioSentChunks,
+              sent_chunks: 0,
             });
           }
         } else {

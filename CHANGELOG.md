@@ -2,6 +2,29 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.66] — 2026-12-24
+### Corrigido
+- **Vozes distintas no TTS (chat e WhatsApp) (`supabase/functions/_shared/audio.ts`, funcoes `tts` e `whatsapp-webhook` publicadas):**
+  - Causa raiz: o modelo `gemini-2.5-flash-preview-tts` tem cota gratuita muito baixa; apos poucas requisicoes retornava 429 e o codigo caia no TTS do Google Tradutor (`translateSpeechMp3`), que tem uma unica voz generica para todos os nomes de voz.
+  - Nova cadeia de modelos com cotas separadas: `gemini-3.8-flash-lite-tts`, `gemini-3.8-flash-tts`, `gemini-3.1-flash-tts-preview` e `gemini-2.5-flash-preview-tts`, com cooldown de 10 min por modelo em 429/cota e 24 h em 404/nao suportado.
+  - `parseWavPcm` (WAV 8/16/24/32-bit mono/estéreo) e `decodeGeminiAudio` (`audio/wav`, `audio/mpeg` e PCM L16 com `rate=` do mime), sempre convertendo para MP3 com `lamejs`.
+  - Fallback para a voz generica do Google Tradutor desligado por padrao; so e ativado com `TTS_ALLOW_TRANSLATE_FALLBACK=1`.
+  - Cache do endpoint `tts` com chave v2 (`v2|voz|texto`), ignorando entradas antigas da voz generica; cabecalho `X-TTS-Model` informa o modelo usado.
+- **Latencia do audio no chat (`firmware/web/agent.html`):**
+  - `speakText` sintetiza e toca em blocos: primeiro trecho de ate 160 caracteres (`splitSpeechStream`) para comecar a falar antes, demais blocos de ate 420 caracteres com prefetch do proximo enquanto o atual toca.
+  - Cache local de audio ampliado para 32 blobs (`TTS_CACHE_MAX=32`); se a voz HD falhar, usa a voz local do aparelho; se o navegador bloquear a reproducao, mostra o botao de toque para liberar.
+- **Latencia do audio no WhatsApp (`supabase/functions/whatsapp-webhook/index.ts`):**
+  - Resposta dividida em blocos de 420 caracteres, sintese em paralelo (ate 3 simultaneos), juncao em um unico MP3 com `concatMp3` (remove ID3v2 de cada parte) e envio de um so audio.
+  - Se todos os modelos falharem, envia a resposta em texto com aviso (`Nao consegui gerar o audio agora...`).
+- **`firmware/platformio.ini`:** `FW_VERSION` 0.8.66. **`firmware/src/agent_html.h`:** reconstruido (HTML 876.746 B, gzip 239.500 B, ASCII puro, JS validado). **`releases/v0.8.66/`:** `manifest.json`, `SHA256SUMS.txt`, `RELEASE_NOTES.md` e binarios (`firmware.bin` 1.714.656 B, SHA-256 `3fc4904803b8aed231bce8c9b9d75caf97c5aeaf8e8a4dfb59991edb4704c358`).
+### Verificacao
+- `deno test` dos helpers de audio (`test_audio_unit.ts`): 5 aprovados, 0 falhas (concatMp3, splitSpeechChunks, WAV->MP3, L16 + fallback em 429, sem fallback generico por padrao).
+- Teste ao vivo do endpoint `tts`: 8 vozes (Aoede, Kore, Leda, Zephyr, Puck, Charon, Orus, Fenrir) retornaram `provider=gemini` com 8 hashes distintos de 8; cache hit em 0,96 s.
+- Teste ao vivo de sintese em paralelo (3 blocos): 11,01 s no total (contra ~30 s sequencial), MP3 concatenado com 2281 frames, 0 frames invalidos, 54,74 s de audio.
+- `splitSpeechStream` validado em Node (primeiro bloco <= 160, demais <= 420, conteudo preservado).
+- `python ferramentas/security-check.py`: 0 critico / 10 avisos conhecidos.
+- Firmware 0.8.66 compilado (RAM 33,0% / 108.048 B, Flash 85,9% / 1.689.684 B), publicado por OTA (`verified:true`) e verificado ao vivo (`fw=0.8.66`, `backend=ready`, HTML servido com os marcadores do playback em blocos).
+
 ## [0.8.65] — 2026-12-24
 ### Adicionado
 - **Callback OAuth dos servidores MCP pelo proprio ESP32 (`firmware/src/main.cpp`):**
