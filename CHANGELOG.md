@@ -2,6 +2,22 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.63] — 2026-12-24
+### Adicionado
+- **Biblioteca inline no chat + botao "Usar arquivo" (`firmware/web/agent.html`):**
+  - Novo botao **Usar arquivo** (`#useFileBtn`) na barra do prompt, com icone SVG de arquivo/upload.
+  - Comandos `/biblioteca` e `/biblioteca <filtro>` no prompt: o chat adiciona a mensagem do usuario e abre um modal da Biblioteca dentro do corpo da conversa (`#inlineLibMsg`), com busca, filtros/chips, alternancia Detalhes/Ícones, envio de arquivo, atualizar, abrir pasta no Drive e acao **Usar** por arquivo.
+  - A Biblioteca global (`#pBiblioteca`) e o modal inline compartilham estado, filtro, ordenacao, visualizacao e renderizacao (`LIB_IDS`, `libEl`, `libRootEl`, `renderLibraryInto`, `libBound`, `libInitEvents`, `libSetView`).
+  - Acao **Usar** (`useLibraryFile`): para arquivos de texto/Google Docs/Sheets/Slides chama `read_library` no backend e insere o conteudo no prompt (`libAppendPrompt`, limite de 1900 caracteres para respeitar o maxlength 2000); para imagens, binarios e pastas insere bloco de referencia com nome, tipo, tamanho e link do Drive. Em ambos os casos adiciona um cartao de importacao no chat (`libImportCard`) com miniatura, metadados e link **Abrir no Drive**.
+  - Botoes da barra do prompt, barra de acoes das mensagens (`.mbar`), blocos de codigo, graficos e acoes da Biblioteca (Abrir, Copiar link, Usar, Excluir, Enviar arquivo, Atualizar, Abrir pasta no Drive, Detalhes, Icones) passam a usar icones SVG inline (`ICON_SVG`) no lugar de emojis/caracteres.
+  - Placeholder do prompt atualizado para `Digite sua mensagem, @hostname, /biblioteca ou diga CanalQb...`; `resetUiLoggedOut` fecha o modal inline.
+- **Backend `read_library` (`supabase/functions/drive-sessions/index.ts`):** nova acao que valida o `file_id` dentro de `CanalQb_AI/biblioteca`, exporta Google Docs/Sheets/Slides para texto/CSV, le arquivos de texto (ate 1800 caracteres, com flag `truncated`) e retorna `text:false` com URL do Drive para binarios/imagens/pastas; `fileInFolder` passa a trazer `mimeType`, `size` e `webViewLink`.
+- **`firmware/platformio.ini`:** `FW_VERSION` 0.8.63. **`firmware/src/agent_html.h`:** reconstruido (HTML 861.547 B, gzip 235.479 B, ASCII puro, JS validado). **`releases/v0.8.63/`:** `manifest.json`, `SHA256SUMS.txt`, `RELEASE_NOTES.md` e binarios (`firmware.bin` 1.709.904 B, SHA-256 `0b12822e8db32a2dd388328a473212e8b836fd80ff3f1f4ed7774d31c20b837c`).
+### Verificacao
+- Teste de UI com Playwright (Chrome headless): icones SVG na barra do prompt, `#useFileBtn`, modal inline aberto por `/biblioteca` com tabela e botoes **Usar**, importacao de `manual.md` inserindo conteudo no prompt e cartao no chat, importacao de `foto.jpeg` inserindo referencia/link do Drive, filtro `/biblioteca manual`, icones SVG em `.mbar` e nenhum erro de pagina.
+- Backend `drive-sessions` publicado no Supabase; teste ao vivo via ESP32: `list_library` 4 arquivos, `read_library` de `PEDIDO-UNIFICADO.md` retornou `text:true` (696 caracteres), pasta e imagem retornaram `text:false` com link do Drive.
+- `python firmware/scripts/build_web.py` OK; `python ferramentas/security-check.py` 0 critico / 10 avisos conhecidos; firmware 0.8.63 compilado (RAM 33,0% / 108.048 B, Flash 85,7% / 1.684.968 B), publicado por OTA (`verified:true`) e verificado ao vivo (`fw=0.8.63`, `backend=ready`, HTML servido com os marcadores da Biblioteca inline e icones SVG).
+
 ## [0.8.62] — 2026-12-24
 ### Adicionado
 - **Portal Engine automatico integrado ao CanalQb (servico local + Supabase + Google Drive + UI/chat):**

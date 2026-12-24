@@ -428,7 +428,7 @@ async function patchJsonFile(access: string, fileId: string, content: string) {
 async function fileInFolder(access: string, fileId: string, folderId: string) {
   const fid = String(fileId || '').trim();
   if (!/^[a-zA-Z0-9_-]{10,}$/.test(fid) || /^tk_/.test(fid)) return null;
-  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${fid}?fields=id,name,parents,trashed,description,appProperties`, {
+  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${fid}?fields=id,name,parents,trashed,description,appProperties,mimeType,size,webViewLink`, {
     headers: { Authorization: `Bearer ${access}` },
   });
   if (!r.ok) return null;
@@ -603,6 +603,40 @@ Deno.serve(async (req) => {
     if (!up?.id) return json({ ok: false, error: 'falha ao enviar arquivo para o Drive' }, 502);
     const files = await listLibrary(drv.access, libFolder);
     return json({ ok: true, file: up, files, folder_url: `https://drive.google.com/drive/folders/${libFolder}` });
+  }
+
+  if (action === 'read_library') {
+    const fid = String(body.file_id || '').trim();
+    if (!fid) return json({ ok: false, error: 'file_id obrigatorio' }, 400);
+    const libFolder = await ensureSubfolder(drv.access, st.folder_id, 'biblioteca');
+    if (!libFolder) return json({ ok: false, error: 'falha ao acessar CanalQb_AI/biblioteca' }, 502);
+    const meta = await fileInFolder(drv.access, fid, libFolder);
+    if (!meta) return json({ ok: false, error: 'arquivo fora de CanalQb_AI/biblioteca' }, 403);
+    const name = String(meta.name || 'arquivo');
+    const mime = String(meta.mimeType || 'application/octet-stream');
+    const size = Number(meta.size || 0);
+    const url = String(meta.webViewLink || `https://drive.google.com/file/d/${fid}/view`);
+    const isG = mime.startsWith('application/vnd.google-apps.');
+    const textLike = isG
+      ? /document|spreadsheet|presentation/.test(mime)
+      : (mime.startsWith('text/') || /json|xml|csv|markdown|javascript|yaml|x-sh|sql/.test(mime) || /\.(md|markdown|txt|log|csv|tsv|json|jsonl|js|ts|py|html|htm|css|php|java|c|cpp|cs|go|rs|sh|ps1|bat|sql|xml|yml|yaml|ino|h)$/i.test(name));
+    if (!textLike) {
+      return json({ ok: true, id: fid, name, mime, size, text: false, url });
+    }
+    let txt: string | null = null;
+    if (isG) {
+      const expMime = mime.includes('spreadsheet') ? 'text/csv' : 'text/plain';
+      const er = await fetch(`https://www.googleapis.com/drive/v3/files/${fid}/export?mimeType=${encodeURIComponent(expMime)}`, {
+        headers: { Authorization: `Bearer ${drv.access}` },
+      });
+      if (er.ok) txt = await er.text();
+    } else {
+      txt = await readTextFile(drv.access, fid);
+    }
+    if (txt === null) return json({ ok: false, error: 'nao foi possivel ler o arquivo' }, 502);
+    const limit = 1800;
+    const truncated = txt.length > limit;
+    return json({ ok: true, id: fid, name, mime, size, text: true, content: txt.slice(0, limit), truncated, url });
   }
 
   if (action === 'delete_library') {

@@ -301,6 +301,32 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
 .qtip{position:fixed;z-index:200;background:#0d1729;color:#e8eefc;border:1px solid #2b3f68;border-radius:8px;padding:6px 9px;font-size:11.5px;font-weight:600;line-height:1.25;max-width:240px;opacity:0;pointer-events:none;transform:translateY(4px);transition:opacity .12s,transform .12s;box-shadow:0 8px 22px rgba(0,0,0,.45)}
 .qtip.on{opacity:1;transform:translateY(0)}
 .tool.ic{padding:8px 10px;font-size:15px;line-height:1;min-width:38px;text-align:center}
+.tool svg{width:16px;height:16px;flex:none;display:block}
+.tool:not(.ic){display:inline-flex;align-items:center;gap:6px}
+.mbar button svg{width:15px;height:15px;flex:none;display:block}
+.lib-rowact{flex-wrap:wrap}
+.lib-rowact .act{display:inline-flex;align-items:center;gap:4px}
+.lib-rowact .act svg{width:13px;height:13px;flex:none;display:block}
+.lib-grid .card .lib-cardact{margin-top:6px}
+.lib-grid .card .lib-cardact .act{padding:3px 8px;font-size:11px;display:inline-flex;align-items:center;gap:4px}
+.lib-grid .card .lib-cardact .act svg{width:12px;height:12px;flex:none}
+.lib-import-card{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.lib-import-card .lib-th{width:48px;height:48px}
+.lib-import-card .nm{font-weight:600;font-size:13px;word-break:break-word}
+.lib-import-card .meta{font-size:11.5px;color:var(--mut);margin-top:2px}
+.msg.bot.inline-lib-msg{width:100%;max-width:100%;padding:0;overflow:hidden}
+.inline-lib{padding:12px 14px}
+.inline-lib .ilib-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:9px}
+.inline-lib .ilib-head b{font-size:14px;display:inline-flex;align-items:center;gap:6px}
+.inline-lib .ilib-head b svg{width:16px;height:16px}
+.inline-lib .ilib-sub{font-size:11.5px;color:var(--mut);flex:1;min-width:160px}
+.inline-lib .ilib-x{margin-left:auto;border:1px solid var(--line);background:var(--bg);color:var(--txt);border-radius:9px;padding:3px 9px;cursor:pointer;font-size:16px;line-height:1.2;font-weight:600}
+.inline-lib .lib-tbl{max-height:36vh}
+.inline-lib .lib-grid{max-height:36vh}
+.inline-lib .st{margin-bottom:9px}
+.lib-bar .act{display:inline-flex;align-items:center;gap:5px}
+.lib-bar .act svg,.lib-seg button svg{width:13px;height:13px;flex:none}
+.lib-seg button{display:inline-flex;align-items:center;gap:4px}
 .gate{position:fixed;inset:0;background:rgba(12,22,40,.52);backdrop-filter:blur(2px);color:var(--txt);z-index:100;overflow-y:auto;padding:20px;display:flex;justify-content:center;align-items:flex-start}
 .gate.hide,.hide{display:none!important}
 body:not(.is-admin) .admin-only{display:none!important}
@@ -586,14 +612,15 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
     <form class="form" onsubmit="send(event)">
       <div class="atmenu" id="atMenu"></div>
       <div class="qwrap">
-        <textarea id="q" rows="1" placeholder="Digite sua mensagem, @hostname ou diga CanalQb..." maxlength="2000"></textarea>
+        <textarea id="q" rows="1" placeholder="Digite sua mensagem, @hostname, /biblioteca ou diga CanalQb..." maxlength="2000"></textarea>
         <button class="send" id="btn" type="submit">Enviar</button>
       </div>
       <div class="ftools">
-        <button class="tool ic" type="button" onclick="openPanel('pAdd')" data-tip="Adicionar anexo">+</button>
-        <button class="tool ic" type="button" id="micBtn" onclick="toggleDictation()" data-tip="Falar e enviar automaticamente">&#127908;</button>
-        <button class="tool ic" type="button" id="wakeBtn" onclick="toggleWake()" data-tip="Escuta por palavra-chave CanalQb">&#128066;</button>
-        <button class="tool ic" type="button" id="spkBtn" onclick="toggleVoiceReply()" data-tip="Resposta por voz Humana HD">&#128266;</button>
+        <button class="tool ic" type="button" onclick="openPanel('pAdd')" data-tip="Adicionar anexo" aria-label="Adicionar anexo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
+        <button class="tool" type="button" id="useFileBtn" onclick="openInlineLibrary()" data-tip="Usar arquivo da Biblioteca no prompt" aria-label="Usar arquivo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6"/><polyline points="9 15 12 12 15 15"/></svg><span>Usar arquivo</span></button>
+        <button class="tool ic" type="button" id="micBtn" onclick="toggleDictation()" data-tip="Falar e enviar automaticamente" aria-label="Falar e enviar automaticamente"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg></button>
+        <button class="tool ic" type="button" id="wakeBtn" onclick="toggleWake()" data-tip="Escuta por palavra-chave CanalQb" aria-label="Escuta por palavra-chave CanalQb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 2.4-1.4 3.8-2.8 5-1.2 1-2.2 2-2.2 3.5a3 3 0 0 1-6 0"/><path d="M9 8a3 3 0 0 1 6 0c0 1.4-.9 2.1-1.8 2.9"/></svg></button>
+        <button class="tool ic" type="button" id="spkBtn" onclick="toggleVoiceReply()" data-tip="Resposta por voz Humana HD" aria-label="Resposta por voz Humana HD"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></button>
       </div>
     </form>
     <div class="info">
@@ -1372,14 +1399,14 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
     <div class="pb" id="bibRoot">
       <div class="st" id="bibSt"><span class="dot"></span>Google Drive n&atilde;o conectado</div>
       <div class="lib-bar">
-        <button class="act" type="button" onclick="$('libFileIn').click()">&#11014; Enviar arquivo</button>
-        <button class="act ghost" type="button" onclick="loadLibrary()">Atualizar</button>
-        <button class="act ghost" type="button" onclick="openLibraryFolder()">Abrir pasta no Drive</button>
+        <button class="act" type="button" onclick="$('libFileIn').click()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg> Enviar arquivo</button>
+        <button class="act ghost" type="button" onclick="loadLibrary()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg> Atualizar</button>
+        <button class="act ghost" type="button" onclick="openLibraryFolder()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> Abrir pasta no Drive</button>
         <span class="lib-sp"></span>
         <input class="lib-search" id="libSearch" type="search" placeholder="Buscar na biblioteca..." aria-label="Buscar na biblioteca">
         <div class="lib-seg" role="group" aria-label="Modo de exibi&ccedil;&atilde;o">
-          <button type="button" id="libVDet" class="on" title="Detalhes">&#9776; Detalhes</button>
-          <button type="button" id="libVGrid" title="&Iacute;cones grandes">&#9638; &Iacute;cones</button>
+          <button type="button" id="libVDet" class="on" title="Detalhes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg> Detalhes</button>
+          <button type="button" id="libVGrid" title="&Iacute;cones grandes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg> &Iacute;cones</button>
         </div>
       </div>
       <input type="file" id="libFileIn" style="display:none" onchange="handleLibUpload(this)">
@@ -1548,9 +1575,9 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
     <div class="ph"><b>Adicionar anexo ao chat</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar">&times;</button></div>
     <div class="pb">
       <input type="file" id="chatFileIn" style="display:none" onchange="handleChatFile(this)">
-      <button class="row" type="button" onclick="$('chatFileIn').click()"><span class="nm">&#128206; Enviar arquivo de texto, c&oacute;digo, CSV ou JSON</span><span class="ck">Drive + Chat</span></button>
-      <button class="row" type="button" onclick="openPanel('pBiblioteca')"><span class="nm">&#128194; Escolher da Biblioteca do Google Drive</span><span class="ck">Drive ativo</span></button>
-      <button class="row" type="button" onclick="openLibraryFolder()"><span class="nm">&#9729; Abrir pasta Biblioteca no Google Drive</span><span class="ck">Acesso Full</span></button>
+      <button class="row" type="button" onclick="$('chatFileIn').click()"><span class="nm"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:5px"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>Enviar arquivo de texto, c&oacute;digo, CSV ou JSON</span><span class="ck">Drive + Chat</span></button>
+      <button class="row" type="button" onclick="openInlineLibrary()"><span class="nm"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:5px"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>Escolher da Biblioteca do Google Drive</span><span class="ck">Drive ativo</span></button>
+      <button class="row" type="button" onclick="openLibraryFolder()"><span class="nm"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:5px"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>Abrir pasta Biblioteca no Google Drive</span><span class="ck">Acesso Full</span></button>
       <p class="hint">Arquivos enviados ficam salvos em <code>CanalQb_AI/biblioteca/</code> no seu Google Drive e podem ser inseridos direto no prompt.</p>
     </div>
   </div>
@@ -1577,6 +1604,27 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
 <div class="toast" id="toast"></div>
 <script>
 function $(id){return document.getElementById(id)}
+const ICON_SVG={
+  copy:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+  download:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+  save:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>',
+  speak:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>',
+  split:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/></svg>',
+  open:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
+  link:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
+  trash:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>',
+  use:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><polyline points="7 10 12 15 17 10"/><path d="M5 21h14"/></svg>',
+  upload:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
+  refresh:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>',
+  folder:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
+  list:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>',
+  grid:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>',
+  attach:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>',
+  mic:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>',
+  ear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 2.4-1.4 3.8-2.8 5-1.2 1-2.2 2-2.2 3.5a3 3 0 0 1-6 0"/><path d="M9 8a3 3 0 0 1 6 0c0 1.4-.9 2.1-1.8 2.9"/></svg>',
+  speaker:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>',
+  file:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6"/><polyline points="9 15 12 12 15 15"/></svg>'
+};
 let _qDlgRes=null,_qDlgMode='confirm';
 function qDlgClose(val){
   const d=$('qDlg');if(d)d.classList.remove('on');
@@ -2159,6 +2207,7 @@ function resetUiLoggedOut(){
   try{renderSessions();}catch(e){}
   try{renderProjects();}catch(e){}
   try{renderTickets();}catch(e){}
+  try{closeInlineLibrary();}catch(e){}
   try{renderLibrary([]);}catch(e){}
   try{syncToolbar();}catch(e){}
 }
@@ -2789,7 +2838,7 @@ function renderRich(text){
       if(ch){
         _arts.push({filename:fn.endsWith('.svg')?fn:fn.replace(/\.[^.]+$/,'')+'.svg',lang:'chart',content:body,dlContent:ch.svg,svg:ch.svg,mime:'image/svg+xml;charset=utf-8',kind:'chart'});
         msgArts.push(aid);
-        html='<div class="rchart"><div class="ctit"><span>&#128202; '+esc(ch.title||'Gr\u00e1fico')+'</span><span style="display:flex;gap:6px"><button type="button" class="cb" style="border:1px solid var(--line);background:var(--bg);color:var(--txt);border-radius:7px;padding:4px 8px;font-size:12px;cursor:pointer" onclick="openCanvas('+aid+',\'prev\')" data-tip="Abrir gr\u00e1fico na Tela dividida">&#9707;</button><button type="button" class="cb" style="border:1px solid var(--line);background:var(--bg);color:var(--txt);border-radius:7px;padding:4px 8px;font-size:12px;cursor:pointer" onclick="dlArt('+aid+')" data-tip="Baixar gr\u00e1fico SVG">&#11015;</button></span></div>'+ch.svg+'</div>';
+        html='<div class="rchart"><div class="ctit"><span>&#128202; '+esc(ch.title||'Gr\u00e1fico')+'</span><span style="display:flex;gap:6px"><button type="button" class="cb" style="border:1px solid var(--line);background:var(--bg);color:var(--txt);border-radius:7px;padding:4px 8px;font-size:12px;cursor:pointer" onclick="openCanvas('+aid+',\'prev\')" data-tip="Abrir gr\u00e1fico na Tela dividida">'+ICON_SVG.split+'</button><button type="button" class="cb" style="border:1px solid var(--line);background:var(--bg);color:var(--txt);border-radius:7px;padding:4px 8px;font-size:12px;cursor:pointer" onclick="dlArt('+aid+')" data-tip="Baixar gr\u00e1fico SVG">'+ICON_SVG.download+'</button></span></div>'+ch.svg+'</div>';
       }
     }
     if(!html){
@@ -2804,9 +2853,9 @@ function renderRich(text){
         prevHtml='<div class="rprev"><iframe class="rframe" sandbox="" style="height:240px" srcdoc="'+esc(svgDoc)+'"></iframe></div>';
       }
       html='<div class="cblk"><div class="chd"><span class="clng">'+esc(lang||'c\u00f3digo')+'</span><span class="cfn">'+esc(fn)+'</span>'
-        +'<button type="button" onclick="copyArt('+aid+')" data-tip="Copiar '+esc(fn)+'">&#128203;</button>'
-        +'<button type="button" onclick="dlArt('+aid+')" data-tip="Baixar '+esc(fn)+'">&#11015;</button>'
-        +'<button type="button" class="pri" onclick="openCanvas('+aid+',\''+(kind==='code'?'code':'both')+'\')" data-tip="Abrir '+esc(fn)+' na Tela dividida">&#9707;</button>'
+        +'<button type="button" onclick="copyArt('+aid+')" data-tip="Copiar '+esc(fn)+'">'+ICON_SVG.copy+'</button>'
+        +'<button type="button" onclick="dlArt('+aid+')" data-tip="Baixar '+esc(fn)+'">'+ICON_SVG.download+'</button>'
+        +'<button type="button" class="pri" onclick="openCanvas('+aid+',\''+(kind==='code'?'code':'both')+'\')" data-tip="Abrir '+esc(fn)+' na Tela dividida">'+ICON_SVG.split+'</button>'
         +'</div><pre>'+esc(body)+'</pre>'+prevHtml+'</div>';
     }
     const idx=blocks.length;blocks.push(html);
@@ -2820,12 +2869,12 @@ function renderRich(text){
   let bar='<div class="mbar">';
   msgArts.forEach(aid=>{
     const a=_arts[aid];
-    bar+='<button type="button" class="dl" onclick="dlArt('+aid+')" data-tip="Baixar '+esc(a.filename)+'">&#128190;</button>';
+    bar+='<button type="button" class="dl" onclick="dlArt('+aid+')" data-tip="Baixar '+esc(a.filename)+'">'+ICON_SVG.save+'</button>';
   });
-  bar+='<button type="button" onclick="copyArt('+mdId+')" data-tip="Copiar resposta">&#128203;</button>';
-  bar+='<button type="button" onclick="dlArt('+mdId+')" data-tip="Baixar resposta (.md)">&#11015;</button>';
-  bar+='<button type="button" onclick="speakText(_arts['+mdId+'].content)" data-tip="Ouvir resposta em voz HD">&#128266;</button>';
-  if(hasVis)bar+='<button type="button" onclick="openCanvas('+(msgArts.length?msgArts[0]:mdId)+')" data-tip="Abrir na Tela dividida (Preview / C\u00f3digo)">&#9707;</button>';
+  bar+='<button type="button" onclick="copyArt('+mdId+')" data-tip="Copiar resposta">'+ICON_SVG.copy+'</button>';
+  bar+='<button type="button" onclick="dlArt('+mdId+')" data-tip="Baixar resposta (.md)">'+ICON_SVG.download+'</button>';
+  bar+='<button type="button" onclick="speakText(_arts['+mdId+'].content)" data-tip="Ouvir resposta em voz HD">'+ICON_SVG.speak+'</button>';
+  if(hasVis)bar+='<button type="button" onclick="openCanvas('+(msgArts.length?msgArts[0]:mdId)+')" data-tip="Abrir na Tela dividida (Preview / C\u00f3digo)">'+ICON_SVG.split+'</button>';
   bar+='</div>';
   return{html:'<div class="rt">'+rendered+'</div>'+bar,hasVisual:hasVis};
 }
@@ -10120,11 +10169,21 @@ function libVisible(){
   });
   return a;
 }
+const LIB_IDS={
+  lib:{root:'bibRoot',st:'bibSt',search:'libSearch',vdet:'libVDet',vgrid:'libVGrid',file:'libFileIn',chips:'libChips',body:'libBody',grid:'libGrid',count:'libCount',sel:'libSel'},
+  ilib:{root:'ilibRoot',st:'ilibSt',search:'ilibSearch',vdet:'ilibVDet',vgrid:'ilibVGrid',file:'ilibFileIn',chips:'ilibChips',body:'ilibBody',grid:'ilibGrid',count:'ilibCount',sel:'ilibSel'}
+};
+function libEl(p,key){const m=LIB_IDS[p];return m?$(m[key]):null}
+function libRootEl(p){return p==='lib'?$('pBiblioteca'):$('inlineLib')}
+let libBound={};
 function libSetView(v){
   libView=v;
-  const r=$('bibRoot');if(r)r.classList.toggle('view-grid',v==='grid');
-  if($('libVDet'))$('libVDet').classList.toggle('on',v==='det');
-  if($('libVGrid'))$('libVGrid').classList.toggle('on',v==='grid');
+  ['lib','ilib'].forEach(p=>{
+    const r=libEl(p,'root');if(r)r.classList.toggle('view-grid',v==='grid');
+    const d=libEl(p,'vdet'),g=libEl(p,'vgrid');
+    if(d)d.classList.toggle('on',v==='det');
+    if(g)g.classList.toggle('on',v==='grid');
+  });
   try{localStorage.setItem('libView',v)}catch(_){}
 }
 async function copyTextToClipboard(txt){
@@ -10143,60 +10202,75 @@ async function copyTextToClipboard(txt){
   }catch(_){return false;}
 }
 function libInitEvents(){
-  if(libInitDone)return;libInitDone=true;
-  const root=$('pBiblioteca');if(!root)return;
-  root.addEventListener('click',e=>{
-    const cp=e.target.closest('[data-copylink]');
-    if(cp){e.stopPropagation();copyTextToClipboard(cp.dataset.copylink).then(ok=>toast(ok?'Link copiado para a \u00e1rea de transfer\u00eancia':'N\u00e3o foi poss\u00edvel copiar o link'));return}
-    const del=e.target.closest('[data-del]');
-    if(del){e.stopPropagation();deleteLibFile(del.dataset.del);return}
-    const chip=e.target.closest('.lib-chip');
-    if(chip){libFilter=chip.dataset.f;renderLibrary();return}
-    const th=e.target.closest('thead th[data-k]');
-    if(th){const k=th.dataset.k;libSortDir=(libSortK===k)?-libSortDir:1;libSortK=k;renderLibrary();return}
-    const row=e.target.closest('[data-libid]');
-    if(row&&!e.target.closest('a')){libSelId=row.dataset.libid;renderLibrary()}
-  });
-  root.addEventListener('dblclick',e=>{
-    const row=e.target.closest('[data-libid]');if(!row)return;
-    const f=libFiles.find(x=>x.id===row.dataset.libid);
-    if(f)window.open(f.webViewLink||f.url||('https://drive.google.com/file/d/'+f.id+'/view'),'_blank','noopener');
-  });
-  if($('libSearch'))$('libSearch').addEventListener('input',e=>{libQuery=e.target.value.trim().toLowerCase();renderLibrary()});
-  if($('libVDet'))$('libVDet').onclick=()=>libSetView('det');
-  if($('libVGrid'))$('libVGrid').onclick=()=>libSetView('grid');
-  try{libSetView(localStorage.getItem('libView')||'det')}catch(_){libSetView('det')}
-  const pv=$('libPv'),pvImg=pv?pv.querySelector('img'):null,pvCap=pv?pv.querySelector('.pc'):null;
-  if(pv&&pvImg&&pvCap){
-    root.addEventListener('mousemove',e=>{
+  ['lib','ilib'].forEach(p=>{
+    const root=libRootEl(p);if(!root||libBound[p])return;
+    libBound[p]=true;
+    root.addEventListener('click',e=>{
+      const use=e.target.closest('[data-use]');
+      if(use){e.stopPropagation();useLibraryFile(use.dataset.use);return}
+      const cp=e.target.closest('[data-copylink]');
+      if(cp){e.stopPropagation();copyTextToClipboard(cp.dataset.copylink).then(ok=>toast(ok?'Link copiado para a \u00e1rea de transfer\u00eancia':'N\u00e3o foi poss\u00edvel copiar o link'));return}
+      const del=e.target.closest('[data-del]');
+      if(del){e.stopPropagation();deleteLibFile(del.dataset.del);return}
+      const chip=e.target.closest('.lib-chip');
+      if(chip){libFilter=chip.dataset.f;renderLibrary();return}
+      const th=e.target.closest('thead th[data-k]');
+      if(th){const k=th.dataset.k;libSortDir=(libSortK===k)?-libSortDir:1;libSortK=k;renderLibrary();return}
       const row=e.target.closest('[data-libid]');
-      if(!row||e.target.closest('.lib-rowact')){pv.style.display='none';return}
-      const f=libFiles.find(x=>x.id===row.dataset.libid);
-      const url=f&&libThumbUrl(f,640);
-      if(!url){pv.style.display='none';return}
-      if(pvImg.dataset.id!==f.id){pvImg.dataset.id=f.id;pvImg.src=url;pvCap.textContent=f.name}
-      pv.style.display='block';
-      pv.style.left=Math.min(e.clientX+18,innerWidth-pv.offsetWidth-8)+'px';
-      pv.style.top=Math.min(e.clientY+18,innerHeight-pv.offsetHeight-8)+'px';
+      if(row&&!e.target.closest('a')){libSelId=row.dataset.libid;renderLibrary()}
     });
-    root.addEventListener('mouseleave',()=>pv.style.display='none');
-    pvImg.addEventListener('error',()=>pv.style.display='none');
-  }
+    root.addEventListener('dblclick',e=>{
+      const row=e.target.closest('[data-libid]');if(!row)return;
+      const f=libFiles.find(x=>x.id===row.dataset.libid);
+      if(f)window.open(f.webViewLink||f.url||('https://drive.google.com/file/d/'+f.id+'/view'),'_blank','noopener');
+    });
+    const s=libEl(p,'search');
+    if(s)s.addEventListener('input',e=>{
+      libQuery=e.target.value.trim().toLowerCase();
+      ['lib','ilib'].forEach(q=>{const o=libEl(q,'search');if(o&&o!==e.target)o.value=e.target.value});
+      renderLibrary();
+    });
+    const vd=libEl(p,'vdet'),vg=libEl(p,'vgrid');
+    if(vd)vd.onclick=()=>libSetView('det');
+    if(vg)vg.onclick=()=>libSetView('grid');
+    const pv=$('libPv'),pvImg=pv?pv.querySelector('img'):null,pvCap=pv?pv.querySelector('.pc'):null;
+    if(pv&&pvImg&&pvCap){
+      root.addEventListener('mousemove',e=>{
+        const row=e.target.closest('[data-libid]');
+        if(!row||e.target.closest('.lib-rowact')){pv.style.display='none';return}
+        const f=libFiles.find(x=>x.id===row.dataset.libid);
+        const url=f&&libThumbUrl(f,640);
+        if(!url){pv.style.display='none';return}
+        if(pvImg.dataset.id!==f.id){pvImg.dataset.id=f.id;pvImg.src=url;pvCap.textContent=f.name}
+        pv.style.display='block';
+        pv.style.left=Math.min(e.clientX+18,innerWidth-pv.offsetWidth-8)+'px';
+        pv.style.top=Math.min(e.clientY+18,innerHeight-pv.offsetHeight-8)+'px';
+      });
+      root.addEventListener('mouseleave',()=>pv.style.display='none');
+      pvImg.addEventListener('error',()=>pv.style.display='none');
+    }
+  });
+  try{libSetView(localStorage.getItem('libView')||'det')}catch(_){libSetView('det')}
 }
 function renderLibrary(list){
-  libInitEvents();
   if(Array.isArray(list))libFiles=list;
   libFiles=libFiles.map(f=>{
     const c=libClassify(f);
     return Object.assign({},f,{_t:c.type,_ext:c.ext,mimeType:f.mimeType||f.mime||'',modifiedTime:f.modifiedTime||f.updated_at||'',webViewLink:f.webViewLink||f.url||''});
   });
-  const body=$('libBody'),grid=$('libGrid'),chips=$('libChips');
+  libInitEvents();
+  ['lib','ilib'].forEach(p=>renderLibraryInto(p));
+}
+function renderLibraryInto(p){
+  const body=libEl(p,'body'),grid=libEl(p,'grid'),chips=libEl(p,'chips');
   if(!body||!grid||!chips)return;
+  const root=libRootEl(p);
+  if(libEl(p,'st'))setDrvEl(LIB_IDS[p].st);
   const cnt={};libFiles.forEach(f=>cnt[f._t]=(cnt[f._t]||0)+1);
   let ch='<button type="button" class="lib-chip'+(libFilter==='all'?' on':'')+'" data-f="all">Todos<b>'+libFiles.length+'</b></button>';
   Object.keys(cnt).sort().forEach(t=>{ch+='<button type="button" class="lib-chip'+(libFilter===t?' on':'')+'" data-f="'+t+'">'+LIB_TYPES[t].label+'<b>'+cnt[t]+'</b></button>'});
   chips.innerHTML=ch;
-  document.querySelectorAll('#pBiblioteca thead th[data-k]').forEach(th=>{
+  if(root)root.querySelectorAll('thead th[data-k]').forEach(th=>{
     const old=th.querySelector('.ar');if(old)old.remove();
     if(th.dataset.k===libSortK)th.insertAdjacentHTML('beforeend','<span class="ar">'+(libSortDir>0?'&#9650;':'&#9660;')+'</span>');
   });
@@ -10208,35 +10282,40 @@ function renderLibrary(list){
     body.innerHTML='<tr><td colspan="5"><div class="hint" style="padding:20px;text-align:center">Nenhum arquivo corresponde ao filtro.</div></td></tr>';
     grid.innerHTML='<div class="hint" style="grid-column:1/-1;padding:20px;text-align:center">Nenhum arquivo corresponde ao filtro.</div>';
   }else{
-    body.innerHTML=a.map(f=>
-      '<tr data-libid="'+esc(f.id)+'" class="'+(f.id===libSelId?'sel':'')+'">'
+    body.innerHTML=a.map(f=>{
+      const url=f.webViewLink||('https://drive.google.com/file/d/'+f.id+'/view');
+      return '<tr data-libid="'+esc(f.id)+'" class="'+(f.id===libSelId?'sel':'')+'">'
       +'<td><div class="lib-nm">'+libThumbHtml(f)+'<span class="t" title="'+esc(f.name)+'">'+esc(f.name)+'</span></div></td>'
       +'<td><span class="lib-badge" style="--tc:'+LIB_TYPES[f._t].color+'">'+LIB_TYPES[f._t].label+'</span></td>'
       +'<td class="lib-mut">'+fmtBytes(f.size)+'</td>'
       +'<td class="lib-mut">'+libFmtDate(f.modifiedTime)+'</td>'
       +'<td><div class="lib-rowact">'
-      +'<a class="act ghost" href="'+esc(f.webViewLink||('https://drive.google.com/file/d/'+f.id+'/view'))+'" target="_blank" rel="noopener noreferrer">Abrir</a>'
-      +'<button class="act ghost" type="button" data-copylink="'+esc(f.webViewLink||('https://drive.google.com/file/d/'+f.id+'/view'))+'" data-tip="Copiar link">Copiar link</button>'
-      +'<button class="act ghost danger" type="button" data-del="'+esc(f.id)+'" data-tip="Excluir"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>'
-      +'</div></td></tr>'
-    ).join('');
+      +'<a class="act ghost" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer" data-tip="Abrir no Drive">'+ICON_SVG.open+' Abrir</a>'
+      +'<button class="act ghost" type="button" data-copylink="'+esc(url)+'" data-tip="Copiar link">'+ICON_SVG.link+' Copiar link</button>'
+      +'<button class="act" type="button" data-use="'+esc(f.id)+'" data-tip="Usar no prompt">'+ICON_SVG.use+' Usar</button>'
+      +'<button class="act ghost danger" type="button" data-del="'+esc(f.id)+'" data-tip="Excluir">'+ICON_SVG.trash+'</button>'
+      +'</div></td></tr>';
+    }).join('');
     grid.innerHTML=a.map(f=>
       '<div class="card'+(f.id===libSelId?' sel':'')+'" data-libid="'+esc(f.id)+'" title="'+esc(f.name)+'">'
       +libThumbHtml(f)
       +'<div class="cn">'+esc(f.name)+'</div>'
       +'<div class="cm">'+LIB_TYPES[f._t].label+' &middot; '+fmtBytes(f.size)+'</div>'
+      +'<div class="lib-cardact"><button class="act" type="button" data-use="'+esc(f.id)+'" data-tip="Usar no prompt">'+ICON_SVG.use+' Usar</button></div>'
       +'</div>'
     ).join('');
   }
   const total=a.reduce((s,f)=>s+(+f.size||0),0);
-  if($('libCount'))$('libCount').textContent=a.length+(a.length===1?' item':' itens')+' \u00b7 '+fmtBytes(total);
+  const c=libEl(p,'count');
+  if(c)c.textContent=a.length+(a.length===1?' item':' itens')+' \u00b7 '+fmtBytes(total);
   const s=libFiles.find(f=>f.id===libSelId);
-  if($('libSel'))$('libSel').textContent=s?(s.name+' \u2014 '+LIB_TYPES[s._t].label):'';
+  const sel=libEl(p,'sel');
+  if(sel)sel.textContent=s?(s.name+' \u2014 '+LIB_TYPES[s._t].label):'';
 }
 async function loadLibrary(){
   if(!drv.connected)return;
   libInitEvents();
-  if($('libCount')&&!libFiles.length)$('libCount').textContent='Carregando biblioteca do Google Drive...';
+  ['lib','ilib'].forEach(p=>{const c=libEl(p,'count');if(c&&!libFiles.length)c.textContent='Carregando biblioteca do Google Drive...'});
   try{
     const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'list_library',client_id:CID})});
     const j=await safeJson(r);
@@ -10244,8 +10323,10 @@ async function loadLibrary(){
     if(j.ok){
       if(j.folder_url)libFolderUrl=j.folder_url;
       renderLibrary(Array.isArray(j.files)?j.files:[]);
-    }else if($('libCount'))$('libCount').textContent='Erro: '+(j.error||'falha');
-  }catch(e){if($('libCount'))$('libCount').textContent='Falha ao listar biblioteca';}
+    }else{
+      ['lib','ilib'].forEach(p=>{const c=libEl(p,'count');if(c)c.textContent='Erro: '+(j.error||'falha')});
+    }
+  }catch(e){['lib','ilib'].forEach(p=>{const c=libEl(p,'count');if(c)c.textContent='Falha ao listar biblioteca'});}
 }
 function fmtBytes(n){
   const b=Number(n||0);
@@ -10254,7 +10335,7 @@ function fmtBytes(n){
   return (b/1048576).toFixed(1)+' MB';
 }
 function libProgress(txt){
-  if($('libCount'))$('libCount').innerHTML='<span class="spin"></span>'+esc(txt);
+  ['lib','ilib'].forEach(p=>{const c=libEl(p,'count');if(c)c.innerHTML='<span class="spin"></span>'+esc(txt)});
 }
 async function handleLibUpload(inp){
   const f=inp&&inp.files&&inp.files[0];if(!f)return;
@@ -10298,6 +10379,119 @@ async function deleteLibFile(fid){
     const j=await safeJson(r);
     if(j.ok){libFiles=j.files||[];renderLibrary();toast('Arquivo removido');}
   }catch(e){toast('Falha ao remover')}
+}
+function closeInlineLibrary(){
+  const m=$('inlineLibMsg');if(m)m.remove();
+  libBound.ilib=false;
+  try{syncChatAd()}catch(e){}
+}
+function openInlineLibUpload(){const f=$('ilibFileIn');if(f)f.click()}
+function openInlineLibrary(query){
+  if(!(drv&&drv.connected)){toast('Conecte o Google Drive para abrir a Biblioteca');return}
+  const host=$('msgs');if(!host)return;
+  const old=$('inlineLibMsg');if(old)old.remove();
+  libBound.ilib=false;
+  const d=document.createElement('div');
+  d.className='msg bot rich inline-lib-msg';d.id='inlineLibMsg';
+  d.innerHTML='<div class="inline-lib" id="inlineLib">'
+    +'<div class="ilib-head"><b>'+ICON_SVG.folder+' Biblioteca (Google Drive)</b><span class="ilib-sub">Escolha um arquivo para importar direto na conversa</span><button class="ilib-x" type="button" onclick="closeInlineLibrary()" data-tip="Fechar" aria-label="Fechar">&times;</button></div>'
+    +'<div id="ilibRoot">'
+    +'<div class="st" id="ilibSt"><span class="dot"></span>Google Drive conectado</div>'
+    +'<div class="lib-bar">'
+    +'<button class="act" type="button" onclick="openInlineLibUpload()">'+ICON_SVG.upload+' Enviar arquivo</button>'
+    +'<button class="act ghost" type="button" onclick="loadLibrary()">'+ICON_SVG.refresh+' Atualizar</button>'
+    +'<button class="act ghost" type="button" onclick="openLibraryFolder()">'+ICON_SVG.folder+' Abrir pasta no Drive</button>'
+    +'<span class="lib-sp"></span>'
+    +'<input class="lib-search" id="ilibSearch" type="search" placeholder="Buscar na biblioteca..." aria-label="Buscar na biblioteca">'
+    +'<div class="lib-seg" role="group" aria-label="Modo de exibi\u00e7\u00e3o">'
+    +'<button type="button" id="ilibVDet" class="on" title="Detalhes">'+ICON_SVG.list+' Detalhes</button>'
+    +'<button type="button" id="ilibVGrid" title="\u00cdcones grandes">'+ICON_SVG.grid+' \u00cdcones</button>'
+    +'</div></div>'
+    +'<input type="file" id="ilibFileIn" style="display:none" onchange="handleLibUpload(this)">'
+    +'<div class="lib-chips" id="ilibChips"></div>'
+    +'<div id="ilibList"><div class="lib-tbl"><table><thead><tr>'
+    +'<th data-k="name" style="width:45%">Nome</th><th data-k="type">Tipo</th><th data-k="size">Tamanho</th><th data-k="mod">Modificado</th><th style="cursor:default"></th>'
+    +'</tr></thead><tbody id="ilibBody"><tr><td colspan="5"><div class="hint" style="padding:18px;text-align:center">Carregando arquivos de <code>CanalQb_AI/biblioteca/</code>...</div></td></tr></tbody></table></div>'
+    +'<div class="lib-grid" id="ilibGrid"></div></div>'
+    +'<div class="lib-status"><span id="ilibCount">0 itens</span><span id="ilibSel"></span></div>'
+    +'</div></div>';
+  const ad=chatAdEl&&chatAdEl.parentNode===host?chatAdEl:null;
+  if(ad)host.insertBefore(d,ad);else host.appendChild(d);
+  $('chat').scrollTop=$('chat').scrollHeight;
+  libInitEvents();
+  libSetView(libView);
+  setDrvEl('ilibSt');
+  const qv=query?String(query).trim():'';
+  libQuery=qv.toLowerCase();
+  ['lib','ilib'].forEach(p=>{const s=libEl(p,'search');if(s)s.value=qv});
+  if(libFiles.length)renderLibrary();else loadLibrary();
+  setTimeout(()=>{try{const s=$('ilibSearch');if(s)s.focus()}catch(e){}},80);
+  try{syncChatAd()}catch(e){}
+}
+function libIsText(f){
+  if(!f)return false;
+  if(['md','text','code','data','sheet','doc','slide'].includes(f._t))return true;
+  const m=String(f.mimeType||f.mime||'').toLowerCase();
+  return m.startsWith('text/')||/json|xml|csv|markdown|javascript|yaml|x-sh|sql/.test(m);
+}
+function libAppendPrompt(label,content){
+  const q=$('q');if(!q)return false;
+  const cur=q.value?q.value.replace(/\s+$/,''):'';
+  const head=(cur?cur+'\n\n':'')+'Arquivo da Biblioteca ('+label+'):\n```\n';
+  const tail='\n```';
+  const maxLen=1900;
+  const room=Math.max(120,maxLen-head.length-tail.length);
+  let body=String(content||'');
+  let cut=false;
+  if(body.length>room){body=body.slice(0,room);cut=true;}
+  q.value=head+body+tail+(cut?'\n(conte\u00fado truncado)':'');
+  q.dispatchEvent(new Event('input'));
+  try{q.focus()}catch(e){}
+  return true;
+}
+function libCardThumb(f){
+  const T=LIB_TYPES[f._t]||LIB_TYPES.other;
+  const url=libThumbUrl(f,128);
+  const img=url?'<img loading="lazy" referrerpolicy="no-referrer" src="'+esc(url)+'" alt="" onerror="this.remove()">':'';
+  const ext=f._ext?'<span class="e">.'+esc(f._ext.slice(0,5))+'</span>':'';
+  return '<span class="lib-th" style="--tc:'+T.color+'"><span class="g">'+T.glyph+'</span>'+img+ext+'</span>';
+}
+function libImportCard(f,note){
+  const host=$('msgs');if(!host)return;
+  const d=document.createElement('div');
+  d.className='msg bot rich lib-import-msg';
+  const T=LIB_TYPES[f._t]||LIB_TYPES.other;
+  const url=f.webViewLink||f.url||('https://drive.google.com/file/d/'+f.id+'/view');
+  d.innerHTML='<div class="lib-import-card">'+libCardThumb(f)+'<div style="flex:1;min-width:180px"><div class="nm">'+esc(f.name)+'</div><div class="meta">'+esc(T.label)+' &middot; '+fmtBytes(f.size)+' &middot; '+esc(note||'')+'</div></div><a class="act ghost" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+ICON_SVG.open+' Abrir no Drive</a></div>';
+  const ad=chatAdEl&&chatAdEl.parentNode===host?chatAdEl:null;
+  if(ad)host.insertBefore(d,ad);else host.appendChild(d);
+  $('chat').scrollTop=$('chat').scrollHeight;
+  try{syncChatAd()}catch(e){}
+}
+async function useLibraryFile(id){
+  const f=libFiles.find(x=>x.id===id);if(!f)return;
+  const T=LIB_TYPES[f._t]||LIB_TYPES.other;
+  const url=f.webViewLink||f.url||('https://drive.google.com/file/d/'+f.id+'/view');
+  if(libIsText(f)){
+    toast('Importando '+f.name+'...');
+    try{
+      const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'read_library',client_id:CID,file_id:f.id})});
+      const j=await safeJson(r);
+      if(j.ok&&j.text){
+        libAppendPrompt(f.name,String(j.content||''));
+        libImportCard(f,'conte\u00fado inserido no prompt'+(j.truncated?' (truncado)':''));
+        toast('Arquivo importado para o prompt: '+f.name);
+        closeInlineLibrary();closeModal();
+        return;
+      }
+      if(!j.ok)toast('N\u00e3o foi poss\u00edvel ler '+f.name+': '+(j.error||'falha'));
+    }catch(e){toast('Falha ao importar '+f.name+': '+(e&&e.message?e.message:e));}
+  }
+  const ref='Arquivo da Biblioteca: '+f.name+'\nTipo: '+T.label+'\nTamanho: '+fmtBytes(f.size)+'\nLink: '+url;
+  libAppendPrompt(f.name+' \u2014 link',ref);
+  libImportCard(f,'refer\u00eancia inserida no prompt');
+  toast('Arquivo importado para o prompt: '+f.name);
+  closeInlineLibrary();closeModal();
 }
 async function handleChatFile(inp){
   const f=inp&&inp.files&&inp.files[0];if(!f)return;
@@ -12252,7 +12446,7 @@ function addTicketReportMessage(rep){
           const b=document.createElement('button');
           b.type='button';
           b.setAttribute('data-tip','Baixar '+f.filename);
-          b.innerHTML='&#11015; '+esc(f.label);
+          b.innerHTML=ICON_SVG.download+' '+esc(f.label);
           b.onclick=()=>dlArt(aid);
           bar.appendChild(b);
         });
@@ -14326,6 +14520,13 @@ ev.preventDefault();
 const q=$('q');const text=q.value.trim();if(!text||busy)return;
 if(opts&&opts.noHist){try{chatHistCancel()}catch(e){}}
 else{try{chatHistPush(text)}catch(e){}}
+const libCmd=/^\/biblioteca(?:\s+([\s\S]+))?$/i.exec(text);
+if(libCmd){
+  q.value='';q.style.height='auto';
+  add('user',text);
+  openInlineLibrary((libCmd[1]||'').trim());
+  return;
+}
 const tState=!!techubTicketState;
 const pTkt=(!tState&&!ticketState&&!ticketLinkPending&&!curSharedProjId)?portalTicketOpenIntent(text):null;
 const tCmd=pTkt?false:ticketCommand(text);
