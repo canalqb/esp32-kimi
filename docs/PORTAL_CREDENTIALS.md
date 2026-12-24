@@ -280,3 +280,10 @@ Para uma nova instalacao:
   editar o portal e salvar a senha novamente com o segredo atual.
 - **Host privado/local bloqueado**: a URL precisa ser publica (o bloqueio SSRF
   impede enderecos internos).
+- **`Erro: sem resposta do servidor.` ao consultar um portal no chat**: o ESP32
+  pode falhar de forma intermitente na primeira conexao TLS ao Supabase por
+  fragmentacao de heap (registrado em `device_logs` como `ai-router stream
+  tentativa N falhou: code=-1 heap=... max=...`). O firmware 0.8.55 passou a
+  repetir a conexao TLS automaticamente (ate 5 tentativas no streaming do chat,
+  4 no `callAgent` e 4 no proxy `/api/portals`) com pausa entre elas; se o erro
+  persistir, verifique o heap em `/api/status` e reinicie o dispositivo.

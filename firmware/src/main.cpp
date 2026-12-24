@@ -308,14 +308,25 @@ static void waitBgTls(uint32_t maxMs = 10000) {
   while (bgTlsBusy && (millis() - start) < maxMs) delay(80);
 }
 
+static size_t jsonEscapedLen(const String& s) {
+  size_t n = 0;
+  for (size_t i = 0; i < s.length(); i++) {
+    unsigned char c = (unsigned char)s[i];
+    if (c == '"' || c == '\\' || c == '\b' || c == '\f' || c == '\n' || c == '\r' || c == '\t') n += 2;
+    else if (c < 0x20) n += 6;
+    else n += 1;
+  }
+  return n;
+}
+
 static String buildAiRouterBody(const String& message, const String& clientId, const String& systemContent,
                                 bool useHistory, int maxTokens, bool longTask, bool stream) {
   String body;
-  size_t est = 220 + systemContent.length() + message.length() + clientId.length() + (selectedModel.length() ? selectedModel.length() + 24 : 0);
+  size_t est = 220 + jsonEscapedLen(systemContent) + jsonEscapedLen(message) + jsonEscapedLen(clientId) + (selectedModel.length() ? jsonEscapedLen(selectedModel) + 24 : 0);
   if (useHistory) {
     for (int i = 0; i < histCount; i++) {
       int idx = (histPos - histCount + i + MAX_TURNS) % MAX_TURNS;
-      est += histQ[idx].length() + histA[idx].length() + 80;
+      est += jsonEscapedLen(histQ[idx]) + jsonEscapedLen(histA[idx]) + 80;
     }
   }
   body.reserve(est);
@@ -712,7 +723,7 @@ String callAgent(const String& message, const String& clientId = "", String cust
   customSystem = "";  // libera a copia do prompt antes da conexao TLS
   String out;
   uint32_t reqTimeout = longTask ? 95000 : 75000;
-  int reqAttempts = longTask ? 1 : 2;
+  int reqAttempts = longTask ? 1 : 4;
   int code = 0;
   bool ok = sbRequest("POST", "/ai-router", body, out, code, reqTimeout, reqAttempts);
   if (ok && code == 401) {
@@ -845,15 +856,17 @@ esp_err_t streamAgentToHttps(httpd_req_t* req, const String& message, const Stri
     }
   }
 
-  String sysContent = customSystem.length() ? customSystem : buildSystemPrompt();
-  String body = buildAiRouterBody(message, clientId, sysContent, useHistory, maxTokens, longTask, true);
-  sysContent = "";
+  String sysBuilt;
+  const String* sysPtr = &customSystem;
+  if (!customSystem.length()) { sysBuilt = buildSystemPrompt(); sysPtr = &sysBuilt; }
+  String body = buildAiRouterBody(message, clientId, *sysPtr, useHistory, maxTokens, longTask, true);
+  sysBuilt = "";
   customSystem = "";
 
   uint32_t reqTimeout = longTask ? 95000 : 75000;
   uint32_t secTimeout = (reqTimeout / 1000) + 5;
 
-  for (int attempt = 0; attempt < 2; attempt++) {
+  for (int attempt = 0; attempt < 5; attempt++) {
     uint32_t attemptStart = millis();
     WiFiClientSecure client;
     client.setCACert(SUPABASE_ROOT_CA);
@@ -877,14 +890,18 @@ esp_err_t streamAgentToHttps(httpd_req_t* req, const String& message, const Stri
       agentBusy = false;
       return sendSseError("sessao do dispositivo expirada.");
     }
-    if (code <= 0 && attempt == 0) {
+    if (code <= 0) {
       uint32_t spent = millis() - attemptStart;
-      Serial.printf("[API] /ai-router stream falhou (code=%d heap=%u max=%u em %us); %s\n",
-                    code, (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap(),
-                    (unsigned)(spent / 1000), spent <= 12000 ? "tentando de novo" : "sem nova tentativa");
+      Serial.printf("[API] /ai-router stream tentativa %d falhou (code=%d heap=%u max=%u em %us); %s\n",
+                    attempt + 1, code, (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap(),
+                    (unsigned)(spent / 1000), (attempt < 4 && spent <= 12000) ? "tentando de novo" : "sem nova tentativa");
+      queueLog("warn", String("ai-router stream tentativa ") + String(attempt + 1) + " falhou: code=" + String(code) +
+                        " heap=" + String((unsigned)ESP.getFreeHeap()) + " max=" + String((unsigned)ESP.getMaxAllocHeap()) +
+                        " em " + String((unsigned)(spent / 1000)) + "s");
       http.end();
-      if (spent <= 12000) {
-        delay(500);
+      if (attempt < 4 && spent <= 12000) {
+        delay(900);
+        waitBgTls();
         continue;
       }
       body = "";
@@ -1658,8 +1675,8 @@ esp_err_t httpsPortalsPostHandler(httpd_req_t* req) {
     return sendHttpsJson(req, "{\"ok\":false,\"error\":\"dispositivo nao autenticado no servidor\"}");
   }
   String out; int code = 0;
-  bool ok = sbRequest("POST", "/portal-credentials", String(sbProxyBuf), out, code);
-  if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/portal-credentials", String(sbProxyBuf), out, code);
+  bool ok = sbRequest("POST", "/portal-credentials", String(sbProxyBuf), out, code, 65000, 4);
+  if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/portal-credentials", String(sbProxyBuf), out, code, 65000, 4);
   if (!ok) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
   if (code == 404 && out.indexOf("\"ok\"") < 0) {
     return sendHttpsJson(req, "{\"ok\":false,\"error\":\"endpoint portal-credentials ainda nao publicado no servidor (HTTP 404)\"}");

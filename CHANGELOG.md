@@ -2,6 +2,16 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.55] — 2026-12-24
+### Corrigido
+- **Respostas do chat com contexto de portal (ex.: Almaq / TECHUB) falhando com `Erro: sem resposta do servidor.`:**
+  - **`firmware/src/main.cpp`:** o ESP32 falhava de forma intermitente na primeira tentativa de conexao TLS ao Supabase (`code=-1`, heap/max_alloc baixos) e o streaming do `/ai-router` desistia apos apenas 2 tentativas. Agora o streaming tenta ate **5 vezes** (com pausa de 900 ms e `waitBgTls()` entre tentativas), o `callAgent` tenta ate **4 vezes** e o proxy `POST /api/portals` tenta ate **4 vezes**.
+  - **`firmware/src/main.cpp`:** removida uma copia extra do `system_prompt` antes da conexao TLS, o calculo de reserva do corpo JSON passou a considerar o tamanho exato escapado (`jsonEscapedLen`) evitando realocacoes/fragmentacao, e cada tentativa TLS falha agora registra `code`, `heap`, `max_alloc` e tempo nos logs do dispositivo (`device_logs`).
+  - **`docs/PORTAL_CREDENTIALS.md`:** documentada a nova politica de tentativas TLS e o diagnostico.
+  - **`firmware/platformio.ini`:** `FW_VERSION` 0.8.55.
+### Verificacao
+- `build_web.py` OK (ASCII puro + JS validado); `security-check.py` 0 critico / 10 avisos conhecidos; firmware compilado, publicado por OTA e verificado ao vivo em `0.8.55`; teste ao vivo do chat `quais informacoes eu tenho do portal Almaq` com login real no portal e resposta da IA OK.
+
 ## [0.8.54] — 2026-12-24
 ### Adicionado
 - **Ativar/desativar acesso externo por portal em Configuracoes > Portais / Credenciais:**
