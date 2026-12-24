@@ -40,7 +40,7 @@ Portais suportados:
 | `password_hint` | Apenas mascara (`********`); a senha nunca e devolvida pela API |
 | `kind` | `auto`, `nextcloud`, `generic` ou `techub` |
 | `allow_self_signed` | Permite certificado TLS autoassinado apenas para este portal |
-| `is_active` / `shared` | Portal ativo e compartilhado com todos os usuarios autenticados |
+| `is_active` / `shared` | Acesso externo do portal: ativo/desativado e compartilhado com todos os usuarios autenticados. Quando desativado, o portal fica oculto para usuarios comuns e o servidor bloqueia login, navegacao, testes, listagem e consultas |
 | `created_by` | E-mail do administrador que cadastrou (uso interno; nao exposto na API) |
 
 ### `esp32.portal_access_logs`
@@ -92,6 +92,7 @@ O firmware autentica o dispositivo e encaminha o JSON para a Edge Function
 | `get` | Todos | Retorna um portal sanitizado por `id`, `slug` ou `name` |
 | `save` | Admin | Cria/atualiza portal; criptografa a senha; senha vazia em edicao mantem a atual; `clear_password: true` remove a senha |
 | `delete` | Admin | Exclui o portal e a senha cifrada |
+| `set_active` / `toggle` | Admin | Ativa ou desativa o acesso externo do portal (`id` + `is_active: true/false`), sem alterar a senha; retorna o portal sanitizado |
 | `test` | Todos | Descriptografa no servidor e testa o portal: Techub faz login real na API e retorna usuario/empresas/projetos/funcoes; Nextcloud testa OCS + WebDAV; generico testa pagina |
 | `list_files` / `dav_list` | Todos | Lista pastas/arquivos via WebDAV do Nextcloud (`path` opcional) |
 | `fetch` | Todos | Busca pagina do mesmo host ou, no Techub, navega/resume o portal autenticado (retorna `login_page` e `authenticated`) |
@@ -116,17 +117,22 @@ Exemplo de corpo:
 - Formulario visivel apenas para o administrador: nome, link, login, senha
   (`type="password"`, `autocomplete="new-password"`), tipo (`auto`,
   `nextcloud`, `generic`, `techub`), **Permitir certificado TLS autoassinado** e
-  ativo.
+  **Acesso externo ativado**.
 - Lista visivel para todos: **Entrar / Navegar** (login e navegacao pelo
   servidor, com funcoes/dados no chat), **Abrir portal** (abre o link no
-  navegador), **Testar acesso** e **Listar arquivos** (Nextcloud/generico);
-  **Testar todos**, **Ativar** (quando inativo), **Editar** e **Excluir**
-  aparecem somente para o admin.
+  navegador), **Testar acesso** e **Listar arquivos** (Nextcloud/generico).
+  Cada item mostra **acesso externo ativado** ou **acesso externo desativado**;
+  o admin ve o botao **Desativar acesso externo** / **Ativar acesso externo**
+  em cada item, alem de **Testar todos**, **Editar** e **Excluir**.
+- Quando o acesso externo esta desativado, os botoes **Entrar / Navegar**,
+  **Testar acesso** e **Listar arquivos** ficam ocultos e o servidor recusa
+  qualquer acao externa naquele portal; **Abrir portal**, **Editar** e
+  **Excluir** continuam disponiveis para o admin.
 - O campo de senha e limpo apos salvar e a lista mostra apenas a mascara
   `********`.
 - A lista e atualizada automaticamente a cada 90 s durante a sessao; o botao
-  **Testar todos** testa cada portal e reativa automaticamente os inativos que
-  responderem com sucesso.
+  **Testar todos** testa apenas os portais com acesso externo ativado e nao
+  reativa automaticamente portais desativados.
 
 ## Comandos do chat
 
@@ -167,8 +173,9 @@ Exemplo de corpo:
 - Para o Nextcloud, `browse` devolve usuario, pasta atual, itens e funcoes
   disponiveis; para portais genericos devolve titulo, trecho, links e
   formularios da pagina autenticada.
-- Testes bem-sucedidos em portais inativos reativam o portal automaticamente
-  (para o administrador).
+- Portais com acesso externo desativado nao sao consultados nem reativados
+  automaticamente; o administrador precisa clicar em **Ativar acesso externo**
+  em Configuracoes > Portais / Credenciais para liberar novamente.
 
 ## Portal Almaq / TECHUB
 
@@ -245,6 +252,9 @@ Para uma nova instalacao:
   chamado e feita na tela do Techub.
 - O botao **Abrir portal** apenas abre o link no navegador; o login automatico
   e feito pelo servidor nas acoes `login`/`browse`/`exec` e no contexto do chat.
+  Quando o acesso externo do portal esta desativado, essas acoes retornam
+  `Acesso externo desativado para este portal` e o chat nao tenta acessar o
+  portal.
 - A listagem WebDAV e a consulta de paginas sao somente leitura; download de
   arquivos do portal ainda nao foi implementado.
 - O certificado autoassinado precisa ser habilitado manualmente por portal.

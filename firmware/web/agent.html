@@ -936,7 +936,7 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
         <!-- 9B. PORTAIS E CREDENCIAIS -->
         <section class="csec" id="cs-portais">
           <h2>Portais e credenciais</h2>
-          <p class="lead">O <b>administrador do dispositivo</b> cadastra, altera ou exclui portais; todos os usu&aacute;rios autenticados podem abrir, testar e listar arquivos. A senha fica <b>criptografada no banco de dados</b> (AES-GCM) e nunca &eacute; exibida nem enviada ao navegador.</p>
+          <p class="lead">O <b>administrador do dispositivo</b> cadastra, altera ou exclui portais; todos os usu&aacute;rios autenticados podem abrir, testar e listar arquivos. A senha fica <b>criptografada no banco de dados</b> (AES-GCM) e nunca &eacute; exibida nem enviada ao navegador. Cada portal tem um <b>acesso externo</b> que pode ser ativado ou desativado individualmente; quando desativado, o servidor bloqueia login, navega&ccedil;&atilde;o, testes e consultas.</p>
           <div class="grp admin-only" style="padding:12px">
             <b style="font-size:13px;display:block;margin-bottom:8px">Cadastrar / atualizar portal (somente administrador)</b>
             <div class="tok" style="grid-template-columns:1fr 1fr">
@@ -949,7 +949,7 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
             </div>
             <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:8px">
               <label style="display:flex;gap:6px;align-items:center;font-size:12px"><input type="checkbox" id="ptSelfSigned"> Permitir certificado TLS autoassinado (ex.: portal interno)</label>
-              <label style="display:flex;gap:6px;align-items:center;font-size:12px"><input type="checkbox" id="ptActive" checked> Portal ativo</label>
+              <label style="display:flex;gap:6px;align-items:center;font-size:12px"><input type="checkbox" id="ptActive" checked> Acesso externo ativado</label>
               <select class="fi" id="ptKind" style="max-width:210px"><option value="auto">Detectar tipo (Nextcloud/Portal)</option><option value="nextcloud">Nextcloud / Portal (OCS + WebDAV)</option><option value="generic">Gen&eacute;rico (somente login)</option></select>
             </div>
             <div class="btnrow" style="margin-top:10px">
@@ -968,7 +968,7 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
             </div>
             <div id="ptList"><p class="hint">Carregando portais...</p></div>
           </div>
-          <p class="hint">Os portais cadastrados s&atilde;o conectados automaticamente pelo servidor (com as credenciais protegidas): o agente faz login, navega e devolve no chat as fun&ccedil;&otilde;es, permiss&otilde;es, projetos, clientes e dados dispon&iacute;veis. Voc&ecirc; tamb&eacute;m pode usar <code>/portal</code>, <code>acessar &lt;portal&gt;</code> (entrar e navegar), <code>navegar &lt;portal&gt; &lt;caminho&gt;</code>, <code>funcoes &lt;portal&gt;</code>, <code>testar &lt;portal&gt;</code> ou <code>listar arquivos &lt;portal&gt;</code>. O certificado de um portal interno pode ser autoassinado; marque a op&ccedil;&atilde;o acima apenas para portais confi&aacute;veis.</p>
+          <p class="hint">Os portais cadastrados s&atilde;o conectados automaticamente pelo servidor (com as credenciais protegidas): o agente faz login, navega e devolve no chat as fun&ccedil;&otilde;es, permiss&otilde;es, projetos, clientes e dados dispon&iacute;veis. Voc&ecirc; tamb&eacute;m pode usar <code>/portal</code>, <code>acessar &lt;portal&gt;</code> (entrar e navegar), <code>navegar &lt;portal&gt; &lt;caminho&gt;</code>, <code>funcoes &lt;portal&gt;</code>, <code>testar &lt;portal&gt;</code> ou <code>listar arquivos &lt;portal&gt;</code>. Na lista de portais cadastrados, o administrador pode <b>ativar ou desativar o acesso externo</b> de cada item individualmente. O certificado de um portal interno pode ser autoassinado; marque a op&ccedil;&atilde;o acima apenas para portais confi&aacute;veis.</p>
         </section>
 
         <!-- 9C. WHATSAPP (CLOUD API - PESSOAL POR USUARIO NO DRIVE) -->
@@ -4379,17 +4379,19 @@ function renderPortals(meta){
   el.innerHTML=head;
   portals.forEach(p=>{
     const d=document.createElement('div');d.className='frow';
+    const active=p.is_active!==false;
     const passTxt=p.has_password?('senha: '+(p.password_hint||'********')):'sem senha cadastrada';
     const kindTxt=p.kind==='nextcloud'?'Nextcloud/Portal':(p.kind==='generic'?'Gen&eacute;rico':(p.kind==='techub'?'Techub (API)':'Autom&aacute;tico'));
-    const flags=(p.allow_self_signed?'TLS autoassinado permitido':'TLS validado')+' &middot; '+kindTxt+(p.is_active?'':' &middot; inativo');
-    const browseBtn='<button class="act" type="button" onclick="portalBrowse(\''+esc(p.id)+'\')">Entrar / Navegar</button>';
+    const accessTxt=active?'<b>acesso externo ativado</b>':'<b style="color:#b45309">acesso externo desativado</b>';
+    const flags=(p.allow_self_signed?'TLS autoassinado permitido':'TLS validado')+' &middot; '+kindTxt+' &middot; '+accessTxt;
+    const toggleBtn=isAdmin?'<button class="act'+(active?' ghost':'')+'" type="button" data-portal-toggle="'+esc(p.id)+'" data-active="'+(active?'1':'0')+'" onclick="togglePortalAccess(\''+esc(p.id)+'\','+(active?'false':'true')+')">'+(active?'Desativar acesso externo':'Ativar acesso externo')+'</button>':'';
+    const browseBtn=active?'<button class="act" type="button" onclick="portalBrowse(\''+esc(p.id)+'\')">Entrar / Navegar</button>':'';
     const openBtn='<button class="act ghost" type="button" onclick="openPortal(\''+esc(p.id)+'\')">Abrir portal</button>';
-    const testBtn='<button class="act ghost" type="button" onclick="testPortal(\''+esc(p.id)+'\')">Testar acesso</button>';
-    const filesBtn=(p.kind!=='generic'&&!portalIsTechub(p))?'<button class="act ghost" type="button" onclick="portalFiles(\''+esc(p.id)+'\')">Listar arquivos</button>':'';
-    const actBtn=(isAdmin&&p.is_active===false)?'<button class="act" type="button" onclick="activatePortal(\''+esc(p.id)+'\')">Ativar</button>':'';
+    const testBtn=active?'<button class="act ghost" type="button" onclick="testPortal(\''+esc(p.id)+'\')">Testar acesso</button>':'';
+    const filesBtn=(active&&p.kind!=='generic'&&!portalIsTechub(p))?'<button class="act ghost" type="button" onclick="portalFiles(\''+esc(p.id)+'\')">Listar arquivos</button>':'';
     const editBtn=isAdmin?'<button class="act ghost" type="button" onclick="editPortal(\''+esc(p.id)+'\')">Editar</button>':'';
     const delBtn=isAdmin?'<button class="act danger" type="button" onclick="deletePortal(\''+esc(p.id)+'\')">Excluir</button>':'';
-    d.innerHTML='<div class="fl"><b>'+esc(p.name)+'</b><span>'+esc(p.url)+'<br>login: '+esc(p.username||'-')+' &middot; '+passTxt+'<br>'+flags+'</span></div><div class="fc" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">'+browseBtn+openBtn+testBtn+filesBtn+actBtn+editBtn+delBtn+'</div>';
+    d.innerHTML='<div class="fl"><b>'+esc(p.name)+'</b><span>'+esc(p.url)+'<br>login: '+esc(p.username||'-')+' &middot; '+passTxt+'<br>'+flags+'</span></div><div class="fc" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">'+toggleBtn+browseBtn+openBtn+testBtn+filesBtn+editBtn+delBtn+'</div>';
     el.appendChild(d);
   });
 }
@@ -4489,7 +4491,6 @@ async function testPortal(id){
       if(j.kind==='nextcloud')parts.push('WebDAV: '+(j.dav_ok?('OK ('+(j.files_count||0)+' item(ns) na raiz)'):'indisponivel'));
       if(j.kind==='techub'){if(j.user)parts.push('usuario: '+(j.user.name||j.user.email||''));if(j.group_companies_count!==undefined)parts.push('empresas: '+j.group_companies_count);if(j.projects_count!==undefined)parts.push('projetos: '+j.projects_count);if(j.functions_count!==undefined)parts.push('funcoes: '+j.functions_count);}
       if(j.authenticated===false)parts.push('atencao: a pagina abriu mas parece ser tela de login');
-      if(p.is_active===false){const re=await reactivatePortal(p);if(re)parts.push('portal reativado automaticamente');}
       const msg='Portal "'+p.name+'": '+parts.join(' | ');
       toast(msg);portalMsg(msg,true);
       add('bot','**Teste de portal - '+p.name+'**\n- '+parts.join('\n- '));
@@ -4527,7 +4528,6 @@ async function portalBrowse(id,path){
   try{
     const j=await portalApiPost({action:'browse',client_id:CID,id,path:path||''},2);
     if(j&&j.ok){
-      if(p.is_active===false){const re=await reactivatePortal(p);if(re)toast('Portal reativado');}
       portalLastRef=p.id||'';
       add('bot',portalBrowseBotText(p,j));
       toast('Portal '+p.name+' autenticado');
@@ -4580,7 +4580,7 @@ function portalTicketOpenIntent(text){
   if(/\b(?:techub|portal antigo|portal de chamados|portal\.techub)\b/.test(fold))return {target:/portal antigo/.test(fold)?'portal antigo techub':'techub'};
   if(/\bportal\b/.test(fold))return {target:raw};
   if(typeof portals!=='undefined'&&Array.isArray(portals)){
-    const tech=portals.find(p=>portalIsTechub(p)&&p.is_active!==false)||portals.find(p=>portalIsTechub(p));
+    const tech=portals.find(p=>portalIsTechub(p)&&p.is_active!==false);
     if(tech)return {portal:tech,defaultTechub:true};
   }
   return null;
@@ -4629,7 +4629,7 @@ async function runPortalTicketOpen(text,intent){
     if(!p){const m=portalMatchInText(text);if(m.length)p=m[0];}
   }
   if(!p&&typeof portals!=='undefined'&&Array.isArray(portals)){
-    p=portals.find(x=>portalIsTechub(x)&&x.is_active!==false)||portals.find(x=>portalIsTechub(x))||null;
+    p=portals.find(x=>portalIsTechub(x)&&x.is_active!==false)||null;
   }
   if(!p){
     const avail=portals.map(x=>x.name+' ('+x.slug+')').join(', ')||'nenhum';
@@ -4637,6 +4637,7 @@ async function runPortalTicketOpen(text,intent){
     return false;
   }
   portalLastRef=p.id||'';
+  if(p.is_active===false){add('bot','O acesso externo do portal **'+p.name+'** esta desativado. Ative em **Configuracoes > Portais / Credenciais** para abrir chamados por ele.');return false;}
   const ty=add('bot typing','entrando no portal '+p.name+'...');
   let j=null;
   try{
@@ -4651,7 +4652,6 @@ async function runPortalTicketOpen(text,intent){
   }catch(e){j={ok:false,error:'Falha ao consultar /api/portals: '+e};}
   finally{if(ty&&ty.remove)ty.remove();}
   if(j&&j.ok){
-    if(p.is_active===false){const re=await reactivatePortal(p);if(re)toast('Portal reativado');}
     if(portalIsTechub(p)){
       const u=j.user||{};
       const serial=ticketSerialFromText(text)||'';
@@ -12723,10 +12723,10 @@ function portalMentionedForContext(text){
   if(targets.length)return targets;
   const portalish=/\b(?:portal|portais|chamado|chamados|tecnoset|trservice|lexmark|xerox|zebra|login|senha|arquivos?|pastas?|conteudo|testar|teste|status|conectado|autenticado|abra|abrir|acesse|acessar|consulte|consultar|procure|pesquise|fale sobre)\b/.test(low);
   if(portalLastRef&&portalish&&typeof portals!=='undefined'&&Array.isArray(portals)){
-    const last=portals.find(p=>p.id===portalLastRef);
+    const last=portals.find(p=>p.id===portalLastRef&&p.is_active!==false);
     if(last)return [last];
   }
-  if(/\b(?:portal|portais)\b/.test(low)&&typeof portals!=='undefined'&&Array.isArray(portals)&&portals.length===1)return [portals[0]];
+  if(/\b(?:portal|portais)\b/.test(low)&&typeof portals!=='undefined'&&Array.isArray(portals)&&portals.length===1&&portals[0].is_active!==false)return [portals[0]];
   return [];
 }
 async function ensurePortalsLoaded(force){
@@ -12891,8 +12891,12 @@ async function portalContextForPrompt(text){
   if(!(drv&&drv.connected))return empty;
   await ensurePortalsLoaded(false);
   if(!portals.length)return empty;
-  const targets=portalMentionedForContext(text);
-  if(!targets.length)return empty;
+  const targetsAll=portalMentionedForContext(text);
+  const targets=targetsAll.filter(p=>p.is_active!==false);
+  if(!targets.length){
+    if(targetsAll.length)return {context:'\n\n---\nAviso: o acesso externo do portal '+targetsAll[0].name+' esta desativado pelo administrador em Configuracoes > Portais / Credenciais. Nao faca login nem consulte o portal; informe ao usuario que o acesso externo esta desativado.\n',summary:'acesso externo desativado',ok:false,count:targetsAll.length};
+    return empty;
+  }
   portalLastRef=targets[0].id||'';
   const raw=String(text||'');
   const pathM=raw.match(/(?:^|\s)(\/[A-Za-z0-9_\-./%]+)/);
@@ -12959,32 +12963,37 @@ async function portalContextForPrompt(text){
   const head='\n\n---\nContexto dos portais cadastrados (login e navegacao feitos pelo servidor com as credenciais protegidas; a senha nunca e exibida). Use como evidencia primaria: usuario autenticado, empresa/grupo, projetos, clientes, permissoes, funcoes/menu, consultas disponiveis e dados retornados. Responda com base nesses dados; se faltar algum dado, diga o que falta ou oriente o comando adequado. Nunca peca a senha do portal no chat:\n';
   return {context:head+lines.join('\n'),summary:sums.join('; '),ok:okCount>0,count:targets.length};
 }
-async function reactivatePortal(p){
-  if(!p||p.is_active!==false||!isAdminUser())return false;
+async function setPortalAccess(id,active){
+  if(!isAdminUser()){toast('Acesso restrito ao administrador');return false;}
+  const p=portals.find(x=>x.id===id);
+  if(!p){toast('Portal nao encontrado');return false;}
   try{
-    const r=await qFetch('/api/portals',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save',client_id:CID,id:p.id,name:p.name,url:p.url,username:p.username||'',password:'',allow_self_signed:!!p.allow_self_signed,kind:p.kind||'auto',is_active:true})});
-    const j=await safeJson(r);
-    if(j&&j.ok){await loadPortals(true);return true;}
-  }catch(e){}
+    const j=await portalApiPost({action:'set_active',client_id:CID,id,is_active:!!active},2);
+    if(j&&j.ok){
+      if(!active){
+        if(portalLastRef===id)portalLastRef='';
+        if(techubTicketState&&techubTicketState.portalId===id)techubTicketState=null;
+      }
+      await loadPortals(true);
+      toast(j.message||(active?'Acesso externo ativado':'Acesso externo desativado'));
+      return true;
+    }
+    toast('Erro: '+((j&&j.error)||'falha ao atualizar acesso externo'));
+  }catch(e){toast('Falha ao atualizar acesso externo: '+e);}
   return false;
 }
-async function activatePortal(id){
-  const p=portals.find(x=>x.id===id);
-  if(!p)return;
-  const ok=await reactivatePortal(p);
-  toast(ok?'Portal ativado':'Falha ao ativar portal');
-}
+async function togglePortalAccess(id,active){return await setPortalAccess(id,active);}
+async function activatePortal(id){return await setPortalAccess(id,true);}
 async function testAllPortals(){
   if(!isAdminUser()){toast('Acesso restrito ao administrador');return}
   if(!portals.length){toast('Nenhum portal cadastrado');return}
   toast('Testando '+portals.length+' portal(is)...');
   const out=[];
   for(const p of portals){
+    if(p.is_active===false){out.push('- '+p.name+': DESATIVADO (acesso externo desativado)');continue;}
     try{
       const j=await portalApiPost({action:'test',client_id:CID,id:p.id},2);
-      let re=false;
-      if(j&&j.ok&&p.is_active===false)re=await reactivatePortal(p);
-      out.push('- '+p.name+': '+(j&&j.ok?('OK (HTTP '+j.status+')'+(j.kind==='techub'?' - autenticado ('+(j.functions_count||0)+' funcoes)':'')+(j.authenticated===false?' - tela de login':'')+(re?' - reativado':'')):('FALHA - '+((j&&j.error)||'erro'))));
+      out.push('- '+p.name+': '+(j&&j.ok?('OK (HTTP '+j.status+')'+(j.kind==='techub'?' - autenticado ('+(j.functions_count||0)+' funcoes)':'')+(j.authenticated===false?' - tela de login':'')):('FALHA - '+((j&&j.error)||'erro'))));
     }catch(e){out.push('- '+p.name+': FALHA - '+e);}
   }
   add('bot','**Teste dos portais cadastrados**\n'+out.join('\n'));
@@ -13134,7 +13143,7 @@ if(portalsMeta.error)add('bot','Nao foi possivel consultar os portais: '+portals
 else add('bot','Nenhum portal cadastrado ainda. O administrador pode cadastrar em **Configuracoes > Portais / Credenciais**.');
 return;
 }
-const lines=portals.map(p=>'- **'+p.name+'** (`'+(p.slug||'')+'`) - '+p.url+' - login: '+(p.username||'-')+' - senha: '+(p.has_password?(p.password_hint||'********'):'nao cadastrada'));
+const lines=portals.map(p=>'- **'+p.name+'** (`'+(p.slug||'')+'`) - '+p.url+' - login: '+(p.username||'-')+' - senha: '+(p.has_password?(p.password_hint||'********'):'nao cadastrada')+(p.is_active===false?' - ACESSO EXTERNO DESATIVADO':''));
 add('bot','**Portais cadastrados** (senhas criptografadas no banco, nunca exibidas):\n'+lines.join('\n')+'\n\nPara usar: `acessar <nome>` (login e navegacao), `navegar <nome> <caminho>`, `funcoes <nome>`, `listar arquivos <nome>` ou `testar <nome>`.');
 return;
 }
@@ -13154,6 +13163,10 @@ add('bot','Portal "'+(cmd.target||'')+'" nao encontrado. Portais cadastrados: '+
 return;
 }
 portalLastRef=p.id||'';
+if(p.is_active===false&&cmd.action!=='open'){
+add('bot','O acesso externo do portal **'+p.name+'** esta desativado. Ative em **Configuracoes > Portais / Credenciais** para usar login, navegacao, testes e consultas.');
+return;
+}
 if(cmd.action==='open'){
 add('bot','Abrindo portal **'+p.name+'**: '+p.url+'\n- Login: '+(p.username||'-')+'\n- Senha: protegida no banco (nao exibida). Use `acessar '+p.slug+'` para o agente entrar e navegar pelo servidor.');
 try{window.open(p.url,'_blank','noopener')}catch(e){}
@@ -13185,8 +13198,7 @@ let j=null;
 try{j=await portalApiPost({action:'browse',client_id:CID,id:p.id,path:cmd.path||''},2);}catch(e){j={ok:false,error:'Falha ao consultar /api/portals: '+e};}
 finally{if(ty&&ty.remove)ty.remove();}
 if(j&&j.ok){
-let reactivated=false;if(p.is_active===false)reactivated=await reactivatePortal(p);
-add('bot',portalBrowseBotText(p,j)+(reactivated?'\n- Portal reativado automaticamente (estava inativo).':''));
+add('bot',portalBrowseBotText(p,j));
 }else add('bot','**Portal '+p.name+'**\n- Falha no login/navegacao: '+((j&&j.error)||'erro desconhecido'));
 return;
 }
@@ -13213,7 +13225,6 @@ if(j.kind==='nextcloud'&&j.user)lines.push('- Usuario: '+(j.user.displayname||j.
 if(j.kind==='nextcloud')lines.push('- WebDAV: '+(j.dav_ok?('OK ('+(j.files_count||0)+' item(ns) na raiz)'):'indisponivel'));
 if(j.kind==='techub'){if(j.user)lines.push('- Usuario: '+(j.user.name||j.user.email||'-'));if(j.group_companies_count!==undefined)lines.push('- Empresas: '+j.group_companies_count);if(j.projects_count!==undefined)lines.push('- Projetos: '+j.projects_count);if(j.functions_count!==undefined)lines.push('- Funcoes: '+j.functions_count);}
 if(j.authenticated===false)lines.push('- Atencao: a pagina abriu mas parece ser tela de login.');
-let reactivated=false;if(p.is_active===false)reactivated=await reactivatePortal(p);if(reactivated)lines.push('- Portal reativado automaticamente (estava inativo).');
 lines.push('- Senha: protegida no banco (nao exibida).');
 add('bot',lines.join('\n'));
 }else{

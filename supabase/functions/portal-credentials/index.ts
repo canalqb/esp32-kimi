@@ -65,6 +65,13 @@ function portalFromRow(row: any): PortalConfig {
   };
 }
 
+function inactivePortalError(row: any) {
+  if (row && row.is_active === false) {
+    return json({ ok: false, error: 'Acesso externo desativado para este portal', portal: sanitizePortal(row) });
+  }
+  return null;
+}
+
 async function isAdminFor(deviceId: string, adminEmail: string, clientId: string) {
   if (!adminEmail) return false;
   const drv = await getDriveAuth(deviceId, clientId);
@@ -332,9 +339,35 @@ Deno.serve(async (req) => {
       return json({ ok: true, deleted: true });
     }
 
+    if (action === 'set_active' || action === 'toggle') {
+      const isAdmin = await isAdminFor(deviceId, adminEmail, cid);
+      if (!isAdmin) return json({ ok: false, error: 'Acesso restrito ao administrador do dispositivo' }, 403);
+      const row = await findPortalRow(deviceId, body);
+      if (!row) return json({ ok: false, error: 'Portal nao encontrado' }, 404);
+      const active = body.is_active === true || body.active === true;
+      const { data, error } = await db
+        .from('portal_credentials')
+        .update({ is_active: active, updated_at: new Date().toISOString() })
+        .eq('id', row.id)
+        .eq('device_id', deviceId)
+        .select('*')
+        .single();
+      if (error) return json({ ok: false, error: 'Falha ao atualizar acesso externo do portal' }, 500);
+      await log(deviceId, 'info', active ? 'acesso externo do portal ativado' : 'acesso externo do portal desativado', {
+        portal_id: row.id,
+      });
+      return json({
+        ok: true,
+        portal: sanitizePortal(data),
+        message: active ? 'Acesso externo ativado' : 'Acesso externo desativado',
+      });
+    }
+
     if (action === 'test') {
       const row = await findPortalRow(deviceId, body);
       if (!row) return json({ ok: false, error: 'Portal nao encontrado' }, 404);
+      const blocked = inactivePortalError(row);
+      if (blocked) return blocked;
       if (!hasKey) return json({ ok: false, error: 'PORTAL_CREDENTIALS_KEY nao configurado no servidor' }, 500);
       let password = '';
       try {
@@ -353,6 +386,8 @@ Deno.serve(async (req) => {
     if (action === 'list_files' || action === 'dav_list') {
       const row = await findPortalRow(deviceId, body);
       if (!row) return json({ ok: false, error: 'Portal nao encontrado' }, 404);
+      const blocked = inactivePortalError(row);
+      if (blocked) return blocked;
       if (!hasKey) return json({ ok: false, error: 'PORTAL_CREDENTIALS_KEY nao configurado no servidor' }, 500);
       let password = '';
       try {
@@ -377,6 +412,8 @@ Deno.serve(async (req) => {
     if (action === 'fetch') {
       const row = await findPortalRow(deviceId, body);
       if (!row) return json({ ok: false, error: 'Portal nao encontrado' }, 404);
+      const blocked = inactivePortalError(row);
+      if (blocked) return blocked;
       if (!hasKey) return json({ ok: false, error: 'PORTAL_CREDENTIALS_KEY nao configurado no servidor' }, 500);
       let password = '';
       try {
@@ -395,6 +432,8 @@ Deno.serve(async (req) => {
     if (action === 'login') {
       const row = await findPortalRow(deviceId, body);
       if (!row) return json({ ok: false, error: 'Portal nao encontrado' }, 404);
+      const blocked = inactivePortalError(row);
+      if (blocked) return blocked;
       if (!hasKey) return json({ ok: false, error: 'PORTAL_CREDENTIALS_KEY nao configurado no servidor' }, 500);
       let password = '';
       try {
@@ -413,6 +452,8 @@ Deno.serve(async (req) => {
     if (action === 'browse' || action === 'navigate') {
       const row = await findPortalRow(deviceId, body);
       if (!row) return json({ ok: false, error: 'Portal nao encontrado' }, 404);
+      const blocked = inactivePortalError(row);
+      if (blocked) return blocked;
       if (!hasKey) return json({ ok: false, error: 'PORTAL_CREDENTIALS_KEY nao configurado no servidor' }, 500);
       let password = '';
       try {
@@ -431,6 +472,8 @@ Deno.serve(async (req) => {
     if (action === 'techub_clients' || action === 'search_clients') {
       const row = await findPortalRow(deviceId, body);
       if (!row) return json({ ok: false, error: 'Portal nao encontrado' }, 404);
+      const blocked = inactivePortalError(row);
+      if (blocked) return blocked;
       if (!hasKey) return json({ ok: false, error: 'PORTAL_CREDENTIALS_KEY nao configurado no servidor' }, 500);
       let password = '';
       try {
@@ -454,6 +497,8 @@ Deno.serve(async (req) => {
     if (action === 'exec' || action === 'api') {
       const row = await findPortalRow(deviceId, body);
       if (!row) return json({ ok: false, error: 'Portal nao encontrado' }, 404);
+      const blocked = inactivePortalError(row);
+      if (blocked) return blocked;
       if (!hasKey) return json({ ok: false, error: 'PORTAL_CREDENTIALS_KEY nao configurado no servidor' }, 500);
       let password = '';
       try {

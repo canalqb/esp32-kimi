@@ -2,6 +2,17 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.54] — 2026-12-24
+### Adicionado
+- **Ativar/desativar acesso externo por portal em Configuracoes > Portais / Credenciais:**
+  - **`firmware/web/agent.html`:** cada item da lista **Portais cadastrados** agora exibe o estado **acesso externo ativado/desativado** e um botao **Desativar acesso externo** / **Ativar acesso externo** (somente admin). Quando desativado, os botoes **Entrar / Navegar**, **Testar acesso** e **Listar arquivos** ficam ocultos; **Abrir portal**, **Editar** e **Excluir** continuam disponiveis. O formulario passou a rotular o campo como **Acesso externo ativado**.
+  - **`firmware/web/agent.html`:** novo `setPortalAccess`/`togglePortalAccess` usando `POST /api/portals` com `action: "set_active"` e retry; desativar limpa `portalLastRef` e `techubTicketState` do portal. `testAllPortals` nao testa nem reativa portais desativados; comandos do chat, contexto automatico e abertura de chamado respeitam o bloqueio e informam que o acesso externo esta desativado.
+  - **`supabase/functions/portal-credentials/index.ts`:** nova acao `set_active` / `toggle` (admin) para ativar/desativar `is_active`; as acoes externas (`test`, `list_files`, `fetch`, `login`, `browse`, `techub_clients`, `exec`) retornam `ok:false` com **"Acesso externo desativado para este portal"** quando o acesso externo esta desativado. Removida a reativacao automatica silenciosa em testes/navegacao.
+  - **`docs/PORTAL_CREDENTIALS.md`:** documentados o toggle por item, a acao `set_active` e o bloqueio das acoes externas.
+  - **`firmware/platformio.ini`:** `FW_VERSION` 0.8.54. **`firmware/src/agent_html.h`:** reconstruido (HTML 823.584 B, gzip 226.213 B, ASCII puro, JS validado).
+### Verificacao
+- `build_web.py` OK (ASCII puro + JS validado); `security-check.py` 0 critico / 10 avisos conhecidos; teste CDP local (toggle, botoes ocultos, testAll, comando do chat, contexto, ticket, non-admin) OK; teste ao vivo via ESP32 (desativar Techub -> browse/test/techub_clients bloqueados -> reativar -> browse real OK) OK; firmware compilado, publicado por OTA e verificado ao vivo em `0.8.54`.
+
 ## [0.8.53] — 2026-12-24
 ### Corrigido
 - **Abertura de chamado guiada no Techub: login real, pergunta "para quem" e navegacao para Chamados > Solicitar:**
