@@ -1,0 +1,6 @@
+playwright>=1.50
+requests>=2.31
+cryptography>=42
+mcp>=2.0
+fastapi>=0.110
+uvicorn>=0.29

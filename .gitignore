@@ -73,3 +73,9 @@ id_rsa*
 id_ed25519*
 *.bak
 *.bak-*
+
+# Portal Engine: dados locais, cofre, downloads e logs (nunca versionar)
+portal_engine/data/
+portal_engine/vault/
+portal_engine/.env
+portal_engine/.env.*
