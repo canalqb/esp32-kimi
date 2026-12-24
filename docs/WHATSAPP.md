@@ -110,7 +110,7 @@ supabase functions deploy whatsapp-webhook --no-verify-jwt --project-ref <PROJEC
 1. Criar um aplicativo Business em [developers.facebook.com](https://developers.facebook.com/) e adicionar o produto **WhatsApp** (Cloud API).
 2. Copiar o **Phone Number ID**, gerar um **Access Token permanente** (System User) e copiar o **App Secret**.
 3. No ESP32 (`https://esp32.canalqb.com.br/`), entrar com o próprio **Google Drive** e abrir **Configurações → WhatsApp**.
-4. Marcar **Ativar WhatsApp nesta conta**, preencher as credenciais, escolher o modo de resposta e clicar em **Salvar no meu Google Drive**.
+4. Marcar **Ativar WhatsApp nesta conta**, preencher as credenciais e escolher o modo de resposta; as alterações são salvas automaticamente no seu Google Drive ao sair do campo ou trocar a opção (com fila e nova tentativa em segundo plano se o servidor falhar).
 5. Copiar a **URL de callback** e o **Verify Token** exibidos e colar no painel da Meta (**WhatsApp → Configuração → Webhook → Editar**), assinando o campo **`messages`**.
 6. Adicionar os **números autorizados** (ex.: `5511999999999`; pode incluir vários), clicar em **Testar conexão Meta** e **Testar envio**.
 

@@ -632,7 +632,7 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
 <div class="mask" id="mask" onclick="if(event.target===this)closeModal()">
   <!-- Modal de Configuracoes (menu a direita) -->
   <div class="cmodal" id="cfgModal" role="dialog" aria-modal="true" aria-label="Configuracoes">
-    <div class="ph"><b>Configura&ccedil;&otilde;es</b><span class="sub" id="cfgDriveTag"></span><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar">&times;</button></div>
+    <div class="ph"><b>Configura&ccedil;&otilde;es</b><span class="sub" id="cfgDriveTag"></span><span class="sub" id="cfgSaveSt" aria-live="polite" style="margin-left:6px"></span><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar">&times;</button></div>
     <div class="cbody">
       <div class="ccontent" id="cContent">
 
@@ -670,7 +670,6 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
             <div class="frow"><div class="fl"><b>URL_YOUTUBE</b><span>Link oficial do canal no YouTube</span></div><div class="fc" style="min-width:240px"><input class="fi" id="vYoutube" placeholder="https://www.youtube.com/channel/..."></div></div>
             <div class="frow col"><div class="fl"><b>Outras vari&aacute;veis do prompt (chave = valor)</b><span>Uma por linha: URL_BUSCA_INTERNA, URL_BANNER, LOGO_SCHEMA, SOCIAL_*, etc.</span></div><div class="fc"><textarea class="fi" id="vExtra" placeholder="SOCIAL_INSTAGRAM = canalqb&#10;SOCIAL_TELEGRAM = canalqb"></textarea></div></div>
           </div>
-          <div class="btnrow"><button class="act" onclick="savePrefs()">Salvar Geral</button></div>
           <p class="hint">Salvo na NVS do ESP32 e enviado como contexto do sistema no <code>/api/chat</code>. Quando o Google Drive estiver conectado, sincroniza com <code>CanalQb_AI/config/</code>.</p>
         </section>
 
@@ -717,7 +716,6 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
             </div>
           </div>
           <div class="btnrow">
-            <button class="act" onclick="savePrefs()">Salvar Apar&ecirc;ncia</button>
             <button class="act ghost" onclick="resetTheme()">Restaurar cores padr&atilde;o</button>
           </div>
         </section>
@@ -737,7 +735,6 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
             </div>
           </div>
           <div class="btnrow">
-            <button class="act" onclick="savePrefs()">Salvar</button>
             <button class="act ghost" onclick="reqNotif()">Pedir permiss&atilde;o no navegador</button>
           </div>
         </section>
@@ -750,7 +747,13 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
           <div class="grp">
             <div class="frow">
               <div class="fl"><b>Voz humana (HD)</b><span>Vozes humanas reais em portugu&ecirc;s do Brasil (Gemini Neural HD) com fallback autom&aacute;tico</span></div>
-              <div class="fc"><select id="pVoice" style="max-width:300px" onchange="onVoiceChange()"><option value="hd:Aoede">Aoede [Humana HD] - Feminina suave</option></select></div>
+              <div class="fc" style="flex-direction:column;align-items:flex-end;gap:6px">
+                <select id="pVoice" style="max-width:300px" onchange="onVoiceChange()"><option value="hd:Aoede">Aoede [Humana HD] - Feminina suave</option></select>
+                <div class="btnrow" style="margin-top:0;justify-content:flex-end">
+                  <button class="act ghost" type="button" onclick="speakText('Ol\u00e1! A leitura em voz alta da Intelig\u00eancia CanalQb est\u00e1 funcionando.')">Testar voz</button>
+                  <button class="act ghost" type="button" onclick="stopSpeak()">Parar leitura</button>
+                </div>
+              </div>
             </div>
             <div class="frow">
               <div class="fl"><b>Velocidade e tom da fala</b><span>Ajuste fino para soar mais natural</span></div>
@@ -798,11 +801,6 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
               <div class="fl"><b>Dicion&aacute;rio de pron&uacute;ncia (voz)</b><span>Uma regra por linha no formato <code>termo=como falar</code> (ex.: <code>GLPI=g&ecirc; el&ecirc; p&ecirc; i</code>). Aplicado somente na leitura em voz alta.</span></div>
               <div class="fc"><textarea class="fi" id="pVoiceDict" rows="4" placeholder="CanalQb=Canal Qu&ecirc; B&ecirc;&#10;GLPI=g&ecirc; el&ecirc; p&ecirc; i"></textarea></div>
             </div>
-          </div>
-          <div class="btnrow">
-            <button class="act" type="button" onclick="savePrefs()">Salvar Voz no Drive</button>
-            <button class="act ghost" type="button" onclick="speakText('Ol\u00e1! A leitura em voz alta da Intelig\u00eancia CanalQb est\u00e1 funcionando.')">Testar voz</button>
-            <button class="act ghost" type="button" onclick="stopSpeak()">Parar leitura</button>
           </div>
         </section>
 
@@ -864,7 +862,6 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
               <div class="fc"><label class="sw"><input type="checkbox" id="pPreValidate" checked onchange="savePrefs(true)"> Ativar</label></div>
             </div>
           </div>
-          <div class="btnrow"><button class="act" onclick="savePrefs()">Salvar Personaliza&ccedil;&atilde;o</button></div>
         </section>
 
         <!-- 6. TECLADO -->
@@ -1051,7 +1048,6 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
               <div class="fc"><textarea class="fi" id="waSysPrompt" placeholder="Opcional: orienta&ccedil;&otilde;es extras para respostas no seu WhatsApp"></textarea></div>
             </div>
             <div class="btnrow" style="margin-top:10px">
-              <button class="act" type="button" onclick="saveWhatsapp(false)">Salvar no meu Google Drive</button>
               <button class="act ghost" type="button" onclick="testWhatsappConn()">Testar conex&atilde;o Meta</button>
               <button class="act danger" type="button" onclick="disconnectWhatsapp()">Desconectar WhatsApp</button>
             </div>
@@ -1124,7 +1120,6 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
             <div class="frow"><div class="fl"><b>Ad Slot ID (bloco acima do rodap&eacute; e card fixo do chat)</b><span>Opcional: ID num&eacute;rico do bloco display (se vazio, o card do chat mostra um espa&ccedil;o reservado e o rodap&eacute; usa Auto Ads do seu pub)</span></div><div class="fc" style="min-width:250px"><input class="fi" id="pAdsSlot" placeholder="ex.: 1234567890 (opcional)"></div></div>
           </div>
           <div class="btnrow">
-            <button class="act" type="button" onclick="saveCloudflare()">Salvar Cloudflare no Drive</button>
             <button class="act ghost" type="button" onclick="openCfGuide()">Passo a passo no Cloudflare</button>
             <button class="act ghost" type="button" onclick="copyCfYaml()">Copiar config.yml / comandos</button>
           </div>
@@ -2941,7 +2936,7 @@ function applyTheme(){
 }
 function resetTheme(){
   $('pTheme').value='system';$('pAccent').value='#2563eb';$('pBg').value='';$('pFg').value='';$('pFont').value='14';$('pRedMot').checked=false;
-  applyTheme();toast('Cores restauradas (clique em Salvar para gravar no Drive)');
+  applyTheme();savePrefs(true);toast('Cores restauradas (salvamento autom\u00e1tico)');
 }
 function fillPrefs(p){
   prefs=Object.assign({},prefs,p||{});
@@ -3002,6 +2997,11 @@ function fillPrefs(p){
   renderTokens();
   applyTheme();
   renderCfYaml();
+  try{
+    if(!cfgHasPending('prefs'))cfgSaveQueue.lastSaved.prefs=JSON.stringify(collectPrefs());
+    if(!cfgHasPending('whatsapp'))cfgSaveQueue.lastSaved.whatsapp=JSON.stringify(collectWhatsappPayload(false));
+    if(!cfgHasPending('cloudflare'))cfgSaveQueue.lastSaved.cloudflare=JSON.stringify(collectCloudflarePayload());
+  }catch(e){}
 }
 function collectPrefs(){
   const dfu=docFormatNormalizeUrl($('pDocFormatUrl')?$('pDocFormatUrl').value:DOC_FORMAT_URL_DEFAULT)||DOC_FORMAT_URL_DEFAULT;
@@ -3067,16 +3067,244 @@ function buildClientPrompt(){
   try{s+=sessionNamingPromptBlock();}catch(e){}
   return s;
 }
-async function savePrefs(silent){
+// ---------------------------------------------------------------------------
+// Salvamento automatico das configuracoes (fila serial + retry em segundo plano)
+// ---------------------------------------------------------------------------
+const cfgSaveQueue={
+  items:[],
+  active:null,
+  timer:null,
+  retryDelay:1500,
+  retryMax:30000,
+  lastSaved:{},
+  statusTimer:null
+};
+function cfgSaveSetStatus(txt,ok){
+  const el=$('cfgSaveSt');if(!el)return;
+  el.textContent=txt||'';
+  el.style.color=ok===false?'#dc2626':(ok===true?'#16a34a':'var(--mut)');
+  clearTimeout(cfgSaveQueue.statusTimer);
+  if(ok===true){
+    cfgSaveQueue.statusTimer=setTimeout(function(){
+      if(!cfgSaveQueue.active&&!cfgSaveQueue.items.length&&$('cfgSaveSt'))$('cfgSaveSt').textContent='';
+    },2600);
+  }
+}
+function cfgHasPending(kind){
+  if(cfgSaveQueue.active&&(!kind||cfgSaveQueue.active.kind===kind))return true;
+  return cfgSaveQueue.items.some(function(t){return !kind||t.kind===kind;});
+}
+function cfgSaveNotify(task,ok){
+  if(!task||!task.waiters||!task.waiters.length)return;
+  const ws=task.waiters.slice();task.waiters=[];
+  ws.forEach(function(fn){try{fn(!!ok)}catch(e){}});
+}
+function cfgSaveEnqueue(task){
+  if(!task||!task.kind)return Promise.resolve(false);
+  const snap=task.snap||JSON.stringify(task.payload||{});
+  task.snap=snap;
+  if(task.mergeable===undefined)task.mergeable=true;
+  let found=null;
+  if(cfgSaveQueue.active&&cfgSaveQueue.active.kind===task.kind&&cfgSaveQueue.active.snap===snap)found=cfgSaveQueue.active;
+  if(!found){
+    for(let i=cfgSaveQueue.items.length-1;i>=0;i--){
+      if(cfgSaveQueue.items[i].kind===task.kind&&cfgSaveQueue.items[i].snap===snap){found=cfgSaveQueue.items[i];break;}
+    }
+  }
+  if(found){
+    found.silent=!!(found.silent&&task.silent);
+    if(task.rotateVerify)found.rotateVerify=true;
+    return new Promise(function(resolve){found.waiters.push(resolve);});
+  }
+  if(task.mergeable&&cfgSaveQueue.lastSaved[task.kind]===snap&&!cfgHasPending(task.kind)){
+    return Promise.resolve(true);
+  }
+  const p=new Promise(function(resolve){task.waiters=[resolve];});
+  if(task.mergeable){
+    for(let i=cfgSaveQueue.items.length-1;i>=0;i--){
+      const q=cfgSaveQueue.items[i];
+      if(q.kind===task.kind&&q.mergeable){
+        q.payload=task.payload;q.snap=snap;q.silent=!!(q.silent&&task.silent);
+        q.waiters=q.waiters.concat(task.waiters);
+        cfgSaveKick();
+        return p;
+      }
+    }
+  }
+  cfgSaveQueue.items.push(task);
+  cfgSaveKick();
+  return p;
+}
+function cfgSaveKick(){
+  if(cfgSaveQueue.active||cfgSaveQueue.timer)return;
+  if(!cfgSaveQueue.items.length)return;
+  const task=cfgSaveQueue.items.shift();
+  cfgSaveQueue.active=task;
+  cfgSaveRun(task);
+}
+async function cfgPostJson(url,payload){
+  const opt={method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)};
+  let ctrl=null,timer=null;
+  try{
+    if(typeof AbortController!=='undefined'){ctrl=new AbortController();opt.signal=ctrl.signal;timer=setTimeout(function(){try{ctrl.abort()}catch(e){}},25000);}
+  }catch(e){}
+  try{
+    const r=await qFetch(url,opt);
+    const j=await safeJson(r);
+    if(j&&typeof j==='object')return j;
+    return {ok:false,error:'Resposta invalida do servidor (HTTP '+r.status+')'};
+  }catch(e){
+    return {ok:false,error:(e&&e.name==='AbortError')?'Tempo esgotado ao salvar':String(e&&e.message?e.message:e)};
+  }finally{
+    if(timer)clearTimeout(timer);
+  }
+}
+function cfgWaPayloadSnap(p){
+  return JSON.stringify(Object.assign({},p,{access_token:'',app_secret:''}));
+}
+function cfgCfPayloadSnap(p){
+  return JSON.stringify(Object.assign({},p,{tunnel_token:'',api_token:''}));
+}
+async function cfgSaveRun(task){
+  cfgSaveSetStatus('Salvando...',null);
+  if(task.kind==='whatsapp')waMsg('Salvando no seu Google Drive...',true);
+  let ok=false,err='',j=null;
+  try{
+    if(task.kind==='prefs'){
+      j=await cfgPostJson('/api/drive',{action:'save_config',client_id:CID,config:task.payload});
+      ok=!!(j&&j.ok);
+      if(!ok)err=(j&&j.error)||'falha ao salvar';
+      if(ok){
+        cfgSaveQueue.lastSaved.prefs=task.snap;
+        if(!task.silent)toast('Configura\u00e7\u00f5es completas salvas no Google Drive (config_geral.json)');
+      }
+    }else if(task.kind==='whatsapp'){
+      j=await cfgPostJson('/api/whatsapp',task.payload);
+      ok=!!(j&&j.ok);
+      if(!ok)err=(j&&j.error)||'falha ao salvar';
+      if(ok){
+        const sent=task.payload;
+        const before=waFormSnapshot();
+        const sentVals=waPayloadToForm(sent);
+        const dirty={};
+        Object.keys(before).forEach(function(k){if(before[k]!==sentVals[k])dirty[k]=before[k];});
+        if($('waToken')&&$('waToken').value.trim()===String(sent.access_token||''))$('waToken').value='';
+        if($('waAppSecret')&&$('waAppSecret').value.trim()===String(sent.app_secret||''))$('waAppSecret').value='';
+        waCfg=j.config||waCfg;
+        waNumbers=Array.isArray(j.allowed_numbers)?j.allowed_numbers:waNumbers;
+        waLogs=Array.isArray(j.recent_messages)?j.recent_messages:waLogs;
+        renderWhatsapp();
+        Object.keys(dirty).forEach(function(k){
+          const el=$(k);if(!el)return;
+          if(el.type==='checkbox')el.checked=!!dirty[k];else el.value=dirty[k];
+        });
+        try{waSyncModeUi()}catch(e){}
+        cfgSaveQueue.lastSaved.whatsapp=cfgWaPayloadSnap(sent);
+        waMsg(j.message||'Configura\u00e7\u00e3o salva no seu Google Drive.',true);
+        if(!task.silent)toast(task.rotateVerify?'Novo Verify Token gerado':'WhatsApp salvo no seu Google Drive');
+      }
+    }else if(task.kind==='cloudflare'){
+      j=await cfgPostJson('/api/drive',task.payload);
+      ok=!!(j&&j.ok);
+      if(!ok)err=(j&&j.error)||'falha ao salvar';
+      if(ok){
+        const sent=task.payload;
+        if($('pCfTok')&&$('pCfTok').value.trim()===String(sent.tunnel_token||''))$('pCfTok').value='';
+        if($('pCfApi')&&$('pCfApi').value.trim()===String(sent.api_token||''))$('pCfApi').value='';
+        cfgSaveQueue.lastSaved.cloudflare=cfgCfPayloadSnap(sent);
+        if(!task.silent)toast('Cloudflare salvo no seu Google Drive (config_cloudflare.json)');
+      }
+    }else{
+      err='tipo de salvamento desconhecido';
+    }
+  }catch(e){
+    ok=false;err=String(e&&e.message?e.message:e);
+  }
+  task.attempts=(task.attempts||0)+1;
+  if(ok){
+    cfgSaveQueue.retryDelay=1500;
+    cfgSaveQueue.active=null;
+    cfgSaveSetStatus('Salvo',true);
+    cfgSaveNotify(task,true);
+    cfgSaveKick();
+    return;
+  }
+  cfgSaveNotify(task,false);
+  if(!task.silent&&task.attempts===1){
+    if(task.kind==='prefs')toast('Erro ao salvar no Drive: '+err+' (tentando novamente em segundo plano)');
+    else if(task.kind==='cloudflare')toast('Erro ao salvar Cloudflare: '+err+' (tentando novamente)');
+    else if(task.kind==='whatsapp')toast('Erro ao salvar WhatsApp');
+  }
+  if(task.kind==='whatsapp')waMsg('Erro: '+err+' \u2014 tentando novamente em segundo plano...',false);
+  const delay=cfgSaveQueue.retryDelay;
+  cfgSaveQueue.retryDelay=Math.min(cfgSaveQueue.retryMax,Math.max(2000,Math.round(delay*1.6)));
+  cfgSaveSetStatus('Erro ao salvar \u2014 tentando novamente em '+Math.ceil(delay/1000)+'s',false);
+  cfgSaveQueue.timer=setTimeout(function(){
+    cfgSaveQueue.timer=null;
+    cfgSaveRun(task);
+  },delay);
+}
+function savePrefs(silent){
   const cfg=collectPrefs();
   prefs=cfg;applyTheme();saveLocalPrefs(cfg);
   try{initAdSense()}catch(e){}
-  try{
-    const r=await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save_config',client_id:CID,config:cfg})});
-    const j=await r.json();
-    if(j.ok){if(!silent)toast('Configura\u00e7\u00f5es completas salvas no Google Drive (config_geral.json)')}
-    else if(!silent)toast('Erro ao salvar no Drive: '+(j.error||'desconhecido'));
-  }catch(e){if(!silent)toast('Falha ao salvar: '+e)}
+  return cfgSaveEnqueue({kind:'prefs',payload:cfg,snap:JSON.stringify(cfg),silent:!!silent,mergeable:true});
+}
+let cfgAutoSaveBound=false;
+function cfgAutoSaveKind(el){
+  if(!el||!el.id)return '';
+  let n=el,sec='';
+  while(n&&n!==document){
+    if(n.id&&n.id.indexOf('cs-')===0){sec=n.id;break;}
+    n=n.parentNode;
+  }
+  if(sec==='cs-geral'||sec==='cs-aparencia'||sec==='cs-notif'||sec==='cs-voz'||sec==='cs-pers')return 'prefs';
+  if(sec==='cs-whatsapp'){
+    if(el.id==='waNewPhone'||el.id==='waNewLabel')return '';
+    return 'whatsapp';
+  }
+  if(sec==='cs-ext'){
+    if(['pExtUrl','pExtMode','pCfName','pCfId','pCfAcc','pCfZone','pCfNoTls','pCfTok','pCfApi'].indexOf(el.id)>=0)return 'cloudflare';
+    if(['pAdsOn','pAdsPub','pAdsSlot'].indexOf(el.id)>=0)return 'prefs';
+  }
+  return '';
+}
+function cfgAutoSaveTrigger(el){
+  if(!el||!el.id||el.id==='pDocFormatUrl')return;
+  const kind=cfgAutoSaveKind(el);
+  if(!kind)return;
+  if(kind==='prefs')savePrefs(true);
+  else if(kind==='whatsapp')saveWhatsapp(false,true);
+  else if(kind==='cloudflare')saveCloudflare(true);
+}
+function cfgAutoSaveInit(){
+  if(cfgAutoSaveBound)return;
+  const modal=$('cfgModal');if(!modal)return;
+  cfgAutoSaveBound=true;
+  const isText=function(el){
+    if(!el)return false;
+    if(el.tagName==='TEXTAREA')return true;
+    if(el.tagName!=='INPUT')return false;
+    const t=String(el.type||'text').toLowerCase();
+    return t==='text'||t==='password'||t==='search'||t==='email'||t==='url'||t==='tel'||t==='number';
+  };
+  const isClick=function(el){
+    if(!el)return false;
+    if(el.tagName==='SELECT')return true;
+    if(el.tagName!=='INPUT')return false;
+    const t=String(el.type||'text').toLowerCase();
+    return t==='checkbox'||t==='radio'||t==='color';
+  };
+  modal.addEventListener('change',function(ev){
+    const el=ev.target;
+    if(!el||!el.id)return;
+    if(isClick(el)||isText(el))cfgAutoSaveTrigger(el);
+  });
+  modal.addEventListener('focusout',function(ev){
+    const el=ev.target;
+    if(!el||!el.id)return;
+    if(isText(el))cfgAutoSaveTrigger(el);
+  });
 }
 function renderTokens(){
   const el=$('tokList');
@@ -3259,6 +3487,7 @@ function renderWhatsapp(errMsg){
       });
     }
   }
+  try{if(!cfgHasPending('whatsapp'))cfgSaveQueue.lastSaved.whatsapp=JSON.stringify(collectWhatsappPayload(false));}catch(e){}
   renderWhatsappBranch();
 }
 async function loadWhatsapp(silent){
@@ -3284,10 +3513,31 @@ async function loadWhatsapp(silent){
     if(!silent)waMsg('Falha ao consultar /api/whatsapp',false);
   }
 }
-async function saveWhatsapp(rotateVerify){
-  if(!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');return}
-  const triggers=String($('waTriggers')?$('waTriggers').value:'Agente, CanalQb').split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean);
-  const payload={
+function waFormSnapshot(){
+  const ids=['waEnabled','waPhoneId','waDisplayPhone','waToken','waAppSecret','waMode','waTriggers','waReplyMode','waReplyVoice','waGroupEnabled','waGroupMention','waSysPrompt'];
+  const o={};
+  ids.forEach(function(id){const el=$(id);if(!el)return;o[id]=el.type==='checkbox'?!!el.checked:String(el.value||'');});
+  return o;
+}
+function waPayloadToForm(p){
+  return {
+    waEnabled:!!p.enabled,
+    waPhoneId:String(p.phone_number_id||''),
+    waDisplayPhone:String(p.display_phone||''),
+    waToken:String(p.access_token||''),
+    waAppSecret:String(p.app_secret||''),
+    waMode:p.require_trigger?'trigger':'all',
+    waTriggers:(Array.isArray(p.triggers)?p.triggers:[]).join(', '),
+    waReplyMode:String(p.reply_mode||'auto'),
+    waReplyVoice:String(p.reply_voice||'Aoede'),
+    waGroupEnabled:!!p.group_enabled,
+    waGroupMention:String(p.group_mention||''),
+    waSysPrompt:String(p.system_prompt||'')
+  };
+}
+function collectWhatsappPayload(rotateVerify){
+  const triggers=String($('waTriggers')?$('waTriggers').value:'Agente, CanalQb').split(/[,;\n]+/).map(function(x){return x.trim()}).filter(Boolean);
+  return {
     action:'save_config',
     client_id:CID,
     enabled:!!($('waEnabled')&&$('waEnabled').checked),
@@ -3304,24 +3554,19 @@ async function saveWhatsapp(rotateVerify){
     group_mention:($('waGroupMention')?$('waGroupMention').value:'').trim()||'canalqb_esp32',
     rotate_verify_token:!!rotateVerify
   };
-  waMsg('Salvando no seu Google Drive...',true);
-  try{
-    const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-    const j=await safeJson(r);
-    if(j&&j.ok){
-      if($('waToken'))$('waToken').value='';
-      if($('waAppSecret'))$('waAppSecret').value='';
-      waCfg=j.config||waCfg;
-      waNumbers=Array.isArray(j.allowed_numbers)?j.allowed_numbers:waNumbers;
-      waLogs=Array.isArray(j.recent_messages)?j.recent_messages:waLogs;
-      renderWhatsapp();
-      waMsg(j.message||'Configura\u00e7\u00e3o salva no seu Google Drive.',true);
-      toast(rotateVerify?'Novo Verify Token gerado':'WhatsApp salvo no seu Google Drive');
-    }else{
-      waMsg('Erro: '+((j&&j.error)||'falha ao salvar'),false);
-      toast('Erro ao salvar WhatsApp');
-    }
-  }catch(e){waMsg('Falha: '+e,false);toast('Falha ao salvar WhatsApp')}
+}
+function saveWhatsapp(rotateVerify,silent){
+  if(!(drv&&drv.connected)){if(!silent)toast('Conecte o Google Drive primeiro');return Promise.resolve(false);}
+  if(silent&&!waCfg)return Promise.resolve(false);
+  const payload=collectWhatsappPayload(!!rotateVerify);
+  return cfgSaveEnqueue({
+    kind:'whatsapp',
+    payload:payload,
+    snap:JSON.stringify(payload),
+    silent:!!silent,
+    mergeable:!rotateVerify,
+    rotateVerify:!!rotateVerify
+  });
 }
 async function disconnectWhatsapp(){
   if(!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');return}
@@ -4850,29 +5095,27 @@ function copyCfYaml(){
   if(navigator.clipboard)navigator.clipboard.writeText(t).then(()=>toast('config.yml copiado'));
   else toast('Copie o bloco acima');
 }
-async function saveCloudflare(){
-  if(!isAdminUser()){toast('Acesso restrito ao administrador');return;}
-  await savePrefs(true);
-  const payload={
+function collectCloudflarePayload(){
+  return {
     action:'save_cloudflare',
     client_id:CID,
-    hostname:$('pExtUrl').value.trim(),
-    mode:$('pExtMode').value,
-    tunnel_name:$('pCfName').value.trim(),
-    tunnel_id:$('pCfId').value.trim(),
-    account_id:$('pCfAcc').value.trim(),
-    zone_id:$('pCfZone').value.trim(),
-    no_tls_verify:!!$('pCfNoTls').checked,
+    hostname:($('pExtUrl')?$('pExtUrl').value:'').trim(),
+    mode:($('pExtMode')?$('pExtMode').value:'cloudflare'),
+    tunnel_name:($('pCfName')?$('pCfName').value:'').trim(),
+    tunnel_id:($('pCfId')?$('pCfId').value:'').trim(),
+    account_id:($('pCfAcc')?$('pCfAcc').value:'').trim(),
+    zone_id:($('pCfZone')?$('pCfZone').value:'').trim(),
+    no_tls_verify:!!($('pCfNoTls')&&$('pCfNoTls').checked),
     local_target:'https://'+(st.ip||'192.168.0.15')+':443',
-    tunnel_token:$('pCfTok').value.trim(),
-    api_token:$('pCfApi').value.trim()
+    tunnel_token:($('pCfTok')?$('pCfTok').value:'').trim(),
+    api_token:($('pCfApi')?$('pCfApi').value:'').trim()
   };
-  try{
-    const r=await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-    const j=await r.json();
-    if(j.ok){$('pCfTok').value='';$('pCfApi').value='';toast('Cloudflare salvo no seu Google Drive (config_cloudflare.json)')}
-    else toast('Erro ao salvar no Drive: '+(j.error||'falha'));
-  }catch(e){toast('Falha ao salvar Cloudflare: '+e)}
+}
+function saveCloudflare(silent){
+  if(!isAdminUser()){if(!silent)toast('Acesso restrito ao administrador');return Promise.resolve(false);}
+  savePrefs(true);
+  const payload=collectCloudflarePayload();
+  return cfgSaveEnqueue({kind:'cloudflare',payload:payload,snap:JSON.stringify(payload),silent:!!silent,mergeable:true});
 }
 function fillCfgStatus(){
   setDrvEl('cDrvSt');
@@ -13368,6 +13611,7 @@ async function boot(){
 try{
 gateOpen=false;
 $('gate').classList.add('hide');
+cfgAutoSaveInit();
 const cachedPrefs=loadLocalPrefs();
 if(cachedPrefs)fillPrefs(cachedPrefs);
 const cachedDrv=loadLocalDrive();

@@ -2,6 +2,18 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.50] — 2026-12-24
+### Alterado
+- **Configurações sem botão Salvar, com salvamento automático em fila e nova tentativa em segundo plano:**
+  - **`firmware/web/agent.html`:** removidos os botões **Salvar Geral**, **Salvar Aparência**, **Salvar** (Notificações), **Salvar Voz no Drive**, **Salvar Personalização**, **Salvar no meu Google Drive** (WhatsApp) e **Salvar Cloudflare no Drive**. Foram mantidos os botões de ação que não são de salvar preferências (Restaurar cores padrão, Pedir permissão no navegador, Testar conexão Meta, Desconectar WhatsApp, Passo a passo/Copiar Cloudflare) e os formulários explícitos de CRUD/segredos (Salvar portal no banco, Salvar chave/Adicionar tokens).
+  - **`firmware/web/agent.html`:** novo salvamento automático para Geral, Aparência, Notificações, Voz, Personalização, WhatsApp e Cloudflare/AdSense. Combobox/listas, checkboxes, cores e demais controles de clique salvam ao mudar (`change`); campos de texto, senha e textarea salvam ao sair do foco (`focusout`/`change`). O indicador `#cfgSaveSt` no cabeçalho mostra **Salvando...**, **Salvo** ou **Erro ao salvar — tentando novamente em Ns**.
+  - **`firmware/web/agent.html`:** fila serial `cfgSaveQueue` com deduplicação por snapshot, agrupamento de alterações pendentes do mesmo tipo, retry automático em segundo plano com backoff exponencial (1,5 s até 30 s) e timeout de 25 s por requisição. Se o servidor falhar, a interface continua livre e as próximas alterações entram na fila; o salvamento é repetido até concluir. Tokens do WhatsApp/Cloudflare só são limpos do formulário após sucesso e edições feitas durante o envio são preservadas.
+  - **`firmware/web/agent.html`:** os botões **Testar voz** e **Parar leitura** foram movidos para logo abaixo do seletor `#pVoice` (dentro do mesmo `.fc`). **Restaurar cores padrão** também salva automaticamente.
+  - **`docs/WHATSAPP.md`:** atualizado o passo de configuração para refletir o salvamento automático.
+  - **`firmware/platformio.ini`:** `FW_VERSION` 0.8.50. **`firmware/src/agent_html.h`:** reconstruído (HTML 783.976 B, gzip 216.215 B, ASCII puro, JS validado).
+### Verificação
+- `build_web.py` OK (JS validado); teste Node do frontend (eventos de clique/blur, deduplicação, fila serial, agrupamento, retry após erro, WhatsApp/Cloudflare com segredos e preservação de edição em voo) OK; `security-check.py` 0 crítico / 10 avisos conhecidos; firmware compilado, publicado por OTA e verificado ao vivo em `0.8.50` (marcadores de autosave, ausência dos botões Salvar e posição dos botões de voz).
+
 ## [0.8.49] — 2026-12-24
 ### Adicionado
 - **WhatsApp na barra lateral com relatório de envios e sessões por telefone/grupo:**
