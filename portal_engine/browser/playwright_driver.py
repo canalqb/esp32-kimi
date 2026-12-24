@@ -159,7 +159,7 @@ class BrowserSession:
         except Exception as exc:
             return LoginResult(ok=False, url=self.page.url if self.page else "", message=f"Falha ao abrir pagina de login: {exc}")
         if not self.is_login_page():
-            return LoginResult(ok=True, already=True, url=self.page.url, title=self.page.title(), message="Sessao ja autenticada ou pagina sem login", storage_state=self.storage_state())
+            return LoginResult(ok=True, already=True, url=self.page.url, title=self.page.title(), message="Sessao ja autenticada ou pagina sem login", storage_state=self.storage_state_now())
         blocked = self._has_captcha_or_mfa()
         if blocked:
             return LoginResult(ok=False, captcha=True, url=self.page.url, title=self.page.title(), message=f"Portal exige {blocked}; resolucao manual necessaria (nao ha bypass)")

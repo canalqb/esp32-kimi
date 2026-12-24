@@ -2,6 +2,35 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.62] — 2026-12-24
+### Adicionado
+- **Portal Engine automatico integrado ao CanalQb (servico local + Supabase + Google Drive + UI/chat):**
+  - **`supabase/functions/portal-engine-sync/index.ts`:** Edge Function que exporta (com POST autenticado por `PORTAL_ENGINE_SYNC_TOKEN` ou chaves de servico) os portais cadastrados com senha descriptografada em memoria e as conexoes Google Drive com refresh token, sem gravar segredos em logs/respostas de erro.
+  - **`portal_engine/integration/supabase_sync.py`:** importa/atualiza portais do CanalQb por `supabase_id`/URL/slug, guarda credenciais somente no cofre criptografado, respeita `is_active` (mapeia para permissao `none`/`read` sem rebaixar permissoes manuais) e importa automaticamente o refresh token do Drive ja autorizado no dispositivo; provisiona o token de sincronizacao quando ausente.
+  - **`portal_engine/service.py`:** servico local em segundo plano que sincroniza com o Supabase periodicamente, aprende automaticamente portais ativos/pendentes (Playwright + modelo), sincroniza o conhecimento com o Google Drive, sobe a API HTTP em `127.0.0.1:8790` e supervisiona o MCP Streamable HTTP em `127.0.0.1:8788/mcp`; inclui `--once`, `--discover`, `--status`, `--stop`, `--install-autostart`, `--install-only`, `--uninstall-autostart` e registro no autostart do Windows (`CanalQbPortalEngine.vbs`).
+  - **`portal_engine/api.py` / `portal_engine/main.py`:** novas rotas `/auto/status`, `/auto/sync`, `/auto/sync-drive`, `/auto/discover`, `/auto/run`, `/resolve`, `/portals/{id}/status`; CORS para `esp32.canalqb.com.br`, `192.168.*`, `10.*`, `localhost`/`127.0.0.1` com `Access-Control-Allow-Private-Network`; `/portals` enriquecido com contagens de paginas/elementos/workflows/regras, status de aprendizado e Drive; subcomandos `service`, `install-autostart` e `uninstall-autostart`.
+  - **`portal_engine/iniciar-portal-engine.bat` / `instalar-autostart-portal-engine.bat` / `parar-portal-engine.bat` / `status-portal-engine.bat`:** launchers do servico automatico.
+  - **`firmware/web/agent.html`:** cartao **Motor de Portais** em Configuracoes > Portais (Verificar motor, Sincronizar CanalQb, Aprender agora, Sincronizar Drive), status do motor por portal cadastrado com botao **Aprender no motor**, comandos `/motor` (`sincronizar`, `drive`, `aprender <portal>`, `<portal> <pedido>`), frases naturais (`aprender portal X`, `sincronizar motor`, `sincronizar drive`, `motor do portal X: ...`) e enriquecimento do contexto do chat com paginas/workflows/regras aprendidos.
+  - **`portal_engine/tests/test_auto_service.py`:** testes de importacao/atualizacao/toggle de portais, importacao do token Drive, worker automatico, API e CORS, e regressao de descoberta em portal sem tela de login.
+  - **`docs/PORTAL_ENGINE.md` / `portal_engine/README.md`:** documentacao do fluxo automatico, rotas, CLI, testes e limitacoes.
+- **`firmware/platformio.ini`:** `FW_VERSION` 0.8.62. **`firmware/src/agent_html.h`:** reconstruido (HTML 842.359 B, gzip 231.468 B, ASCII puro, JS validado).
+### Corrigido
+- **`portal_engine/browser/playwright_driver.py`:** portal cuja pagina inicial nao exige login (ex.: Netflix) chamava `self.storage_state()` em vez de `self.storage_state_now()`, gerando `TypeError: 'NoneType' object is not callable` na descoberta; agora retorna a sessao atual corretamente.
+- **`portal_engine/service.py`:** `--install-only` agora instala de fato o autostart (antes iniciava o servico em primeiro plano) e o VBS e gravado com quebras de linha e aspas validas no Windows (`\n` e aspas duplicadas), permitindo a execucao pelo `wscript`/Startup.
+- **`portal_engine/service.py`:** a descoberta automatica em lote nao dispara mais uma segunda sincronizacao com o Google Drive ao final do ciclo; o Drive e sincronizado uma unica vez apos as descobertas.
+### Verificacao
+- `python -m unittest portal_engine.tests.test_portal_engine -v` (heuristic): 10/10 OK; `python -m unittest portal_engine.tests.test_auto_service -v`: 4/4 OK.
+- Sincronizacao real: 3 portais importados do CanalQb com credenciais no cofre (`auth_ok: true`), token do Drive importado (conta Google autorizada), `sync-drive` OK com 19/6/14 arquivos por portal em `CanalQb_PortalEngine`.
+- Descoberta real: Almaq/TECHUB (`portal_001`) login OK, 3 paginas, 328 elementos, 5 workflows, 7 regras (67,6 s); Portal Antigo Techub (`portal_003`) login OK, 1 pagina, 3 elementos, 3 workflows, 1 regra (13 s); Netflix (`portal_002`) importado, descoberta nao executada.
+- Servico/API testados localmente (`/health`, `/auto/status`, `/portals`, `/resolve?q=techub`, CORS preflight 200 com `Access-Control-Allow-Private-Network: true`, MCP 8788 ouvindo); nenhuma senha em texto puro em SQLite/conhecimento.
+- `python firmware/scripts/build_web.py` OK; `python ferramentas/security-check.py` 0 critico; firmware `0.8.62` compilado, publicado por OTA e verificado ao vivo.
+
+## [Portal Engine 0.2.0] — 2026-12-24
+### Adicionado
+- **Operacao automatica do Portal Engine:** sincronizacao periodica com o CanalQb (Supabase) via Edge Function `portal-engine-sync`, importacao automatica do refresh token do Google Drive, aprendizado automatico de portais ativos/pendentes, sincronizacao automatica do conhecimento com o Drive, servico local com autostart do Windows, API HTTP em `127.0.0.1:8790` e MCP Streamable HTTP supervisionado em `127.0.0.1:8788/mcp`.
+- **Integracao com o chat/UI do CanalQb:** cartao **Motor de Portais** na aba Portais, status por portal, botoes de sincronizar/aprender/Drive e comandos `/motor` no chat.
+- **`portal_engine/__init__.py`:** versao 0.2.0.
+
 ## [0.8.61] — 2026-12-24
 ### Corrigido
 - **`Erro: sem resposta do servidor.` intermitente no chat (inclusive em "ola"):** o corpo JSON enviado ao `/ai-router` era montado em `String` no heap enquanto o `system_prompt` enviado pelo navegador (até ~19 KB) ainda ocupava outro buffer. Com o heap fragmentado, o maior bloco livre caía para ~31 KB e o handshake mbedTLS falhava na hora (`code=-1`), esgotando as tentativas em ~5 s.

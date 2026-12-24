@@ -8,6 +8,7 @@ checksums SHA-256, manifesto e notas da release.
 <!-- RELEASES_TABLE_START -->
 | Versao | Data | Firmware | Tamanho | SHA-256 (firmware.bin) | Documentacao |
 |---|---|---|---|---|---|
+| [v0.8.62](v0.8.62/RELEASE_NOTES.md) | 2026-12-24 | 0.8.62 | 1705888 B | `bc7fc9a6d68d13a35259cd417f1534b73713dc835bd3f91f5bdf126c84800e82` | [Notas](v0.8.62/RELEASE_NOTES.md) - [Manifesto](v0.8.62/manifest.json) - [SHA256SUMS](v0.8.62/SHA256SUMS.txt) |
 | [v0.8.61](v0.8.61/RELEASE_NOTES.md) | 2026-12-24 | 0.8.61 | 1701808 B | `f7599302111cd8664a0d020f98b04d0d8fee0e14a5638b5d20bc7ed0456b47eb` | [Notas](v0.8.61/RELEASE_NOTES.md) - [Manifesto](v0.8.61/manifest.json) - [SHA256SUMS](v0.8.61/SHA256SUMS.txt) |
 | [v0.8.59](v0.8.59/RELEASE_NOTES.md) | 2026-12-24 | 0.8.59 | 1699664 B | `2ae64eccba1ec765f37e1b8c0f7adc6f62688f0a0187e02b0aad5eb0cd3294f0` | [Notas](v0.8.59/RELEASE_NOTES.md) - [Manifesto](v0.8.59/manifest.json) - [SHA256SUMS](v0.8.59/SHA256SUMS.txt) |
 | [v0.8.58](v0.8.58/RELEASE_NOTES.md) | 2026-12-24 | 0.8.58 | 1697376 B | `b13490de345792156ad52cea7c844e9ded66aab40b8187b8bc79f730a95eb4a0` | [Notas](v0.8.58/RELEASE_NOTES.md) - [Manifesto](v0.8.58/manifest.json) - [SHA256SUMS](v0.8.58/SHA256SUMS.txt) |

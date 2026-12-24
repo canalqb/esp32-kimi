@@ -4,14 +4,42 @@ from __future__ import annotations
 from typing import Any, Dict, Optional
 
 from fastapi import Body, FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
 
 from .core.engine import PortalEngine
+from .integration.supabase_sync import SupabaseSync
+
+CORS_ORIGIN_REGEX = r"^https?://(esp32\.canalqb\.com\.br|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|localhost|127\.0\.0\.1)(:\d+)?$"
 
 
-def create_app(engine: Optional[PortalEngine] = None) -> FastAPI:
+def create_app(
+    engine: Optional[PortalEngine] = None,
+    *,
+    auto_state: Any = None,
+    worker: Any = None,
+) -> FastAPI:
     eng = engine or PortalEngine()
-    app = FastAPI(title="CanalQb Portal Engine", version="0.1.0")
+    app = FastAPI(title="CanalQb Portal Engine", version="0.2.0")
     app.state.engine = eng
+    app.state.auto_state = auto_state
+    app.state.worker = worker
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origin_regex=CORS_ORIGIN_REGEX,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["*"],
+        expose_headers=["*"],
+        allow_private_network=True,
+    )
+
+    @app.middleware("http")
+    async def private_network_header(request, call_next):
+        response = await call_next(request)
+        if request.headers.get("access-control-request-private-network"):
+            response.headers["Access-Control-Allow-Private-Network"] = "true"
+        return response
 
     def run(fn):
         try:
@@ -21,17 +49,94 @@ def create_app(engine: Optional[PortalEngine] = None) -> FastAPI:
         except Exception as exc:
             raise HTTPException(status_code=500, detail=f"{type(exc).__name__}: {exc}") from exc
 
+    def portal_summary(portal: Dict[str, Any]) -> Dict[str, Any]:
+        pid = portal["id"]
+        meta = dict(portal.get("metadata") or {})
+        return {
+            **portal,
+            "pages_count": len(eng.db.list_pages(pid)),
+            "elements_count": len(eng.db.list_elements(pid)),
+            "workflows_count": len(eng.db.list_workflows(pid)),
+            "rules_count": len(eng.db.list_rules(pid)),
+            "drive_synced_at": meta.get("drive_synced_at") or "",
+            "supabase_active": meta.get("supabase_active"),
+            "needs_discovery": bool(meta.get("needs_discovery")),
+            "auto_imported": bool(meta.get("auto_imported")),
+            "auth_ok": meta.get("auth_ok"),
+            "decrypt_error": meta.get("decrypt_error") or "",
+        }
+
     @app.get("/health")
     def health() -> Dict[str, Any]:
-        return {"ok": True, "service": "portal-engine", "version": "0.1.0"}
+        return {
+            "ok": True,
+            "service": "portal-engine",
+            "version": "0.2.0",
+            "auto": bool(auto_state is not None),
+            "worker": bool(worker is not None),
+        }
 
     @app.get("/status")
     def status() -> Dict[str, Any]:
         return run(eng.status)
 
+    @app.get("/auto/status")
+    def auto_status() -> Dict[str, Any]:
+        if auto_state is None:
+            return {"ok": False, "error": "servico automatico nao iniciado"}
+        return {"ok": True, "auto": auto_state.snapshot(), "engine": run(eng.status)}
+
+    @app.post("/auto/sync")
+    def auto_sync() -> Dict[str, Any]:
+        if worker is not None:
+            return run(worker.sync_now)
+        return run(lambda: SupabaseSync(eng.config).sync_all(eng))
+
+    @app.post("/auto/sync-drive")
+    def auto_sync_drive() -> Dict[str, Any]:
+        if worker is not None:
+            return run(worker.sync_drive_now)
+        return run(eng.sync_drive)
+
+    @app.post("/auto/discover")
+    def auto_discover(payload: Optional[Dict[str, Any]] = Body(default=None)) -> Dict[str, Any]:
+        data = payload or {}
+        portal_id = data.get("portal_id")
+        if portal_id:
+            if worker is not None:
+                return run(lambda: worker.discover_now(
+                    portal_id,
+                    refresh=bool(data.get("refresh", False)),
+                    sync_drive=bool(data.get("sync_drive", False)),
+                    max_pages=data.get("max_pages"),
+                    max_depth=data.get("max_depth"),
+                    include_screenshots=data.get("include_screenshots"),
+                    allow_safe_clicks=data.get("allow_safe_clicks"),
+                    login=bool(data.get("login", True)),
+                    trigger="api",
+                ))
+            return run(lambda: eng.discover_portal(
+                portal_id, max_pages=data.get("max_pages"), max_depth=data.get("max_depth"),
+                include_screenshots=bool(data.get("include_screenshots", True)),
+                allow_safe_clicks=bool(data.get("allow_safe_clicks", False)),
+                login=bool(data.get("login", True)), sync_drive=bool(data.get("sync_drive", False)),
+                refresh=bool(data.get("refresh", False)),
+            ))
+        if worker is not None:
+            worker.trigger_discover(None)
+            return {"ok": True, "queued": True}
+        return {"ok": False, "error": "informe portal_id ou inicie o servico automatico"}
+
+    @app.post("/auto/run")
+    def auto_run() -> Dict[str, Any]:
+        if worker is not None:
+            worker.trigger_cycle()
+            return {"ok": True, "queued": True}
+        return run(lambda: SupabaseSync(eng.config).sync_all(eng))
+
     @app.get("/portals")
     def list_portals() -> Dict[str, Any]:
-        return {"ok": True, "portals": eng.list_portals()}
+        return {"ok": True, "portals": [portal_summary(p) for p in eng.list_portals()]}
 
     @app.post("/portals")
     def register_portal(payload: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
@@ -43,6 +148,25 @@ def create_app(engine: Optional[PortalEngine] = None) -> FastAPI:
             permissions=payload.get("permissions"), login_url=payload.get("login_url"),
             selectors=payload.get("selectors"),
         )})
+
+    @app.get("/resolve")
+    def resolve(q: str = Query("")) -> Dict[str, Any]:
+        def _go():
+            portal = eng.portals.resolve(q)
+            if not portal:
+                raise ValueError(f"Portal nao encontrado: {q}")
+            return {"ok": True, "portal": portal_summary(eng.portals.sanitize_portal(portal) or {})}
+        return run(_go)
+
+    @app.get("/portals/{portal_id}/status")
+    def portal_status(portal_id: str) -> Dict[str, Any]:
+        def _go():
+            portal = portal_summary(eng.get_portal(portal_id))
+            auto_portal = {}
+            if auto_state is not None:
+                auto_portal = auto_state.snapshot().get("portals", {}).get(portal["id"], {})
+            return {"ok": True, "portal": portal, "auto": auto_portal}
+        return run(_go)
 
     @app.get("/portals/{portal_id}")
     def get_portal(portal_id: str) -> Dict[str, Any]:
@@ -63,6 +187,17 @@ def create_app(engine: Optional[PortalEngine] = None) -> FastAPI:
     @app.post("/portals/{portal_id}/discover")
     def discover(portal_id: str, payload: Optional[Dict[str, Any]] = Body(default=None)) -> Dict[str, Any]:
         data = payload or {}
+        if worker is not None:
+            return run(lambda: worker.discover_now(
+                portal_id,
+                max_pages=data.get("max_pages"), max_depth=data.get("max_depth"),
+                include_screenshots=data.get("include_screenshots"),
+                allow_safe_clicks=data.get("allow_safe_clicks"),
+                login=bool(data.get("login", True)),
+                sync_drive=bool(data.get("sync_drive", False)),
+                refresh=bool(data.get("refresh", False)),
+                trigger="api",
+            ))
         return run(lambda: eng.discover_portal(
             portal_id, max_pages=data.get("max_pages"), max_depth=data.get("max_depth"),
             include_screenshots=bool(data.get("include_screenshots", True)),

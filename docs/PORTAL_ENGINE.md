@@ -8,8 +8,11 @@ arquivos JSON e sincroniza o conhecimento com o Google Drive. Depois, executa pe
 (navegar, ler, pesquisar, clicar, preencher, baixar, enviar, rodar workflows), verifica o
 resultado, detecta mudancas e repara seletores quebrados.
 
-O Portal Engine e **independente do firmware**: nao altera `firmware/`, `supabase/` nem o
-comportamento atual do ESP32. Ele pode ser usado por CLI, API HTTP local ou servidor MCP.
+O Portal Engine e **independente do firmware**: o nucleo nao altera `firmware/` nem o
+comportamento atual do ESP32. Ele pode ser usado por CLI, API HTTP local ou servidor MCP e,
+na versao 0.2.0, tambem roda como **servico automatico** no PC: importa os portais e o token do
+Google Drive ja cadastrados no CanalQb (Supabase), aprende os portais ativos sozinho, sincroniza
+o conhecimento com o Drive e expoe API/MCP para o chat e a UI do CanalQb.
 
 ---
 
@@ -20,6 +23,9 @@ portal_engine/
   config.py                 Configuracao, leitura de segredos locais (sem logar), provedores de modelo
   main.py / __main__.py     CLI
   api.py                    API HTTP local (FastAPI)
+  service.py                Servico automatico: sync Supabase, descoberta, Drive, API 8790, MCP 8788, autostart
+  integration/
+    supabase_sync.py        Importacao de portais/credenciais e token Drive via Edge Function portal-engine-sync
   mcp/server.py             Servidor MCP (stdio, SSE, Streamable HTTP)
   core/
     portal_manager.py       Cadastro, resolucao por id/slug/nome/host, permissoes, cofre
@@ -52,8 +58,12 @@ portal_engine/
     action_validator.py     Validacao de URL, classificacao de risco, termos destrutivos
     audit_logger.py         Auditoria SQLite + JSONL com redacao de segredos
   tests/test_portal_engine.py  Testes ponta a ponta com portal mock local + Chrome headless
+  tests/test_auto_service.py   Testes de sincronizacao automatica, worker, API e CORS
   requirements.txt
-  iniciar-portal-engine.bat
+  iniciar-portal-engine.bat            Instala autostart e inicia o servico automatico
+  instalar-autostart-portal-engine.bat So instala o autostart do Windows
+  parar-portal-engine.bat              Para o servico
+  status-portal-engine.bat             Mostra status do servico/API
 ```
 
 ### Fluxo
@@ -76,6 +86,46 @@ portal_engine/
    registra `content_changed` e mantem todo o historico anterior.
 7. **Memoria externa** (`portal_sync_drive`): envia somente arquivos de conhecimento permitidos
    (`.json`, `.md`, `.txt`, `.csv`, imagens) para `CanalQb_PortalEngine/portals/<portal_id>/...`.
+
+### Fluxo automatico (servico local)
+
+```powershell
+portal_engine\iniciar-portal-engine.bat
+# ou:
+python -m portal_engine service --install-autostart --host 127.0.0.1 --port 8790
+```
+
+O `AutoWorker` executa em segundo plano (padrao: sync a cada 5 min, descoberta a cada 24 h):
+
+1. **Sync CanalQb** (`SupabaseSync.sync_all`): chama a Edge Function `portal-engine-sync`
+   (`POST /functions/v1/portal-engine-sync`, autenticada por `PORTAL_ENGINE_SYNC_TOKEN` ou chaves
+   de servico) e importa/atualiza os portais cadastrados no CanalQb (nome, URL, usuario, senha,
+   `allow_self_signed`, `kind`, `is_active`) e o refresh token do Google Drive mais recente.
+   Senhas e tokens vao direto para o cofre local criptografado; o token de sincronizacao fica em
+   `leitura/portal_engine_sync_token.txt` (ignorado pelo Git) e e provisionado automaticamente
+   quando ausente.
+2. **Descoberta automatica**: portais ativos com `needs_discovery`, sem paginas ou com aprendizado
+   vencido sao abertos com Playwright + login e analisados pelo modelo instalado (ou heuristica).
+   Portais com `is_active=false` no CanalQb recebem permissao `none` e nao sao aprendidos; portais
+   com permissao manual `interact`/`change`/`critical` nao sao rebaixados.
+3. **Drive automatico**: apos a descoberta e nos ciclos, o conhecimento e sincronizado com
+   `CanalQb_PortalEngine/`.
+4. **API e MCP**: API HTTP em `http://127.0.0.1:8790` e MCP Streamable HTTP supervisionado em
+   `http://127.0.0.1:8788/mcp`.
+5. **Autostart**: `--install-autostart` grava `CanalQbPortalEngine.vbs` na pasta Startup do
+   Windows (`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup`), iniciando o servico com
+   `pythonw.exe` sem janela.
+
+Comandos uteis do servico:
+
+```powershell
+python -m portal_engine service --once                 # sync + Drive e sai
+python -m portal_engine service --once --discover      # sync + aprender pendentes + Drive e sai
+python -m portal_engine service --status               # status/API
+python -m portal_engine service --stop                 # para o servico
+python -m portal_engine service --no-auto-discover     # inicia sem descoberta automatica
+python -m portal_engine service --uninstall-autostart  # remove o autostart
+```
 
 ---
 
@@ -107,14 +157,18 @@ sanitizacao antes de ser gravado/exportado (chaves sensiveis viram `***`; JWT/Be
 O Portal Engine usa o client OAuth ja existente em `leitura/secrets.local.txt`
 (secao `Google OAuth - Drive`) ou `leitura/client_secret*.json`, com escopo padrao
 `https://www.googleapis.com/auth/drive.file` (pode ser alterado por `PORTAL_ENGINE_DRIVE_SCOPE`).
-Como o refresh token ainda nao esta salvo localmente, faca uma autorizacao unica:
+
+No fluxo automatico, o refresh token ja autorizado no CanalQb e importado da tabela
+`drive_connections` pela Edge Function `portal-engine-sync` e gravado **criptografado** no cofre
+local (`portal_engine/vault/vault.json`). Se nao houver conexao no CanalQb, faca uma autorizacao
+unica de fallback:
 
 ```powershell
 python -m portal_engine auth-drive
 ```
 
 O comando abre o navegador, recebe o retorno em `http://127.0.0.1:8765/oauth2callback` e guarda o
-refresh token **criptografado** no cofre local (`portal_engine/vault/vault.json`). Depois disso:
+refresh token **criptografado** no cofre local. Depois disso:
 
 ```powershell
 python -m portal_engine sync-drive
@@ -261,17 +315,29 @@ Streamable HTTP local e proteja o acesso na borda; o servidor local nao tem aute
 
 ## 6. API HTTP local
 
-Inicie com `portal_engine\iniciar-portal-engine.bat` ou:
+Inicie com `portal_engine\iniciar-portal-engine.bat` (servico automatico, porta 8790) ou no modo
+simples:
 
 ```powershell
-python -m portal_engine serve --host 127.0.0.1 --port 8787
+python -m portal_engine service --host 127.0.0.1 --port 8790
+python -m portal_engine serve --host 127.0.0.1 --port 8790
 ```
+
+CORS liberado para `https://esp32.canalqb.com.br`, `192.168.*`, `10.*`, `localhost` e
+`127.0.0.1` (com `Access-Control-Allow-Private-Network: true`).
 
 | Metodo | Rota | Descricao |
 | --- | --- | --- |
 | GET | `/health` | Disponibilidade |
 | GET | `/status` | Status geral |
-| GET | `/portals` | Lista portais |
+| GET | `/auto/status` | Status do servico automatico (sync, descoberta, Drive, erros) |
+| POST | `/auto/sync` | Sincroniza portais/Drive com o CanalQb agora |
+| POST | `/auto/sync-drive` | Sincroniza conhecimento com o Google Drive agora |
+| POST | `/auto/discover` | Agenda descoberta (`portal_id` opcional) |
+| POST | `/auto/run` | Agenda ciclo completo (sync + descoberta + Drive) |
+| GET | `/resolve?q=` | Resolve portal por id/slug/nome/host |
+| GET | `/portals` | Lista portais (com contagens, aprendizado, Drive e status Supabase) |
+| GET | `/portals/{id}/status` | Status detalhado do portal + ultimo resultado automatico |
 | POST | `/portals` | Cadastra portal |
 | GET | `/portals/{id}` | Detalhe do portal |
 | PATCH | `/portals/{id}` | Atualiza portal/permissoes |
@@ -312,7 +378,12 @@ python -m portal_engine history portal_001
 python -m portal_engine sync-drive
 python -m portal_engine auth-drive
 python -m portal_engine mcp --transport stdio
-python -m portal_engine serve --port 8787
+python -m portal_engine service --host 127.0.0.1 --port 8790
+python -m portal_engine service --once --discover
+python -m portal_engine service --install-autostart --host 127.0.0.1 --port 8790
+python -m portal_engine service --status
+python -m portal_engine service --stop
+python -m portal_engine serve --port 8790
 ```
 
 Prefira `--ask-password` ou a variavel `PORTAL_ENGINE_PORTAL_PASSWORD` para nao deixar a senha no
@@ -327,6 +398,7 @@ Suite ponta a ponta com servidor HTTP mock local e Chrome headless:
 ```powershell
 $env:PORTAL_ENGINE_MODEL = "heuristic"
 python -m unittest portal_engine.tests.test_portal_engine -v
+python -m unittest portal_engine.tests.test_auto_service -v
 ```
 
 Cobertura: descoberta com login e multiplas paginas, extracao de botoes/links/formularios/tabelas,
@@ -338,20 +410,24 @@ fake sem segredos, ferramentas MCP e endpoints da API.
 Resultado verificado nesta entrega (2026-12-24):
 
 - `python -m unittest portal_engine.tests.test_portal_engine -v` com `PORTAL_ENGINE_MODEL=heuristic`: **10/10 testes OK** (portal mock local + Chrome headless).
-- Handshake MCP real via stdio (`mcp.client.stdio` + `ClientSession`): servidor `portal-engine 0.1.0`, **20 ferramentas** listadas, `portal_status` respondendo `ok:true`.
+- `python -m unittest portal_engine.tests.test_auto_service -v`: **4/4 testes OK** (importacao/atualizacao/toggle de portais, importacao do token Drive, worker automatico, API e CORS, e regressao de portal sem tela de login).
+- Handshake MCP real via stdio (`mcp.client.stdio` + `ClientSession`): servidor `portal-engine`, **20 ferramentas** listadas, `portal_status` respondendo `ok:true`.
+- Sincronizacao real com o CanalQb: 3 portais importados com credenciais no cofre (`auth_ok: true`), token do Drive importado (conta Google autorizada), `sync-drive` OK com 19/6/14 arquivos por portal em `CanalQb_PortalEngine`.
+- Descoberta real: Almaq/TECHUB (`portal_001`) login OK, 3 paginas, 328 elementos, 5 workflows, 7 regras (67,6 s); Portal Antigo Techub (`portal_003`) login OK, 1 pagina, 3 elementos, 3 workflows, 1 regra (13 s); Netflix (`portal_002`) importado, descoberta nao executada.
+- Servico/API testados localmente (`/health`, `/auto/status`, `/portals`, `/resolve?q=techub`, CORS preflight 200 com `Access-Control-Allow-Private-Network: true`, MCP 8788 ouvindo); nenhuma senha em texto puro em SQLite/conhecimento.
 - CLI: `init` e `status` OK; `security-check.py`: **0 critico / 10 avisos conhecidos**.
-- Nao foram executados testes ao vivo contra portais reais protegidos (Almaq/Techub) nem sincronizacao real com o Google Drive (requer `auth-drive`).
 
 ---
 
 ## 9. Limitacoes e proximos passos
 
-- **OAuth do Drive**: requer uma autorizacao interativa unica (`auth-drive`) para gerar o refresh
-  token; sem isso a sincronizacao fica desabilitada e o conhecimento permanece local.
-- **Portais reais**: o teste automatizado usa um portal mock local. Para portais protegidos reais
-  (ex.: Almaq / TECHUB, Portal Antigo Techub), cadastre as credenciais no cofre do Portal Engine
-  (elas nao sao importadas automaticamente do Supabase) e, se necessario, informe `login_url` e
-  seletores de login em `selectors`.
+- **OAuth do Drive**: no fluxo automatico o refresh token e importado do CanalQb; se nao houver
+  conexao la, e necessaria uma autorizacao interativa unica (`auth-drive`). Sem isso a
+  sincronizacao fica desabilitada e o conhecimento permanece local.
+- **Portais reais**: as credenciais sao importadas automaticamente do Supabase via Edge Function
+  `portal-engine-sync` (requer `leitura/portal_engine_sync_token.txt` ou `PORTAL_ENGINE_SYNC_TOKEN`).
+  Portais que exigem `login_url` ou seletores especificos ainda podem precisar de ajuste manual.
+  O portal Netflix (`portal_002`) foi importado, mas sua descoberta real nao foi executada.
 - **SPA/hash routes**: rotas `#/...` sao preservadas na normalizacao, mas a descoberta depende dos
   links renderizados no DOM; para SPAs complexas pode ser necessario aumentar `max_depth` ou
   cadastrar URLs/paginas manualmente.
@@ -359,6 +435,7 @@ Resultado verificado nesta entrega (2026-12-24):
 - **OCR**: opcional (`PORTAL_ENGINE_OCR=1`) e depende do Tesseract instalado.
 - **Modelo**: quando nenhum provedor responde, a analise e heuristica (mais simples, porem
   deterministica). O roteador nao faz streaming.
-- **Proximos passos**: importar credenciais dos portais ja cadastrados no Supabase (com
-  consentimento), agendamento de `refresh_knowledge`, testes de regressao por portal, interface web
-  local e integracao direta com o chat do CanalQb via proxy MCP.
+- **Autostart**: instalado no Windows pelo `--install-autostart`; em outros sistemas o servico deve
+  ser iniciado manualmente (`python -m portal_engine service`).
+- **Proximos passos**: testes de regressao por portal, ampliar cobertura de SPAs, interface web
+  local dedicada e execucao de acoes de escrita pelo chat com confirmacao explicita.

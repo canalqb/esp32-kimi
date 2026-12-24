@@ -140,6 +140,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_srv = sub.add_parser("serve", help="Inicia API HTTP local")
     p_srv.add_argument("--host", default="127.0.0.1")
     p_srv.add_argument("--port", type=int, default=8787)
+
+    p_svc = sub.add_parser("service", help="Servico automatico (sync CanalQb + descoberta + Drive + API + MCP)")
+    from .service import add_arguments as _add_service_arguments
+
+    _add_service_arguments(p_svc)
+
+    p_auto = sub.add_parser("install-autostart", help="Instala o servico no autostart do Windows")
+    p_auto.add_argument("--host", default="127.0.0.1")
+    p_auto.add_argument("--port", type=int, default=8790)
+    sub.add_parser("uninstall-autostart", help="Remove o servico do autostart do Windows")
     return parser
 
 
@@ -147,6 +157,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     config = Config.from_env(data_dir=args.data_dir, vault_dir=args.vault_dir, model_mode=args.model)
+    if args.cmd in {"service", "install-autostart", "uninstall-autostart"}:
+        from .service import run_service
+
+        if args.cmd == "install-autostart":
+            args.install_autostart = True
+        elif args.cmd == "uninstall-autostart":
+            args.uninstall_autostart = True
+        return run_service(config, args)
     engine = PortalEngine(config)
     try:
         cmd = args.cmd

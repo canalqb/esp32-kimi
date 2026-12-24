@@ -966,6 +966,16 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
                 <button class="act ghost" type="button" onclick="loadPortals()">Atualizar lista</button>
               </span>
             </div>
+            <div id="peBox" class="pcard" style="border-left:3px solid #2563eb;margin-bottom:8px">
+              <b>Motor de Portais (aprendizado automatico)</b>
+              <span id="peInfo" class="hint">Verificando motor local em http://127.0.0.1:8790...</span>
+              <div class="btnrow" style="margin-top:6px;flex-wrap:wrap">
+                <button class="act ghost" type="button" onclick="peCheck(true)">Verificar motor</button>
+                <button class="act ghost" type="button" onclick="peSync()">Sincronizar CanalQb</button>
+                <button class="act ghost" type="button" onclick="peRunAll()">Aprender agora</button>
+                <button class="act ghost" type="button" onclick="peSyncDrive()">Sincronizar Drive</button>
+              </div>
+            </div>
             <div id="ptList"><p class="hint">Carregando portais...</p></div>
           </div>
           <p class="hint">Os portais cadastrados s&atilde;o conectados automaticamente pelo servidor (com as credenciais protegidas): o agente faz login, navega e devolve no chat as fun&ccedil;&otilde;es, permiss&otilde;es, projetos, clientes e dados dispon&iacute;veis. Voc&ecirc; tamb&eacute;m pode usar <code>/portal</code>, <code>acessar &lt;portal&gt;</code> (entrar e navegar), <code>navegar &lt;portal&gt; &lt;caminho&gt;</code>, <code>funcoes &lt;portal&gt;</code>, <code>testar &lt;portal&gt;</code> ou <code>listar arquivos &lt;portal&gt;</code>. Na lista de portais cadastrados, o administrador pode <b>ativar ou desativar o acesso externo</b> de cada item individualmente. O certificado de um portal interno pode ser autoassinado; marque a op&ccedil;&atilde;o acima apenas para portais confi&aacute;veis.</p>
@@ -4408,6 +4418,126 @@ function portalFmtSize(n){
   while(v>=1024&&i<u.length-1){v/=1024;i++}
   return v.toFixed(v>=10||i===0?0:1)+' '+u[i];
 }
+const PORTAL_ENGINE_BASE='http://127.0.0.1:8790';
+let portalEngine={online:false,checked:false,status:null,auto:null,portals:[],error:''};
+async function peFetch(path,opt,timeoutMs){
+  const ctl=new AbortController();
+  const to=setTimeout(()=>{try{ctl.abort()}catch(e){}},timeoutMs||8000);
+  try{
+    const o=Object.assign({method:'GET',signal:ctl.signal},opt||{});
+    o.headers=Object.assign({'Content-Type':'application/json'},o.headers||{});
+    const r=await fetch(PORTAL_ENGINE_BASE+path,o);
+    const txt=await r.text();
+    let j=null;try{j=txt?JSON.parse(txt):null}catch(e){j={ok:false,error:txt.slice(0,200)}}
+    if(!r.ok){j=j||{};j.ok=false;if(!j.error)j.error='HTTP '+r.status;}
+    return j||{ok:false,error:'HTTP '+r.status};
+  }catch(e){
+    if(e&&e.name==='AbortError')return {ok:false,error:'tempo esgotado'};
+    return {ok:false,error:String(e&&e.message?e.message:e)};
+  }finally{clearTimeout(to)}
+}
+function peNormUrl(u){return String(u||'').trim().replace(/\/+$/,'').toLowerCase()}
+function peFindPortal(p){
+  if(!portalEngine.online||!p)return null;
+  const list=portalEngine.portals||[];
+  const url=peNormUrl(p.url);
+  const slug=String(p.slug||'').toLowerCase();
+  const name=ticketNorm(p.name||'');
+  let hit=list.find(x=>url&&peNormUrl(x.url)===url);
+  if(hit)return hit;
+  hit=list.find(x=>slug&&String(x.slug||'').toLowerCase()===slug);
+  if(hit)return hit;
+  hit=list.find(x=>name&&ticketNorm(x.name||'')===name);
+  return hit||null;
+}
+function peFindByRef(ref){
+  if(!portalEngine.online||!ref)return null;
+  const low=ticketNorm(ref);
+  const list=portalEngine.portals||[];
+  let hit=list.find(x=>String(x.id||'').toLowerCase()===low||String(x.slug||'').toLowerCase()===low);
+  if(hit)return hit;
+  hit=list.find(x=>ticketNorm(x.name||'')===low);
+  if(hit)return hit;
+  hit=list.find(x=>{const n=ticketNorm(x.name||'');return n&&(n.includes(low)||low.includes(n))||String(x.slug||'').toLowerCase().includes(low)});
+  return hit||null;
+}
+function peFmtDate(s){if(!s)return '-';try{const d=new Date(s);return isNaN(d.getTime())?'-':d.toLocaleString('pt-BR')}catch(e){return '-'}}
+function renderPortalEngineBox(){
+  const info=$('peInfo');if(!info)return;
+  if(!portalEngine.checked){info.textContent='Verificando motor local em '+PORTAL_ENGINE_BASE+'...';return}
+  if(!portalEngine.online){info.innerHTML='<b style="color:#b45309">Motor offline</b> em '+esc(PORTAL_ENGINE_BASE)+'. Execute <code>portal_engine\\iniciar-portal-engine.bat</code> no PC (instala o autostart e inicia sozinho).';return}
+  const st=portalEngine.status||{};const a=portalEngine.auto||{};
+  const parts=[];
+  parts.push('<b style="color:#15803d">Motor online</b>');
+  parts.push((st.portals_count||0)+' portal(is)');
+  parts.push((st.pages_count||0)+' pagina(s)');
+  parts.push((st.workflows_count||0)+' workflow(s)');
+  parts.push('Drive: '+((st.drive&&st.drive.authorized)?'autorizado':'nao autorizado'));
+  if(a.last_sync_at)parts.push('sync CanalQb: '+peFmtDate(a.last_sync_at));
+  if(a.last_discover_at)parts.push('ultimo aprendizado: '+peFmtDate(a.last_discover_at));
+  if(a.discovering)parts.push('<b style="color:#2563eb">aprendendo '+(a.current_portal?esc(a.current_portal):'...')+'</b>');
+  if(a.last_sync&&a.last_sync.portals){const lp=a.last_sync.portals;parts.push('importados: '+((lp.imported||[]).length)+' | atualizados: '+((lp.updated||[]).length));}
+  if(a.errors&&a.errors.length)parts.push('<span style="color:#b45309">avisos: '+a.errors.length+'</span>');
+  info.innerHTML=parts.join(' &middot; ');
+}
+async function peCheck(showToast){
+  try{
+    const h=await peFetch('/health',{method:'GET'},3500);
+    if(!h||!h.ok)throw new Error((h&&h.error)||'motor offline');
+    const st=await peFetch('/auto/status',{method:'GET'},6000);
+    const ps=await peFetch('/portals',{method:'GET'},6000);
+    portalEngine.online=true;
+    portalEngine.checked=true;
+    portalEngine.status=(st&&st.engine)?st.engine:null;
+    portalEngine.auto=(st&&st.auto)?st.auto:null;
+    portalEngine.portals=(ps&&Array.isArray(ps.portals))?ps.portals:[];
+    portalEngine.error='';
+    if(showToast)toast('Motor de Portais online');
+  }catch(e){
+    portalEngine.online=false;portalEngine.checked=true;portalEngine.status=null;portalEngine.auto=null;portalEngine.portals=[];
+    portalEngine.error=String(e&&e.message?e.message:e);
+    if(showToast)toast('Motor de Portais offline (127.0.0.1:8790). Rode portal_engine\\iniciar-portal-engine.bat');
+  }
+  renderPortalEngineBox();
+  renderPortals(portalsMeta);
+  return portalEngine.online;
+}
+async function peSync(){
+  if(!await peCheck(false)){toast('Motor de Portais offline');return}
+  toast('Sincronizando portais do CanalQb...');
+  const j=await peFetch('/auto/sync',{method:'POST',body:'{}'},60000);
+  if(j&&j.ok){
+    const ps=j.portals_sync||{};const ds=j.drive_sync||{};
+    toast('Sync OK: '+((ps.imported||[]).length)+' importado(s), '+((ps.updated||[]).length)+' atualizado(s)');
+    add('bot','**Motor de Portais - sincronizacao CanalQb**\\n- Portais: '+((ps.imported||[]).length)+' importado(s), '+((ps.updated||[]).length)+' atualizado(s), '+(ps.unchanged||0)+' sem mudanca\\n- Drive: '+(ds.authorized?'autorizado':'nao autorizado')+(ds.error?' ('+ds.error+')':''));
+  }else toast('Falha no sync: '+((j&&j.error)||'erro'));
+  await peCheck(false);
+}
+async function peSyncDrive(){
+  if(!await peCheck(false)){toast('Motor de Portais offline');return}
+  toast('Sincronizando conhecimento com o Google Drive...');
+  const j=await peFetch('/auto/sync-drive',{method:'POST',body:'{}'},180000);
+  if(j&&j.ok){toast('Drive OK: '+(j.count||0)+' portal(is)');add('bot','**Motor de Portais - Google Drive**\\n- Pasta: '+(j.folder||'CanalQb_PortalEngine')+'\\n- Portais sincronizados: '+(j.count||0));}
+  else toast('Falha no Drive: '+((j&&j.error)||'erro'));
+  await peCheck(false);
+}
+async function peRunAll(){
+  if(!await peCheck(false)){toast('Motor de Portais offline');return}
+  const j=await peFetch('/auto/run',{method:'POST',body:'{}'},10000);
+  if(j&&j.ok){toast('Aprendizado agendado no motor');add('bot','**Motor de Portais**\\n- Ciclo completo agendado (sincronizar + aprender portais pendentes + Drive). Acompanhe em Configuracoes > Portais.');}
+  else toast('Falha ao agendar: '+((j&&j.error)||'erro'));
+  setTimeout(()=>{peCheck(false)},1500);
+}
+async function peDiscover(engineId){
+  if(!engineId){toast('Portal nao encontrado no motor');return}
+  toast('Aprendendo portal no motor (pode levar alguns minutos)...');
+  add('bot','**Motor de Portais**\\n- Aprendendo portal `'+engineId+'`...');
+  const j=await peFetch('/portals/'+encodeURIComponent(engineId)+'/discover',{method:'POST',body:JSON.stringify({sync_drive:true,refresh:true,max_pages:10,max_depth:2})},300000);
+  if(j&&j.ok){
+    add('bot','**Motor de Portais - aprendizado concluido**\\n- Portal: '+engineId+'\\n- Paginas: '+(j.pages_discovered||0)+' (novas '+(j.pages_new||0)+', atualizadas '+(j.pages_updated||0)+')\\n- Elementos: '+(j.elements||0)+' | Workflows: '+(j.workflows||0)+' | Regras: '+(j.rules||0)+'\\n- Login: '+((j.login&&j.login.ok)?'OK':'nao confirmado')+((j.login&&j.login.message)?' ('+j.login.message+')':'')+'\\n- Drive: '+(j.drive_synced?'sincronizado':'nao sincronizado'));
+  }else add('bot','**Motor de Portais - falha**\\n- '+((j&&j.error)||'erro desconhecido'));
+  await peCheck(false);
+}
 function renderPortals(meta){
   const el=$('ptList');if(!el)return;
   const isAdmin=!!drv.is_admin;
@@ -4430,7 +4560,20 @@ function renderPortals(meta){
     const filesBtn=(active&&p.kind!=='generic'&&!portalIsTechub(p))?'<button class="act ghost" type="button" onclick="portalFiles(\''+esc(p.id)+'\')">Listar arquivos</button>':'';
     const editBtn=isAdmin?'<button class="act ghost" type="button" onclick="editPortal(\''+esc(p.id)+'\')">Editar</button>':'';
     const delBtn=isAdmin?'<button class="act danger" type="button" onclick="deletePortal(\''+esc(p.id)+'\')">Excluir</button>':'';
-    d.innerHTML='<div class="fl"><b>'+esc(p.name)+'</b><span>'+esc(p.url)+'<br>login: '+esc(p.username||'-')+' &middot; '+passTxt+'<br>'+flags+'</span></div><div class="fc" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">'+toggleBtn+browseBtn+openBtn+testBtn+filesBtn+editBtn+delBtn+'</div>';
+    let peLine='';let peBtn='';
+    if(portalEngine.online){
+      const ep=peFindPortal(p);
+      if(ep){
+        const pages=Number(ep.pages_count||0);
+        const learned=ep.last_discovered_at?('aprendido '+peFmtDate(ep.last_discovered_at)):'nao aprendido';
+        const drive=ep.drive_synced_at?('Drive '+peFmtDate(ep.drive_synced_at)):'Drive pendente';
+        peLine='<br><span style="color:#2563eb">Motor: '+esc(ep.id)+' &middot; '+pages+' pagina(s) &middot; '+learned+' &middot; '+drive+(ep.needs_discovery?' &middot; pendente':'')+'</span>';
+        peBtn='<button class="act ghost" type="button" onclick="peDiscover(\''+esc(ep.id)+'\')">Aprender no motor</button>';
+      }else{
+        peLine='<br><span style="color:#b45309">Motor: ainda nao importado (use Sincronizar CanalQb)</span>';
+      }
+    }
+    d.innerHTML='<div class="fl"><b>'+esc(p.name)+'</b><span>'+esc(p.url)+'<br>login: '+esc(p.username||'-')+' &middot; '+passTxt+'<br>'+flags+peLine+'</span></div><div class="fc" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">'+toggleBtn+browseBtn+openBtn+testBtn+filesBtn+peBtn+editBtn+delBtn+'</div>';
     el.appendChild(d);
   });
 }
@@ -4455,6 +4598,7 @@ async function loadPortals(silent){
     if(!portals.length)renderPortals({error:'Falha ao consultar /api/portals'});
     if(!silent)portalMsg('Falha ao consultar /api/portals',false);
   }
+  try{peCheck(false)}catch(e){}
 }
 async function savePortal(){
   if(!drv.is_admin){toast('Acesso restrito ao administrador');return}
@@ -12934,6 +13078,7 @@ async function portalContextForPrompt(text){
   if(!(drv&&drv.connected))return empty;
   await ensurePortalsLoaded(false);
   if(!portals.length)return empty;
+  if(!portalEngine.checked){try{await peCheck(false)}catch(e){}}
   const targetsAll=portalMentionedForContext(text);
   const targets=targetsAll.filter(p=>p.is_active!==false);
   if(!targets.length){
@@ -13001,6 +13146,19 @@ async function portalContextForPrompt(text){
       sums.push(p.name+': falha');
       lines.push('- Conexao: FALHA - '+((j&&j.error)||'erro desconhecido'));
       if(j&&j.login_page)lines.push('- A pagina abriu mas parece ser tela de login; o login automatico nao foi confirmado.');
+    }
+    const ep=peFindPortal(p);
+    if(portalEngine.online&&ep){
+      try{
+        const kn=await peFetch('/portals/'+encodeURIComponent(ep.id)+'/knowledge',{method:'GET'},8000);
+        if(kn&&kn.ok){
+          const pages=kn.pages||[];const wfs=kn.workflows||[];const rules=kn.rules||[];
+          lines.push('- Motor de Portais: '+ep.id+' | paginas aprendidas: '+pages.length+' | workflows: '+wfs.length+' | regras: '+rules.length+(ep.last_discovered_at?' | ultimo aprendizado: '+peFmtDate(ep.last_discovered_at):'')+(ep.drive_synced_at?' | Drive: '+peFmtDate(ep.drive_synced_at):''));
+          if(pages.length)lines.push('  - Paginas: '+pages.slice(0,8).map(x=>(x.title||x.url)+' ('+x.url+')').join('; '));
+          if(wfs.length)lines.push('  - Workflows: '+wfs.slice(0,10).map(w=>w.name+(w.description?' ('+String(w.description).slice(0,80)+')':'')).join('; '));
+          if(rules.length)lines.push('  - Regras: '+rules.slice(0,8).map(r=>String(r.description||r.kind||'').slice(0,120)).join('; '));
+        }
+      }catch(e){}
     }
   }
   const head='\n\n---\nContexto dos portais cadastrados (login e navegacao feitos pelo servidor com as credenciais protegidas; a senha nunca e exibida). Use como evidencia primaria: usuario autenticado, empresa/grupo, projetos, clientes, permissoes, funcoes/menu, consultas disponiveis e dados retornados. Responda com base nesses dados; se faltar algum dado, diga o que falta ou oriente o comando adequado. Nunca peca a senha do portal no chat:\n';
@@ -13075,6 +13233,90 @@ const n=raw.length;
 const s=fm.map[Math.max(0,Math.min(start,fm.map.length-1))];
 const e=fm.map[Math.max(0,Math.min(end,fm.map.length-1))];
 return raw.slice(Math.min(s,n),Math.min(e,n));
+}
+function peResolveTarget(target){
+  const t=cleanPortalTarget(String(target||''));
+  if(!t)return null;
+  let ep=peFindByRef(t);
+  if(ep)return ep;
+  try{
+    if(typeof portals!=='undefined'&&Array.isArray(portals)){
+      const p=resolvePortalByTarget(t);
+      if(p){ep=peFindPortal(p);if(ep)return ep;}
+    }
+  }catch(e){}
+  return null;
+}
+function portalEngineCommand(text){
+  const raw=String(text||'').trim();if(!raw)return null;
+  const fm=ticketFoldMap(raw);const fold=fm.fold;if(!fold)return null;
+  let m=raw.match(/^\/(?:motor|engine|portal-?engine)(?:\s+(.*))?$/i);
+  if(m){
+    const rest=(m[1]||'').trim();
+    if(!rest)return {action:'status'};
+    const low=ticketNorm(rest);
+    if(/^(status|estado|info|informacoes)$/.test(low))return {action:'status'};
+    if(/^(sincronizar|sync|atualizar)$/.test(low))return {action:'sync'};
+    if(/^(drive|google drive|sincronizar drive)$/.test(low))return {action:'drive'};
+    const dm=rest.match(/^(?:aprender|descobrir|ensinar)(?:\s+(.*))?$/i);
+    if(dm)return {action:'discover',target:(dm[1]||'').trim()};
+    const pm=rest.match(/^(?:pedir|executar|request|fazer)\s+(.+)$/i);
+    if(pm){const sp=splitPortalAndPath(pm[1]);return {action:'request',target:sp.target,request:sp.path};}
+    const sp=splitPortalAndPath(rest);
+    if(sp.target&&sp.path)return {action:'request',target:sp.target,request:sp.path};
+    return {action:'discover',target:rest};
+  }
+  m=raw.match(/^(?:aprender|aprende|descobrir|descubra|ensinar|ensine)\s+(?:o\s+|a\s+)?(?:portal\s+)?(.+)$/i);
+  if(m)return {action:'discover',target:m[1].trim()};
+  if(/^(?:sincronizar|sincronize|atualizar)\s+(?:o\s+)?(?:motor|portal engine)(?:\s+(?:com\s+o\s+)?(?:canalqb|supabase))?$/i.test(raw))return {action:'sync'};
+  if(/^(?:sincronizar|sincronize|atualizar)\s+(?:o\s+)?(?:drive|google drive)(?:\s+do\s+motor)?$/i.test(raw))return {action:'drive'};
+  m=raw.match(/^(?:motor|portal engine)\s+(?:do\s+|da\s+|no\s+|na\s+)?(?:portal\s+)?(.+?)\s*[:,-]\s*(.+)$/i);
+  if(m)return {action:'request',target:m[1].trim(),request:m[2].trim()};
+  return null;
+}
+async function runPortalEngineCommand(text){
+  const cmd=portalEngineCommand(text);if(!cmd)return;
+  if(!await peCheck(false)){add('bot','**Motor de Portais offline.** Execute `portal_engine\\iniciar-portal-engine.bat` no PC para iniciar o servico automatico (porta 8790).');return;}
+  if(cmd.action==='status'){
+    const st=portalEngine.status||{};const a=portalEngine.auto||{};
+    const lines=['**Motor de Portais**','- Online em '+PORTAL_ENGINE_BASE,'- Portais: '+(st.portals_count||0)+' | Paginas: '+(st.pages_count||0)+' | Elementos: '+(st.elements_count||0)+' | Workflows: '+(st.workflows_count||0),'- Drive: '+((st.drive&&st.drive.authorized)?('autorizado ('+(st.drive.account_email||'')+')'):'nao autorizado'),'- Ultimo sync CanalQb: '+peFmtDate(a.last_sync_at),'- Ultimo aprendizado: '+peFmtDate(a.last_discover_at),'- Ciclos: '+(a.sync_count||0)+' sync, '+(a.discover_count||0)+' aprendizado(s)'];
+    if(a.discovering)lines.push('- Aprendendo agora: '+(a.current_portal||'...'));
+    if(a.errors&&a.errors.length)lines.push('- Ultimos avisos: '+a.errors.slice(-3).map(e=>e.where+': '+e.error).join('; '));
+    lines.push('- Portais no motor: '+(portalEngine.portals||[]).map(p=>p.name+' ('+p.id+', '+(p.pages_count||0)+' pag.)').join('; '));
+    add('bot',lines.join('\n'));return;
+  }
+  if(cmd.action==='sync'){await peSync();return;}
+  if(cmd.action==='drive'){await peSyncDrive();return;}
+  if(cmd.action==='discover'){
+    if(!cmd.target){await peRunAll();return;}
+    const ep=peResolveTarget(cmd.target);
+    if(!ep){add('bot','Portal "'+cmd.target+'" nao encontrado no motor. Portais: '+(portalEngine.portals||[]).map(p=>p.name+' ('+p.slug+')').join(', '));return;}
+    const ty=add('bot typing','aprendendo '+ep.name+' no motor...');
+    try{await peDiscover(ep.id)}finally{if(ty&&ty.remove)ty.remove()}
+    return;
+  }
+  if(cmd.action==='request'){
+    const ep=peResolveTarget(cmd.target);
+    if(!ep){add('bot','Portal "'+cmd.target+'" nao encontrado no motor. Portais: '+(portalEngine.portals||[]).map(p=>p.name+' ('+p.slug+')').join(', '));return;}
+    if(!cmd.request){add('bot','Informe o pedido para o portal '+ep.name+'. Ex.: `/motor '+ep.slug+' ler o conteudo do portal`.');return;}
+    const ty=add('bot typing','executando no motor: '+ep.name+'...');
+    let j=null;
+    try{j=await peFetch('/portals/'+encodeURIComponent(ep.id)+'/request',{method:'POST',body:JSON.stringify({request:cmd.request,confirm:false})},180000);}
+    catch(e){j={ok:false,error:String(e)}}
+    finally{if(ty&&ty.remove)ty.remove()}
+    if(j&&j.ok){
+      const lines=['**Motor de Portais - '+ep.name+'**','- Pedido: '+cmd.request];
+      if(j.plan)lines.push('- Plano: '+(j.plan.action||'-')+(j.plan.workflow_name?' ('+j.plan.workflow_name+')':''));
+      if(j.text)lines.push('- Conteudo: '+String(j.text).slice(0,1800));
+      if(Array.isArray(j.tables)&&j.tables.length)lines.push('- Tabelas: '+j.tables.length+' ('+j.tables.slice(0,2).map(t=>(t.headers||[]).slice(0,6).join(' | ')).join(' ; ')+')');
+      if(j.url)lines.push('- URL: '+j.url);
+      if(j.requires_confirmation)lines.push('- Atencao: a acao exige confirmacao explicita (permissao de alteracao).');
+      add('bot',lines.join('\n'));
+    }else{
+      add('bot','**Motor de Portais - '+ep.name+'**\n- Falha: '+((j&&j.error)||'erro desconhecido')+(j&&j.requires_confirmation?' (exige confirmacao)':''));
+    }
+    return;
+  }
 }
 function portalCommand(text){
 const raw=String(text||'').trim();
@@ -14090,14 +14332,15 @@ const tCmd=pTkt?false:ticketCommand(text);
 const tRep=(pTkt||tState)?false:(tCmd?false:ticketReportRequest(text));
 const tFeed=(pTkt||tState||tCmd||tRep||ticketLinkPending||curSharedProjId)?null:ticketFeedCommand(text);
 const tNum=(pTkt||tCmd||tRep||tFeed)?null:ticketNumberCommand(text);
-const pCmd=(!ticketState&&!ticketLinkPending&&!curSharedProjId&&!pTkt&&!tCmd&&!tRep&&!tFeed&&!tNum)?portalCommand(text):null;
-const pMention=(!pCmd&&!pTkt&&drv&&drv.connected&&portals.length)?portalMentionedForContext(text):[];
+const eCmd=(!ticketState&&!ticketLinkPending&&!curSharedProjId&&!pTkt&&!tCmd&&!tRep&&!tFeed&&!tNum)?portalEngineCommand(text):null;
+const pCmd=(!eCmd&&!ticketState&&!ticketLinkPending&&!curSharedProjId&&!pTkt&&!tCmd&&!tRep&&!tFeed&&!tNum)?portalCommand(text):null;
+const pMention=(!eCmd&&!pCmd&&!pTkt&&drv&&drv.connected&&portals.length)?portalMentionedForContext(text):[];
 const pInfo=/\b(?:como|procure|pesquise|fale|explique|o que|qual|quais|onde|quando|quem|link|sobre)\b/.test(ticketNorm(text));
-const kCmd=(!ticketState&&!ticketLinkPending&&!curSharedProjId&&!pTkt&&!tCmd&&!tRep&&!tFeed&&!tNum&&!pCmd)?knowledgeCommand(text):null;
-const tLooks=(!ticketState&&!tNum&&!tFeed&&!ticketLinkPending&&!pTkt&&!tCmd&&!tRep&&!kCmd&&!pCmd&&!curSharedProjId&&!(pMention.length&&pInfo))?ticketLooksLikeRequest(text):false;
-const tTime=(!ticketState&&!tNum&&!tFeed&&!ticketLinkPending&&!pTkt&&!tCmd&&!tLooks&&!tRep&&!kCmd&&!pCmd&&!curSharedProjId)?userTimeQuickReply(text):null;
-const tQuick=(!ticketState&&!tNum&&!tFeed&&!ticketLinkPending&&!pTkt&&!tCmd&&!tLooks&&!tTime&&!tRep&&!kCmd&&!pCmd&&!pMention.length&&!curSharedProjId)?techubQuickReply(text):null;
-if(pTkt||techubTicketState||ticketState||tNum||tFeed||ticketLinkPending||tCmd||tLooks||tTime||tQuick||tRep||kCmd||pCmd){
+const kCmd=(!ticketState&&!ticketLinkPending&&!curSharedProjId&&!pTkt&&!tCmd&&!tRep&&!tFeed&&!tNum&&!eCmd&&!pCmd)?knowledgeCommand(text):null;
+const tLooks=(!ticketState&&!tNum&&!tFeed&&!ticketLinkPending&&!pTkt&&!tCmd&&!tRep&&!kCmd&&!eCmd&&!pCmd&&!curSharedProjId&&!(pMention.length&&pInfo))?ticketLooksLikeRequest(text):false;
+const tTime=(!ticketState&&!tNum&&!tFeed&&!ticketLinkPending&&!pTkt&&!tCmd&&!tLooks&&!tRep&&!kCmd&&!eCmd&&!pCmd&&!curSharedProjId)?userTimeQuickReply(text):null;
+const tQuick=(!ticketState&&!tNum&&!tFeed&&!ticketLinkPending&&!pTkt&&!tCmd&&!tLooks&&!tTime&&!tRep&&!kCmd&&!eCmd&&!pCmd&&!pMention.length&&!curSharedProjId)?techubQuickReply(text):null;
+if(pTkt||techubTicketState||ticketState||tNum||tFeed||ticketLinkPending||tCmd||tLooks||tTime||tQuick||tRep||kCmd||eCmd||pCmd){
 q.value='';q.style.height='auto';add('user',text);
 busy=true;$('btn').disabled=true;
 try{
@@ -14108,6 +14351,7 @@ else if(ticketState)await ticketAnswer(text);
 else if(tNum)await linkTicketNumber(text);
 else if(ticketLinkPending)await ticketLinkAnswer(text);
 else if(pTkt)await runPortalTicketOpen(text,pTkt);
+else if(eCmd)await runPortalEngineCommand(text);
 else if(pCmd)await runPortalCommand(text);
 else if(tCmd||tLooks)await startTicket(text);
 else if(kCmd)await runKnowledgeCommand(text);
