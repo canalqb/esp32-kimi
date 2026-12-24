@@ -2,6 +2,16 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.44] — 2026-12-23
+### Adicionado
+- **Excluir mensagens de auditoria do WhatsApp:**
+  - **`supabase/functions/whatsapp-config/index.ts`:** nova ação `delete_message` (`{ action: "delete_message", id }`) que exclui apenas a mensagem do próprio dono (`device_id` + `owner_email`), valida o UUID e devolve `recent_messages` atualizado.
+  - **`firmware/web/agent.html`:** botão **Excluir** em cada linha de **Suas últimas mensagens recebidas (auditoria)** com confirmação (`deleteWhatsappMessage`), atualizando a lista após a exclusão.
+  - **`docs/WHATSAPP.md`:** documentada a ação `delete_message` e o botão de exclusão.
+  - **`firmware/platformio.ini`:** `FW_VERSION` 0.8.44. **`firmware/src/agent_html.h`:** reconstruído (HTML 741.816 B, gzip 205.768 B, ASCII puro, JS validado).
+### Verificação
+- `whatsapp-config` publicado no Supabase; exclusão validada ao vivo (linha removida e lista atualizada); `build_web.py` OK; `security-check.py` 0 crítico / 10 avisos conhecidos.
+
 ## [0.8.43] — 2026-12-23
 ### Adicionado
 - **Login e navegação autenticada nos portais cadastrados com funções no chat (M05 / D03):**

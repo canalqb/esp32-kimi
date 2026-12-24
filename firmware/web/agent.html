@@ -3214,7 +3214,8 @@ function renderWhatsapp(errMsg){
         const stLbl=stMap[m.status]||m.status||'';
         const tag=(m.chat_type==='group'?'[Grupo] ':'')+(m.reply_mode==='audio'?'[Audio] ':'');
         const sub=(m.body?('Msg: '+esc(m.body)):'')+(m.error?('<br>Erro: '+esc(m.error)):(m.reply?('<br>Resp: '+esc(m.reply)):''));
-        d.innerHTML='<div class="fl"><b>'+tag+esc(m.from_phone)+' &middot; '+esc(stLbl)+'</b><span>'+sub+'</span></div>';
+        d.innerHTML='<div class="fl"><b>'+tag+esc(m.from_phone)+' &middot; '+esc(stLbl)+'</b><span>'+sub+'</span></div>'
+          +(m.id?'<div class="fc" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="act danger" type="button" onclick="deleteWhatsappMessage(\''+esc(m.id)+'\')">Excluir</button></div>':'');
         ll.appendChild(d);
       });
     }
@@ -3330,6 +3331,17 @@ async function deleteWhatsappNumber(id){
     const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete_number',client_id:CID,id:id})});
     const j=await safeJson(r);
     if(j&&j.ok){waCfg=j.config||waCfg;waNumbers=j.allowed_numbers||[];waLogs=j.recent_messages||[];renderWhatsapp();toast('N\u00famero removido');}
+    else toast('Erro: '+((j&&j.error)||'falha'));
+  }catch(e){toast('Falha: '+e)}
+}
+async function deleteWhatsappMessage(id){
+  if(!(drv&&drv.connected))return;
+  if(!id)return;
+  if(!await qConfirm('Excluir esta mensagem do hist\u00f3rico de auditoria do WhatsApp?','Excluir mensagem',true))return;
+  try{
+    const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete_message',client_id:CID,id:id})});
+    const j=await safeJson(r);
+    if(j&&j.ok){waCfg=j.config||waCfg;waNumbers=Array.isArray(j.allowed_numbers)?j.allowed_numbers:waNumbers;waLogs=Array.isArray(j.recent_messages)?j.recent_messages:waLogs;renderWhatsapp();toast('Mensagem exclu\u00edda');}
     else toast('Erro: '+((j&&j.error)||'falha'));
   }catch(e){toast('Falha: '+e)}
 }

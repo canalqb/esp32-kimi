@@ -23,7 +23,7 @@ Cada número autorizado tem **sessões de conversa** (`esp32.whatsapp_sessions`)
 - **Conversa da sessão:** cada mensagem e resposta fica vinculada à sessão (`esp32.whatsapp_messages.session_id`) e o contexto enviado à IA considera apenas as últimas 6 trocas da sessão ativa.
 - **Fechamento pelo WhatsApp:** o usuário encerra a sessão enviando um comando de fechamento — `fechar`, `encerrar`, `finalizar`, `sair`, `fim`, `close`, `reset`, ou variações como `fechar sessão`, `encerrar conversa`, `finalizar atendimento` (também aceito após o gatilho, ex.: `Agente fechar`). O bot confirma o encerramento e a próxima mensagem abre uma nova sessão com contexto zerado.
 - **Drive:** o arquivo `CanalQb_AI/sessoes/whatsapp-<numero>.json` guarda as sessões do telefone (`sessions[]` com `status`, `started_at`, `closed_at`, `closed_by` e `messages[]`) e o `active_session_id`.
-- **API (`whatsapp-config`):** a ação `get` retorna `sessions` e `recent_messages[].session_id`; a ação `close_session` (`{ action: "close_session", id }`) encerra uma sessão manualmente.
+- **API (`whatsapp-config`):** a ação `get` retorna `sessions` e `recent_messages[].session_id`; a ação `close_session` (`{ action: "close_session", id }`) encerra uma sessão manualmente; a ação `delete_message` (`{ action: "delete_message", id }`) exclui uma mensagem do histórico de auditoria do dono (o botão **Excluir** aparece em cada linha de **Suas últimas mensagens recebidas (auditoria)**).
 
 > Migração: `python ferramentas/sb_admin.py --file supabase/migrations/0012_whatsapp_sessions.sql`
 

@@ -586,6 +586,32 @@ Deno.serve(async (req) => {
       });
     }
 
+    if (action === 'delete_message') {
+      const id = String(body.id || '').trim();
+      if (!id) return json({ ok: false, error: 'id obrigatorio' }, 400);
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+        return json({ ok: false, error: 'id invalido' }, 400);
+      }
+      const { error } = await db
+        .from('whatsapp_messages')
+        .delete()
+        .eq('id', id)
+        .eq('device_id', deviceId)
+        .eq('owner_email', ownerEmail);
+      if (error) return json({ ok: false, error: `Falha ao excluir mensagem: ${error.message}` }, 500);
+      const st = await loadState(deviceId, ownerEmail);
+      await log(deviceId, 'info', 'whatsapp mensagem de auditoria excluida', { owner: ownerEmail, id });
+      return json({
+        ok: true,
+        owner_email: ownerEmail,
+        message: 'Mensagem excluida do historico de auditoria.',
+        config: st.config,
+        allowed_numbers: st.allowed_numbers,
+        sessions: st.sessions,
+        recent_messages: st.recent_messages,
+      });
+    }
+
     if (action === 'close_session') {
       const id = String(body.id || '').trim();
       if (!id) return json({ ok: false, error: 'id obrigatorio' }, 400);
