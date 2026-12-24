@@ -28,6 +28,7 @@ button.ghost{background:#eef3fb;border:1px solid var(--line);color:#1d2c4e}
 button.danger{background:#dc2626;border:1px solid #b91c1c}
 button:disabled{opacity:.55;cursor:not-allowed}
 input,select{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:#ffffff;color:var(--txt);font-size:14px;outline:none}
+input.secret{-webkit-text-security:disc;-moz-text-security:disc;text-security:disc}
 input:focus,select:focus{border-color:var(--ac);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
 textarea{width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:#fbfcff;color:var(--txt);font-family:monospace;font-size:11px}
 label{display:block;font-size:12px;color:var(--mut);margin:10px 0 5px}
@@ -122,7 +123,7 @@ summary{cursor:pointer;color:#33456b;font-size:13px;font-weight:600}
     </div>
     <div>
       <label>Senha</label>
-      <input id="pass" type="password" placeholder="Senha do Wi-Fi" autocomplete="off">
+      <input id="pass" class="secret" type="text" placeholder="Senha do Wi-Fi" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other">
     </div>
   </div>
   <label class="chk"><input type="checkbox" id="hidden"> Rede oculta (nao transmite o SSID)</label>
@@ -149,7 +150,7 @@ summary{cursor:pointer;color:#33456b;font-size:13px;font-weight:600}
         </div>
         <div>
           <label>Senha corporativa</label>
-          <input id="eapPass" type="password" autocomplete="off">
+          <input id="eapPass" class="secret" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other">
         </div>
       </div>
       <label>Certificado da CA (PEM, opcional)</label>
@@ -183,7 +184,7 @@ summary{cursor:pointer;color:#33456b;font-size:13px;font-weight:600}
       <div><label>Servidor proxy</label><input id="proxyHost" placeholder="proxy.empresa.com"></div>
       <div><label>Porta</label><input id="proxyPort" placeholder="8080"></div>
       <div><label>Usuario do proxy</label><input id="proxyUser"></div>
-      <div><label>Senha do proxy</label><input id="proxyPass" type="password"></div>
+      <div><label>Senha do proxy</label><input id="proxyPass" class="secret" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other"></div>
     </div>
     <label class="chk"><input type="checkbox" id="captive"> A rede usa portal cativo (login em pagina web)</label>
     <p class="hint">O proxy e o portal cativo ficam salvos no dispositivo para uso pelos proximos modulos do firmware.</p>
@@ -318,6 +319,7 @@ async function loadStatus(){
   }catch(e){}
 }
 refresh();loadStatus();scan();setInterval(loadStatus,5000);
+(function(){try{var ok=window.CSS&&CSS.supports&&(CSS.supports('-webkit-text-security','disc')||CSS.supports('text-security','disc'));if(!ok){document.querySelectorAll('input.secret').forEach(function(el){el.type='password'})}}catch(e){}})();
 </script>
 </body>
 </html>)HTML";
