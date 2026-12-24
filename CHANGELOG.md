@@ -2,6 +2,18 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.58] — 2026-12-24
+### Corrigido
+- **Chat travado em "ola" retornando `Erro: sem resposta do servidor.`:** causa dupla — (1) o modelo padrão/selecionado apontava para provedores quebrados (`tokenrouter/deepseek` com HTTP 401 e `nvidia_nim/moonshotai/kimi-k3.1-pro`/`minimax` com timeout); (2) o frontend aguardava `loadPortals(true)` antes de enviar a mensagem e repetia a listagem a cada 90 s, enquanto o streaming do ESP32 abria TLS concorrente com chamadas de fundo e esgotava o heap.
+  - **`supabase/migrations/0018_gemini_default_model.sql`:** ativa `gemini-2.5-flash` e `gemini-flash-lite-latest` no provedor `gemini` e marca como `deprecated` os modelos ativos de `deepseek` e `tokenrouter`.
+  - **`supabase/functions/device-config/index.ts`:** prioridade e modelo preferido passam a usar `gemini-2.5-flash` (depois `gemini-flash-lite-latest` e NVIDIA).
+  - **`supabase/functions/ai-router/index.ts`:** `FAST_FALLBACKS` usa apenas os modelos Gemini confiáveis (sem fallback para DeepSeek/TokenRouter com 401).
+  - **`firmware/src/main.cpp`:** novo `TlsGuard` serializa o streaming do chat com as demais chamadas TLS de saída (evita dois contextos mbedTLS simultâneos e queda de heap); timeout de keepalive do Drive (`with_config:false`) reduzido para 10 s/1 tentativa e listagem de portais para 15 s/2 tentativas; modelo selecionado inválido é corrigido e persistido em NVS.
+  - **`firmware/web/agent.html`:** envio não bloqueia mais em `loadPortals(true)`; removido o `setInterval` de 90 s que atualizava portais; `loadStatus()` valida `prefs.selected_model` contra o catálogo e corrige a preferência local.
+  - **`firmware/platformio.ini`:** `FW_VERSION` 0.8.58. **`firmware/src/agent_html.h`:** reconstruído.
+### Verificacao
+- Migração 0018 aplicada (apenas `gemini-2.5-flash` e `gemini-flash-lite-latest` ativos entre Gemini/DeepSeek/TokenRouter); Edge Functions `device-config` e `ai-router` publicadas; `python firmware/scripts/build_web.py` OK (ASCII puro + JS validado; HTML 827.293 B, gzip 227.367 B); `python ferramentas/security-check.py` 0 crítico; firmware `0.8.58` compilado, publicado por OTA e verificado ao vivo.
+
 ## [0.8.57] — 2026-12-24
 ### Alterado
 - **Voz padrão das respostas em áudio do WhatsApp = Puck [Humana HD] - Masculina natural e animada:**

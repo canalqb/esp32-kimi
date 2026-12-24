@@ -67,6 +67,25 @@ static bool agentBusy = false;
 static volatile bool bgTlsBusy = false;  // heartbeat/config em TLS fora do httpd
 static volatile int sbTlsActive = 0;     // 1+ enquanto uma chamada TLS ao Supabase esta em andamento
 static SemaphoreHandle_t sbTlsMutex = NULL;
+
+// Serializa qualquer conexao TLS de saida (inclusive o streaming do chat) para
+// evitar dois contextos mbedTLS simultaneos consumindo o heap do ESP32.
+struct TlsGuard {
+  bool locked = false;
+  explicit TlsGuard(uint32_t waitMs) {
+    if (!sbTlsMutex) sbTlsMutex = xSemaphoreCreateRecursiveMutex();
+    if (sbTlsMutex && xSemaphoreTakeRecursive(sbTlsMutex, pdMS_TO_TICKS(waitMs)) == pdTRUE) {
+      locked = true;
+      sbTlsActive = sbTlsActive + 1;
+    }
+  }
+  ~TlsGuard() {
+    if (locked) {
+      sbTlsActive = sbTlsActive - 1;
+      if (sbTlsMutex) xSemaphoreGiveRecursive(sbTlsMutex);
+    }
+  }
+};
 static String sbLastFail;
 static int sbLastCode = 0;
 static uint32_t sbLastHeap = 0;
@@ -683,7 +702,12 @@ bool fetchDeviceConfig() {
     for (int i = 0; i < availableModelCount; i++) {
       if (availableModels[i] == selectedModel) { aindaExiste = true; break; }
     }
-    if (!aindaExiste) selectedModel = agentModel;
+    if (!aindaExiste) {
+      if (selectedModel != agentModel) {
+        selectedModel = agentModel;
+        saveSelectedModel(selectedModel);
+      }
+    }
   } else if (!selectedModel.length()) {
     selectedModel = agentModel;
   }
@@ -854,6 +878,16 @@ esp_err_t streamAgentToHttps(httpd_req_t* req, const String& message, const Stri
       lastCfgTry = millis();
       if (fetchDeviceConfig()) backendReady = true;
     }
+  }
+
+  // O streaming tambem usa TLS de saida: espera/segura o mutex para nao abrir
+  // uma segunda conexao mbedTLS enquanto outra chamada (portais, Drive, heartbeat)
+  // estiver em andamento. Sem isso o heap cai e a conexao falha com "sem resposta".
+  TlsGuard tlsGuard(20000);
+  if (!tlsGuard.locked) {
+    agentBusy = false;
+    queueLog("error", "ai-router stream: TLS ocupado");
+    return sendSseError("servidor ocupado, tente novamente.");
   }
 
   String sysBuilt;
@@ -1591,9 +1625,16 @@ esp_err_t httpsDrivePostHandler(httpd_req_t* req) {
   }
   if (act == "check" || act == "setup_folder" || act == "save_config" || act == "save_cloudflare" || act == "disconnect") {
     String sout; int code = 0;
+    uint32_t driveTo = 25000;
+    int driveAtt = 3;
+    if (act == "check") {
+      bool withCfg = jsonExtractBool(dbuf, "with_config", true);
+      if (!withCfg) { driveTo = 10000; driveAtt = 1; }  // keepalive leve: nao segura o TLS por muito tempo
+      else { driveTo = 20000; driveAtt = 2; }
+    }
     waitBgTls();
-    bool ok = sbRequest("POST", "/drive-status", String(dbuf), sout, code, 25000, 3);
-    if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/drive-status", String(dbuf), sout, code, 25000, 3);
+    bool ok = sbRequest("POST", "/drive-status", String(dbuf), sout, code, driveTo, driveAtt);
+    if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/drive-status", String(dbuf), sout, code, driveTo, driveAtt);
     if (!ok) {
       queueLog("warn", String("drive-status sem resposta: ") + sbLastFail + " code=" + String(code) + " heap=" + String((unsigned)ESP.getFreeHeap()) + " max=" + String((unsigned)ESP.getMaxAllocHeap()));
       return sendHttpsJson(req, sbFailJson("sem resposta do servidor", code));
@@ -1675,8 +1716,13 @@ esp_err_t httpsPortalsPostHandler(httpd_req_t* req) {
     return sendHttpsJson(req, "{\"ok\":false,\"error\":\"dispositivo nao autenticado no servidor\"}");
   }
   String out; int code = 0;
-  bool ok = sbRequest("POST", "/portal-credentials", String(sbProxyBuf), out, code, 65000, 4);
-  if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/portal-credentials", String(sbProxyBuf), out, code, 65000, 4);
+  String act;
+  jsonExtractString(sbProxyBuf, "action", act, 32);
+  // A listagem de portais e leve; nao pode segurar o TLS por 65s x 4 e travar o chat.
+  uint32_t ptTo = (act == "list") ? 15000 : 65000;
+  int ptAtt = (act == "list") ? 2 : 4;
+  bool ok = sbRequest("POST", "/portal-credentials", String(sbProxyBuf), out, code, ptTo, ptAtt);
+  if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/portal-credentials", String(sbProxyBuf), out, code, ptTo, ptAtt);
   if (!ok) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
   if (code == 404 && out.indexOf("\"ok\"") < 0) {
     return sendHttpsJson(req, "{\"ok\":false,\"error\":\"endpoint portal-credentials ainda nao publicado no servidor (HTTP 404)\"}");
@@ -2042,8 +2088,13 @@ esp_err_t httpsChatHandler(httpd_req_t* req) {
     for (int i = 0; i < availableModelCount; i++) {
       if (availableModels[i] == escolhida) { encontrada = true; break; }
     }
-    selectedModel = encontrada ? escolhida : agentModel;
-    if (encontrada) saveSelectedModel(selectedModel);
+    if (encontrada) {
+      selectedModel = escolhida;
+      saveSelectedModel(selectedModel);
+    } else if (selectedModel != agentModel) {
+      selectedModel = agentModel;
+      saveSelectedModel(selectedModel);
+    }
   }
   Serial.printf("[AGENTE] pergunta (https): %s\n", msg.c_str());
   jsonExtractString(buf, "client_id", cid, 96);

@@ -27,8 +27,7 @@ const KEY_ENV: Record<string, string> = {
 // Fallbacks rapidos e confiaveis (tentados logo apos o modelo escolhido pelo usuario).
 const FAST_FALLBACKS = [
   { provider: 'gemini', model: 'gemini-2.5-flash' },
-  { provider: 'deepseek', model: 'deepseek-chat' },
-  { provider: 'tokenrouter', model: 'deepseek/deepseek-v4.1-flash-1017-free' },
+  { provider: 'gemini', model: 'gemini-flash-lite-latest' },
 ];
 
 // Cadeia secundaria (NVIDIA NIM e demais modelos do catalogo).

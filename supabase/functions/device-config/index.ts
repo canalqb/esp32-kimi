@@ -52,11 +52,12 @@ Deno.serve(async (req) => {
   // So aparece no seletor o modelo que tem provider ativo e credencial configurada.
   const NAO_CHAT = /embed|starcoder|gliner|synthetic-video|calibration|reward|rerank|asr|tts|whisper|transcrib/i;
   const PRIORIDADE = [
+    'gemini-2.5-flash',
+    'gemini-flash-lite-latest',
     'moonshotai/kimi-k3.1-pro',
     'minimaxai/minimax-m3.1-flash',
     'qwen/qwen4-35b-a3b',
     'deepseek/deepseek-v4.1-flash-1017-free',
-    'gemini-2.5-flash',
     'stepfun-ai/step-5-preview',
     'poolside/laguna-xs-2.1',
     'nvidia/nemotron-3.5-lightning-30b-a3b',
@@ -78,7 +79,9 @@ Deno.serve(async (req) => {
       provider_slug: provById.get(m.provider_id)?.slug || '',
     }));
 
-  const preferred = modelList.find((m: any) => m.model_id === 'moonshotai/kimi-k3.1-pro')
+  const preferred = modelList.find((m: any) => m.model_id === 'gemini-2.5-flash')
+    || modelList.find((m: any) => m.provider_slug === 'gemini')
+    || modelList.find((m: any) => m.model_id === 'moonshotai/kimi-k3.1-pro')
     || modelList.find((m: any) => m.provider_slug === 'nvidia_nim')
     || modelList[0] || null;
 

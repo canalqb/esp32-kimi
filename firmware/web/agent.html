@@ -5968,6 +5968,10 @@ async function loadStatus(){
     const r=await qFetch('/api/status?cid='+encodeURIComponent(CID||''),{cache:'no-store'});
     if(!r.ok)return;
     const j=await r.json();st=j;
+    if(Array.isArray(j.models)&&j.models.length&&prefs.selected_model&&j.models.indexOf(prefs.selected_model)<0){
+      prefs.selected_model=j.selected_model||j.models[0]||'';
+      saveLocalPrefs(prefs);
+    }
     const activeMod=prefs.selected_model||j.selected_model;
     if(!modelDirty)syncQuickModels();
     refreshStatusLabels();
@@ -14077,7 +14081,6 @@ async function chatStreamRequest(payloadObj,onProgress){
 async function send(ev,opts){
 ev.preventDefault();
 const q=$('q');const text=q.value.trim();if(!text||busy)return;
-try{if(drv&&drv.connected&&(!portals.length||(Date.now()-(portalsLoadedAt||0))>120000))await loadPortals(true);}catch(e){}
 if(opts&&opts.noHist){try{chatHistCancel()}catch(e){}}
 else{try{chatHistPush(text)}catch(e){}}
 const tState=!!techubTicketState;
@@ -14403,8 +14406,6 @@ boot();
 setInterval(()=>{if(!busy&&!document.hidden)loadStatus()},12000);
 // Mantem a conexao do Google Drive renovada enquanto o login do usuario estiver ativo (evita expiracao).
 setInterval(()=>{keepDriveAlive()},600000);
-// Mantem a lista de portais atualizada e ativa durante a sessao.
-setInterval(()=>{try{if(drv&&drv.connected&&document.visibilityState==='visible')loadPortals(true);}catch(e){}},90000);
 document.addEventListener('visibilitychange',()=>{
 if(!document.hidden&&drv.connected&&(Date.now()-lastDriveCheckAt)>180000)keepDriveAlive();
 });
