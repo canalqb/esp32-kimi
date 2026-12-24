@@ -1,0 +1,16 @@
+{
+  "client_name": "CanalQb Agent",
+  "client_uri": "https://esp32.canalqb.com.br/",
+  "redirect_uris": [
+    "https://esp32.canalqb.com.br/mcp/oauth/callback"
+  ],
+  "grant_types": [
+    "authorization_code",
+    "refresh_token"
+  ],
+  "response_types": [
+    "code"
+  ],
+  "token_endpoint_auth_method": "none",
+  "scope": "apps:read apps:write offline"
+}
