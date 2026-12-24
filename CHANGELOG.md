@@ -2,6 +2,18 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.57] — 2026-12-24
+### Alterado
+- **Voz padrão das respostas em áudio do WhatsApp = Puck [Humana HD] - Masculina natural e animada:**
+  - **`supabase/functions/_shared/whatsapp.ts`:** novo `DEFAULT_VOICE = 'Puck'`; `cleanVoice` usa Puck quando a voz estiver vazia ou inválida (antes Aoede).
+  - **`supabase/functions/whatsapp-config/index.ts`:** configuração padrão e `disconnect` usam `DEFAULT_VOICE` (Puck).
+  - **`firmware/web/agent.html`:** seletor **Voz das respostas em áudio** com a opção `Puck [Humana HD] - Masculina natural e animada` e padrão Puck no carregamento/salvamento automático.
+  - **`supabase/migrations/0017_whatsapp_voice_puck.sql`:** altera o default da coluna `reply_voice` para `Puck` e migra configurações ainda em `Aoede`/vazias para `Puck`.
+  - **`docs/WHATSAPP.md`:** documentada a voz padrão Puck e a migração 0017.
+  - **`firmware/platformio.ini`:** `FW_VERSION` 0.8.57. **`firmware/src/agent_html.h`:** reconstruído.
+### Verificacao
+- `python firmware/scripts/build_web.py` OK (ASCII puro + JS validado; HTML 827.411 B, gzip 227.412 B); `python ferramentas/security-check.py` 0 crítico; migração 0017 aplicada, Edge Functions `whatsapp-config` e `whatsapp-webhook` publicadas; configuração ativa atualizada para `reply_voice=Puck` no Supabase e no Google Drive (`drive_saved: true`, tokens preservados); firmware `0.8.57` compilado, publicado por OTA e verificado ao vivo (`fw=0.8.57`, `backend=ready`, opção e padrões Puck presentes no HTML servido).
+
 ## [0.8.56] — 2026-12-24
 ### Adicionado
 - **Relay local OAuth para MCP (`ferramentas/mcp_oauth_relay.py` + `ferramentas/iniciar-mcp-relay.bat`):** resolve o erro `Redirect URI not allowed for this client` do MCP do Base44. O Base44 só aceita OAuth com `redirect_uri` de ferramentas suportadas ou em `localhost`; o relay escuta somente em `127.0.0.1:8787`, expõe `/health` e encaminha `/oauth/callback` para o callback do Supabase preservando apenas `state`, `code` e erros (sem registrar códigos/estado nos logs).

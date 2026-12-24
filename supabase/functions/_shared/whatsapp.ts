@@ -213,10 +213,11 @@ export function cleanReplyMode(raw: unknown): 'auto' | 'text' | 'audio' {
 }
 
 const ALLOWED_VOICES = new Set(['Aoede', 'Kore', 'Leda', 'Zephyr', 'Puck', 'Charon', 'Orus', 'Fenrir']);
+export const DEFAULT_VOICE = 'Puck';
 
 export function cleanVoice(raw: unknown): string {
   const v = String(raw || '').trim();
-  return ALLOWED_VOICES.has(v) ? v : 'Aoede';
+  return ALLOWED_VOICES.has(v) ? v : DEFAULT_VOICE;
 }
 
 /** Nome de chamada no grupo (sem @). Ex.: canalqb_esp32 */

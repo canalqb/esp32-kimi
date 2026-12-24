@@ -1028,7 +1028,7 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
                   <option value="Kore">Kore (feminina clara)</option>
                   <option value="Leda">Leda (feminina jovem)</option>
                   <option value="Zephyr">Zephyr (feminina leve)</option>
-                  <option value="Puck">Puck (masculina animada)</option>
+                  <option value="Puck">Puck [Humana HD] - Masculina natural e animada</option>
                   <option value="Charon">Charon (masculina calma)</option>
                   <option value="Orus">Orus (masculina madura)</option>
                   <option value="Fenrir">Fenrir (masculina energ&eacute;tica)</option>
@@ -3838,7 +3838,7 @@ function renderWhatsapp(errMsg){
   if($('waTriggers'))$('waTriggers').value=Array.isArray(c.triggers)&&c.triggers.length?c.triggers.join(', '):'Agente, CanalQb';
   if($('waSysPrompt'))$('waSysPrompt').value=c.system_prompt||'';
   if($('waReplyMode'))$('waReplyMode').value=c.reply_mode||'auto';
-  if($('waReplyVoice'))$('waReplyVoice').value=c.reply_voice||'Aoede';
+  if($('waReplyVoice'))$('waReplyVoice').value=c.reply_voice||'Puck';
   if($('waGroupEnabled'))$('waGroupEnabled').checked=(c.group_enabled!==false);
   if($('waGroupMention'))$('waGroupMention').value=c.group_mention||'canalqb_esp32';
   waSyncModeUi();
@@ -3934,7 +3934,7 @@ function waPayloadToForm(p){
     waMode:p.require_trigger?'trigger':'all',
     waTriggers:(Array.isArray(p.triggers)?p.triggers:[]).join(', '),
     waReplyMode:String(p.reply_mode||'auto'),
-    waReplyVoice:String(p.reply_voice||'Aoede'),
+    waReplyVoice:String(p.reply_voice||'Puck'),
     waGroupEnabled:!!p.group_enabled,
     waGroupMention:String(p.group_mention||''),
     waSysPrompt:String(p.system_prompt||'')
@@ -3954,7 +3954,7 @@ function collectWhatsappPayload(rotateVerify){
     triggers:triggers.length?triggers:['Agente','CanalQb'],
     system_prompt:($('waSysPrompt')?$('waSysPrompt').value:'').trim(),
     reply_mode:($('waReplyMode')?$('waReplyMode').value:'auto'),
-    reply_voice:($('waReplyVoice')?$('waReplyVoice').value:'Aoede'),
+    reply_voice:($('waReplyVoice')?$('waReplyVoice').value:'Puck'),
     group_enabled:!!($('waGroupEnabled')&&$('waGroupEnabled').checked),
     group_mention:($('waGroupMention')?$('waGroupMention').value:'').trim()||'canalqb_esp32',
     rotate_verify_token:!!rotateVerify
