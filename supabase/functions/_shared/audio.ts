@@ -115,8 +115,9 @@ export async function transcribeAudio(
   }
 }
 
-/** Converte PCM 16-bit little-endian mono em MP3 (usado apos o Gemini TTS). */
-export function pcmToMp3(pcmBytes: Uint8Array, sampleRate = 24000, kbps = 64): Uint8Array {
+/** Converte PCM 16-bit little-endian mono em MP3 (usado apos o Gemini TTS).
+ *  32 kbps mono: metade do tamanho de 64 kbps e ainda muito claro para voz humana. */
+export function pcmToMp3(pcmBytes: Uint8Array, sampleRate = 24000, kbps = 32): Uint8Array {
   const n = Math.floor(pcmBytes.length / 2);
   const samples = new Int16Array(n);
   const dv = new DataView(pcmBytes.buffer, pcmBytes.byteOffset, pcmBytes.byteLength);
@@ -182,7 +183,7 @@ export async function synthesizeSpeechMp3(
     const raw = base64ToBytes(data);
     const rateMatch = mime.match(/rate=(\d+)/i);
     const rate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
-    const mp3 = pcmToMp3(raw, rate, 64);
+    const mp3 = pcmToMp3(raw, rate, 32);
     if (!mp3.length) return { ok: false, error: 'falha ao codificar MP3' };
     return { ok: true, bytes: mp3 };
   } catch (e) {

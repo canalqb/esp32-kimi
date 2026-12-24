@@ -48,7 +48,8 @@ Em **Configurações → WhatsApp → Seus números autorizados** você pode inc
   - `CanalQb_AI/biblioteca/whatsapp/grupo-<id-do-grupo>/` (grupo)
   - Cada áudio recebe um `.txt` ao lado com data, remetente, chat e a transcrição.
 - **Resposta em áudio ou texto:** a configuração `reply_mode` define `auto` (padrão — a IA decide e marca a resposta com `[AUDIO]` ou `[TEXTO]`, preferindo áudio quando o usuário enviou áudio ou pediu voz), `text` (sempre texto) ou `audio` (sempre voz). A voz é escolhida em `reply_voice` (`Aoede`, `Kore`, `Leda`, `Zephyr`, `Puck`, `Charon`, `Orus`, `Fenrir`).
-- **Síntese:** respostas em áudio usam o **Gemini TTS** (mesmo recurso da função `tts`) convertido para **MP3** com `lamejs` e enviadas como mensagem de áudio nativa da Cloud API (upload em `/{phone_number_id}/media` + `type: "audio"`). Se a síntese ou o envio de áudio falhar, o bot envia a mesma resposta em texto.
+- **Síntese:** respostas em áudio usam o **Gemini TTS** (mesmo recurso da função `tts`) convertido para **MP3 mono 32 kbps** com `lamejs` (cerca de metade do tamanho anterior, leve para o WhatsApp e claro para voz humana) e enviadas como mensagem de áudio nativa da Cloud API (upload em `/{phone_number_id}/media` + `type: "audio"`). Se a síntese ou o envio de áudio falhar, o bot envia a mesma resposta em texto.
+- **Sem duplicação:** o webhook responde `200` imediatamente à Meta e processa a mensagem em segundo plano (`EdgeRuntime.waitUntil`), com *claim* atômico na restrição única `(device_id, owner_email, wa_message_id)`; retentativas simultâneas da Meta para o mesmo áudio/mensagem são ignoradas e geram uma única resposta.
 - **Registro:** `esp32.whatsapp_messages` guarda `reply_mode` (`text`/`audio`), `audio_file_id` (arquivo na biblioteca), `audio_transcript`, `wa_media_id`, `chat_type`, `group_id`, `chat_id` e `sender_name`.
 
 > Migração: `python ferramentas/sb_admin.py --file supabase/migrations/0013_whatsapp_groups_audio.sql`

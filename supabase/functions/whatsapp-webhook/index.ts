@@ -543,6 +543,7 @@ Deno.serve(async (req) => {
   const entries = Array.isArray(payload?.entry) ? payload.entry : [];
   const sigHeader = req.headers.get('x-hub-signature-256');
   let processed = 0;
+  let queued = 0;
 
   for (const entry of entries) {
     const changes = Array.isArray(entry?.changes) ? entry.changes : [];
@@ -594,7 +595,9 @@ Deno.serve(async (req) => {
         normalizePhone(cfg.display_phone) || normalizePhone(val?.metadata?.display_phone_number) || '';
       const geminiKey = await resolveGeminiKey(device.id);
 
-      for (const m of messages) {
+      const processChange = async () => {
+        let processed = 0;
+        for (const m of messages) {
         const waMsgId = String(m?.id || '').trim();
         const rawFrom = String(m?.from || '').trim();
         if (!waMsgId || !rawFrom) continue;
@@ -626,16 +629,6 @@ Deno.serve(async (req) => {
         const target = isGroup ? groupId : directPhone;
         const recipientType: 'individual' | 'group' = isGroup ? 'group' : 'individual';
 
-        // Idempotencia por (device_id, owner_email, wa_message_id)
-        const { data: dup } = await db
-          .from('whatsapp_messages')
-          .select('id')
-          .eq('device_id', device.id)
-          .eq('owner_email', ownerEmail)
-          .eq('wa_message_id', waMsgId)
-          .maybeSingle();
-        if (dup) continue;
-
         const msgType = String(m?.type || '');
         const audioObj = msgType === 'audio'
           ? (m?.audio || null)
@@ -661,9 +654,34 @@ Deno.serve(async (req) => {
           wa_media_id: mediaId,
         };
 
-        if (!cfg.enabled) {
-          await db.from('whatsapp_messages').insert({
+        // Claim atomico: a restricao unica (device_id, owner_email, wa_message_id)
+        // impede que retentativas simultaneas da Meta processem a mesma mensagem duas vezes.
+        const claim = await db
+          .from('whatsapp_messages')
+          .insert({
             ...baseRow,
+            body: (textBody || (isAudio ? '[audio]' : `[${msgType || 'midia'}]`)).slice(0, 1000),
+            status: 'processing',
+          })
+          .select('id')
+          .single();
+        if (claim.error || !claim.data?.id) {
+          const code = String((claim.error as any)?.code || '');
+          if (code !== '23505') {
+            await log(device.id, 'error', 'whatsapp claim falhou', {
+              wa_message_id: waMsgId,
+              error: String(claim.error?.message || 'sem id').slice(0, 200),
+            });
+          }
+          continue;
+        }
+        const rowId = String(claim.data.id);
+        const updateRow = async (patch: Record<string, any>) => {
+          await db.from('whatsapp_messages').update(patch).eq('id', rowId);
+        };
+
+        if (!cfg.enabled) {
+          await updateRow({
             body: (textBody || (isAudio ? '[audio]' : `[${msgType || 'midia'}]`)).slice(0, 1000),
             status: 'ignored_disabled',
           });
@@ -723,8 +741,7 @@ Deno.serve(async (req) => {
             .maybeSingle();
           allowed = allowedRow || null;
           if (!allowed) {
-            await db.from('whatsapp_messages').insert({
-              ...baseRow,
+            await updateRow({
               body: bodyForLog.slice(0, 400),
               audio_file_id: audioFileId,
               audio_transcript: transcript.slice(0, 4000),
@@ -735,8 +752,7 @@ Deno.serve(async (req) => {
           }
         } else {
           if (!groupEnabled) {
-            await db.from('whatsapp_messages').insert({
-              ...baseRow,
+            await updateRow({
               body: bodyForLog.slice(0, 1000),
               audio_file_id: audioFileId,
               audio_transcript: transcript.slice(0, 4000),
@@ -748,8 +764,7 @@ Deno.serve(async (req) => {
         }
 
         if (!isAudio && msgType !== 'text') {
-          await db.from('whatsapp_messages').insert({
-            ...baseRow,
+          await updateRow({
             body: `[${msgType || 'midia'}]`,
             status: 'ignored_non_text',
           });
@@ -762,8 +777,7 @@ Deno.serve(async (req) => {
         if (isGroup) {
           const mention = matchGroupMention(effectiveText, cfg, m, botPhoneDigits);
           if (!mention.mentioned) {
-            await db.from('whatsapp_messages').insert({
-              ...baseRow,
+            await updateRow({
               body: bodyForLog.slice(0, 1000),
               audio_file_id: audioFileId,
               audio_transcript: transcript.slice(0, 4000),
@@ -778,8 +792,7 @@ Deno.serve(async (req) => {
           const trig = matchTrigger(effectiveText, requireTrigger, triggers);
           wantClose = isCloseSessionCommand(effectiveText) || (trig.matched && isCloseSessionCommand(trig.cleanText));
           if (!trig.matched) {
-            await db.from('whatsapp_messages').insert({
-              ...baseRow,
+            await updateRow({
               body: bodyForLog.slice(0, 1000),
               audio_file_id: audioFileId,
               audio_transcript: transcript.slice(0, 4000),
@@ -801,8 +814,7 @@ Deno.serve(async (req) => {
             errSent = r.ok;
             if (!r.ok) errSendMsg = r.error || errSendMsg;
           }
-          await db.from('whatsapp_messages').insert({
-            ...baseRow,
+          await updateRow({
             body: '[audio]',
             reply: errText,
             audio_file_id: audioFileId,
@@ -844,8 +856,7 @@ Deno.serve(async (req) => {
               audioFileId,
             })
             : '';
-          await db.from('whatsapp_messages').insert({
-            ...baseRow,
+          await updateRow({
             body: bodyForLog.slice(0, 1000),
             reply: confirmText,
             model: 'system',
@@ -920,8 +931,7 @@ Deno.serve(async (req) => {
 
         const ai = await generateAiReply(device, aiMessages, String(cfg.reply_model || device.default_model || ''));
         if (!ai.ok || !ai.content) {
-          await db.from('whatsapp_messages').insert({
-            ...baseRow,
+          await updateRow({
             body: bodyForLog.slice(0, 2000),
             session_id: session?.id || null,
             audio_file_id: audioFileId,
@@ -951,8 +961,7 @@ Deno.serve(async (req) => {
         if (desiredMode === 'audio' && replyText.length > 1500) desiredMode = 'text';
 
         if (!accessToken) {
-          await db.from('whatsapp_messages').insert({
-            ...baseRow,
+          await updateRow({
             body: bodyForLog.slice(0, 2000),
             reply: replyText.slice(0, 4000),
             model: ai.model,
@@ -1000,8 +1009,7 @@ Deno.serve(async (req) => {
           })
           : '';
 
-        await db.from('whatsapp_messages').insert({
-          ...baseRow,
+        await updateRow({
           body: bodyForLog.slice(0, 2000),
           reply: replyText.slice(0, 4000),
           model: ai.model,
@@ -1035,9 +1043,25 @@ Deno.serve(async (req) => {
         }
 
         processed++;
+        }
+        return processed;
+      };
+      const task = processChange();
+      const er = (globalThis as any).EdgeRuntime;
+      if (er && typeof er.waitUntil === 'function') {
+        // Responde 200 imediatamente para a Meta e processa em segundo plano;
+        // evita retentativas do webhook enquanto audio/TTS ainda estao rodando.
+        er.waitUntil(
+          task.catch((e: unknown) =>
+            log(device.id, 'error', 'whatsapp webhook background', { error: String(e).slice(0, 200) })
+          ),
+        );
+        queued += messages.length;
+      } else {
+        processed += await task;
       }
     }
   }
 
-  return json({ ok: true, processed });
+  return json({ ok: true, processed, queued });
 });
