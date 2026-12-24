@@ -2,6 +2,18 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.42] — 2026-12-23
+### Alterado
+- **Portais cadastrados conectados automaticamente nas consultas do chat (M05 / D03):**
+  - **`firmware/web/agent.html`:** o chat detecta menções a portais cadastrados (nome, apelido, host, `tecnoset`/`trservice` para o portal Techub e acompanhamento pelo último portal citado), consulta `/api/portals` no servidor (`fetch`, `test` ou `list_files` conforme a pergunta), injeta o contexto do portal no prompt e responde com base nele sem pedir senha; a resposta rápida antiga de chamados não intercepta mais portais cadastrados.
+  - **`firmware/web/agent.html`:** novos botões **Testar todos** (admin) e **Ativar** (portais inativos), reativação automática após teste bem-sucedido, atualização periódica da lista a cada 90 s e retentativa automática (1x) nas chamadas `/api/portals` para absorver falhas TLS transitórias do ESP32.
+  - **`supabase/functions/_shared/portal.ts`:** `fetch` agora retorna `login_page` e `authenticated`, permitindo ao agente identificar telas de login (ex.: `portal.techub.com.br`) e orientar o acesso pelo navegador.
+  - **`docs/PORTAL_CREDENTIALS.md`:** documentado o uso automático dos portais no chat, a manutenção de portais ativos e o estado publicado da função/segredo.
+  - **`firmware/platformio.ini`:** `FW_VERSION` 0.8.42. **`firmware/src/agent_html.h`:** reconstruído (HTML 723.274 B, gzip 200.901 B, ASCII puro, JS validado).
+### Verificação
+- `portal-credentials` publicado no Supabase; `fetch`/`test` validados ao vivo: Portal Antigo Techub (`login_page=true`, `authenticated=false`, título `Tecnoset`) e Almaq/TECHUB (`login_page=false`, `authenticated=true`, WebDAV/Nextcloud OK).
+- Testes Node das funções de correspondência/comando de portais OK; `security-check.py` 0 crítico / 10 avisos conhecidos.
+
 ## [0.8.37] — 2026-12-23
 ### Alterado
 - **WhatsApp Cloud API multiusuário no Google Drive pessoal de cada usuário (M05 / D03 / R03):**

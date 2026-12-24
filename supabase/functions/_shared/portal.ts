@@ -945,11 +945,14 @@ export async function portalFetch(portal: PortalConfig, password: string, path =
   if (!page.status) return { ok: false, status: 0, error: page.error || 'Sem resposta do portal', tls_error: page.tls_error };
   if (page.status === 401 || page.status === 403) return { ok: false, status: page.status, error: `Credenciais invalidas (HTTP ${page.status})` };
   if (page.status >= 400) return { ok: false, status: page.status, error: `Portal respondeu HTTP ${page.status}` };
+  const loginPage = /\/login(?:$|[?#/])/i.test(page.finalUrl) || (/type=["']password["']/i.test(page.body) && /login/i.test(page.body));
   return {
     ok: true,
     status: page.status,
     final_url: page.finalUrl,
     title: extractHtmlTitle(page.body),
+    login_page: loginPage,
+    authenticated: !loginPage,
     content_type: String(page.headers['content-type'] || ''),
     length: page.bodyBytes,
     truncated: page.truncated,

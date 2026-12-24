@@ -76,7 +76,7 @@ O firmware autentica o dispositivo e encaminha o JSON para a Edge Function
 | `delete` | Admin | Exclui o portal e a senha cifrada |
 | `test` | Todos | Descriptografa no servidor, testa pagina + OCS + WebDAV e retorna status/titulo/usuario/WebDAV sem senha |
 | `list_files` / `dav_list` | Todos | Lista pastas/arquivos via WebDAV do Nextcloud (`path` opcional) |
-| `fetch` | Todos | Busca uma pagina do mesmo host e retorna titulo e trecho |
+| `fetch` | Todos | Busca uma pagina do mesmo host e retorna titulo, trecho, `login_page` e `authenticated` (detecta tela de login) |
 
 Exemplo de corpo:
 
@@ -91,9 +91,13 @@ Exemplo de corpo:
   (`type="password"`, `autocomplete="new-password"`), tipo (`auto`,
   `nextcloud`, `generic`), **Permitir certificado TLS autoassinado** e ativo.
 - Lista visivel para todos: **Abrir portal**, **Testar acesso** e
-  **Listar arquivos**; **Editar** e **Excluir** aparecem somente para o admin.
+  **Listar arquivos**; **Testar todos**, **Ativar** (quando inativo),
+  **Editar** e **Excluir** aparecem somente para o admin.
 - O campo de senha e limpo apos salvar e a lista mostra apenas a mascara
   `********`.
+- A lista e atualizada automaticamente a cada 90 s durante a sessao; o botao
+  **Testar todos** testa cada portal e reativa automaticamente os inativos que
+  responderem com sucesso.
 
 ## Comandos do chat
 
@@ -105,8 +109,23 @@ Exemplo de corpo:
 - `/portal listar arquivos <nome> <caminho>`
 - `/portal pagina <nome> <caminho>` - busca titulo/trecho de uma pagina
 
-O prompt do chat recebe apenas nome, apelido e URL dos portais (nunca a senha)
-e instrui o agente a nao pedir senha no chat.
+### Uso automatico nas consultas do chat
+
+- Ao mencionar um portal cadastrado (nome, apelido, host ou termos como
+  `tecnoset`/`trservice` para o portal Techub), o chat conecta automaticamente
+  pelo servidor (`/api/portals`) usando as credenciais protegidas, anexa o
+  contexto do portal ao prompt e responde com base nele (sem pedir senha).
+- Mensagens de acompanhamento (ex.: "abra o tecnoset e procure como abrir
+  chamado") reaproveitam o ultimo portal citado (`portalLastRef`).
+- O sistema escolhe `fetch` para perguntas gerais, `test` para status/login e
+  `list_files` para listar arquivos/pastas de portais Nextcloud.
+- Se o portal abrir uma tela de login (ex.: `portal.techub.com.br`), o agente
+  informa o link e que o login e feito no navegador; a resposta rapida antiga
+  de chamados nao intercepta mais portais cadastrados.
+- O prompt do chat recebe nome, apelido, URL, login e estado (`ativo`/`inativo`)
+  dos portais (nunca a senha) e instrui o agente a nao pedir senha no chat.
+- Testes bem-sucedidos em portais inativos reativam o portal automaticamente
+  (para o administrador).
 
 ## Portal Almaq / TECHUB
 
@@ -119,31 +138,25 @@ e instrui o agente a nao pedir senha no chat.
   login informado pelo usuario, senha informada pelo usuario (nao versionar),
   tipo `auto` ou `nextcloud`, TLS autoassinado marcado.
 
-## Implantacao (pendente de autorizacao)
+## Implantacao
 
-O codigo local, o firmware 0.8.11 e os testes estao prontos; a publicacao no
-Supabase ainda nao foi feita (o CLI esta sem autenticacao e o deploy exige
-autorizacao explicita):
+A migracao `0010_portal_credentials.sql`, o segredo `PORTAL_CREDENTIALS_KEY` e
+a Edge Function `portal-credentials` (`--no-verify-jwt`, autenticacao por
+`authDevice`) ja estao publicados no projeto `ouwaaeiqemiguqdmwnib`. Os portais
+**Almaq / TECHUB** e **Portal Antigo Techub - Uso ele sempre** estao cadastrados
+e ativos.
+
+Para uma nova instalacao:
 
 1. Aplicar a migracao `0010_portal_credentials.sql` (`supabase db push` ou SQL
-   editor do projeto `ouwaaeiqemiguqdmwnib`).
-2. Definir o segredo `PORTAL_CREDENTIALS_KEY` no Supabase (gerar 32 bytes
-   aleatorios em base64, por exemplo `openssl rand -base64 32`; **nao gravar o
-   valor no repositorio**).
-3. Publicar a Edge Function `portal-credentials` com `--no-verify-jwt` (a
-   autenticacao e feita por `authDevice`, como nas demais funcoes).
+   editor do projeto).
+2. Definir o segredo `PORTAL_CREDENTIALS_KEY` no Supabase (32 bytes aleatorios
+   em base64; **nao gravar o valor no repositorio**).
+3. Publicar a Edge Function `portal-credentials` com `--no-verify-jwt`.
 4. No agente, entrar como administrador, abrir **Configuracoes > Portais /
-   Credenciais**, cadastrar o portal Almaq/TECHUB com a senha e marcar o TLS
-   autoassinado.
-5. Clicar **Testar acesso** (ou enviar `testar almaq` no chat) e confirmar
-   HTTP 200, titulo `Arquivos - TECHUB`, usuario e WebDAV OK.
-
-Enquanto a funcao nao for publicada, `POST /api/portals` responde com a
-mensagem clara:
-
-```json
-{"ok":false,"error":"endpoint portal-credentials ainda nao publicado no servidor (HTTP 404)"}
-```
+   Credenciais**, cadastrar o portal com a senha e marcar o TLS autoassinado
+   quando necessario.
+5. Clicar **Testar acesso** (ou **Testar todos**) e confirmar HTTP 200.
 
 ## Limitacoes atuais
 
@@ -154,8 +167,9 @@ mensagem clara:
 - O certificado autoassinado precisa ser habilitado manualmente por portal.
 - A senha nao pode ser exibida/recuperada pela UI; o admin pode definir uma
   nova senha a qualquer momento (a anterior e substituida).
-- O deploy da migracao/funcao/segredo e o cadastro inicial do portal Almaq
-  dependem de autorizacao e autenticacao no Supabase CLI.
+- Portais que sao SPAs com login no navegador (ex.: `portal.techub.com.br`)
+  respondem HTTP 200 com a tela de login; o servidor detecta `login_page` e o
+  agente orienta o acesso pelo navegador sem tentar contornar a autenticacao.
 
 ## Solucao de problemas
 
