@@ -1,4 +1,5 @@
 {
+  "client_id": "https://raw.githubusercontent.com/canalqb/esp32-kimi/main/docs/mcp-client-metadata.json",
   "client_name": "CanalQb Agent",
   "client_uri": "https://esp32.canalqb.com.br/",
   "redirect_uris": [
