@@ -27,6 +27,7 @@ import { decryptUserSecret } from '../_shared/secrets.ts';
 import {
   audioExtension,
   normalizeAudioMime,
+  splitSpeechChunks,
   synthesizeSpeechMp3,
   transcribeAudio,
 } from '../_shared/audio.ts';
@@ -41,6 +42,8 @@ import {
   extractGroupId,
   extractSenderId,
   isCloseSessionCommand,
+  isTextModeRequest,
+  isVoiceModeRequest,
   matchGroupMention,
   matchTrigger,
   normalizePhone,
@@ -375,6 +378,7 @@ async function syncWhatsappSessionToDrive(
       ts: nowIso,
       channel: 'whatsapp',
       reply_mode: opts?.replyMode || 'text',
+      preferred_reply_mode: session?.reply_mode_pref || '',
     };
     if (opts?.audioFileId) assistantEntry.audio_file_id = opts.audioFileId;
     const nextMsgs = [...prevMsgs, userEntry, assistantEntry].slice(-80);
@@ -879,6 +883,24 @@ Deno.serve(async (req) => {
         // ---- Sessao de conversa por telefone/grupo (aberta automaticamente) ----
         const session = await getOrCreateActiveWhatsappSession(device.id, ownerEmail, chat, variants);
 
+        // Preferencia de formato (voz/texto) por sessao, mantida durante a conversa.
+        const wantsText = isTextModeRequest(effectiveText);
+        const wantsVoice = !wantsText && isVoiceModeRequest(effectiveText);
+        let sessionPref = String(session?.reply_mode_pref || '').trim().toLowerCase();
+        if (wantsText) sessionPref = 'text';
+        else if (wantsVoice) sessionPref = 'audio';
+        if (session?.id && sessionPref && sessionPref !== String(session.reply_mode_pref || '').trim().toLowerCase()) {
+          await db.from('whatsapp_sessions').update({ reply_mode_pref: sessionPref }).eq('id', session.id);
+          session.reply_mode_pref = sessionPref;
+        }
+        let modePref = '';
+        if (wantsText) modePref = 'text';
+        else if (wantsVoice) modePref = 'audio';
+        else if (sessionPref === 'audio' || sessionPref === 'text') modePref = sessionPref;
+        else if (replyModeCfg === 'audio') modePref = 'audio';
+        else if (replyModeCfg === 'text') modePref = 'text';
+        const voicePromptActive = modePref === 'audio' || (modePref === '' && isAudio);
+
         // Historico recente das ultimas 6 trocas respondidas desta sessao
         let prevRows: any[] = [];
         if (session?.id) {
@@ -896,7 +918,7 @@ Deno.serve(async (req) => {
 
         let sysBase =
           'Voc\u00ea \u00e9 o assistente da Intelig\u00eancia CanalQb respondendo pelo WhatsApp. ' +
-          'Responda sempre em portugu\u00eas do Brasil (pt-BR), de forma clara, objetiva e bem formatada para leitura no celular (evite HTML). ';
+          'Responda no mesmo idioma utilizado pelo usu\u00e1rio (padr\u00e3o: portugu\u00eas do Brasil, pt-BR), de forma clara, objetiva e bem formatada para leitura no celular (evite HTML). ';
         if (isGroup) {
           sysBase +=
             `Voc\u00ea est\u00e1 respondendo no grupo do WhatsApp "${chatName}". ` +
@@ -911,12 +933,13 @@ Deno.serve(async (req) => {
         if (isAudio) {
           sysBase += 'O usu\u00e1rio enviou uma mensagem de \u00e1udio; a transcri\u00e7\u00e3o fiel est\u00e1 abaixo. ';
         }
-        if (replyModeCfg === 'text') {
-          sysBase += 'Responda sempre em texto. ';
-        } else if (replyModeCfg === 'audio') {
+        if (voicePromptActive) {
           sysBase +=
             'Responda em formato curto, natural e falado (sem markdown, listas longas, links ou emojis), ' +
-            'pois a resposta ser\u00e1 convertida em \u00e1udio. ';
+            'pois a resposta ser\u00e1 convertida em \u00e1udio. ' +
+            'N\u00e3o diga que enviou \u00e1udio; apenas responda naturalmente para ser falado. ';
+        } else if (modePref === 'text') {
+          sysBase += 'Responda sempre em texto. ';
         } else {
           sysBase +=
             'Decida o formato da resposta: use [AUDIO] quando o usu\u00e1rio enviou \u00e1udio ou pediu resposta em \u00e1udio, ' +
@@ -954,20 +977,15 @@ Deno.serve(async (req) => {
         const parsed = parseAiReplyTags(ai.content);
         const replyText = parsed.text || ai.content.trim();
         let desiredMode: 'text' | 'audio' = 'text';
-        if (replyModeCfg === 'audio') {
+        if (modePref === 'audio') {
           desiredMode = 'audio';
-        } else if (replyModeCfg === 'text') {
+        } else if (modePref === 'text') {
           desiredMode = 'text';
         } else if (parsed.mode) {
           desiredMode = parsed.mode;
-        } else if (/(responda|responde|manda|envie|me manda|quero).{0,25}([áa]udio|voz)/i.test(userPrompt)) {
-          desiredMode = 'audio';
-        } else if (/(por|em)\s+texto/i.test(userPrompt)) {
-          desiredMode = 'text';
         } else if (isAudio) {
           desiredMode = 'audio';
         }
-        if (desiredMode === 'audio' && replyText.length > 1500) desiredMode = 'text';
 
         if (!accessToken) {
           await updateRow({
@@ -989,22 +1007,41 @@ Deno.serve(async (req) => {
         let audioFallbackErr = '';
 
         if (desiredMode === 'audio') {
-          const tts = await synthesizeSpeechMp3(replyText, replyVoice, geminiKey);
-          if (tts.ok && tts.bytes?.length) {
-            const ares = await sendWhatsAppAudio(phoneNumberId, accessToken, target, tts.bytes, graphVer, recipientType);
-            if (ares.ok) {
-              sendRes = ares;
-              sentMode = 'audio';
-            } else {
-              audioFallbackErr = ares.error || 'falha ao enviar audio';
+          const chunks = splitSpeechChunks(replyText, 1100);
+          let audioSentChunks = 0;
+          let lastAudioRes: { ok: boolean; status: number; messageId?: string; error?: string } = { ok: false, status: 0 };
+          for (const chunk of chunks) {
+            const tts = await synthesizeSpeechMp3(chunk, replyVoice, geminiKey);
+            if (!tts.ok || !tts.bytes?.length) {
+              audioFallbackErr = tts.error || 'falha ao sintetizar audio';
+              break;
             }
-          } else {
-            audioFallbackErr = tts.error || 'falha ao sintetizar audio';
+            const ares = await sendWhatsAppAudio(phoneNumberId, accessToken, target, tts.bytes, graphVer, recipientType);
+            if (!ares.ok) {
+              audioFallbackErr = ares.error || 'falha ao enviar audio';
+              break;
+            }
+            lastAudioRes = ares;
+            audioSentChunks++;
           }
-          if (sentMode !== 'audio') {
-            // Fallback: envia em texto para o usuario nao ficar sem resposta
-            sendRes = await sendWhatsAppText(phoneNumberId, accessToken, target, replyText, graphVer, recipientType);
+          if (chunks.length > 0 && audioSentChunks === chunks.length) {
+            sendRes = lastAudioRes;
+            sentMode = 'audio';
+          } else {
+            if (!audioFallbackErr) audioFallbackErr = 'recurso de audio indisponivel';
+            const notice =
+              (audioSentChunks > 0
+                ? 'Nao consegui enviar o audio completo agora'
+                : 'Nao consegui gerar o audio agora') +
+              ` (${audioFallbackErr}). Segue a resposta em texto:\n\n`;
+            sendRes = await sendWhatsAppText(phoneNumberId, accessToken, target, notice + replyText, graphVer, recipientType);
             sentMode = 'text';
+            await log(device.id, 'warn', 'whatsapp audio indisponivel', {
+              owner: ownerEmail,
+              error: audioFallbackErr.slice(0, 200),
+              chunks: chunks.length,
+              sent_chunks: audioSentChunks,
+            });
           }
         } else {
           sendRes = await sendWhatsAppText(phoneNumberId, accessToken, target, replyText, graphVer, recipientType);

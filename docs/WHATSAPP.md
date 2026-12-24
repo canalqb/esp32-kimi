@@ -55,6 +55,15 @@ Em **Configurações → WhatsApp → Seus números autorizados** você pode inc
 
 > Migração: `python ferramentas/sb_admin.py --file supabase/migrations/0013_whatsapp_groups_audio.sql`
 
+## Prioridade para respostas por voz
+
+- **Pedido explícito de voz:** quando o usuário pede para falar, conversar, responder em áudio, ouvir a resposta, falar em vez de escrever, usar a voz etc. (inclusive variações como "fletar"), o `whatsapp-webhook` força a resposta em **áudio**, mesmo que a configuração `reply_mode` esteja em `auto` ou `text`.
+- **Modo de voz persistente na sessão:** a preferência fica salva em `esp32.whatsapp_sessions.reply_mode_pref` (`audio` ou `text`). Enquanto a sessão estiver ativa, as próximas mensagens continuam em áudio; o usuário volta ao texto pedindo explicitamente ("responda em texto", "sem áudio", "volte para o texto", "não fale" etc.).
+- **Idioma e naturalidade:** o prompt pede resposta no mesmo idioma usado pelo usuário (padrão pt-BR) e, no modo voz, em formato curto e falado; o Gemini TTS lê no idioma do texto.
+- **Textos longos:** respostas acima de ~1.100 caracteres são divididas em blocos e sintetizadas em sequência, sem trocar silenciosamente para texto.
+- **Falha de áudio:** se o TTS ou o envio de áudio falhar, o bot envia a resposta em texto com um aviso claro de que o áudio não pôde ser gerado/enviado, registra o evento nos logs e nunca afirma que um áudio foi enviado.
+- **Migração:** `python ferramentas/sb_admin.py --file supabase/migrations/0014_whatsapp_voice_pref.sql`
+
 ## Passo 1 — Publicar migração e Edge Functions no Supabase (feito uma única vez pelo administrador)
 
 Com um **Personal Access Token (PAT)** válido do Supabase em `leitura/dados_faltantes.txt` (ou via `supabase login`):

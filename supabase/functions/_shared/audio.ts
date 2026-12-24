@@ -60,6 +60,44 @@ export function stripForSpeech(text: string, maxLen = 1200): string {
   return s;
 }
 
+/** Divide um texto longo em blocos de fala (frases/paragrafos) para sintese em audio. */
+export function splitSpeechChunks(text: string, maxLen = 1100): string[] {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return [];
+  if (clean.length <= maxLen) return [clean];
+  const sentences = clean.split(/(?<=[.!?])\s+/);
+  const chunks: string[] = [];
+  let cur = '';
+  for (const s of sentences) {
+    if (!cur) cur = s;
+    else if ((cur + ' ' + s).length <= maxLen) cur += ' ' + s;
+    else {
+      chunks.push(cur);
+      cur = s;
+    }
+  }
+  if (cur) chunks.push(cur);
+  const out: string[] = [];
+  for (const c of chunks) {
+    if (c.length <= maxLen) {
+      out.push(c);
+      continue;
+    }
+    const words = c.split(/\s+/);
+    let part = '';
+    for (const w of words) {
+      if (!part) part = w;
+      else if ((part + ' ' + w).length <= maxLen) part += ' ' + w;
+      else {
+        out.push(part);
+        part = w;
+      }
+    }
+    if (part) out.push(part);
+  }
+  return out;
+}
+
 /** Transcreve um audio recebido usando o Gemini (mesma chave GEMINI_API_KEY do projeto). */
 export async function transcribeAudio(
   bytes: Uint8Array,
@@ -154,7 +192,7 @@ export async function synthesizeSpeechMp3(
   if (!spoken) return { ok: false, error: 'texto vazio para sintese' };
   const voiceName = ALLOWED_VOICES.has(String(voice || '')) ? String(voice) : 'Aoede';
   const prompt =
-    'Leia o texto a seguir em portugues do Brasil com voz humana, natural, expressiva e conversacional, ' +
+    'Leia o texto a seguir no idioma em que ele esta escrito, com voz humana, natural, expressiva e conversacional, ' +
     `sem ler simbolos nem comentarios extras:\n\n${spoken}`;
   const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(apiKey)}`;
   try {

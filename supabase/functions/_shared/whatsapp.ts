@@ -509,3 +509,47 @@ export function isCloseSessionCommand(text: string): boolean {
   if (!t) return false;
   return CLOSE_SESSION_RE.test(t) || CLOSE_SESSION_PREFIX_RE.test(t);
 }
+
+const TEXT_MODE_RE = new RegExp(
+  [
+    '\\b(em\\s+texto|por\\s+texto|somente\\s+texto|so\\s+texto|apenas\\s+texto|texto\\s+por\\s+favor)\\b',
+    '\\b(responda|responde|responder|mande|envie|fale|fala|quero|prefiro)\\s+(em\\s+texto|por\\s+texto|por\\s+escrito|texto)\\b',
+    '\\b(em\\s+vez\\s+de|ao\\s+inves\\s+de)\\s+(audio|voz)\\b',
+    '\\b(sem\\s+audio|sem\\s+voz|nao\\s+quero\\s+audio|nao\\s+quero\\s+voz|nao\\s+quero\\s+ouvir|pare\\s+de\\s+(mandar\\s+|enviar\\s+)?audio|para\\s+de\\s+(mandar\\s+|enviar\\s+)?audio)\\b',
+    '\\b(volte|voltar|volta)\\s+(para\\s+|ao\\s+)?(o\\s+)?texto\\b',
+    '\\b(nao\\s+fale|nao\\s+responda\\s+falando|nao\\s+mande\\s+audio|nao\\s+envie\\s+audio)\\b',
+    '\\b(por\\s+escrito|responda\\s+escrevendo|responde\\s+escrevendo|responder\\s+escrevendo)\\b',
+  ].join('|'),
+  'i',
+);
+
+const VOICE_MODE_RE = new RegExp(
+  [
+    '\\b(falar|fale|fala|falando)\\s+(comigo|com\\s+a\\s+gente|pra\\s+mim|para\\s+mim|em\\s+voz|por\\s+voz|em\\s+audio|no\\s+audio)\\b',
+    '\\b(conversar|converse|conversa|conversando|bater\\s+um\\s+papo|vamos\\s+bater\\s+um\\s+papo|papo\\s+por\\s+voz|conversa\\s+por\\s+voz)\\b',
+    '\\b(responder|responda|responde|me\\s+responda|me\\s+responder|me\\s+diga|me\\s+diz|diga|manda|envie|me\\s+manda|me\\s+envie|quero|prefiro|prefere|pode|deve|precisa|utilize|use|usar|usando|obrigatorio|obrigatoria)\\b.{0,50}\\b(audio|voz|falando|falar|fale|fala|ouvir|escutar)\\b',
+    '\\b(quero|prefiro|gosto|pode|precisa|deve)\\b.{0,30}\\b(falar|conversar|ouvir|escutar|audio|voz)\\b',
+    '\\b(me\\s+ouca|me\\s+escute|quero\\s+ouvir|quero\\s+escutar|sua\\s+voz|sua\\s+resposta\\s+falada|resposta\\s+falada|resposta\\s+em\\s+voz|mensagem\\s+de\\s+voz|nota\\s+de\\s+voz)\\b',
+    '\\b(em\\s+vez\\s+de\\s+escrever|ao\\s+inves\\s+de\\s+escrever|em\\s+vez\\s+de\\s+texto|ao\\s+inves\\s+de\\s+texto|nao\\s+quero\\s+texto|sem\\s+texto|pare\\s+de\\s+escrever|para\\s+de\\s+escrever)\\b',
+    '\\b(utilize|use|usar|usando)\\s+(a\\s+)?(sua\\s+)?voz\\b',
+    '\\b(fletar|fleitar|flertar)\\b',
+    '\\b(audio|voz)\\b',
+    '^(falar|fale|fala|voz|audio|conversar|converse|conversa)$',
+  ].join('|'),
+  'i',
+);
+
+/** Detecta pedido explicito para responder em texto (ex.: "responda em texto", "sem audio"). */
+export function isTextModeRequest(text: string): boolean {
+  const t = normalizeCommandText(text);
+  if (!t) return false;
+  return TEXT_MODE_RE.test(t);
+}
+
+/** Detecta pedido explicito/obrigacao de responder por voz (ex.: "fale comigo", "responda em audio"). */
+export function isVoiceModeRequest(text: string): boolean {
+  const t = normalizeCommandText(text);
+  if (!t) return false;
+  if (TEXT_MODE_RE.test(t)) return false;
+  return VOICE_MODE_RE.test(t);
+}

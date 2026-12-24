@@ -241,7 +241,7 @@ async function loadState(deviceId: string, ownerEmail: string) {
       .limit(20),
     db
       .from('whatsapp_sessions')
-      .select('id, phone_e164, chat_type, chat_name, status, title, message_count, started_at, last_message_at, closed_at, closed_by, created_at')
+      .select('id, phone_e164, chat_type, chat_name, status, title, reply_mode_pref, message_count, started_at, last_message_at, closed_at, closed_by, created_at')
       .eq('device_id', deviceId)
       .eq('owner_email', ownerEmail)
       .order('created_at', { ascending: false })

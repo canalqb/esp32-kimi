@@ -2,6 +2,18 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.46] — 2026-12-23
+### Adicionado
+- **Prioridade para respostas por voz no WhatsApp (backend; firmware permanece 0.8.45):**
+  - **`supabase/functions/_shared/whatsapp.ts`:** novos detectores `isVoiceModeRequest` e `isTextModeRequest` para pedidos explícitos de voz (falar, conversar, responder em áudio, ouvir a resposta, falar em vez de escrever, "fletar" etc.) e de retorno ao texto (em texto, sem áudio, não fale, por escrito etc.).
+  - **`supabase/functions/whatsapp-webhook/index.ts`:** preferência de formato por sessão (`reply_mode_pref`) persistida em `whatsapp_sessions`; pedido explícito de voz força áudio (inclusive sobre `reply_mode` `auto`/`text`) e pedido de texto força texto; respostas longas são divididas em blocos de fala; falha de TTS/envio gera aviso claro no texto de fallback e log, sem afirmar que áudio foi enviado; prompt preserva o idioma do usuário e pede formato curto/falado no modo voz.
+  - **`supabase/functions/_shared/audio.ts`:** `splitSpeechChunks` para dividir textos longos em blocos de até ~1.100 caracteres e prompt TTS no idioma do texto.
+  - **`supabase/functions/whatsapp-config/index.ts`:** `sessions` inclui `reply_mode_pref`.
+  - **`supabase/migrations/0014_whatsapp_voice_pref.sql`:** coluna `reply_mode_pref` em `esp32.whatsapp_sessions`.
+  - **`docs/WHATSAPP.md`:** documentada a prioridade de voz, persistência na sessão, divisão de textos longos e fallback com aviso.
+### Verificação
+- Migração 0014 aplicada; `whatsapp-webhook` e `whatsapp-config` publicados no Supabase; testes Node de detecção de intenção voz/texto OK (todos os casos de voz, texto e neutros); `security-check.py` 0 crítico / 10 avisos conhecidos.
+
 ## [0.8.45] — 2026-12-23
 ### Adicionado
 - **Apelido nas mensagens de auditoria, saudação pelo apelido e edição de números do WhatsApp:**
@@ -12,6 +24,16 @@ Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e 
   - **`firmware/platformio.ini`:** `FW_VERSION` 0.8.45. **`firmware/src/agent_html.h`:** reconstruído (HTML 743.396 B, gzip 206.068 B, ASCII puro, JS validado).
 ### Verificação
 - `whatsapp-config` e `whatsapp-webhook` publicados no Supabase; `update_number` validado ao vivo com número temporário (alteração de apelido/telefone, conflito 409 e limpeza no banco/Drive); `build_web.py` OK; `security-check.py` 0 crítico / 10 avisos conhecidos.
+
+## [0.8.44] — 2026-12-23
+### Adicionado
+- **Excluir mensagens de auditoria do WhatsApp:**
+  - **`supabase/functions/whatsapp-config/index.ts`:** nova ação `delete_message` (`{ action: "delete_message", id }`) que exclui apenas a mensagem do próprio dono (`device_id` + `owner_email`), valida o UUID e devolve `recent_messages` atualizado.
+  - **`firmware/web/agent.html`:** botão **Excluir** em cada linha de **Suas últimas mensagens recebidas (auditoria)** com confirmação (`deleteWhatsappMessage`), atualizando a lista após a exclusão.
+  - **`docs/WHATSAPP.md`:** documentada a ação `delete_message` e o botão de exclusão.
+  - **`firmware/platformio.ini`:** `FW_VERSION` 0.8.44. **`firmware/src/agent_html.h`:** reconstruído (HTML 741.816 B, gzip 205.768 B, ASCII puro, JS validado).
+### Verificação
+- `whatsapp-config` publicado no Supabase; exclusão validada ao vivo (linha removida e lista atualizada); `build_web.py` OK; `security-check.py` 0 crítico / 10 avisos conhecidos.
 
 ## [0.8.44] — 2026-12-23
 ### Adicionado
