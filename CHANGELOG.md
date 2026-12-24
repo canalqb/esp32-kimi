@@ -20,8 +20,9 @@ Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e 
 - **`portal_engine/service.py`:** a descoberta automatica em lote nao dispara mais uma segunda sincronizacao com o Google Drive ao final do ciclo; o Drive e sincronizado uma unica vez apos as descobertas.
 ### Verificacao
 - `python -m unittest portal_engine.tests.test_portal_engine -v` (heuristic): 10/10 OK; `python -m unittest portal_engine.tests.test_auto_service -v`: 4/4 OK.
-- Sincronizacao real: 3 portais importados do CanalQb com credenciais no cofre (`auth_ok: true`), token do Drive importado (conta Google autorizada), `sync-drive` OK com 19/6/14 arquivos por portal em `CanalQb_PortalEngine`.
-- Descoberta real: Almaq/TECHUB (`portal_001`) login OK, 3 paginas, 328 elementos, 5 workflows, 7 regras (67,6 s); Portal Antigo Techub (`portal_003`) login OK, 1 pagina, 3 elementos, 3 workflows, 1 regra (13 s); Netflix (`portal_002`) importado, descoberta nao executada.
+- Sincronizacao real: 3 portais importados do CanalQb com credenciais no cofre (`auth_ok: true`), token do Drive importado (conta Google autorizada), `sync-drive` OK com 19/88/14 arquivos por portal em `CanalQb_PortalEngine`.
+- Descoberta real: Almaq/TECHUB (`portal_001`) login OK, 3 paginas, 328 elementos, 5 workflows, 7 regras (67,6 s); Portal Antigo Techub (`portal_003`) login OK, 1 pagina, 3 elementos, 3 workflows, 1 regra (13 s); Netflix (`portal_002`) sem tela de login, 25 paginas, 1591 elementos, 27 workflows, 27 regras (descoberta automatica concluida; analise com fallback heuristico no modo auto).
+- Servico automatico em execucao em `127.0.0.1:8790` (API) e MCP em `127.0.0.1:8788/mcp`, com autostart instalado (`CanalQbPortalEngine.vbs`) e ciclo automatico ativo (sync a cada 5 min, descoberta a cada 24 h, Drive automatico); `/portals` confirma 3 portais com `needs_discovery:false`, `auth_ok:true` e `drive_synced_at` preenchido.
 - Servico/API testados localmente (`/health`, `/auto/status`, `/portals`, `/resolve?q=techub`, CORS preflight 200 com `Access-Control-Allow-Private-Network: true`, MCP 8788 ouvindo); nenhuma senha em texto puro em SQLite/conhecimento.
 - `python firmware/scripts/build_web.py` OK; `python ferramentas/security-check.py` 0 critico; firmware `0.8.62` compilado, publicado por OTA e verificado ao vivo.
 

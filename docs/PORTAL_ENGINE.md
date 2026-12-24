@@ -412,8 +412,9 @@ Resultado verificado nesta entrega (2026-12-24):
 - `python -m unittest portal_engine.tests.test_portal_engine -v` com `PORTAL_ENGINE_MODEL=heuristic`: **10/10 testes OK** (portal mock local + Chrome headless).
 - `python -m unittest portal_engine.tests.test_auto_service -v`: **4/4 testes OK** (importacao/atualizacao/toggle de portais, importacao do token Drive, worker automatico, API e CORS, e regressao de portal sem tela de login).
 - Handshake MCP real via stdio (`mcp.client.stdio` + `ClientSession`): servidor `portal-engine`, **20 ferramentas** listadas, `portal_status` respondendo `ok:true`.
-- Sincronizacao real com o CanalQb: 3 portais importados com credenciais no cofre (`auth_ok: true`), token do Drive importado (conta Google autorizada), `sync-drive` OK com 19/6/14 arquivos por portal em `CanalQb_PortalEngine`.
-- Descoberta real: Almaq/TECHUB (`portal_001`) login OK, 3 paginas, 328 elementos, 5 workflows, 7 regras (67,6 s); Portal Antigo Techub (`portal_003`) login OK, 1 pagina, 3 elementos, 3 workflows, 1 regra (13 s); Netflix (`portal_002`) importado, descoberta nao executada.
+- Sincronizacao real com o CanalQb: 3 portais importados com credenciais no cofre (`auth_ok: true`), token do Drive importado (conta Google autorizada), `sync-drive` OK com 19/88/14 arquivos por portal em `CanalQb_PortalEngine`.
+- Descoberta real: Almaq/TECHUB (`portal_001`) login OK, 3 paginas, 328 elementos, 5 workflows, 7 regras (67,6 s); Portal Antigo Techub (`portal_003`) login OK, 1 pagina, 3 elementos, 3 workflows, 1 regra (13 s); Netflix (`portal_002`) sem tela de login, 25 paginas, 1591 elementos, 27 workflows, 27 regras (descoberta automatica concluida; analise com fallback heuristico no modo auto).
+- Servico automatico em execucao em `127.0.0.1:8790` (API) e MCP em `127.0.0.1:8788/mcp`, com autostart instalado (`CanalQbPortalEngine.vbs`) e ciclo automatico ativo (sync a cada 5 min, descoberta a cada 24 h, Drive automatico); `/portals` confirma 3 portais com `needs_discovery:false`, `auth_ok:true` e `drive_synced_at` preenchido.
 - Servico/API testados localmente (`/health`, `/auto/status`, `/portals`, `/resolve?q=techub`, CORS preflight 200 com `Access-Control-Allow-Private-Network: true`, MCP 8788 ouvindo); nenhuma senha em texto puro em SQLite/conhecimento.
 - CLI: `init` e `status` OK; `security-check.py`: **0 critico / 10 avisos conhecidos**.
 
@@ -427,7 +428,7 @@ Resultado verificado nesta entrega (2026-12-24):
 - **Portais reais**: as credenciais sao importadas automaticamente do Supabase via Edge Function
   `portal-engine-sync` (requer `leitura/portal_engine_sync_token.txt` ou `PORTAL_ENGINE_SYNC_TOKEN`).
   Portais que exigem `login_url` ou seletores especificos ainda podem precisar de ajuste manual.
-  O portal Netflix (`portal_002`) foi importado, mas sua descoberta real nao foi executada.
+  O portal Netflix (`portal_002`) foi importado e descoberto automaticamente (25 paginas, 1591 elementos, 27 workflows, 27 regras), sem tela de login inicial.
 - **SPA/hash routes**: rotas `#/...` sao preservadas na normalizacao, mas a descoberta depende dos
   links renderizados no DOM; para SPAs complexas pode ser necessario aumentar `max_depth` ou
   cadastrar URLs/paginas manualmente.
