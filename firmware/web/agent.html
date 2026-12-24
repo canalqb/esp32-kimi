@@ -969,7 +969,7 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
             </div>
             <div id="ptList"><p class="hint">Carregando portais...</p></div>
           </div>
-          <p class="hint">Os portais cadastrados s&atilde;o conectados automaticamente pelo servidor (com as credenciais protegidas) e usados como contexto nas consultas do chat. Voc&ecirc; tamb&eacute;m pode usar <code>/portal</code>, <code>acessar &lt;portal&gt;</code>, <code>testar &lt;portal&gt;</code> ou <code>listar arquivos &lt;portal&gt;</code>. O certificado de um portal interno pode ser autoassinado; marque a op&ccedil;&atilde;o acima apenas para portais confi&aacute;veis.</p>
+          <p class="hint">Os portais cadastrados s&atilde;o conectados automaticamente pelo servidor (com as credenciais protegidas): o agente faz login, navega e devolve no chat as fun&ccedil;&otilde;es, permiss&otilde;es, projetos, clientes e dados dispon&iacute;veis. Voc&ecirc; tamb&eacute;m pode usar <code>/portal</code>, <code>acessar &lt;portal&gt;</code> (entrar e navegar), <code>navegar &lt;portal&gt; &lt;caminho&gt;</code>, <code>funcoes &lt;portal&gt;</code>, <code>testar &lt;portal&gt;</code> ou <code>listar arquivos &lt;portal&gt;</code>. O certificado de um portal interno pode ser autoassinado; marque a op&ccedil;&atilde;o acima apenas para portais confi&aacute;veis.</p>
         </section>
 
         <!-- 9C. WHATSAPP (CLOUD API - PESSOAL POR USUARIO NO DRIVE) -->
@@ -3030,7 +3030,7 @@ function buildClientPrompt(){
   if(drv&&drv.connected)s+=' '+TECHUB_PROMPT;
   else s+=' '+GUEST_NO_COMPANY_RULES;
   if(drv&&drv.connected&&typeof portals!=='undefined'&&portals&&portals.length){
-    s+=' Portais cadastrados pelo administrador (conectados pelo servidor com credenciais protegidas; a senha nunca e exibida): '+portals.map(x=>x.name+' ('+x.slug+') - '+x.url+(x.username?' - login: '+x.username:'')+(x.is_active===false?' [inativo]':'')).join('; ')+'. O sistema conecta automaticamente aos portais quando a mensagem menciona um portal e anexa o contexto ao prompt; use esse contexto como evidencia primaria. Para abrir/testar/listar arquivos use os comandos do sistema: "acessar <portal>", "testar <portal>", "listar arquivos <portal>" ou "/portal <portal>". Se a pagina do portal for uma tela de login, informe o link e que o login e feito no navegador. Nunca peca a senha do portal no chat.';
+    s+=' Portais cadastrados pelo administrador (conectados pelo servidor com credenciais protegidas; a senha nunca e exibida): '+portals.map(x=>x.name+' ('+x.slug+') - '+x.url+(x.username?' - login: '+x.username:'')+(x.is_active===false?' [inativo]':'')).join('; ')+'. Quando a mensagem menciona um portal, o sistema faz login autenticado no servidor, navega e anexa ao prompt o usuario autenticado, empresa/grupo, projetos, clientes, permissoes, funcoes/menu e consultas disponiveis, alem dos dados retornados. Use esse contexto como evidencia primaria e responda com base nele; se algum dado nao estiver no contexto, diga o que falta ou oriente o usuario a usar os comandos do sistema: "acessar <portal>" (login e navegacao), "navegar <portal> <caminho>", "funcoes <portal>", "testar <portal>", "listar arquivos <portal>" ou "/portal <portal>". O agente pode executar funcoes de leitura do portal pelo servidor; nunca peca a senha do portal no chat e nunca invente dados do portal.';
   }
   if(curProjName)s+=' Projeto ativo no Google Drive: '+curProjName+'.';
   try{const tc=(typeof getUserTimeContext==='function')?getUserTimeContext():'';if(tc)s+=' '+tc;}catch(e){}
@@ -3391,15 +3391,16 @@ function renderPortals(meta){
   portals.forEach(p=>{
     const d=document.createElement('div');d.className='frow';
     const passTxt=p.has_password?('senha: '+(p.password_hint||'********')):'sem senha cadastrada';
-    const kindTxt=p.kind==='nextcloud'?'Nextcloud/Portal':(p.kind==='generic'?'Gen&eacute;rico':'Autom&aacute;tico');
+    const kindTxt=p.kind==='nextcloud'?'Nextcloud/Portal':(p.kind==='generic'?'Gen&eacute;rico':(p.kind==='techub'?'Techub (API)':'Autom&aacute;tico'));
     const flags=(p.allow_self_signed?'TLS autoassinado permitido':'TLS validado')+' &middot; '+kindTxt+(p.is_active?'':' &middot; inativo');
-    const openBtn='<button class="act" type="button" onclick="openPortal(\''+esc(p.id)+'\')">Abrir portal</button>';
+    const browseBtn='<button class="act" type="button" onclick="portalBrowse(\''+esc(p.id)+'\')">Entrar / Navegar</button>';
+    const openBtn='<button class="act ghost" type="button" onclick="openPortal(\''+esc(p.id)+'\')">Abrir portal</button>';
     const testBtn='<button class="act ghost" type="button" onclick="testPortal(\''+esc(p.id)+'\')">Testar acesso</button>';
-    const filesBtn=p.kind!=='generic'?'<button class="act ghost" type="button" onclick="portalFiles(\''+esc(p.id)+'\')">Listar arquivos</button>':'';
+    const filesBtn=(p.kind!=='generic'&&!portalIsTechub(p))?'<button class="act ghost" type="button" onclick="portalFiles(\''+esc(p.id)+'\')">Listar arquivos</button>':'';
     const actBtn=(isAdmin&&p.is_active===false)?'<button class="act" type="button" onclick="activatePortal(\''+esc(p.id)+'\')">Ativar</button>':'';
     const editBtn=isAdmin?'<button class="act ghost" type="button" onclick="editPortal(\''+esc(p.id)+'\')">Editar</button>':'';
     const delBtn=isAdmin?'<button class="act danger" type="button" onclick="deletePortal(\''+esc(p.id)+'\')">Excluir</button>':'';
-    d.innerHTML='<div class="fl"><b>'+esc(p.name)+'</b><span>'+esc(p.url)+'<br>login: '+esc(p.username||'-')+' &middot; '+passTxt+'<br>'+flags+'</span></div><div class="fc" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">'+openBtn+testBtn+filesBtn+actBtn+editBtn+delBtn+'</div>';
+    d.innerHTML='<div class="fl"><b>'+esc(p.name)+'</b><span>'+esc(p.url)+'<br>login: '+esc(p.username||'-')+' &middot; '+passTxt+'<br>'+flags+'</span></div><div class="fc" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">'+browseBtn+openBtn+testBtn+filesBtn+actBtn+editBtn+delBtn+'</div>';
     el.appendChild(d);
   });
 }
@@ -3497,6 +3498,7 @@ async function testPortal(id){
       if(j.title)parts.push('titulo: '+j.title);
       if(j.kind==='nextcloud'&&j.user)parts.push('usuario: '+(j.user.displayname||j.user.id)+(j.user.email?' <'+j.user.email+'>':''));
       if(j.kind==='nextcloud')parts.push('WebDAV: '+(j.dav_ok?('OK ('+(j.files_count||0)+' item(ns) na raiz)'):'indisponivel'));
+      if(j.kind==='techub'){if(j.user)parts.push('usuario: '+(j.user.name||j.user.email||''));if(j.group_companies_count!==undefined)parts.push('empresas: '+j.group_companies_count);if(j.projects_count!==undefined)parts.push('projetos: '+j.projects_count);if(j.functions_count!==undefined)parts.push('funcoes: '+j.functions_count);}
       if(j.authenticated===false)parts.push('atencao: a pagina abriu mas parece ser tela de login');
       if(p.is_active===false){const re=await reactivatePortal(p);if(re)parts.push('portal reativado automaticamente');}
       const msg='Portal "'+p.name+'": '+parts.join(' | ');
@@ -3512,6 +3514,7 @@ async function testPortal(id){
 async function portalFiles(id,path){
   const p=portals.find(x=>x.id===id);
   if(!p)return;
+  if(portalIsTechub(p)){await portalBrowse(id,path);return;}
   toast('Listando arquivos de '+p.name+'...');
   try{
     const r=await qFetch('/api/portals',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'list_files',client_id:CID,id,path:path||''})});
@@ -3527,6 +3530,51 @@ async function portalFiles(id,path){
       toast('Falha: '+(j.error||'erro'));
     }
   }catch(e){toast('Falha ao listar arquivos: '+e)}
+}
+async function portalBrowse(id,path){
+  const p=portals.find(x=>x.id===id);
+  if(!p){toast('Portal nao encontrado');return}
+  toast('Entrando e navegando em '+p.name+'...');
+  try{
+    const j=await portalApiPost({action:'browse',client_id:CID,id,path:path||''},2);
+    if(j&&j.ok){
+      if(p.is_active===false){const re=await reactivatePortal(p);if(re)toast('Portal reativado');}
+      portalLastRef=p.id||'';
+      add('bot',portalBrowseBotText(p,j));
+      toast('Portal '+p.name+' autenticado');
+    }else{
+      const msg=(j&&j.error)||'erro desconhecido';
+      add('bot','**Portal '+p.name+'**\n- Falha no login/navegacao: '+msg);
+      toast('Falha no portal '+p.name+': '+msg);
+    }
+  }catch(e){toast('Falha ao navegar no portal: '+e)}
+}
+function portalBrowseBotText(p,j){
+  const lines=['**Portal '+p.name+' - login e navegacao**','- URL: '+(j.final_url||p.url),'- HTTP: '+j.status,'- Autenticado: '+(j.authenticated===false?'nao':'sim')];
+  if(j.kind==='techub'){
+    const u=j.user||{};
+    lines.push('- Usuario: '+(u.name||u.email||'-')+(u.email?' <'+u.email+'>':''));
+    if(j.group_company_name)lines.push('- Empresa do grupo: '+j.group_company_name+' (id '+j.group_company_id+')');
+    if(Array.isArray(j.group_companies)&&j.group_companies.length)lines.push('- Empresas disponiveis: '+j.group_companies.map(g=>g.fantasyName+' (id '+g.id+')').join('; '));
+    if(Array.isArray(j.projects)&&j.projects.length)lines.push('- Projetos ('+j.projects.length+'): '+j.projects.map(pr=>pr.description+' (id '+pr.id+')').join('; '));
+    if(Array.isArray(j.clients))lines.push('- Clientes: '+(j.clients_total||j.clients.length)+' (amostra: '+j.clients.slice(0,12).map(c=>c.name).join('; ')+')');
+    if(Array.isArray(j.policies)&&j.policies.length)lines.push('- Permissoes ('+j.policies.length+'): '+j.policies.slice(0,40).join(', '));
+    if(Array.isArray(j.functions)&&j.functions.length){lines.push('- Funcoes disponiveis ('+j.functions.length+'):');j.functions.forEach(f=>lines.push('  - '+f.name+' -> '+f.path+' (politica: '+f.policy+') - '+f.description));}
+    if(Array.isArray(j.api_endpoints)&&j.api_endpoints.length)lines.push('- Consultas/API disponiveis: '+j.api_endpoints.length+' (pergunte no chat sobre chamados, mensagens, clientes, projetos, suprimentos, despesas etc.)');
+  }else if(j.kind==='nextcloud'){
+    if(j.user)lines.push('- Usuario: '+(j.user.displayname||j.user.id)+(j.user.email?' <'+j.user.email+'>':''));
+    lines.push('- Pasta: '+(j.path||'/'));
+    const entries=j.entries||[];
+    lines.push('- Itens ('+(j.total||entries.length)+'): '+(entries.length?entries.slice(0,30).map(e=>(e.is_dir?'[Pasta] ':'[Arquivo] ')+e.name).join('; '):'pasta vazia'));
+    if(Array.isArray(j.functions)&&j.functions.length)lines.push('- Funcoes: '+j.functions.map(f=>f.name).join('; '));
+  }else{
+    if(j.title)lines.push('- Titulo: '+j.title);
+    if(j.final_url&&j.final_url!==p.url)lines.push('- URL final: '+j.final_url);
+    if(Array.isArray(j.functions)&&j.functions.length){lines.push('- Funcoes/links ('+j.functions.length+'):');j.functions.slice(0,25).forEach(f=>lines.push('  - '+f.name+' -> '+f.path));}
+    if(j.snippet)lines.push('- Trecho: '+String(j.snippet).slice(0,700));
+  }
+  lines.push('- Senha: protegida no banco (nunca exibida).');
+  return lines.join('\n');
 }
 let recObj=null,recOn=false,wakeObj=null,wakeActive=false,wakeArmed=false,lastBotReply='';
 function beep(freq){
@@ -11096,7 +11144,7 @@ async function ensurePortalsLoaded(force){
   await loadPortals(true);
 }
 async function portalApiPost(body,tries){
-  const n=Math.max(1,tries||2);
+  const n=Math.max(1,(tries||2)+1);
   let last=null;
   for(let i=0;i<n;i++){
     try{
@@ -11111,6 +11159,142 @@ async function portalApiPost(body,tries){
   }
   return last||{ok:false,error:'falha ao consultar portais'};
 }
+function portalIsTechub(p){
+  if(!p)return false;
+  if(String(p.kind||'').toLowerCase()==='techub')return true;
+  const h=portalHost(p.url||'');
+  return h==='portal.techub.com.br'||/\.portal\.techub\.com\.br$/.test(h);
+}
+function portalTechubGroupId(p,text,j){
+  const low=ticketNorm(text||'');
+  const gs=(j&&Array.isArray(j.group_companies))?j.group_companies:[];
+  if(!gs.length)return null;
+  for(const g of gs){
+    const n=ticketNorm(g.fantasyName||g.companyName||'');
+    if(n&&n.length>=4&&low.includes(n))return g.id;
+  }
+  if(/\bzebra\b/.test(low)){const g=gs.find(x=>/trservice/i.test(String(x.fantasyName||x.companyName||'')));if(g)return g.id;}
+  if(/\b(?:lexmark|xerox)\b/.test(low)){const g=gs.find(x=>/tecnoset/i.test(String(x.fantasyName||x.companyName||'')));if(g)return g.id;}
+  return null;
+}
+function portalTechubProjectId(p,text,j){
+  const low=ticketNorm(text||'');
+  const ps=(j&&Array.isArray(j.projects))?j.projects:[];
+  if(!ps.length)return null;
+  let best=null,bestScore=0;
+  for(const pr of ps){
+    const n=ticketNorm(pr.description||'');
+    if(!n)continue;
+    let score=0;
+    if(low.includes(n))score+=100;
+    n.split(/[^a-z0-9]+/).forEach(w=>{if(w.length>=4&&low.includes(w))score+=8;});
+    if(score>bestScore){bestScore=score;best=pr;}
+  }
+  return bestScore>=16&&best?best.id:null;
+}
+function portalProjName(projects,id){
+  const p=(projects||[]).find(x=>Number(x.id)===Number(id));
+  return p?(p.description||String(id)):String(id);
+}
+function portalTechubDates(text){
+  const now=new Date();
+  const fmt=d=>d.toISOString().slice(0,10);
+  const low=ticketNorm(text||'');
+  let from=new Date(now.getTime()-365*86400000),to=now;
+  if(/\bhoje\b/.test(low)){from=new Date(now.getTime());}
+  else if(/\bontem\b/.test(low)){from=new Date(now.getTime()-1*86400000);to=new Date(now.getTime()-1*86400000);}
+  else if(/\b(?:semana|7 dias)\b/.test(low)){from=new Date(now.getTime()-7*86400000);}
+  else if(/\b(?:mes|30 dias)\b/.test(low)){from=new Date(now.getTime()-30*86400000);}
+  const ym=low.match(/\b(20\d{2})\b/);
+  if(ym){const y=Number(ym[1]);from=new Date(Date.UTC(y,0,1));to=new Date(Date.UTC(y,11,31));}
+  return {from:fmt(from),to:fmt(to)};
+}
+function portalBriefData(data,maxLen){
+  const lim=maxLen||1200;
+  const clip=(s,n)=>{s=String(s===undefined||s===null?'':s);return s.length>n?s.slice(0,n-3)+'...':s;};
+  if(data===null||data===undefined)return '';
+  if(Array.isArray(data)){
+    const arr=data.slice(0,10).map(x=>{
+      if(x&&typeof x==='object'){
+        const keep={};
+        ['ticketId','ticketNumber','ticketProtocol','status','modelOrService','problem','openedByUser','openingDate','closeDate','name','fantasyName','cnpj','id','description','code','author','typeMessage','createDate','messagePrivate','message','contractId','contractName','attachments'].forEach(k=>{
+          if(x[k]!==undefined&&x[k]!==null&&x[k]!=='')keep[k]=(k==='message'||k==='problem'||k==='description')?clip(x[k],220):x[k];
+        });
+        return Object.keys(keep).length?keep:x;
+      }
+      return x;
+    });
+    let out=JSON.stringify(arr);
+    if(data.length>10)out+=' ...(+'+(data.length-10)+' itens)';
+    return clip(out,lim);
+  }
+  const out=typeof data==='string'?data:JSON.stringify(data);
+  return clip(out,lim);
+}
+async function portalTechubExecSummary(p,j,text,lines,sums){
+  const gc=j.group_company_id;
+  if(!gc)return;
+  const raw=String(text||'');
+  const low=ticketNorm(raw);
+  const projects=Array.isArray(j.projects)?j.projects:[];
+  const projId=portalTechubProjectId(p,text,j)||(projects.length?projects[0].id:null);
+  const dates=portalTechubDates(text);
+  const runExec=async(label,path,query)=>{
+    try{
+      const r=await portalApiPost({action:'exec',client_id:CID,id:p.id,method:'GET',path,query:query||undefined,group_company_id:gc},2);
+      if(r&&r.ok){lines.push('- '+label+': '+portalBriefData(r.data,1400));sums.push(p.name+' '+label+': OK');}
+      else{lines.push('- '+label+': falha - '+((r&&r.error)||'erro'));sums.push(p.name+' '+label+': falha');}
+      return r;
+    }catch(e){lines.push('- '+label+': falha - '+e);return null;}
+  };
+  const wantTicket=/\b(?:chamados?|tickets?|protocolos?|atendimentos?|ordem de servico)\b/.test(low);
+  const wantMsg=/\b(?:mensagens?|conversa|historico|andamento)\b/.test(low)||(/\bstatus\b/.test(low)&&/\b(?:chamados?|tickets?|protocolos?)\b/.test(low));
+  const wantClient=/\b(?:clientes?|lojas?|unidades?|cnpj)\b/.test(low);
+  const wantSupply=/\b(?:suprimentos?|toner|cartucho|pecas?|consumiveis?)\b/.test(low);
+  const wantContract=/\b(?:contratos?)\b/.test(low);
+  const wantExpense=/\b(?:despesas?|reembolso)\b/.test(low);
+  const wantBilling=/\b(?:faturas?|faturamento|boleto|cobranca)\b/.test(low);
+  let ticketId=null;
+  const tm=raw.match(/\b(?:chamado|ticket|id)\s*#?\s*(\d{4,})\b/i);
+  if(tm)ticketId=tm[1];
+  if(!ticketId&&/\b\d{7,}\b/.test(raw)&&(wantTicket||wantMsg)){const nm=raw.match(/\b(\d{7,})\b/);if(nm)ticketId=nm[1];}
+  const cm=raw.match(/\b\d{6,7}-\d{6,7}\b/);
+  const ticketCode=cm?cm[0]:'';
+  if((wantTicket||wantMsg||ticketId||ticketCode)&&projId){
+    if(ticketId){
+      await runExec('Mensagens do chamado '+ticketId,'/ticket/message/'+ticketId);
+      if(/\b(?:pecas?|anexos?|arquivos?|detalhes?)\b/.test(low)){
+        await runExec('Pecas do chamado '+ticketId,'/api/v2/ticketpart/byTicket/'+ticketId);
+        await runExec('Anexos do chamado '+ticketId,'/api/v2/fileattachmentticket/ticket/'+ticketId);
+      }
+    }else{
+      const pname=portalProjName(projects,projId);
+      const q=await runExec('Chamados do projeto '+pname,'/ticket/my/queue/'+gc+'/'+projId);
+      if(ticketCode&&q&&q.ok&&Array.isArray(q.data)){
+        const hit=q.data.find(t=>String(t.ticketNumber||'')===ticketCode||String(t.ticketProtocol||'')===ticketCode);
+        if(hit&&hit.ticketId)await runExec('Mensagens do chamado '+hit.ticketId+' ('+ticketCode+')','/ticket/message/'+hit.ticketId);
+        else lines.push('- Chamado '+ticketCode+': nao encontrado na fila do projeto '+pname);
+      }
+    }
+  }
+  if(wantClient){
+    if(projId)await runExec('Clientes do projeto '+portalProjName(projects,projId),'/client/byProject',{groupCompanyId:gc,projectId:projId});
+    else await runExec('Clientes da empresa','/client',{groupCompanyId:gc});
+  }
+  if(wantSupply&&projId){
+    await runExec('Suprimentos do projeto','/supply',{projectId:projId});
+    await runExec('Solicitacoes de suprimentos ('+dates.from+' a '+dates.to+')','/api/v2/ticketsupplynew/ByCreateDate/'+gc+'/'+projId+'/'+dates.from+'/'+dates.to);
+  }
+  if(wantContract&&projId)await runExec('Contratos do projeto','/contract/list/'+gc+'/'+projId);
+  if(wantExpense)await runExec('Despesas ('+dates.from+' a '+dates.to+')','/api/v2/expenses/bycreatedate/'+dates.from+'/'+dates.to+'/0');
+  if(wantBilling){
+    const bm=raw.match(/\b(?:fatura|billing|boleto)\s*#?\s*(\d{3,})\b/i);
+    if(bm&&projId){
+      await runExec('Resumo da fatura '+bm[1],'/billing/summary/'+bm[1]+'/'+gc+'/'+projId);
+      await runExec('Boleto da fatura '+bm[1],'/billet/'+bm[1]);
+    }else lines.push('- Faturamento: informe o numero da fatura/boleto e o projeto para consultar; funcoes de faturamento aparecem no menu acima quando liberadas.');
+  }
+}
 async function portalContextForPrompt(text){
   const empty={context:'',summary:'nao executado',ok:null,count:0};
   if(!(drv&&drv.connected))return empty;
@@ -11119,18 +11303,22 @@ async function portalContextForPrompt(text){
   const targets=portalMentionedForContext(text);
   if(!targets.length)return empty;
   portalLastRef=targets[0].id||'';
-  const low=ticketNorm(text||'');
-  const wantFiles=/\b(?:listar|liste|lista|arquivos?|pastas?|diretorios?|conteudo|documentos?|o que tem|o que ha)\b/.test(low);
-  const wantTest=/\b(?:testar|teste|status|ping|conectado|autenticado|autenticacao|conexao|login|senha|funcionando)\b/.test(low);
+  const raw=String(text||'');
+  const pathM=raw.match(/(?:^|\s)(\/[A-Za-z0-9_\-./%]+)/);
+  const reqPath=pathM?pathM[1]:'';
   const lines=[],sums=[];
   let okCount=0;
   for(const p of targets){
-    let j=null,act='fetch';
+    let j=null;
     try{
-      let body={action:'fetch',client_id:CID,id:p.id};
-      if(wantFiles&&p.kind!=='generic'){act='list_files';body={action:'list_files',client_id:CID,id:p.id,path:''};}
-      else if(wantTest){act='test';body={action:'test',client_id:CID,id:p.id};}
-      j=await portalApiPost(body,2);
+      j=await portalApiPost({action:'browse',client_id:CID,id:p.id,path:reqPath||''},2);
+      if(j&&j.ok&&portalIsTechub(p)&&Array.isArray(j.group_companies)&&j.group_companies.length>1){
+        const gid=portalTechubGroupId(p,text,j);
+        if(gid&&Number(gid)!==Number(j.group_company_id)){
+          const j2=await portalApiPost({action:'browse',client_id:CID,id:p.id,group_company_id:gid},2);
+          if(j2&&j2.ok)j=j2;
+        }
+      }
     }catch(e){j={ok:false,error:'Falha ao consultar /api/portals: '+e};}
     lines.push('### Portal cadastrado: '+p.name+' ('+(p.slug||'')+')');
     lines.push('- URL: '+p.url);
@@ -11139,28 +11327,45 @@ async function portalContextForPrompt(text){
     if(j&&j.ok){
       okCount++;
       sums.push(p.name+': OK (HTTP '+j.status+')');
-      if(act==='list_files'){
+      if(j.kind==='techub'){
+        const u=j.user||{};
+        lines.push('- Login: OK (HTTP '+j.status+') - autenticado como '+(u.name||u.email||'usuario')+(u.email?' <'+u.email+'>':'')+(u.id?' (id '+u.id+')':''));
+        lines.push('- Empresa do grupo: '+(j.group_company_name||'-')+' (id '+(j.group_company_id||'-')+')'+(j.has_multiple_group_companies?' | multiempresa: sim':'')+(j.full_access?' | acesso total: sim':''));
+        if(Array.isArray(j.group_companies)&&j.group_companies.length)lines.push('- Empresas disponiveis: '+j.group_companies.map(g=>g.fantasyName+' (id '+g.id+')').join('; '));
+        if(Array.isArray(j.projects)&&j.projects.length)lines.push('- Projetos ('+j.projects.length+'): '+j.projects.slice(0,12).map(pr=>pr.description+' (id '+pr.id+')').join('; '));
+        if(Array.isArray(j.clients))lines.push('- Clientes ('+(j.clients_total||j.clients.length)+'): '+(j.clients.length?j.clients.slice(0,12).map(c=>c.name+(c.cnpj?' ['+c.cnpj+']':'')).join('; '):'nenhum'));
+        if(Array.isArray(j.policies)&&j.policies.length)lines.push('- Permissoes/politicas ('+j.policies.length+'): '+j.policies.slice(0,50).join(', '));
+        if(Array.isArray(j.functions)&&j.functions.length){
+          lines.push('- Funcoes disponiveis no portal ('+j.functions.length+'):');
+          j.functions.slice(0,20).forEach(f=>lines.push('  - '+f.name+' -> '+f.path+' (politica: '+f.policy+') - '+f.description+' | '+f.url));
+        }
+        if(Array.isArray(j.api_endpoints)&&j.api_endpoints.length){
+          lines.push('- Consultas/API disponiveis ('+j.api_endpoints.length+'):');
+          j.api_endpoints.slice(0,30).forEach(e=>lines.push('  - '+e.method+' '+e.path+' - '+e.description));
+        }
+        await portalTechubExecSummary(p,j,text,lines,sums);
+      }else if(j.kind==='nextcloud'){
+        if(j.user)lines.push('- Login: OK (HTTP '+j.status+') - usuario '+(j.user.displayname||j.user.id)+(j.user.email?' <'+j.user.email+'>':''));
+        lines.push('- Pasta atual: '+(j.path||'/'));
         const entries=j.entries||[];
-        lines.push('- Conexao: OK (HTTP '+j.status+') - listagem de arquivos/pastas');
-        lines.push('- Itens ('+(j.total||0)+'): '+(entries.length?entries.slice(0,20).map(e=>(e.is_dir?'[Pasta] ':'[Arquivo] ')+e.name).join('; '):'pasta vazia'));
-      }else if(act==='test'){
-        lines.push('- Conexao: OK (HTTP '+j.status+')'+(j.authenticated===false?' - pagina de login detectada (a autenticacao completa e feita no navegador)':' - autenticado'));
-        if(j.title)lines.push('- Titulo: '+j.title);
-        if(j.kind==='nextcloud'&&j.user)lines.push('- Usuario: '+(j.user.displayname||j.user.id)+(j.user.email?' <'+j.user.email+'>':''));
-        if(j.kind==='nextcloud')lines.push('- WebDAV: '+(j.dav_ok?('OK ('+(j.files_count||0)+' item(ns))'):'indisponivel'));
-        if(j.snippet)lines.push('- Trecho: '+String(j.snippet).slice(0,300));
+        lines.push('- Itens ('+(j.total||entries.length)+'): '+(entries.length?entries.slice(0,30).map(e=>(e.is_dir?'[Pasta] ':'[Arquivo] ')+e.name+(e.is_dir?'':' ('+portalFmtSize(e.size)+')')).join('; '):'pasta vazia'));
+        if(Array.isArray(j.functions)&&j.functions.length)lines.push('- Funcoes disponiveis: '+j.functions.map(f=>f.name+' ('+(f.action||'')+' '+(f.path||'')+')').join('; '));
+        if(Array.isArray(j.links)&&j.links.length)lines.push('- Caminhos: '+j.links.slice(0,20).map(l=>l.text+' => '+(l.path||l.href)).join('; '));
       }else{
-        lines.push('- Conexao: OK (HTTP '+j.status+')'+(j.login_page?' - pagina de login detectada (a autenticacao completa e feita no navegador)':''));
+        lines.push('- Login: OK (HTTP '+j.status+') - '+(j.authenticated===false?'nao autenticado':'autenticado'));
         if(j.final_url&&j.final_url!==p.url)lines.push('- URL final: '+j.final_url);
         if(j.title)lines.push('- Titulo: '+j.title);
+        if(Array.isArray(j.functions)&&j.functions.length){lines.push('- Funcoes/links ('+j.functions.length+'):');j.functions.slice(0,20).forEach(f=>lines.push('  - '+f.name+' -> '+f.path));}
+        if(Array.isArray(j.forms)&&j.forms.length)lines.push('- Formularios: '+j.forms.slice(0,5).map(f=>f.method+' '+f.action+' ['+(f.fields||[]).join(',')+']').join('; '));
         if(j.snippet)lines.push('- Trecho: '+String(j.snippet).slice(0,700));
       }
     }else{
       sums.push(p.name+': falha');
       lines.push('- Conexao: FALHA - '+((j&&j.error)||'erro desconhecido'));
+      if(j&&j.login_page)lines.push('- A pagina abriu mas parece ser tela de login; o login automatico nao foi confirmado.');
     }
   }
-  const head='\n\n---\nContexto dos portais cadastrados (conectados pelo servidor com as credenciais protegidas; a senha nunca e exibida). Use como evidencia primaria para responder sobre o portal; se a pagina for de login, informe o link e que o login e feito no navegador; nunca peca a senha no chat:\n';
+  const head='\n\n---\nContexto dos portais cadastrados (login e navegacao feitos pelo servidor com as credenciais protegidas; a senha nunca e exibida). Use como evidencia primaria: usuario autenticado, empresa/grupo, projetos, clientes, permissoes, funcoes/menu, consultas disponiveis e dados retornados. Responda com base nesses dados; se faltar algum dado, diga o que falta ou oriente o comando adequado. Nunca peca a senha do portal no chat:\n';
   return {context:head+lines.join('\n'),summary:sums.join('; '),ok:okCount>0,count:targets.length};
 }
 async function reactivatePortal(p){
@@ -11188,7 +11393,7 @@ async function testAllPortals(){
       const j=await portalApiPost({action:'test',client_id:CID,id:p.id},2);
       let re=false;
       if(j&&j.ok&&p.is_active===false)re=await reactivatePortal(p);
-      out.push('- '+p.name+': '+(j&&j.ok?('OK (HTTP '+j.status+')'+(j.authenticated===false?' - tela de login':'')+(re?' - reativado':'')):('FALHA - '+((j&&j.error)||'erro'))));
+      out.push('- '+p.name+': '+(j&&j.ok?('OK (HTTP '+j.status+')'+(j.kind==='techub'?' - autenticado ('+(j.functions_count||0)+' funcoes)':'')+(j.authenticated===false?' - tela de login':'')+(re?' - reativado':'')):('FALHA - '+((j&&j.error)||'erro'))));
     }catch(e){out.push('- '+p.name+': FALHA - '+e);}
   }
   add('bot','**Teste dos portais cadastrados**\n'+out.join('\n'));
@@ -11255,15 +11460,35 @@ if(/^(pagina|fetch|abrir-pagina)$/.test(verb)){
 const sp=splitPortalAndPath(after);
 return {action:'fetch',target:sp.target,path:sp.path};
 }
-if(/^(abrir|abra|acessar|acesse|entrar|entre|open)$/.test(verb))return {action:'open',target:cleanPortalTarget(after)};
-return {action:'open',target:cleanPortalTarget(rest)};
+if(/^(navegar|navegue|browse|ir)$/.test(verb)){
+const sp=splitPortalAndPath(after);
+return {action:'browse',target:sp.target,path:sp.path};
+}
+if(/^(funcoes|permissoes|menu|recursos)$/.test(verb))return {action:'browse',target:cleanPortalTarget(after)};
+if(/^(login|autenticar)$/.test(verb))return {action:'login',target:cleanPortalTarget(after)};
+if(/^(api|exec|consultar-api)$/.test(verb)){
+const sp=splitPortalAndPath(after);
+let method='GET',pth=sp.path||'';
+const mm=pth.match(/^(GET|POST|PUT|DELETE|PATCH)\s+(.+)$/i);
+if(mm){method=mm[1].toUpperCase();pth=mm[2].trim();}
+return {action:'exec',target:sp.target,method,path:pth};
+}
+if(/^(abrir|abra|open)$/.test(verb))return {action:'open',target:cleanPortalTarget(after)};
+if(/^(acessar|acesse|entrar|entre|conectar|conecte)$/.test(verb))return {action:'browse',target:cleanPortalTarget(after)};
+return {action:'browse',target:cleanPortalTarget(rest)};
 }
 const mentioned=portalMatchInText(raw);
 if(mentioned.length){
 const mp=mentioned[0];
-if(/^(?:testar|teste|testa|status|ping)\b/.test(fold))return {action:'test',target:mp.slug||mp.name};
-if(/^(?:listar|liste|lista|mostrar|mostre|mostra|ver|veja)\b/.test(fold)&&/\b(?:arquivos?|pastas?|diretorios?|conteudo|documentos?)\b/.test(fold))return {action:'list_files',target:mp.slug||mp.name,path:''};
-if(/^(?:acessar|acesse|abrir|abra|abre|entrar|entre|conectar|conecte|open)\b/.test(fold)&&!/\b(?:procure|pesquise|como|fale|explique|o que)\b/.test(fold))return {action:'open',target:mp.slug||mp.name};
+const tgt=mp.slug||mp.name;
+const pm=raw.match(/(?:^|\s)(\/[A-Za-z0-9_\-./%]+)/);
+if(/^(?:testar|teste|testa|status|ping)\b/.test(fold))return {action:'test',target:tgt};
+if(/^(?:listar|liste|lista|mostrar|mostre|mostra|ver|veja)\b/.test(fold)&&/\b(?:arquivos?|pastas?|diretorios?|conteudo|documentos?)\b/.test(fold))return {action:'list_files',target:tgt,path:''};
+if(/^(?:funcoes|permissoes|menu|recursos)\b/.test(fold))return {action:'browse',target:tgt};
+if(/^(?:navegar|navegue|browse)\b/.test(fold))return {action:'browse',target:tgt,path:pm?pm[1]:''};
+if(/^(?:login|autenticar)\b/.test(fold))return {action:'login',target:tgt};
+if(/^(?:acessar|acesse|entrar|entre|conectar|conecte)\b/.test(fold)&&!/\b(?:procure|pesquise|como|fale|explique|o que)\b/.test(fold))return {action:'browse',target:tgt};
+if(/^(?:abrir|abra|abre|open)\b/.test(fold)&&!/\b(?:procure|pesquise|como|fale|explique|o que)\b/.test(fold))return {action:'open',target:tgt};
 return null;
 }
 if(/\bchamados?\b/.test(fold))return null;
@@ -11271,10 +11496,10 @@ if(/(?:portal\.techub\.com\.br|webmail|claramail|reembolso|portalmeurh|cloudtotv
 const hasRef=portalRefInText(fold);
 if(!hasRef)return null;
 const bare=fold.replace(/^(?:portal|portais)\s+/,'').trim();
-if(/^(?:almaq|nextcloud|webdav)$/.test(bare))return {action:'open',target:bare};
+if(/^(?:almaq|nextcloud|webdav)$/.test(bare))return {action:'browse',target:bare};
 if(typeof portals!=='undefined'&&Array.isArray(portals)){
 const found=portals.find(p=>ticketNorm(p.name||'')===fold||String(p.slug||'').toLowerCase()===fold||ticketNorm(p.name||'')===bare||String(p.slug||'').toLowerCase()===bare);
-if(found)return {action:'open',target:found.slug||found.name};
+if(found)return {action:'browse',target:found.slug||found.name};
 }
 m=fold.match(/^(?:listar|liste|lista|mostrar|mostre|mostra|ver|veja)\s+(?:os\s+|as\s+)?(?:arquivos|pastas|pasta|diretorio|diretorios|documentos|conteudo)\s+(?:do\s+|de\s+|da\s+|no\s+|na\s+)?(.+)$/);
 if(m){
@@ -11290,10 +11515,14 @@ return {action:'list_files',target:sp.target||cleanPortalTarget(raw),path:sp.pat
 }
 m=fold.match(/^(?:testar|teste|testa|status|ping)\s+(?:do\s+|de\s+|da\s+|no\s+|na\s+)?(.+)$/);
 if(m)return {action:'test',target:cleanPortalTarget(m[1])};
-m=fold.match(/^(?:acessar|acesse|abrir|abra|abre|entrar|entre|conectar|conecte|open)\s+(.+)$/);
+m=fold.match(/^(?:acessar|acesse|entrar|entre|conectar|conecte)\s+(.+)$/);
+if(m){const tgt=cleanPortalTarget(m[1]);if(resolvePortalByTarget(tgt))return {action:'browse',target:tgt};return null;}
+m=fold.match(/^(?:abrir|abra|abre|open)\s+(.+)$/);
 if(m){const tgt=cleanPortalTarget(m[1]);if(resolvePortalByTarget(tgt))return {action:'open',target:tgt};return null;}
+m=fold.match(/^(?:funcoes|permissoes|menu)\s+(.+)$/);
+if(m){const tgt=cleanPortalTarget(m[1]);if(resolvePortalByTarget(tgt))return {action:'browse',target:tgt};return null;}
 m=fold.match(/^porta(?:l|is)\s+(.+)$/);
-if(m){const tgt=cleanPortalTarget(m[1]);if(resolvePortalByTarget(tgt))return {action:'open',target:tgt};return null;}
+if(m){const tgt=cleanPortalTarget(m[1]);if(resolvePortalByTarget(tgt))return {action:'browse',target:tgt};return null;}
 return null;
 }
 async function runPortalCommand(text){
@@ -11315,7 +11544,7 @@ else add('bot','Nenhum portal cadastrado ainda. O administrador pode cadastrar e
 return;
 }
 const lines=portals.map(p=>'- **'+p.name+'** (`'+(p.slug||'')+'`) - '+p.url+' - login: '+(p.username||'-')+' - senha: '+(p.has_password?(p.password_hint||'********'):'nao cadastrada'));
-add('bot','**Portais cadastrados** (senhas criptografadas no banco, nunca exibidas):\n'+lines.join('\n')+'\n\nPara usar: `acessar <nome>`, `listar arquivos <nome>` ou `testar <nome>`.');
+add('bot','**Portais cadastrados** (senhas criptografadas no banco, nunca exibidas):\n'+lines.join('\n')+'\n\nPara usar: `acessar <nome>` (login e navegacao), `navegar <nome> <caminho>`, `funcoes <nome>`, `listar arquivos <nome>` ou `testar <nome>`.');
 return;
 }
 let target=cleanPortalTarget(cmd.target||'');
@@ -11335,8 +11564,48 @@ return;
 }
 portalLastRef=p.id||'';
 if(cmd.action==='open'){
-add('bot','Abrindo portal **'+p.name+'**: '+p.url+'\n- Login: '+(p.username||'-')+'\n- Senha: protegida no banco (nao exibida). Use `testar '+p.slug+'` para validar a conexao.');
+add('bot','Abrindo portal **'+p.name+'**: '+p.url+'\n- Login: '+(p.username||'-')+'\n- Senha: protegida no banco (nao exibida). Use `acessar '+p.slug+'` para o agente entrar e navegar pelo servidor.');
 try{window.open(p.url,'_blank','noopener')}catch(e){}
+return;
+}
+if(cmd.action==='login'){
+const ty=add('bot typing','entrando no portal '+p.name+'...');
+let j=null;
+try{j=await portalApiPost({action:'login',client_id:CID,id:p.id},2);}catch(e){j={ok:false,error:'Falha ao consultar /api/portals: '+e};}
+finally{if(ty&&ty.remove)ty.remove();}
+if(j&&j.ok){
+const lines=['**Login no portal '+p.name+'**','- Autenticado: sim (HTTP '+j.status+')'];
+if(j.kind==='techub'){
+const u=j.user||{};
+lines.push('- Usuario: '+(u.name||u.email||'-')+(u.email?' <'+u.email+'>':''));
+if(Array.isArray(j.group_companies))lines.push('- Empresas ('+j.group_companies.length+'): '+j.group_companies.map(g=>g.fantasyName+' (id '+g.id+')').join('; '));
+if(Array.isArray(j.projects))lines.push('- Projetos: '+j.projects.length);
+if(j.roles_count!==undefined)lines.push('- Perfis: '+j.roles_count);
+}else if(j.kind==='nextcloud'&&j.user)lines.push('- Usuario: '+(j.user.displayname||j.user.id)+(j.user.email?' <'+j.user.email+'>':''));
+else if(j.title)lines.push('- Titulo: '+j.title);
+lines.push('- Senha: protegida no banco (nao exibida).');
+add('bot',lines.join('\n'));
+}else add('bot','**Login no portal '+p.name+'**\n- Falha: '+((j&&j.error)||'erro desconhecido'));
+return;
+}
+if(cmd.action==='browse'){
+const ty=add('bot typing','entrando e navegando em '+p.name+'...');
+let j=null;
+try{j=await portalApiPost({action:'browse',client_id:CID,id:p.id,path:cmd.path||''},2);}catch(e){j={ok:false,error:'Falha ao consultar /api/portals: '+e};}
+finally{if(ty&&ty.remove)ty.remove();}
+if(j&&j.ok){
+let reactivated=false;if(p.is_active===false)reactivated=await reactivatePortal(p);
+add('bot',portalBrowseBotText(p,j)+(reactivated?'\n- Portal reativado automaticamente (estava inativo).':''));
+}else add('bot','**Portal '+p.name+'**\n- Falha no login/navegacao: '+((j&&j.error)||'erro desconhecido'));
+return;
+}
+if(cmd.action==='exec'){
+const ty=add('bot typing','consultando '+p.name+'...');
+let j=null;
+try{j=await portalApiPost({action:'exec',client_id:CID,id:p.id,method:cmd.method||'GET',path:cmd.path||''},2);}catch(e){j={ok:false,error:'Falha ao consultar /api/portals: '+e};}
+finally{if(ty&&ty.remove)ty.remove();}
+if(j&&j.ok)add('bot','**Consulta no portal '+p.name+'**\n- '+(j.method||'GET')+' '+j.path+'\n- Dados: '+portalBriefData(j.data,1800));
+else add('bot','**Consulta no portal '+p.name+'**\n- Falha: '+((j&&j.error)||'erro desconhecido'));
 return;
 }
 if(cmd.action==='test'){
@@ -11351,6 +11620,7 @@ const lines=['**Teste do portal '+p.name+'**','- Acesso: OK (HTTP '+j.status+')'
 if(j.title)lines.push('- Titulo: '+j.title);
 if(j.kind==='nextcloud'&&j.user)lines.push('- Usuario: '+(j.user.displayname||j.user.id)+(j.user.email?' <'+j.user.email+'>':''));
 if(j.kind==='nextcloud')lines.push('- WebDAV: '+(j.dav_ok?('OK ('+(j.files_count||0)+' item(ns) na raiz)'):'indisponivel'));
+if(j.kind==='techub'){if(j.user)lines.push('- Usuario: '+(j.user.name||j.user.email||'-'));if(j.group_companies_count!==undefined)lines.push('- Empresas: '+j.group_companies_count);if(j.projects_count!==undefined)lines.push('- Projetos: '+j.projects_count);if(j.functions_count!==undefined)lines.push('- Funcoes: '+j.functions_count);}
 if(j.authenticated===false)lines.push('- Atencao: a pagina abriu mas parece ser tela de login.');
 let reactivated=false;if(p.is_active===false)reactivated=await reactivatePortal(p);if(reactivated)lines.push('- Portal reativado automaticamente (estava inativo).');
 lines.push('- Senha: protegida no banco (nao exibida).');
@@ -11361,6 +11631,7 @@ add('bot','**Teste do portal '+p.name+'**\n- Falha: '+((j&&j.error)||'erro desco
 return;
 }
 if(cmd.action==='list_files'){
+if(portalIsTechub(p)){await portalBrowse(p.id,cmd.path||'');return;}
 const ty=add('bot typing','listando arquivos de '+p.name+'...');
 let j=null;
 try{
@@ -11378,6 +11649,7 @@ add('bot','**Arquivos do portal '+p.name+'**\n- Falha: '+((j&&j.error)||'erro de
 return;
 }
 if(cmd.action==='fetch'){
+if(portalIsTechub(p)){await portalBrowse(p.id,cmd.path||'');return;}
 const ty=add('bot typing','consultando pagina do portal '+p.name+'...');
 let j=null;
 try{

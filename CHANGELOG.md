@@ -2,6 +2,18 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.43] — 2026-12-23
+### Adicionado
+- **Login e navegação autenticada nos portais cadastrados com funções no chat (M05 / D03):**
+  - **`supabase/functions/_shared/portal.ts`:** adaptador Techub (`portal.techub.com.br` / `api.portal.techub.com.br`) com login real via `POST /auth/login`, troca de empresa do grupo (`POST /auth/group-company`), leitura de empresas/projetos/clientes/permissões e allowlist somente leitura (GET) para chamados, mensagens, peças, anexos, suprimentos, despesas, produtos, contratos e faturamento; login genérico por formulário HTML com cookie jar em memória e redirecionamento restrito ao mesmo host; `portalLogin`, `portalBrowse` e `portalExec`; `portalTest`/`portalFetch` atualizados para Techub.
+  - **`supabase/functions/portal-credentials/index.ts`:** novas ações `login`, `browse`/`navigate` e `exec`/`api` (além de `kind: techub`), sempre descriptografando a senha apenas no servidor e sem devolver senha, token ou cookie.
+  - **`firmware/web/agent.html`:** `portalContextForPrompt` agora chama `browse`, injeta no prompt usuário autenticado, empresa/grupo, projetos, clientes, permissões, funções/menu, catálogo de consultas/API e dados retornados; detecta intenção e executa consultas de leitura no Techub (chamados, mensagens, clientes, suprimentos, contratos, despesas, faturamento); novo botão **Entrar / Navegar**; comandos `acessar`/`entrar` (login e navegação), `navegar`, `funcoes`, `login`, `abrir` (navegador) e `/portal api`; retentativas extras para falhas TLS transitórias do ESP32; prompt base atualizado.
+  - **`docs/PORTAL_CREDENTIALS.md`:** documentadas as novas ações, o adaptador Techub, a allowlist de leitura, os comandos e o uso automático no chat.
+  - **`firmware/platformio.ini`:** `FW_VERSION` 0.8.43. **`firmware/src/agent_html.h`:** reconstruído (HTML 740.896 B, gzip 205.670 B, ASCII puro, JS validado).
+### Verificação
+- `portal-credentials` publicado no Supabase; `login`/`browse`/`exec` validados ao vivo no Portal Antigo Techub (TECNOSET: 4 projetos, 90 clientes, 5 funções; TRSERVICE: 1 projeto, 45 clientes, 6 funções; chamados, mensagens, peças, anexos, clientes e fila por data OK) e no Almaq/TECHUB (Nextcloud/WebDAV OK).
+- Testes Node de correspondência/comandos/helpers de portais OK; `build_web.py` OK; `security-check.py` 0 crítico / 10 avisos conhecidos.
+
 ## [0.8.42] — 2026-12-23
 ### Alterado
 - **Portais cadastrados conectados automaticamente nas consultas do chat (M05 / D03):**

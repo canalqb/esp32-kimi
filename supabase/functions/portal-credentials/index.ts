@@ -5,7 +5,10 @@ import {
   encryptPortalPassword,
   nextcloudDavList,
   nextcloudOcsUser,
+  portalBrowse,
+  portalExec,
   portalFetch,
+  portalLogin,
   portalTest,
   type PortalConfig,
   validatePortalUrl,
@@ -206,7 +209,7 @@ Deno.serve(async (req) => {
       if (rawPass.length > 500) return json({ ok: false, error: 'Senha muito longa' }, 400);
       const allowSelfSigned = body.allow_self_signed === true;
       const kindRaw = String(body.kind || 'auto').trim().toLowerCase();
-      const kind = ['auto', 'nextcloud', 'generic'].includes(kindRaw) ? kindRaw : 'auto';
+      const kind = ['auto', 'nextcloud', 'generic', 'techub'].includes(kindRaw) ? kindRaw : 'auto';
       const isActive = body.is_active !== false;
       const id = String(body.id || '').trim();
 
@@ -385,6 +388,66 @@ Deno.serve(async (req) => {
       }
       const result = await portalFetch(portalFromRow(row), password, String(body.path || ''));
       await logAccess(deviceId, row.id, 'fetch', !!result.ok, Number(result.status || 0), String(result.error || ''), cid);
+      return json({ ...result, portal: sanitizePortal(row) });
+    }
+
+    if (action === 'login') {
+      const row = await findPortalRow(deviceId, body);
+      if (!row) return json({ ok: false, error: 'Portal nao encontrado' }, 404);
+      if (!hasKey) return json({ ok: false, error: 'PORTAL_CREDENTIALS_KEY nao configurado no servidor' }, 500);
+      let password = '';
+      try {
+        password = await decryptRowPassword(row);
+      } catch (_) {
+        return json(
+          { ok: false, error: 'Falha ao descriptografar a senha do portal. Verifique PORTAL_CREDENTIALS_KEY.' },
+          500,
+        );
+      }
+      const result = await portalLogin(portalFromRow(row), password, body.group_company_id);
+      await logAccess(deviceId, row.id, 'login', !!result.ok, Number(result.status || 0), String(result.error || ''), cid);
+      return json({ ...result, portal: sanitizePortal(row) });
+    }
+
+    if (action === 'browse' || action === 'navigate') {
+      const row = await findPortalRow(deviceId, body);
+      if (!row) return json({ ok: false, error: 'Portal nao encontrado' }, 404);
+      if (!hasKey) return json({ ok: false, error: 'PORTAL_CREDENTIALS_KEY nao configurado no servidor' }, 500);
+      let password = '';
+      try {
+        password = await decryptRowPassword(row);
+      } catch (_) {
+        return json(
+          { ok: false, error: 'Falha ao descriptografar a senha do portal. Verifique PORTAL_CREDENTIALS_KEY.' },
+          500,
+        );
+      }
+      const result = await portalBrowse(portalFromRow(row), password, String(body.path || ''), body.group_company_id);
+      await logAccess(deviceId, row.id, 'browse', !!result.ok, Number(result.status || 0), String(result.error || ''), cid);
+      return json({ ...result, portal: sanitizePortal(row) });
+    }
+
+    if (action === 'exec' || action === 'api') {
+      const row = await findPortalRow(deviceId, body);
+      if (!row) return json({ ok: false, error: 'Portal nao encontrado' }, 404);
+      if (!hasKey) return json({ ok: false, error: 'PORTAL_CREDENTIALS_KEY nao configurado no servidor' }, 500);
+      let password = '';
+      try {
+        password = await decryptRowPassword(row);
+      } catch (_) {
+        return json(
+          { ok: false, error: 'Falha ao descriptografar a senha do portal. Verifique PORTAL_CREDENTIALS_KEY.' },
+          500,
+        );
+      }
+      const result = await portalExec(portalFromRow(row), password, {
+        method: body.method,
+        path: body.path || body.endpoint,
+        query: body.query,
+        body: body.body ?? body.data,
+        groupCompanyId: body.group_company_id,
+      });
+      await logAccess(deviceId, row.id, 'exec', !!result.ok, Number(result.status || 0), String(result.error || ''), cid);
       return json({ ...result, portal: sanitizePortal(row) });
     }
 
