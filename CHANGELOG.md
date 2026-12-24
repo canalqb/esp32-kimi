@@ -2,6 +2,27 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.65] — 2026-12-24
+### Adicionado
+- **Callback OAuth dos servidores MCP pelo proprio ESP32 (`firmware/src/main.cpp`):**
+  - Novas rotas HTTPS `GET /mcp/oauth/callback` e `GET /oauth/mcp/callback` (`httpsMcpOAuthCallbackHandler`) que respondem `302 Found` para `SB_FUNCTIONS_URL + /mcp/oauth/callback` preservando a query string (`code`, `state`, `error`, `iss`), com `Cache-Control: no-store` e `Connection: close`, sem registrar o conteudo do callback nos logs.
+  - O callback publico `https://esp32.canalqb.com.br/mcp/oauth/callback` agora e o `redirect_uri` padrao dos provedores MCP que aceitam HTTPS (Hugging Face, fal.ai, Replicate e outros).
+- **Conclusao manual pelo ESP32 na tela de MCP (`firmware/web/agent.html`):**
+  - Novo grupo **Concluir OAuth pelo ESP32** com campo `#mcpCallbackUrl`, botao **Concluir OAuth** (`mcpFinishCallbackUrl`) e mensagem `#mcpCallbackMsg`; `mcpParseCallbackUrl` aceita URL completa, query string ou `code=...&state=...` e envia `action:'oauth_callback'` ao backend, atualizando o servidor e o resultado do OAuth.
+  - Dicas e mensagens atualizadas (`MCP_ESP32_REDIRECT`, `mcpIsEsp32Redirect`, "OAuth via ESP32", "relay local automatico") e abertura da autorizacao sem bloquear quando o relay local ainda nao respondeu, orientando a colar a URL de retorno no novo campo.
+- **Relay local OAuth automatico no Portal Engine (`portal_engine/service.py`):**
+  - `_McpOAuthRelay` inicia automaticamente o relay de `ferramentas/mcp_oauth_relay.py` em `127.0.0.1:8787` junto com o servico (`--no-mcp-relay` desativa; `--mcp-relay-port` altera a porta), sem exigir `iniciar-mcp-relay.bat`; se a porta ja estiver em uso, reaproveita o relay existente.
+- **Backend MCP (`supabase/functions/_shared/mcp.ts`, funcoes `mcp` e `ai-router` publicadas):**
+  - `mcpRedirectUrl()` passa a retornar `https://esp32.canalqb.com.br/mcp/oauth/callback` por padrao (`MCP_ESP32_REDIRECT_URL`/`MCP_OAUTH_REDIRECT_URL` permitem override); `normalizeOAuthRedirectUrl` aceita o callback do ESP32 (`/mcp/oauth/callback` e `/oauth/mcp/callback`) e loopback local (`localhost`/`127.0.0.1` com porta e caminho).
+  - Servidores Base44 sem `oauth_redirect_url` informado passam a usar automaticamente `http://127.0.0.1:8787/oauth/callback` (unico formato aceito pelo Base44, que recusa redirect HTTPS com `Redirect URI not allowed for this client`); aviso atualizado para mencionar o relay automatico e a conclusao pelo ESP32.
+- **`firmware/platformio.ini`:** `FW_VERSION` 0.8.65. **`firmware/src/agent_html.h`:** reconstruido (HTML 875.584 B, gzip 239.112 B, ASCII puro, JS validado). **`releases/v0.8.65/`:** `manifest.json`, `SHA256SUMS.txt`, `RELEASE_NOTES.md` e binarios (`firmware.bin` 1.714.272 B, SHA-256 `b7aec465a303971f9f11d8ee62554321c2e8a9a5bbc75177bb6719c496131b62`).
+### Verificacao
+- `deno test` dos helpers MCP (`test_mcp_unit.ts`): 7 aprovados, 0 falhas.
+- Relay local ativo pelo servico (`127.0.0.1:8787/health` 200; `/oauth/callback?code=abc&state=xyz` 302 para o callback Supabase); `python -m unittest portal_engine.tests.test_auto_service`: 4 testes OK.
+- Teste ao vivo do backend (`mcp`): redirect invalido bloqueado (400 `invalid_redirect_url`); Base44 sem redirect usa relay local automatico sem aviso e `auth_url` com `redirect_uri=http://127.0.0.1:8787/oauth/callback`; Base44 com relay explicito OK; servidor nao-Base44 aceita `https://esp32.canalqb.com.br/mcp/oauth/callback`; `oauth_callback` com state invalido retorna 400 limpo.
+- `python ferramentas/security-check.py`: 0 critico / 10 avisos conhecidos.
+- Firmware 0.8.65 compilado (RAM 33,0% / 108.048 B, Flash 85,9% / 1.689.300 B), publicado por OTA (`verified:true`) e verificado ao vivo (`fw=0.8.65`, `backend=ready`, HTML servido com os marcadores do callback ESP32 e do campo "Concluir OAuth pelo ESP32"); rotas publicas `/mcp/oauth/callback` e `/oauth/mcp/callback` retornam 302 para o callback Supabase.
+
 ## [0.8.64] — 2026-12-24
 ### Adicionado
 - **Colar imagem no prompt do chat com visao pela IA (`firmware/web/agent.html`):**

@@ -1829,6 +1829,20 @@ esp_err_t httpsOAuthCallbackHandler(httpd_req_t* req) {
   return httpd_resp_send(req, "", 0);
 }
 
+// Callback OAuth dos servidores MCP usando o proprio ESP32:
+// https://esp32.canalqb.com.br/mcp/oauth/callback -> Supabase /mcp/oauth/callback.
+// Preserva somente a query string (code/state/error/iss) e nunca registra o conteudo.
+esp_err_t httpsMcpOAuthCallbackHandler(httpd_req_t* req) {
+  String loc = String(SB_FUNCTIONS_URL) + "/mcp/oauth/callback";
+  const char* q = strchr(req->uri, '?');
+  if (q) loc += q;
+  httpd_resp_set_status(req, "302 Found");
+  httpd_resp_set_hdr(req, "Location", loc.c_str());
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  httpd_resp_set_hdr(req, "Connection", "close");
+  return httpd_resp_send(req, "", 0);
+}
+
 void handleLegal() {
   const LegalPageDef* pg = legalFindPage(server.uri().c_str());
   if (!pg) { handleNotFound(); return; }
@@ -3343,6 +3357,10 @@ void startStationWeb() {
     }
     httpd_uri_t ocb = {}; ocb.uri = "/oauth-callback"; ocb.method = HTTP_GET; ocb.handler = httpsOAuthCallbackHandler;
     httpd_register_uri_handler(httpsServer, &ocb);
+    httpd_uri_t mocb = {}; mocb.uri = "/mcp/oauth/callback"; mocb.method = HTTP_GET; mocb.handler = httpsMcpOAuthCallbackHandler;
+    httpd_register_uri_handler(httpsServer, &mocb);
+    httpd_uri_t mocb2 = {}; mocb2.uri = "/oauth/mcp/callback"; mocb2.method = HTTP_GET; mocb2.handler = httpsMcpOAuthCallbackHandler;
+    httpd_register_uri_handler(httpsServer, &mocb2);
     Serial.printf("[WEB] HTTPS ativo na porta 443 (https://%s/)\n", WiFi.localIP().toString().c_str());
     stationWebStarted = true;
   } else {

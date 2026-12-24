@@ -594,17 +594,24 @@ export function buildHeaders(server: McpServer, secrets: McpSecrets): Record<str
 
 /* ============================ OAuth / transporte ============================ */
 
+export const MCP_ESP32_REDIRECT_URL = 'https://esp32.canalqb.com.br/mcp/oauth/callback';
+
+export function mcpEsp32RedirectUrl(): string {
+  const env = String(Deno.env.get('MCP_ESP32_REDIRECT_URL') || '').trim();
+  return env || MCP_ESP32_REDIRECT_URL;
+}
+
 export function mcpRedirectUrl(): string {
   const env = String(Deno.env.get('MCP_OAUTH_REDIRECT_URL') || '').trim();
   if (env) return env;
-  const base = String(Deno.env.get('SUPABASE_URL') || '').replace(/\/+$/, '');
-  return base ? `${base}/functions/v1/mcp/oauth/callback` : '';
+  return mcpEsp32RedirectUrl();
 }
 
 /**
- * Redirect URI OAuth local (localhost/127.0.0.1) opcional por servidor.
- * Provedores como o Base44 so aceitam redirect_uri em localhost para clientes
- * fora da lista oficial; o relay local encaminha o retorno ao callback padrao.
+ * Redirect URI OAuth permitido por servidor:
+ * - localhost/127.0.0.1 (provedores como Base44 que exigem loopback; relay local)
+ * - https://esp32.canalqb.com.br/mcp/oauth/callback (callback proprio do ESP32)
+ * Vazio usa o callback padrao do CanalQb (ESP32).
  */
 export function normalizeOAuthRedirectUrl(raw: unknown): { ok: boolean; url: string; error: string } {
   const s = String(raw ?? '').trim();
@@ -622,8 +629,23 @@ export function normalizeOAuthRedirectUrl(raw: unknown): { ok: boolean; url: str
   if (u.search) return { ok: false, url: '', error: 'Redirect URI OAuth nao pode conter query string' };
   const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
   const isLocal = host === 'localhost' || host === '127.0.0.1';
+  if (host === 'esp32.canalqb.com.br') {
+    const allowedPaths = new Set(['/mcp/oauth/callback', '/oauth/mcp/callback']);
+    if (u.protocol !== 'https:' || u.port || !allowedPaths.has(u.pathname)) {
+      return {
+        ok: false,
+        url: '',
+        error: 'Use https://esp32.canalqb.com.br/mcp/oauth/callback como callback do ESP32 (ou http://localhost:<porta>/... / http://127.0.0.1:<porta>/... para relay local)',
+      };
+    }
+    return { ok: true, url: u.toString(), error: '' };
+  }
   if (u.protocol !== 'http:' || !isLocal) {
-    return { ok: false, url: '', error: 'Use somente http://localhost:<porta>/... ou http://127.0.0.1:<porta>/... no Redirect URI OAuth (ou deixe vazio para o callback padrao do CanalQb)' };
+    return {
+      ok: false,
+      url: '',
+      error: 'Use http://localhost:<porta>/... , http://127.0.0.1:<porta>/... ou https://esp32.canalqb.com.br/mcp/oauth/callback no Redirect URI OAuth (ou deixe vazio para o callback padrao do CanalQb)',
+    };
   }
   if (!u.port) return { ok: false, url: '', error: 'Informe a porta no Redirect URI OAuth local (ex.: http://127.0.0.1:8787/oauth/callback)' };
   if (!u.pathname || u.pathname === '/') return { ok: false, url: '', error: 'Informe o caminho no Redirect URI OAuth local (ex.: /oauth/callback)' };
@@ -642,7 +664,7 @@ export function base44RedirectWarning(serverUrl: string, redirectUrl: string): s
     const isBase44 = host === 'app.base44.com' || host.endsWith('.base44.com');
     const isLocal = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(String(redirectUrl || ''));
     if (isBase44 && !isLocal) {
-      return 'O Base44 so aceita OAuth com redirect_uri em localhost (ex.: http://127.0.0.1:8787/oauth/callback). Execute iniciar-mcp-relay.bat e informe o Redirect URI OAuth no modo personalizado.';
+      return 'O Base44 so aceita OAuth com redirect_uri em localhost (ex.: http://127.0.0.1:8787/oauth/callback). Use o relay local automatico do CanalQb (ou execute iniciar-mcp-relay.bat); se o retorno falhar, cole a URL em Concluir OAuth pelo ESP32.';
     }
   } catch (_) { /* ignora */ }
   return '';
@@ -976,6 +998,9 @@ export async function saveServer(deviceId: string, cid: string, input: Record<st
     if (!normRedirect.ok) throw new McpError(normRedirect.error, 400, 'invalid_redirect_url');
     nextRedirect = normRedirect.url;
   }
+  // Base44 so aceita retorno em localhost: usa o relay local automatico por padrao.
+  const isBase44Host = host === 'app.base44.com' || host.endsWith('.base44.com');
+  if (!nextRedirect && isBase44Host) nextRedirect = 'http://127.0.0.1:8787/oauth/callback';
   const redirectChanged = !!prev && prevRedirect !== nextRedirect;
 
   const secrets: McpSecrets = prev ? await readSecrets(prev) : {};

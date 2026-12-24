@@ -37,6 +37,7 @@ from .security.permission_manager import normalize_permissions
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8790
 DEFAULT_MCP_PORT = 8788
+DEFAULT_MCP_RELAY_PORT = 8787
 DEFAULT_SYNC_INTERVAL = 300
 DEFAULT_DISCOVER_INTERVAL_HOURS = 24.0
 AUTOSTART_NAME = "CanalQbPortalEngine.vbs"
@@ -753,6 +754,52 @@ class _McpSupervisor:
             self._log_fh = None
 
 
+class _McpOAuthRelay:
+    """Relay local 127.0.0.1:8787 para provedores que exigem retorno em localhost (ex.: Base44)."""
+
+    def __init__(self, host: str, port: int, logger: logging.Logger):
+        self.host = host
+        self.port = int(port)
+        self.log = logger
+        self._httpd = None
+        self._thread: Optional[threading.Thread] = None
+
+    def start(self) -> None:
+        if _port_in_use(self.host, self.port):
+            self.log.info("MCP OAuth relay: porta %s:%s ja em uso; usando o relay existente", self.host, self.port)
+            return
+        try:
+            import importlib.util
+
+            relay_path = Path(__file__).resolve().parent.parent / "ferramentas" / "mcp_oauth_relay.py"
+            spec = importlib.util.spec_from_file_location("canalqb_mcp_oauth_relay", str(relay_path))
+            if spec is None or spec.loader is None:
+                raise RuntimeError("modulo do relay nao encontrado")
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            mod.RelayHandler.callback_url = os.environ.get("CANALQB_MCP_CALLBACK", mod.DEFAULT_CALLBACK)
+            self._httpd = mod.ThreadingHTTPServer((self.host, self.port), mod.RelayHandler)
+            self._httpd.daemon_threads = True
+            self._thread = threading.Thread(target=self._httpd.serve_forever, name="mcp-oauth-relay", daemon=True)
+            self._thread.start()
+            self.log.info("MCP OAuth relay iniciado em http://%s:%s/oauth/callback", self.host, self.port)
+        except Exception as exc:
+            self.log.warning("MCP OAuth relay falhou: %s", _safe_error(exc))
+            self._httpd = None
+
+    def stop(self) -> None:
+        httpd = self._httpd
+        if httpd is not None:
+            try:
+                httpd.shutdown()
+                httpd.server_close()
+            except Exception:
+                pass
+            self._httpd = None
+        if self._thread and self._thread.is_alive():
+            self._thread.join(timeout=3)
+
+
 def run_service(config: Config, args: argparse.Namespace) -> int:
     host = getattr(args, "host", DEFAULT_HOST) or DEFAULT_HOST
     port = int(getattr(args, "port", DEFAULT_PORT) or DEFAULT_PORT)
@@ -806,6 +853,14 @@ def run_service(config: Config, args: argparse.Namespace) -> int:
     if not getattr(args, "no_mcp", False):
         mcp = _McpSupervisor(config, "127.0.0.1", int(getattr(args, "mcp_port", DEFAULT_MCP_PORT) or DEFAULT_MCP_PORT), logger)
         mcp.start()
+    mcp_relay = None
+    if not getattr(args, "no_mcp_relay", False):
+        mcp_relay = _McpOAuthRelay(
+            "127.0.0.1",
+            int(getattr(args, "mcp_relay_port", DEFAULT_MCP_RELAY_PORT) or DEFAULT_MCP_RELAY_PORT),
+            logger,
+        )
+        mcp_relay.start()
     worker.start()
     logger.info("Portal Engine service iniciado em http://%s:%s (pid=%s)", host, port, os.getpid())
     try:
@@ -822,6 +877,8 @@ def run_service(config: Config, args: argparse.Namespace) -> int:
         worker.stop()
         if mcp:
             mcp.stop()
+        if mcp_relay:
+            mcp_relay.stop()
         if _read_pid(config) == os.getpid():
             _remove_pid(config)
         engine.close()
@@ -835,6 +892,8 @@ def add_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
     parser.add_argument("--mcp", dest="no_mcp", action="store_false", default=False, help="Inicia MCP Streamable HTTP junto ao servico (padrao)")
     parser.add_argument("--no-mcp", dest="no_mcp", action="store_true", help="Nao inicia o MCP")
     parser.add_argument("--mcp-port", type=int, default=DEFAULT_MCP_PORT)
+    parser.add_argument("--no-mcp-relay", dest="no_mcp_relay", action="store_true", help="Nao inicia o relay OAuth MCP em 127.0.0.1:8787")
+    parser.add_argument("--mcp-relay-port", type=int, default=DEFAULT_MCP_RELAY_PORT)
     parser.add_argument("--sync-interval", type=int, default=DEFAULT_SYNC_INTERVAL, help="Intervalo de sincronizacao com o CanalQb (segundos)")
     parser.add_argument("--discover-interval-hours", type=float, default=DEFAULT_DISCOVER_INTERVAL_HOURS)
     parser.add_argument("--no-auto-discover", action="store_true")
