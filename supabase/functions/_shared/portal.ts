@@ -1558,6 +1558,44 @@ async function techubBrowse(portal: PortalConfig, password: string, path = '', g
   };
 }
 
+export async function techubSearchClients(
+  portal: PortalConfig,
+  password: string,
+  query = '',
+  groupCompanyId?: number | string,
+) {
+  const started = Date.now();
+  const login = await techubLogin(portal, password, groupCompanyId);
+  if (!login.ok) return login;
+  const gcId = login.group_company_id;
+  if (!gcId) return { ok: false, status: 0, error: 'Empresa do grupo nao identificada' };
+  const r = await techubApi(portal, login.token, 'GET', `/client?groupCompanyId=${gcId}`);
+  if (!r.ok) return { ok: false, status: r.status || 0, error: r.error, elapsed_ms: Date.now() - started };
+  const all = techubArray(r.data);
+  const norm = (s: any) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const q = String(query || '').trim();
+  const nq = norm(q);
+  const qDigits = q.replace(/\D/g, '');
+  const matches = all.filter((c: any) => {
+    if (!nq) return true;
+    const name = norm(c.fantasyName || c.name || c.clientName || c.companyName || '');
+    const cnpj = String(c.cnpj || '').replace(/\D/g, '');
+    if (name.includes(nq)) return true;
+    if (qDigits && cnpj.includes(qDigits)) return true;
+    return String(c.id ?? '') === q;
+  }).slice(0, 25).map(sanitizeTechubClient).filter(Boolean);
+  return {
+    ok: true,
+    status: r.status,
+    kind: 'techub',
+    group_company_id: gcId,
+    query: q,
+    clients: matches,
+    total: all.length,
+    elapsed_ms: Date.now() - started,
+  };
+}
+
 export async function techubExec(
   portal: PortalConfig,
   password: string,

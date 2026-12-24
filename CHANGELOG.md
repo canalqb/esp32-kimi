@@ -2,6 +2,18 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.53] — 2026-12-24
+### Corrigido
+- **Abertura de chamado guiada no Techub: login real, pergunta "para quem" e navegacao para Chamados > Solicitar:**
+  - **`firmware/web/agent.html`:** `portalTicketOpenIntent` agora tambem reconhece pedidos como `abrir chamado para serie 123456` sem citar o portal; quando existe um portal Techub cadastrado, ele e usado por padrao. O fluxo `runPortalTicketOpen` faz login real via `browse`, extrai a serie do texto, guarda o estado em `techubTicketState` e pergunta **"Para quem voce quer abrir o chamado?"**, listando projetos e uma amostra dos clientes (nome, CNPJ e id), sem abrir o portal nem iniciar o formulario local de 12 campos.
+  - **`firmware/web/agent.html`:** novo `techubTicketAnswer` com correspondencia por nome/CNPJ/id (normalizacao de acentos, tokens e CNPJ), busca no servidor via `techub_clients` quando o cliente nao esta na amostra, desambiguacao numerada quando ha mais de um cliente/projeto, confirmacao de projeto e comando `cancelar`. Ao identificar o cliente, abre `https://portal.techub.com.br/#/app/requests` (**Chamados > Solicitar**) em nova aba e mostra o resumo com usuario, empresa do grupo, cliente, projeto, serie e link.
+  - **`supabase/functions/_shared/portal.ts`:** novo `techubSearchClients`, que faz login, consulta `/client?groupCompanyId=...`, filtra por nome/CNPJ/id e devolve ate 25 clientes sanitizados (resposta pequena para o proxy do ESP32).
+  - **`supabase/functions/portal-credentials/index.ts`:** nova acao `techub_clients` / `search_clients` para pesquisar clientes do Techub sem baixar a lista completa (que excedia o limite de resposta do ESP32).
+  - **`docs/PORTAL_CREDENTIALS.md`:** documentado o fluxo guiado, a acao `techub_clients` e a limitacao de criacao via POST no Techub.
+  - **`firmware/platformio.ini`:** `FW_VERSION` 0.8.53. **`firmware/src/agent_html.h`:** reconstruido (HTML 822.484 B, gzip 225.810 B, ASCII puro, JS validado).
+### Verificacao
+- `build_web.py` OK (ASCII puro + JS validado); `security-check.py` 0 critico / 10 avisos conhecidos; teste CDP local do fluxo guiado (login, pergunta "para quem", serie, cliente exato, busca `techub_clients`, desambiguacao numerada e cancelamento) OK; firmware compilado, publicado por OTA e verificado ao vivo em `0.8.53`.
+
 ## [0.8.52] — 2026-12-24
 ### Corrigido
 - **Abertura de chamado por prompt agora faz login no portal citado antes de conduzir o chamado:**

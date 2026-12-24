@@ -10,6 +10,7 @@ import {
   portalFetch,
   portalLogin,
   portalTest,
+  techubSearchClients,
   type PortalConfig,
   validatePortalUrl,
 } from '../_shared/portal.ts';
@@ -424,6 +425,29 @@ Deno.serve(async (req) => {
       }
       const result = await portalBrowse(portalFromRow(row), password, String(body.path || ''), body.group_company_id);
       await logAccess(deviceId, row.id, 'browse', !!result.ok, Number(result.status || 0), String(result.error || ''), cid);
+      return json({ ...result, portal: sanitizePortal(row) });
+    }
+
+    if (action === 'techub_clients' || action === 'search_clients') {
+      const row = await findPortalRow(deviceId, body);
+      if (!row) return json({ ok: false, error: 'Portal nao encontrado' }, 404);
+      if (!hasKey) return json({ ok: false, error: 'PORTAL_CREDENTIALS_KEY nao configurado no servidor' }, 500);
+      let password = '';
+      try {
+        password = await decryptRowPassword(row);
+      } catch (_) {
+        return json(
+          { ok: false, error: 'Falha ao descriptografar a senha do portal. Verifique PORTAL_CREDENTIALS_KEY.' },
+          500,
+        );
+      }
+      const result = await techubSearchClients(
+        portalFromRow(row),
+        password,
+        String(body.q || body.query || ''),
+        body.group_company_id,
+      );
+      await logAccess(deviceId, row.id, 'exec', !!result.ok, Number(result.status || 0), String(result.error || ''), cid);
       return json({ ...result, portal: sanitizePortal(row) });
     }
 

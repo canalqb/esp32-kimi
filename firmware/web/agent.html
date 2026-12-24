@@ -1623,7 +1623,7 @@ let drvVerified=false,gateRetryPending=false;
 let gateChecking=false,gateCheckPending=0,silentOAuthBusy=false,silentOAuthTried=false,silentOAuthFrame=null,silentOAuthTimer=null;
 let driveEpoch=0,manualLoggedOut=false;
 try{manualLoggedOut=sessionStorage.getItem('qb_manual_logout')==='1';}catch(e){}
-let st={},drv={},prefs={},toks=[],provs=[],portals=[],portalLastRef='',portalsLoadedAt=0,portalEditId='',portalsMeta={ok:false,error:'',has_key:true},waCfg=null,waNumbers=[],waLogs=[],waReport=null,waRepFilter='',waRepSession=null,waRepSessionData=null,waRepLoading=false,waRepLoadedAt=0,sessions=[],projects=[],sharedProjects=[],netData={consent:false,devices:[],client_devices:[],client_network:null,client_last_scan_at:'',client_scan_count:0,client_last_scan_new:0,bluetooth:{pin:'1234',devices:[]}},netScanning=false,curSessId=null,curSessTitle='',curSessParent='',curSessSubIndex=0,curSessTitleManual=false,curProjId=null,curProjName='',curSharedProjId=null,curSharedLastId=0,sharedPollTimer=null,busy=false,modelDirty=false,gateOpen=false,oauthWin=null,oauthWatch=null,tickets=[],curTicketId=null,mcpServers=[],mcpMeta={owner_email:'',drive_path:'CanalQb_AI/config/config_mcp.json',audit:[]},mcpEditId='',mcpLoadedAt=0;
+let st={},drv={},prefs={},toks=[],provs=[],portals=[],portalLastRef='',techubTicketState=null,portalsLoadedAt=0,portalEditId='',portalsMeta={ok:false,error:'',has_key:true},waCfg=null,waNumbers=[],waLogs=[],waReport=null,waRepFilter='',waRepSession=null,waRepSessionData=null,waRepLoading=false,waRepLoadedAt=0,sessions=[],projects=[],sharedProjects=[],netData={consent:false,devices:[],client_devices:[],client_network:null,client_last_scan_at:'',client_scan_count:0,client_last_scan_new:0,bluetooth:{pin:'1234',devices:[]}},netScanning=false,curSessId=null,curSessTitle='',curSessParent='',curSessSubIndex=0,curSessTitleManual=false,curProjId=null,curProjName='',curSharedProjId=null,curSharedLastId=0,sharedPollTimer=null,busy=false,modelDirty=false,gateOpen=false,oauthWin=null,oauthWatch=null,tickets=[],curTicketId=null,mcpServers=[],mcpMeta={owner_email:'',drive_path:'CanalQb_AI/config/config_mcp.json',audit:[]},mcpEditId='',mcpLoadedAt=0;
 let apiQueue=Promise.resolve();
 let projEditTarget=null,projEditShared=false,projEditMembers=[];
 let chatHist=[],chatHistIdx=-1,chatHistDraft='';
@@ -2052,7 +2052,7 @@ function openGate(){gateOpen=true;$('gate').classList.remove('hide');showGateFor
 function syncAuthNav(){
   const on=!!(drv&&drv.connected);
   try{document.body.classList.toggle('logged-in',on);}catch(e){}
-  if(!on){try{portals=[];portalLastRef='';portalsLoadedAt=0;portalsMeta={ok:false,error:'',has_key:true};waCfg=null;waNumbers=[];waLogs=[];waReport=null;waRepFilter='';waRepSession=null;waRepSessionData=null;waRepLoadedAt=0;mcpServers=[];mcpMeta={owner_email:'',drive_path:'CanalQb_AI/config/config_mcp.json',audit:[]};mcpEditId='';mcpLoadedAt=0;}catch(e){}}
+  if(!on){try{portals=[];portalLastRef='';techubTicketState=null;portalsLoadedAt=0;portalsMeta={ok:false,error:'',has_key:true};waCfg=null;waNumbers=[];waLogs=[];waReport=null;waRepFilter='';waRepSession=null;waRepSessionData=null;waRepLoadedAt=0;mcpServers=[];mcpMeta={owner_email:'',drive_path:'CanalQb_AI/config/config_mcp.json',audit:[]};mcpEditId='';mcpLoadedAt=0;}catch(e){}}
   ['navChamados','navProj','navNet','navWhats','openCfgBtn'].forEach(function(id){const el=$(id);if(el)el.style.display=on?'':'none';});
   ['branchChamados','branchProj','branchNet','branchWhats'].forEach(function(id){const el=$(id);if(el)el.style.display=on?'':'none';});
   if(!on){
@@ -2139,7 +2139,7 @@ function resetUiLoggedOut(){
   if(msgs)msgs.innerHTML='<div class="msg bot"><div class="rt"><p>Ol&aacute;! Sou o agente da <b>Intelig&ecirc;ncia CanalQb</b>. Envie uma mensagem que eu respondo com texto rico, c&oacute;digo para download, tabelas, gr&aacute;ficos, imagens e previews interativos.</p></div></div>';
   try{syncChatAd();}catch(e){}
   const srch=$('search');if(srch)srch.value='';
-  sessions=[];projects=[];sharedProjects=[];portals=[];portalLastRef='';portalsLoadedAt=0;portalEditId='';portalsMeta={ok:false,error:'',has_key:true};waCfg=null;waNumbers=[];waLogs=[];waReport=null;waRepFilter='';waRepSession=null;waRepSessionData=null;waRepLoadedAt=0;
+  sessions=[];projects=[];sharedProjects=[];portals=[];portalLastRef='';techubTicketState=null;portalsLoadedAt=0;portalEditId='';portalsMeta={ok:false,error:'',has_key:true};waCfg=null;waNumbers=[];waLogs=[];waReport=null;waRepFilter='';waRepSession=null;waRepSessionData=null;waRepLoadedAt=0;
   libFiles=[];libFolderUrl='';
   curSessId=null;curSessTitle='';curSessParent='';curSessSubIndex=0;curSessTitleManual=false;
   curProjId=null;curProjName='';curSharedProjId=null;curSharedLastId=0;curTicketId=null;
@@ -4579,7 +4579,45 @@ function portalTicketOpenIntent(text){
   if(mentioned.length)return {portal:mentioned[0]};
   if(/\b(?:techub|portal antigo|portal de chamados|portal\.techub)\b/.test(fold))return {target:/portal antigo/.test(fold)?'portal antigo techub':'techub'};
   if(/\bportal\b/.test(fold))return {target:raw};
+  if(typeof portals!=='undefined'&&Array.isArray(portals)){
+    const tech=portals.find(p=>portalIsTechub(p)&&p.is_active!==false)||portals.find(p=>portalIsTechub(p));
+    if(tech)return {portal:tech,defaultTechub:true};
+  }
   return null;
+}
+function techubTicketBaseUrl(portalUrl){
+  const base=String(portalUrl||'https://portal.techub.com.br').replace(/#.*$/,'').replace(/\/+$/,'');
+  return (base||'https://portal.techub.com.br')+'/#/app/requests';
+}
+function techubTicketProjectsText(st){
+  const ps=(st&&Array.isArray(st.projects))?st.projects:[];
+  if(!ps.length)return '';
+  return ps.map(pr=>'- '+(pr.description||pr.name||'Projeto')+' (id '+pr.id+')').join('\n');
+}
+function techubTicketClientsText(st,limit){
+  const cs=(st&&Array.isArray(st.clients))?st.clients:[];
+  const n=Math.max(1,limit||15);
+  if(!cs.length)return '';
+  return cs.slice(0,n).map(c=>{
+    const name=c.name||c.fantasyName||c.clientName||c.companyName||'Cliente';
+    return '- '+name+(c.cnpj?' \u2014 CNPJ '+c.cnpj:'')+(c.id!==undefined&&c.id!==null&&c.id!==''?' (id '+c.id+')':'');
+  }).join('\n');
+}
+function techubTicketAskText(st,extra){
+  const lines=[];
+  if(extra)lines.push(extra);
+  lines.push('**Techub \u2014 abertura de chamado**');
+  if(st.userName||st.userEmail)lines.push('- Conectado como: '+(st.userName||'-')+(st.userEmail?' <'+st.userEmail+'>':''));
+  if(st.groupCompanyName)lines.push('- Empresa do grupo: '+st.groupCompanyName+(st.groupCompanyId?' (id '+st.groupCompanyId+')':''));
+  if(st.serial)lines.push('- S\u00e9rie informada: '+st.serial);
+  lines.push('');
+  lines.push('**Para quem voc\u00ea quer abrir o chamado?**');
+  lines.push('Responda com o nome ou CNPJ do cliente (ou o nome do projeto). Digite "cancelar" para sair.');
+  const pr=techubTicketProjectsText(st);
+  if(pr){lines.push('');lines.push('**Projetos dispon\u00edveis:**');lines.push(pr);}
+  const cl=techubTicketClientsText(st,15);
+  if(cl){lines.push('');lines.push('**Clientes'+(st.clientsTotal?' ('+st.clientsTotal+' no total, amostra)':'')+':**');lines.push(cl);}
+  return lines.join('\n');
 }
 async function runPortalTicketOpen(text,intent){
   if(!(drv&&drv.connected)){add('bot','Conecte a conta Google Drive para acessar os portais internos.');return false;}
@@ -4589,6 +4627,9 @@ async function runPortalTicketOpen(text,intent){
     const tgt=cleanPortalTarget((intent&&intent.target)||'');
     p=resolvePortalByTarget(tgt)||resolvePortalByTarget('techub')||resolvePortalByTarget('portal antigo techub');
     if(!p){const m=portalMatchInText(text);if(m.length)p=m[0];}
+  }
+  if(!p&&typeof portals!=='undefined'&&Array.isArray(portals)){
+    p=portals.find(x=>portalIsTechub(x)&&x.is_active!==false)||portals.find(x=>portalIsTechub(x))||null;
   }
   if(!p){
     const avail=portals.map(x=>x.name+' ('+x.slug+')').join(', ')||'nenhum';
@@ -4611,6 +4652,32 @@ async function runPortalTicketOpen(text,intent){
   finally{if(ty&&ty.remove)ty.remove();}
   if(j&&j.ok){
     if(p.is_active===false){const re=await reactivatePortal(p);if(re)toast('Portal reativado');}
+    if(portalIsTechub(p)){
+      const u=j.user||{};
+      const serial=ticketSerialFromText(text)||'';
+      techubTicketState={
+        portalId:p.id||'',
+        portalName:p.name||'Techub',
+        portalUrl:p.url||'https://portal.techub.com.br/#/user/login',
+        userName:u.name||'',
+        userEmail:u.email||'',
+        groupCompanyId:j.group_company_id||null,
+        groupCompanyName:j.group_company_name||'',
+        projects:Array.isArray(j.projects)?j.projects:[],
+        clients:Array.isArray(j.clients)?j.clients:[],
+        clientsTotal:Number(j.clients_total||(Array.isArray(j.clients)?j.clients.length:0))||0,
+        serial:serial,
+        selectedClient:null,
+        selectedProject:null,
+        choiceClients:[],
+        choiceProjects:[],
+        step:'client',
+        createdAt:Date.now()
+      };
+      add('bot',techubTicketAskText(techubTicketState));
+      toast('Login realizado no portal '+p.name);
+      return true;
+    }
     let opened=false;
     try{const w=window.open(p.url,'_blank','noopener');opened=!!w;}catch(e){}
     add('bot',portalBrowseBotText(p,j)+'\n- Portal aberto: '+(opened?'sim (nova aba)':'use o link acima (popup bloqueado)')+'\n- Proximo passo: '+(ticketEnabled()?'iniciando a abertura do chamado...':'ative o prompt de abertura de chamado em Configuracoes > Personalizacao para conduzir o chamado no chat.'));
@@ -4622,6 +4689,202 @@ async function runPortalTicketOpen(text,intent){
   add('bot','**Portal '+p.name+'**\n- Falha no login/navegacao: '+msg);
   toast('Falha no portal '+p.name+': '+msg);
   return false;
+}
+function techubKey(s){return ticketNorm(s||'').replace(/[^a-z0-9]+/g,' ').trim();}
+function techubDigits(s){return String(s||'').replace(/\D/g,'');}
+function techubClientLabel(c){
+  if(!c)return '';
+  const name=c.name||c.fantasyName||c.clientName||c.companyName||'Cliente';
+  const parts=[name];
+  if(c.cnpj)parts.push('CNPJ '+c.cnpj);
+  if(c.id!==undefined&&c.id!==null&&c.id!=='')parts.push('id '+c.id);
+  return parts.join(' \u2014 ');
+}
+function techubProjectLabel(pr){
+  if(!pr)return '';
+  const name=pr.description||pr.name||'Projeto';
+  return name+(pr.id!==undefined&&pr.id!==null&&pr.id!==''?' (id '+pr.id+')':'');
+}
+function techubScoreOption(q,qKey,qD,opt){
+  const name=opt.name||opt.description||opt.fantasyName||opt.clientName||opt.companyName||'';
+  const nKey=techubKey(name);
+  const cnpjD=techubDigits(opt.cnpj||opt.cnpjCpf||'');
+  let score=0;
+  if(!qKey&&!qD)return 0;
+  if(qD&&qD.length>=4&&cnpjD){
+    if(cnpjD===qD)score+=320;
+    else if(cnpjD.indexOf(qD)>=0||qD.indexOf(cnpjD)>=0)score+=240;
+  }
+  if(qKey&&nKey){
+    if(qKey===nKey)score+=320;
+    else if(qKey.length>=3&&nKey.indexOf(qKey)>=0)score+=150+Math.round(80*qKey.length/Math.max(1,nKey.length));
+    else if(nKey.length>=3&&qKey.indexOf(nKey)>=0)score+=140+Math.round(60*nKey.length/Math.max(1,qKey.length));
+    const qt=qKey.split(' ').filter(w=>w.length>=3);
+    const nt=nKey.split(' ').filter(Boolean);
+    if(qt.length){
+      let hit=0;
+      qt.forEach(w=>{if(nt.some(x=>x.length>=3&&(x===w||x.indexOf(w)===0||w.indexOf(x)===0)))hit++;});
+      if(hit)score+=Math.round(40*hit/qt.length)+(hit===qt.length?50:0);
+    }
+  }
+  if(q&&(String(opt.id||'')===q||String(opt.id||'')===qD))score+=320;
+  return score;
+}
+function techubIsExact(q,qKey,qD,opt){
+  const name=opt.name||opt.description||opt.fantasyName||opt.clientName||opt.companyName||'';
+  const nKey=techubKey(name);
+  const cnpjD=techubDigits(opt.cnpj||opt.cnpjCpf||'');
+  if(qKey&&nKey&&qKey===nKey)return true;
+  if(qD&&qD.length>=4&&cnpjD&&cnpjD===qD)return true;
+  if(q&&(String(opt.id||'')===q||String(opt.id||'')===qD))return true;
+  return false;
+}
+function techubFindMatches(state,text){
+  const q=String(text||'').trim();
+  const qKey=techubKey(q);
+  const qD=techubDigits(q);
+  const clients=(state.clients||[]).map(c=>({type:'client',item:c,score:techubScoreOption(q,qKey,qD,c),exact:techubIsExact(q,qKey,qD,c)})).filter(x=>x.score>=60);
+  const projects=(state.projects||[]).map(pr=>({type:'project',item:pr,score:techubScoreOption(q,qKey,qD,pr),exact:techubIsExact(q,qKey,qD,pr)})).filter(x=>x.score>=60);
+  clients.sort((a,b)=>b.score-a.score);
+  projects.sort((a,b)=>b.score-a.score);
+  return {clients:clients,projects:projects};
+}
+async function techubTicketFinish(st,raw){
+  const client=st.selectedClient||null;
+  const project=st.selectedProject||null;
+  if(!client){add('bot','Informe o cliente (nome ou CNPJ) para quem voc\u00ea quer abrir o chamado.');return true;}
+  const url=techubTicketBaseUrl(st.portalUrl);
+  let opened=false;
+  try{
+    const w=window.open(url,'_blank');
+    if(w){try{w.opener=null;}catch(e){}}
+    opened=!!w;
+  }catch(e){}
+  const lines=[];
+  lines.push('**Techub \u2014 chamado pronto para abrir**');
+  if(st.userName||st.userEmail)lines.push('- Usu\u00e1rio: '+(st.userName||'-')+(st.userEmail?' <'+st.userEmail+'>':''));
+  if(st.groupCompanyName)lines.push('- Empresa do grupo: '+st.groupCompanyName+(st.groupCompanyId?' (id '+st.groupCompanyId+')':''));
+  lines.push('- Cliente: '+techubClientLabel(client));
+  if(project)lines.push('- Projeto: '+techubProjectLabel(project));
+  else if(Array.isArray(st.projects)&&st.projects.length)lines.push('- Projeto: selecione na tela ('+st.projects.map(pr=>pr.description||pr.name).join('; ')+')');
+  if(st.serial)lines.push('- S\u00e9rie: '+st.serial);
+  lines.push('- P\u00e1gina aberta: **Chamados \u2192 Solicitar**');
+  lines.push('- Link: '+url);
+  lines.push('- Portal aberto: '+(opened?'sim (nova aba)':'n\u00e3o (popup bloqueado \u2014 use o link acima)'));
+  lines.push('');
+  lines.push('O login no Techub foi validado no servidor. Se o navegador pedir login, entre com a conta do portal. Na tela, confira cliente/projeto e clique em Solicitar para concluir a abertura.');
+  add('bot',lines.join('\n'));
+  toast('Chamados do Techub abertos');
+  techubTicketState=null;
+  portalLastRef=st.portalId||portalLastRef;
+  return true;
+}
+async function techubTicketAnswer(text){
+  const st=techubTicketState;
+  if(!st)return false;
+  const raw=String(text||'').trim();
+  const low=ticketNorm(raw);
+  if(!raw)return true;
+  if(/^(?:cancelar|sair|parar|cancel|esquece|esquecer|deixa pra la|nao quero mais)\b/.test(low)){
+    techubTicketState=null;
+    add('bot','Abertura de chamado cancelada.');
+    return true;
+  }
+  if(ticketCommand(raw)||/^(?:quero|preciso|vou|pode|gostaria)\s+abrir\s+(?:um\s+)?chamado\b/.test(low)){
+    techubTicketState=null;
+    return await runPortalTicketOpen(raw,null);
+  }
+  if(/^(?:listar|lista|opcoes|opcao|projetos|clientes|ajuda|mostrar)\b/.test(low)){
+    add('bot',techubTicketAskText(st));
+    return true;
+  }
+  if(/^\d{1,2}$/.test(low)){
+    const idx=Number(low)-1;
+    const cc=Array.isArray(st.choiceClients)?st.choiceClients:[];
+    const cp=Array.isArray(st.choiceProjects)?st.choiceProjects:[];
+    if(idx>=0&&idx<cc.length){
+      st.selectedClient=cc[idx];
+      st.choiceClients=[];
+      st.choiceProjects=[];
+      return await techubTicketFinish(st,raw);
+    }
+    if(idx>=0&&idx<cp.length){
+      st.selectedProject=cp[idx];
+      st.choiceProjects=[];
+      st.choiceClients=[];
+      add('bot','Projeto selecionado: **'+techubProjectLabel(st.selectedProject)+'**.\nAgora informe o **cliente** (nome ou CNPJ) para quem voc\u00ea quer abrir o chamado.');
+      return true;
+    }
+  }
+  let m=techubFindMatches(st,raw);
+  if(!m.clients.length&&!m.projects.length&&st.clientsTotal>(st.clients||[]).length){
+    const ty=add('bot typing','pesquisando clientes no Techub...');
+    let sr=null;
+    try{sr=await portalApiPost({action:'techub_clients',client_id:CID,id:st.portalId,q:raw,group_company_id:st.groupCompanyId},2);}catch(e){sr=null;}
+    finally{if(ty&&ty.remove)ty.remove();}
+    if(sr&&sr.ok&&Array.isArray(sr.clients)&&sr.clients.length){
+      const seen={};
+      const merged=[];
+      (st.clients||[]).concat(sr.clients).forEach(c=>{
+        const k=String(c.id!==undefined&&c.id!==null?c.id:techubKey(c.name));
+        if(!k||seen[k])return;
+        seen[k]=1;merged.push(c);
+      });
+      st.clients=merged;
+      if(sr.total)st.clientsTotal=Number(sr.total)||st.clientsTotal;
+      m=techubFindMatches(st,raw);
+    }
+  }
+  const topC=m.clients[0]||null;
+  const topP=m.projects[0]||null;
+  const topPScore=topP?topP.score:0;
+  const exactC=!!(topC&&topC.exact);
+  const exactP=!!(topP&&topP.exact);
+  const closeC=m.clients.filter(x=>topC&&x.score>=Math.max(60,topC.score*0.85));
+  const closeP=m.projects.filter(x=>topP&&x.score>=Math.max(60,topP.score*0.85));
+  if(topC&&(exactC||topC.score>=topPScore)&&!exactP){
+    if(!exactC&&closeC.length>1){
+      st.choiceClients=closeC.slice(0,8).map(x=>x.item);
+      st.choiceProjects=[];
+      const opts=st.choiceClients.map((c,i)=>(i+1)+'. '+techubClientLabel(c)).join('\n');
+      add('bot','Encontrei mais de um cliente para "'+raw+'". Qual deles?\n'+opts+'\n\nResponda com o nome/CNPJ mais completo ou o n\u00famero da op\u00e7\u00e3o. Digite "cancelar" para sair.');
+      return true;
+    }
+    st.selectedClient=topC.item;
+    if(topP&&(exactP||topP.score>=150))st.selectedProject=topP.item;
+    return await techubTicketFinish(st,raw);
+  }
+  if(topP&&(exactP||topP.score>=60)){
+    if(!exactP&&closeP.length>1&&!topC){
+      st.choiceProjects=closeP.slice(0,8).map(x=>x.item);
+      st.choiceClients=[];
+      const opts=st.choiceProjects.map((pr,i)=>(i+1)+'. '+techubProjectLabel(pr)).join('\n');
+      add('bot','Encontrei mais de um projeto para "'+raw+'". Qual deles?\n'+opts+'\n\nResponda com o nome do projeto. Digite "cancelar" para sair.');
+      return true;
+    }
+    st.selectedProject=topP.item;
+    if(topC&&(exactC||closeC.length===1))st.selectedClient=topC.item;
+  }
+  if(st.selectedClient)return await techubTicketFinish(st,raw);
+  if(st.selectedProject){
+    add('bot','Projeto selecionado: **'+techubProjectLabel(st.selectedProject)+'**.\nAgora informe o **cliente** (nome ou CNPJ) para quem voc\u00ea quer abrir o chamado.');
+    return true;
+  }
+  if(topC&&closeC.length>1){
+    st.choiceClients=closeC.slice(0,8).map(x=>x.item);
+    st.choiceProjects=[];
+    const opts=st.choiceClients.map((c,i)=>(i+1)+'. '+techubClientLabel(c)).join('\n');
+    add('bot','Encontrei mais de um cliente para "'+raw+'". Qual deles?\n'+opts+'\n\nResponda com o nome/CNPJ mais completo ou o n\u00famero da op\u00e7\u00e3o. Digite "cancelar" para sair.');
+    return true;
+  }
+  const lines=['N\u00e3o encontrei cliente ou projeto para "'+raw+'".'];
+  const pr=techubTicketProjectsText(st);
+  if(pr){lines.push('');lines.push('**Projetos:**');lines.push(pr);}
+  const cl=techubTicketClientsText(st,15);
+  if(cl){lines.push('');lines.push('**Clientes (amostra):**');lines.push(cl);}
+  lines.push('');lines.push('Tente informar outro nome/CNPJ ou digite "cancelar" para sair.');
+  add('bot',lines.join('\n'));
+  return true;
 }
 let recObj=null,recOn=false,wakeObj=null,wakeActive=false,wakeArmed=false,lastBotReply='';
 function beep(freq){
@@ -9581,7 +9844,7 @@ async function saveTurnToSession(userMsg,botMsg,model,title){
 async function newChat(){
   closeSide();
   try{await qFetch('/api/clear',{method:'POST'})}catch(e){}
-  curSessId=null;curSessTitle='';curSessParent='';curSessSubIndex=0;curSessTitleManual=false;portalLastRef='';
+  curSessId=null;curSessTitle='';curSessParent='';curSessSubIndex=0;curSessTitleManual=false;portalLastRef='';techubTicketState=null;
   _arts.length=0;_curArt=null;closeCanvas();syncToolbar();
   $('msgs').innerHTML='<div class="msg bot">Nova conversa. A primeira mensagem cria automaticamente uma sess\u00e3o no seu Google Drive com o assunto para voc\u00ea retomar depois.</div>';
   try{syncChatAd()}catch(e){}
@@ -13767,10 +14030,11 @@ const q=$('q');const text=q.value.trim();if(!text||busy)return;
 try{if(drv&&drv.connected&&(!portals.length||(Date.now()-(portalsLoadedAt||0))>120000))await loadPortals(true);}catch(e){}
 if(opts&&opts.noHist){try{chatHistCancel()}catch(e){}}
 else{try{chatHistPush(text)}catch(e){}}
-const pTkt=(!ticketState&&!ticketLinkPending&&!curSharedProjId)?portalTicketOpenIntent(text):null;
+const tState=!!techubTicketState;
+const pTkt=(!tState&&!ticketState&&!ticketLinkPending&&!curSharedProjId)?portalTicketOpenIntent(text):null;
 const tCmd=pTkt?false:ticketCommand(text);
-const tRep=pTkt?false:(tCmd?false:ticketReportRequest(text));
-const tFeed=(pTkt||tCmd||tRep||ticketLinkPending||curSharedProjId)?null:ticketFeedCommand(text);
+const tRep=(pTkt||tState)?false:(tCmd?false:ticketReportRequest(text));
+const tFeed=(pTkt||tState||tCmd||tRep||ticketLinkPending||curSharedProjId)?null:ticketFeedCommand(text);
 const tNum=(pTkt||tCmd||tRep||tFeed)?null:ticketNumberCommand(text);
 const pCmd=(!ticketState&&!ticketLinkPending&&!curSharedProjId&&!pTkt&&!tCmd&&!tRep&&!tFeed&&!tNum)?portalCommand(text):null;
 const pMention=(!pCmd&&!pTkt&&drv&&drv.connected&&portals.length)?portalMentionedForContext(text):[];
@@ -13779,12 +14043,13 @@ const kCmd=(!ticketState&&!ticketLinkPending&&!curSharedProjId&&!pTkt&&!tCmd&&!t
 const tLooks=(!ticketState&&!tNum&&!tFeed&&!ticketLinkPending&&!pTkt&&!tCmd&&!tRep&&!kCmd&&!pCmd&&!curSharedProjId&&!(pMention.length&&pInfo))?ticketLooksLikeRequest(text):false;
 const tTime=(!ticketState&&!tNum&&!tFeed&&!ticketLinkPending&&!pTkt&&!tCmd&&!tLooks&&!tRep&&!kCmd&&!pCmd&&!curSharedProjId)?userTimeQuickReply(text):null;
 const tQuick=(!ticketState&&!tNum&&!tFeed&&!ticketLinkPending&&!pTkt&&!tCmd&&!tLooks&&!tTime&&!tRep&&!kCmd&&!pCmd&&!pMention.length&&!curSharedProjId)?techubQuickReply(text):null;
-if(pTkt||ticketState||tNum||tFeed||ticketLinkPending||tCmd||tLooks||tTime||tQuick||tRep||kCmd||pCmd){
+if(pTkt||techubTicketState||ticketState||tNum||tFeed||ticketLinkPending||tCmd||tLooks||tTime||tQuick||tRep||kCmd||pCmd){
 q.value='';q.style.height='auto';add('user',text);
 busy=true;$('btn').disabled=true;
 try{
 if(tRep){ticketState=null;ticketLinkPending=null;await startTicketReport(text);}
 else if(tFeed){ticketState=null;ticketLinkPending=null;await applyTicketFeed(text);}
+else if(techubTicketState)await techubTicketAnswer(text);
 else if(ticketState)await ticketAnswer(text);
 else if(tNum)await linkTicketNumber(text);
 else if(ticketLinkPending)await ticketLinkAnswer(text);

@@ -98,6 +98,7 @@ O firmware autentica o dispositivo e encaminha o JSON para a Edge Function
 | `login` | Todos | Faz login no servidor e retorna usuario autenticado, empresas, projetos e contagem de funcoes (sem token/senha) |
 | `browse` / `navigate` | Todos | Faz login, navega e retorna o contexto autenticado: no Techub devolve usuario, empresa do grupo, empresas disponiveis, projetos, clientes, permissoes/politicas, funcoes/menu, catalogo de consultas/API e links; no Nextcloud devolve usuario, pasta e itens; em portal generico devolve titulo, trecho, links e formularios |
 | `exec` / `api` | Todos | Executa uma consulta de leitura permitida (allowlist) no portal autenticado; no Techub aceita `method` (somente GET), `path`, `query` e `group_company_id` opcional |
+| `techub_clients` / `search_clients` | Todos | Pesquisa clientes do Techub autenticado por nome, CNPJ ou id (`q`, `group_company_id` opcional) e devolve ate 25 clientes sanitizados + total; usado pelo fluxo guiado para nao baixar a lista inteira |
 
 Exemplo de corpo:
 
@@ -132,10 +133,7 @@ Exemplo de corpo:
 - `/portal` - lista os portais cadastrados (sem senha)
 - `acessar <nome>` / `entrar <nome>` / `conectar <nome>` - faz login e navega
   pelo servidor, mostrando usuario, empresa, projetos, permissoes e funcoes
-- `abrir chamado <nome>` / `quero abrir um chamado no <nome>` - faz login no
-  servidor (`browse`), seleciona a empresa do grupo conforme a marca citada
-  (`TECNOSET` para Lexmark/Xerox, `TRSERVICE` para Zebra), abre o portal em
-  nova aba e inicia o fluxo de abertura de chamado no chat (aba Chamados/Drive)
+- `abrir chamado <nome>` / `quero abrir um chamado no <nome>` / `abrir chamado para serie 123456` - faz login no servidor (`browse`), seleciona a empresa do grupo conforme a marca citada (`TECNOSET` para Lexmark/Xerox, `TRSERVICE` para Zebra), extrai a serie e pergunta **"Para quem voce quer abrir o chamado?"** (cliente por nome/CNPJ/id ou projeto). Quando o cliente e identificado, abre `https://portal.techub.com.br/#/app/requests` (**Chamados > Solicitar**) em nova aba e mostra o resumo. Sem portal citado, usa o portal Techub cadastrado por padrao. Digite `cancelar` para sair.
 - `abrir <nome>` / `abrir portal <nome>` - abre o link no navegador
 - `navegar <nome> [caminho]` - faz login e navega para o caminho informado
 - `funcoes <nome>` / `permissoes <nome>` - mostra as funcoes/menu e permissoes
@@ -238,12 +236,13 @@ Para uma nova instalacao:
 
 ## Limitacoes atuais
 
-- O agente executa somente funcoes de **leitura** (GET) da allowlist; abrir
-  chamado, responder mensagem, anexar arquivo ou alterar dados no portal ainda
-  nao e feito pelo chat (use **Abrir portal** no navegador). O comando
-  `abrir chamado <portal>` faz login no servidor, abre o portal em nova aba e
-  conduz o chamado local na aba **Chamados**/Drive para copiar e enviar no
-  portal; a criacao via API (POST) do Techub ainda nao e feita pelo chat.
+- O agente executa somente funcoes de **leitura** (GET) da allowlist; criar
+  chamado via API (POST), responder mensagem, anexar arquivo ou alterar dados
+  no portal ainda nao e feito pelo chat. O comando `abrir chamado` (ou
+  `abrir chamado para serie 123456`) faz login real no servidor, pergunta para
+  quem o chamado sera aberto (cliente/projeto), abre a pagina **Chamados >
+  Solicitar** (`#/app/requests`) em nova aba e mostra o resumo; a conclusao do
+  chamado e feita na tela do Techub.
 - O botao **Abrir portal** apenas abre o link no navegador; o login automatico
   e feito pelo servidor nas acoes `login`/`browse`/`exec` e no contexto do chat.
 - A listagem WebDAV e a consulta de paginas sao somente leitura; download de
