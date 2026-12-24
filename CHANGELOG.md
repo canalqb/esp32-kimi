@@ -2,6 +2,21 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.51] — 2026-12-24
+### Adicionado
+- **MCP (Model Context Protocol) por usuário, salvo no Google Drive e com chamada automática de ferramentas no agente (M08):**
+  - **`supabase/functions/_shared/mcp.ts`:** núcleo MCP em Deno com validação HTTPS/SSRF (bloqueio de localhost, redes privadas, metadata e DNS interno em cada requisição/redirect), transporte Streamable HTTP com fallback SSE, descoberta de ferramentas (`tools/list`), execução (`tools/call`), OAuth 2.1 com DCR/PKCE/refresh e state cifrado (TTL 15 min), segredos cifrados com AES-256-GCM (`enc:mcp1:`), cache de 20 s e persistência no Google Drive pessoal em `CanalQb_AI/config/config_mcp.json`. Imagens retornadas por ferramentas são salvas em `CanalQb_AI/biblioteca/mcp/<servidor>/` (base64 nunca volta ao modelo). Servidores STDIO são bloqueados na nuvem.
+  - **`supabase/functions/mcp/index.ts`:** Edge Function com ações `list`, `get`, `audit`, `save_server`, `connect`/`reconnect`/`discover`/`oauth_start`, `toggle_server`, `delete_server`, `set_tool`/`toggle_tool`, `execute` e `oauth_callback`; callback OAuth público em `/functions/v1/mcp/oauth/callback` (ou `?action=oauth_callback`, também em JSON), deploy com `--no-verify-jwt` (as ações continuam exigindo sessão de dispositivo). Ferramentas novas ou alteradas entram desligadas e exigindo aprovação.
+  - **`supabase/functions/ai-router/index.ts`:** chamada automática de ferramentas MCP habilitadas sem aprovação (até 2 rodadas de ferramentas + 1 rodada final em texto, máx. 6 chamadas, timeout de 25 s por ferramenta), eventos SSE `status`/`tools` e `reset`, retorno de `mcp_tools` no log/resposta. Preserva `thought_signature` do Gemini 2.5 e achata o histórico de `tool_calls` em texto na rodada final sem `tools`, garantindo resposta mesmo no endpoint OpenAI-compat.
+  - **`firmware/src/main.cpp`:** novo proxy `POST /api/mcp` (repasse autenticado ao backend, timeout estendido para `execute`, retry em 401 e mensagem clara em 404).
+  - **`firmware/web/agent.html`:** nova seção **Configurações → MCP** (item de menu após Modelos/Extensões e linha em Extensões com botão **Gerenciar**): conexão rápida por URL, formulário personalizado (transporte, autenticação, token, headers, client OAuth), lista de servidores com status, ferramentas com **Habilitada** e **Exige aprovação**, **Executar** manual com argumentos JSON, reconexão/OAuth em popup (fallback mesma aba), exclusão, auditoria e indicador de dono do Drive. O chat mostra **Usando ferramentas MCP...** durante chamadas automáticas.
+  - **`docs/MCP.md`:** validação do protótipo `gerenciador-mcp.zip`, arquitetura, modelo de aprovação, ações, esquema do arquivo, segurança, deploy, uso, verificação e limitações. **`docs/API.md`:** documenta `mcp` e `POST /api/mcp`. **`docs/PLANO.md`:** M08 atualizado para `[PARCIAL]` com o FW 0.8.51.
+  - **`firmware/platformio.ini`:** `FW_VERSION` 0.8.51. **`firmware/src/agent_html.h`:** reconstruído (HTML 807.209 B, gzip 221.774 B, ASCII puro, JS validado).
+### Verificação
+- `deno check` OK; testes unitários do módulo MCP 6/6 (SSRF/HTTPS, cifra, normalização, headers, HTML OAuth e servidor mockado); `mcp` e `ai-router` publicados no Supabase; testes ao vivo de `mcp` (callback sem JWT, `list`, bloqueios SSRF/STDIO, `save_server` persistido no Drive, `toggle_server`, `set_tool`, `execute`, `delete_server`) e de regressão do `ai-router` (JSON e SSE) OK.
+- Servidor público real **DeepWiki** (`https://mcp.deepwiki.com/mcp`): conexão, 3 ferramentas descobertas, execução manual de `read_wiki_structure` (`facebook/react`, ~0,5 s) e chamada automática pelo chat via `ai-router` (`mcp_tools` com `ok:true` e resposta final em português) OK; limpeza no Drive confirmada.
+- `build_web.py` OK (ASCII puro + JS validado); `security-check.py` 0 crítico / 10 avisos conhecidos; firmware compilado, publicado por OTA e verificado ao vivo em `0.8.51`.
+
 ## [0.8.50] — 2026-12-24
 ### Alterado
 - **Configurações sem botão Salvar, com salvamento automático em fila e nova tentativa em segundo plano:**

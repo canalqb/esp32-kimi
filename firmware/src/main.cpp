@@ -1686,6 +1686,32 @@ esp_err_t httpsWhatsappPostHandler(httpd_req_t* req) {
   return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
 }
 
+// MCP (Model Context Protocol): gerenciamento e execucao de ferramentas remotas.
+// Configuracao e segredos ficam cifrados no Google Drive do usuario (Edge Function mcp).
+esp_err_t httpsMcpPostHandler(httpd_req_t* req) {
+  if (!readHttpsBody(req, sbProxyBuf, sizeof(sbProxyBuf))) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido ou muito grande (limite 4 KB)\"}");
+  }
+  if (!deviceToken.length() && !deviceAuth(false)) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"dispositivo nao autenticado no servidor\"}");
+  }
+  String action;
+  jsonExtractString(sbProxyBuf, "action", action);
+  bool isExec = action == "execute";
+  String out; int code = 0;
+  bool ok = sbRequest("POST", "/mcp", String(sbProxyBuf), out, code,
+                      isExec ? 90000 : 65000, isExec ? 1 : 2);
+  if (ok && code == 401 && deviceAuth(true)) {
+    ok = sbRequest("POST", "/mcp", String(sbProxyBuf), out, code,
+                   isExec ? 90000 : 65000, isExec ? 1 : 2);
+  }
+  if (!ok) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
+  if (code == 404 && out.indexOf("\"ok\"") < 0) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"endpoint mcp ainda nao publicado no servidor (HTTP 404)\"}");
+  }
+  return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
+}
+
 // ---------------------------------------------------------------------------
 // Atualizacao de firmware por HTTPS (OTA), restrita ao administrador.
 // O binario chega em streaming para a particao ota_1 (min_spiffs.csv), sem
@@ -2820,6 +2846,8 @@ void startStationWeb() {
     httpd_register_uri_handler(httpsServer, &portpost);
     httpd_uri_t wapost = {}; wapost.uri = "/api/whatsapp"; wapost.method = HTTP_POST; wapost.handler = httpsWhatsappPostHandler;
     httpd_register_uri_handler(httpsServer, &wapost);
+    httpd_uri_t mcppost = {}; mcppost.uri = "/api/mcp"; mcppost.method = HTTP_POST; mcppost.handler = httpsMcpPostHandler;
+    httpd_register_uri_handler(httpsServer, &mcppost);
     httpd_uri_t adstxt = {}; adstxt.uri = "/ads.txt"; adstxt.method = HTTP_GET; adstxt.handler = httpsAdsTxtHandler;
     httpd_register_uri_handler(httpsServer, &adstxt);
     httpd_uri_t ndisc = {}; ndisc.uri = "/api/net/discover"; ndisc.method = HTTP_POST; ndisc.handler = httpsNetDiscoverHandler;

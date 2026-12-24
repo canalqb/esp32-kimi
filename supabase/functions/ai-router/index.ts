@@ -6,6 +6,13 @@
 // POST { model?, agent?, messages: [{role, content}], temperature?, max_tokens?, long_task? }
 import { authDevice, cors, db, json, log } from '../_shared/util.ts';
 import { decryptUserSecret } from '../_shared/secrets.ts';
+import {
+  buildMcpToolResultForModel,
+  executeMcpToolForChat,
+  getMcpToolsForChat,
+  type McpExecResult,
+  type McpToolBinding,
+} from '../_shared/mcp.ts';
 
 const KEY_ENV: Record<string, string> = {
   nvidia_nim: 'NVIDIA_API_KEY',
@@ -60,6 +67,14 @@ function detectLongTask(body: Record<string, any>, messages: any[]): { isLong: b
   return { isLong: false, explicitLong: false };
 }
 
+type ToolCall = {
+  id: string;
+  type: string;
+  function: { name: string; arguments: string };
+  thought_signature?: string;
+  extra_content?: Record<string, unknown>;
+};
+
 type StreamResult = {
   ok: boolean;
   status: number;
@@ -69,6 +84,7 @@ type StreamResult = {
   partial: boolean;
   error: string;
   timedOut: boolean;
+  toolCalls: ToolCall[];
 };
 
 async function callProviderStreaming(
@@ -97,6 +113,47 @@ async function callProviderStreaming(
   let usage: any = null;
   let finishReason = '';
   let status = 0;
+  const toolCalls: ToolCall[] = [];
+  const addToolCalls = (arr: any) => {
+    if (!Array.isArray(arr)) return;
+    for (const tc of arr) {
+      if (!tc || typeof tc !== 'object') continue;
+      const idx = Number.isFinite(Number(tc.index)) ? Number(tc.index) : toolCalls.length;
+      while (toolCalls.length <= idx) toolCalls.push({ id: '', type: 'function', function: { name: '', arguments: '' } });
+      const cur = toolCalls[idx];
+      if (tc.id) cur.id = String(tc.id);
+      if (tc.type) cur.type = String(tc.type);
+      const sig = tc.thought_signature || tc.extra_content?.google?.thought_signature;
+      if (typeof sig === 'string' && sig) cur.thought_signature = sig;
+      if (tc.extra_content && typeof tc.extra_content === 'object') cur.extra_content = tc.extra_content;
+      const fn = tc.function || {};
+      if (typeof fn.name === 'string' && fn.name) cur.function.name += fn.name;
+      if (fn.arguments !== undefined && fn.arguments !== null) {
+        cur.function.arguments += typeof fn.arguments === 'string' ? fn.arguments : JSON.stringify(fn.arguments);
+      }
+    }
+  };
+  const normalizeToolCalls = (): ToolCall[] => {
+    const out: ToolCall[] = [];
+    let n = 0;
+    for (const tc of toolCalls) {
+      const name = String(tc.function?.name || '').trim();
+      if (!name) continue;
+      let args = String(tc.function?.arguments || '').trim();
+      if (!args) args = '{}';
+      const item: ToolCall = { id: tc.id || `call_${n}`, type: tc.type || 'function', function: { name, arguments: args } };
+      // Gemini 2.5 via endpoint OpenAI-compat exige thought_signature de volta nas partes functionCall.
+      if (tc.thought_signature) {
+        item.thought_signature = tc.thought_signature;
+        item.extra_content = { ...(tc.extra_content || {}), google: { ...((tc.extra_content as any)?.google || {}), thought_signature: tc.thought_signature } };
+      } else if (tc.extra_content) {
+        item.extra_content = tc.extra_content;
+      }
+      out.push(item);
+      n++;
+    }
+    return out;
+  };
 
   try {
     resetTimer(ttftMs, 'ttft_timeout');
@@ -119,7 +176,7 @@ async function callProviderStreaming(
       const detail = typeof data?.error === 'string'
         ? data.error
         : (data?.error?.message || data?.message || text.slice(0, 180));
-      return { ok: false, status, content: '', usage: null, finishReason: '', partial: false, error: `HTTP ${status} - ${detail}`, timedOut: false };
+      return { ok: false, status, content: '', usage: null, finishReason: '', partial: false, error: `HTTP ${status} - ${detail}`, timedOut: false, toolCalls: [] };
     }
 
     // Provedor respondeu JSON direto (nao-streaming): usa o idle timeout (nao o TTFT),
@@ -129,20 +186,25 @@ async function callProviderStreaming(
       const text = await r.text();
       let data: any = null;
       try { data = JSON.parse(text); } catch (_) { data = null; }
-      const c = String(data?.choices?.[0]?.message?.content ?? '');
+      const msgObj = data?.choices?.[0]?.message || {};
+      const c = String(msgObj?.content ?? '');
       const fr = String(data?.choices?.[0]?.finish_reason ?? '');
+      addToolCalls(msgObj?.tool_calls);
+      const normalized = normalizeToolCalls();
+      const hasTools = normalized.length > 0;
       const capped = c.length > MAX_REPLY_CHARS;
       const finalContent = capped ? c.slice(0, MAX_REPLY_CHARS) : c;
       if (finalContent && onDelta) onDelta(finalContent);
       return {
-        ok: !!finalContent.trim(),
+        ok: !!finalContent.trim() || hasTools,
         status,
         content: finalContent,
         usage: data?.usage ?? null,
         finishReason: capped ? 'size_cap' : fr,
         partial: capped || fr === 'length',
-        error: finalContent.trim() ? '' : 'resposta sem texto',
+        error: (finalContent.trim() || hasTools) ? '' : 'resposta sem texto',
         timedOut: false,
+        toolCalls: normalized,
       };
     }
 
@@ -162,6 +224,8 @@ async function callProviderStreaming(
       if (obj?.usage) usage = obj.usage;
       const ch = obj?.choices?.[0];
       if (!ch) return false;
+      addToolCalls(ch?.delta?.tool_calls);
+      addToolCalls(ch?.message?.tool_calls);
       const delta = ch?.delta?.content;
       if (typeof delta === 'string' && delta.length) {
         const room = MAX_REPLY_CHARS - content.length;
@@ -208,11 +272,13 @@ async function callProviderStreaming(
       if (sawDone) break;
     }
 
-    if (!content.trim()) {
-      return { ok: false, status, content: '', usage, finishReason, partial: false, error: 'resposta sem texto', timedOut: false };
+    const normalized = normalizeToolCalls();
+    const hasTools = normalized.length > 0;
+    if (!content.trim() && !hasTools) {
+      return { ok: false, status, content: '', usage, finishReason, partial: false, error: 'resposta sem texto', timedOut: false, toolCalls: [] };
     }
     const partial = sizeCapped || finishReason === 'length' || (!finishReason && content.length > 800);
-    return { ok: true, status, content, usage, finishReason: finishReason || (partial ? 'truncated' : 'stop'), partial, error: '', timedOut: false };
+    return { ok: true, status, content, usage, finishReason: finishReason || (partial ? 'truncated' : 'stop'), partial, error: '', timedOut: false, toolCalls: normalized };
   } catch (e) {
     const timedOut = abortReason === 'ttft_timeout' || abortReason === 'idle_timeout' || abortReason === 'time_budget' || (e instanceof Error && e.name === 'AbortError');
     // Preserva conteudo substancial ja gerado em vez de descartar todo o post!
@@ -226,15 +292,163 @@ async function callProviderStreaming(
         partial: true,
         error: '',
         timedOut,
+        toolCalls: normalizeToolCalls(),
       };
     }
     const msg = abortReason
       ? `timeout (${abortReason})`
       : (e instanceof Error ? e.message : String(e));
-    return { ok: false, status, content: '', usage: null, finishReason: '', partial: false, error: msg, timedOut };
+    return { ok: false, status, content: '', usage: null, finishReason: '', partial: false, error: msg, timedOut, toolCalls: [] };
   } finally {
     if (timer) clearTimeout(timer);
   }
+}
+
+type ToolRoundResult = {
+  res: StreamResult;
+  messages: any[];
+  toolEvents: any[];
+  usedTools: boolean;
+};
+
+// Converte historico de tool_calls/role:tool em texto simples para a rodada final sem tools.
+// Evita provedores que rejeitam partes functionCall sem thought_signature (ex.: Gemini 2.5).
+function flattenToolHistory(messages: any[]): any[] {
+  const out: any[] = [];
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i];
+    if (m?.role === 'assistant' && Array.isArray(m.tool_calls) && m.tool_calls.length) {
+      const calls = m.tool_calls.map((tc: any) => {
+        const fn = String(tc?.function?.name || 'ferramenta');
+        const args = String(tc?.function?.arguments || '{}');
+        return `[Chamada de ferramenta: ${fn} ${args}]`;
+      }).join('\n');
+      const base = String(m.content || '').trim();
+      out.push({ role: 'assistant', content: base ? `${base}\n\n${calls}` : calls });
+      const results: string[] = [];
+      while (i + 1 < messages.length && messages[i + 1]?.role === 'tool') {
+        i++;
+        const tm = messages[i];
+        results.push(`[Resultado da ferramenta ${String(tm.tool_call_id || '')}]\n${String(tm.content || '')}`);
+      }
+      if (results.length) out.push({ role: 'user', content: results.join('\n\n') });
+      continue;
+    }
+    if (m?.role === 'tool') {
+      out.push({ role: 'user', content: `[Resultado da ferramenta ${String(m.tool_call_id || '')}]\n${String(m.content || '')}` });
+      continue;
+    }
+    out.push({ ...m });
+  }
+  return out;
+}
+
+// Executa o modelo com ferramentas MCP habilitadas (sem aprovacao manual).
+// Ate 2 rodadas com ferramentas e 1 rodada final sem ferramentas para garantir resposta em texto.
+async function callProviderWithTools(opts: {
+  url: string;
+  apiKey: string | undefined;
+  basePayload: Record<string, unknown>;
+  messages: any[];
+  toolsPayload: any[];
+  bindings: McpToolBinding[];
+  deviceId: string;
+  clientId: string;
+  ttftMs: number;
+  idleMs: number;
+  deadlineMs: number;
+  onDelta?: (delta: string) => void;
+  onReset?: () => void;
+  onTool?: (ev: Record<string, unknown>) => void;
+}): Promise<ToolRoundResult> {
+  const { url, apiKey, basePayload, toolsPayload, bindings, deviceId, clientId, ttftMs, idleMs, deadlineMs, onDelta, onReset, onTool } = opts;
+  const messages = opts.messages.map((m) => ({ ...m }));
+  let tools = Array.isArray(toolsPayload) ? [...toolsPayload] : [];
+  const toolEvents: any[] = [];
+  let usedTools = false;
+  let totalCalls = 0;
+  let lastRes: StreamResult | null = null;
+
+  for (let round = 0; round < 3; round++) {
+    const allowTools = round < 2 && totalCalls < 6 && tools.length > 0;
+    // Na rodada final sem ferramentas, achata o historico de tool_calls em texto:
+    // garante resposta final mesmo em provedores que exigem thought_signature (Gemini 2.5).
+    const outgoingMessages = (!allowTools && usedTools) ? flattenToolHistory(messages) : messages;
+    const payload: Record<string, unknown> = { ...basePayload, messages: outgoingMessages };
+    if (allowTools) payload.tools = tools;
+    let res = await callProviderStreaming(url, apiKey, payload, ttftMs, idleMs, deadlineMs, onDelta);
+    // Alguns provedores/modelos nao aceitam o campo tools: tenta uma vez sem ferramentas.
+    if (!res.ok && allowTools && !usedTools && (res.status === 400 || res.status === 422)) {
+      tools = [];
+      res = await callProviderStreaming(url, apiKey, { ...basePayload, messages }, ttftMs, idleMs, deadlineMs, onDelta);
+    } else if (!res.ok && (res.status === 400 || res.status === 422) && messages.some((m) => m?.role === 'tool' || (m?.role === 'assistant' && Array.isArray(m.tool_calls)))) {
+      // Fallback robusto: reenvia sem tools e com historico achatado em texto.
+      tools = [];
+      res = await callProviderStreaming(url, apiKey, { ...basePayload, messages: flattenToolHistory(messages) }, ttftMs, idleMs, deadlineMs, onDelta);
+    }
+    lastRes = res;
+    if (!res.ok) return { res, messages, toolEvents, usedTools };
+    const calls = Array.isArray(res.toolCalls) ? res.toolCalls : [];
+    if (!allowTools || !calls.length) return { res, messages, toolEvents, usedTools };
+
+    usedTools = true;
+    if (res.content.trim() && onReset) onReset();
+    messages.push({ role: 'assistant', content: res.content || '', tool_calls: calls });
+    for (const call of calls) {
+      if (totalCalls >= 6) break;
+      totalCalls++;
+      const fn = String(call?.function?.name || '');
+      const binding = bindings.find((b) => b.fnName === fn);
+      let args: Record<string, unknown> = {};
+      let argErr = '';
+      if (!binding) {
+        argErr = `Ferramenta MCP desconhecida: ${fn}`;
+      } else {
+        const rawArgs = String(call?.function?.arguments || '{}').trim() || '{}';
+        try {
+          const parsed = JSON.parse(rawArgs);
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) argErr = 'Argumentos devem ser um objeto JSON';
+          else args = parsed;
+        } catch (_) {
+          argErr = 'Argumentos JSON invalidos';
+        }
+      }
+      const t0 = Date.now();
+      let toolResult: McpExecResult;
+      if (argErr || !binding) {
+        toolResult = {
+          ok: false,
+          isError: true,
+          content: [{ type: 'text', text: `ERRO: ${argErr || 'Ferramenta MCP desconhecida'}` }],
+          images: [],
+          structuredContent: undefined,
+          ms: 0,
+        };
+      } else {
+        const left = deadlineMs - Date.now();
+        const timeout = Math.max(5000, Math.min(25000, left - 6000));
+        toolResult = await executeMcpToolForChat(deviceId, clientId, binding.serverId, binding.toolName, args, timeout);
+      }
+      const toolContent = buildMcpToolResultForModel(toolResult, binding?.serverId || 'mcp', binding?.toolName || fn);
+      messages.push({ role: 'tool', tool_call_id: call.id || `call_${totalCalls}`, content: toolContent.slice(0, 12000) });
+      const ev = {
+        call_id: call.id || '',
+        fn,
+        server_id: binding?.serverId || '',
+        tool: binding?.toolName || fn,
+        ok: toolResult.ok,
+        ms: toolResult.ms || (Date.now() - t0),
+      };
+      toolEvents.push(ev);
+      try { onTool?.(ev); } catch (_) { /* ignora */ }
+    }
+  }
+  return {
+    res: lastRes || { ok: false, status: 0, content: '', usage: null, finishReason: '', partial: false, error: 'limite de ferramentas excedido', timedOut: false, toolCalls: [] },
+    messages,
+    toolEvents,
+    usedTools,
+  };
 }
 
 Deno.serve(async (req) => {
@@ -324,6 +538,25 @@ Deno.serve(async (req) => {
   payloadBase.max_tokens = maxTok;
   if (body.top_p !== undefined) payloadBase.top_p = Number(body.top_p);
 
+  // Ferramentas MCP: somente em conversa normal (sem tarefa longa) e se o cliente nao desativar.
+  const toolsAllowed = body.use_tools !== false && !isLong && !explicitLong;
+  let mcpBindings: McpToolBinding[] = [];
+  if (toolsAllowed) {
+    try {
+      mcpBindings = await getMcpToolsForChat(device.id, cid);
+    } catch (_) {
+      mcpBindings = [];
+    }
+  }
+  const toolsPayload = mcpBindings.map((b) => ({
+    type: 'function',
+    function: {
+      name: b.fnName,
+      description: String(b.description || b.toolName).slice(0, 1024),
+      parameters: b.parameters && typeof b.parameters === 'object' ? b.parameters : { type: 'object', properties: {} },
+    },
+  }));
+
   const started = Date.now();
   const deadline = started + totalBudgetMs;
   const attempts: string[] = [];
@@ -380,18 +613,30 @@ Deno.serve(async (req) => {
             }
           };
 
-          const res = await callProviderStreaming(
+          const toolRes = await callProviderWithTools({
             url,
             apiKey,
-            reqPayload,
-            ttft,
+            basePayload: reqPayload,
+            messages,
+            toolsPayload,
+            bindings: mcpBindings,
+            deviceId: device.id,
+            clientId: cid,
+            ttftMs: ttft,
             idleMs,
-            deadline - 500,
-            (piece) => {
+            deadlineMs: deadline - 500,
+            onDelta: (piece) => {
               pendingDelta += piece;
               flushDelta(false);
             },
-          );
+            onReset: () => {
+              flushDelta(true);
+              emit({ type: 'reset' });
+              emittedChars = 0;
+            },
+            onTool: (ev) => emit({ type: 'status', stage: 'tools', tool: ev.tool, server_id: ev.server_id, ok: ev.ok }),
+          });
+          const res = toolRes.res;
           flushDelta(true);
 
           if (res.ok) {
@@ -406,6 +651,7 @@ Deno.serve(async (req) => {
               chars: res.content.length,
               attempts,
               usage: res.usage ?? null,
+              mcp_tools: toolRes.toolEvents,
             });
             emit({
               type: 'done',
@@ -416,6 +662,7 @@ Deno.serve(async (req) => {
               finish_reason: res.finishReason || 'stop',
               chars: res.content.length,
               ms: Date.now() - started,
+              mcp_tools: toolRes.toolEvents,
             });
             try { controller.close(); } catch (_) {}
             closed = true;
@@ -475,14 +722,20 @@ Deno.serve(async (req) => {
       if (/gemini-2\.5/i.test(c.modelId)) reqPayload.reasoning_effort = 'low';
     }
 
-    const res = await callProviderStreaming(
+    const toolRes = await callProviderWithTools({
       url,
       apiKey,
-      reqPayload,
-      ttft,
+      basePayload: reqPayload,
+      messages,
+      toolsPayload,
+      bindings: mcpBindings,
+      deviceId: device.id,
+      clientId: cid,
+      ttftMs: ttft,
       idleMs,
-      deadline - 500,
-    );
+      deadlineMs: deadline - 500,
+    });
+    const res = toolRes.res;
 
     if (res.ok) {
       await log(device.id, 'info', 'ai-router ok', {
@@ -495,6 +748,7 @@ Deno.serve(async (req) => {
         chars: res.content.length,
         attempts,
         usage: res.usage ?? null,
+        mcp_tools: toolRes.toolEvents,
       });
       return json({
         ok: true,
@@ -506,6 +760,7 @@ Deno.serve(async (req) => {
         usage: res.usage ?? null,
         ms: Date.now() - started,
         attempts,
+        mcp_tools: toolRes.toolEvents,
       });
     }
 

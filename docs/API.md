@@ -73,6 +73,7 @@ Base: `https://ouwaaeiqemiguqdmwnib.supabase.co/functions/v1`
 | `ai-router` | POST (Bearer token) | `{model?, messages, temperature?, max_tokens?, top_p?}` -> `{ok, provider, model, content, usage, ms}` |
 | `device-keys` | GET/POST (Bearer token) | Lista/salva/remove chaves de provedores do usuario (cifradas em AES-256-GCM no servidor; Drive recebe apenas metadados) |
 | `tts` | POST | `{text, voice?}` -> MP3 (`audio/mpeg`) com cache em `esp32.tts_cache` e fallback automatico: Gemini 2.5 Flash TTS (HD) e, se a cota/falha impedir, TTS pt-BR do Google Tradutor. Headers `X-TTS-Voice`, `X-TTS-Provider` (`gemini`/`translate`) e `X-TTS-Cache` (`hit`/`miss`) |
+| `mcp` | GET (callback) / POST (Bearer token) | Servidores MCP remotos por usuario: config e segredos cifrados em `CanalQb_AI/config/config_mcp.json` no Drive; acoes `list`, `save_server`, `connect`/`reconnect`, `oauth_start`, `toggle_server`, `delete_server`, `set_tool`, `execute`, `audit`, `oauth_callback`; callback OAuth em `/functions/v1/mcp/oauth/callback` (deploy `--no-verify-jwt`). Guia em `docs/MCP.md`. |
 
 Todas as chamadas exigem o header `apikey` (anon key). As autenticadas (`device-config`, `model-catalog`, `model-sync`, `ai-router`, `device-keys`, `device-heartbeat`, `drive-*`, `portal-credentials`) exigem `Authorization: Bearer <token do dispositivo>`.
 
@@ -85,6 +86,7 @@ Todas as chamadas exigem o header `apikey` (anon key). As autenticadas (`device-
 - `POST /api/model` - `{ "model": "..." }` - troca o modelo ativo e grava na NVS.
 - `POST /api/clear` - limpa a memória da conversa.
 - `POST /api/reset` - apaga credenciais Wi-Fi e reinicia no portal AP.
+- `POST /api/mcp` - proxy autenticado para a Edge Function `mcp` (acoes de configuracao/execucao de servidores MCP; corpo limitado a 4 KB; `execute` usa timeout de 90 s e 1 tentativa).
 
 ### Edge Function `device-heartbeat`
 

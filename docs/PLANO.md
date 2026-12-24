@@ -124,7 +124,7 @@
 
 | ID | Prio | Status | Evidência / Próximo passo |
 |---|---|---|---|
-| **MCP/Skills** | P2 | `[PARCIAL]` | Rótulo indevido `"Ativo"` em `#cs-extensoes` corrigido para `"Em planejamento"` em produção no **FW 0.8.14**. Backend multiusuário, isolamento, permissões (`ALL_USERS`, `SELECTED_USERS`, `PRIVATE_ADMIN`, `DISABLED_BY_ADMIN`) e auditoria seguem pendentes. |
+| **MCP/Skills** | P2 | `[PARCIAL]` | **MCP ativado no FW 0.8.51:** Edge Function `mcp` (`_shared/mcp.ts`) + `ai-router` com tool calling + proxy `/api/mcp` + UI **Configurações > MCP**; config e segredos cifrados em `CanalQb_AI/config/config_mcp.json` no Drive do usuário, SSRF/HTTPS/STDIO bloqueado, OAuth stateless, ferramentas novas desligadas e com aprovação, imagens salvas em `CanalQb_AI/biblioteca/mcp/`. Validado ao vivo com o servidor público DeepWiki e testes unitários/mockados. Skills seguem em planejamento; faltam políticas administrativas (`ALL_USERS`, `SELECTED_USERS`, `PRIVATE_ADMIN`, `DISABLED_BY_ADMIN`) e testes OAuth ao vivo em provedores terceiros. Guia em `docs/MCP.md`. |
 
 ---
 
