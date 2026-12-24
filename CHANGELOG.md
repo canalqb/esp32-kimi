@@ -2,6 +2,15 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.59] — 2026-12-24
+### Corrigido
+- **`Erro: conexao interrompida durante a geracao` no chat em streaming:** o `HTTPClient::writeToStream()` do framework verifica `connected()` antes de drenar o buffer TLS e podia descartar o ultimo chunk da resposta SSE (deltas + evento `done`) quando o Supabase fechava a conexão logo após enviá-lo. O firmware agora lê a resposta SSE diretamente do socket TLS com um leitor próprio (`pumpSseStream`) que drena `available()` antes de tratar EOF, com suporte a `Transfer-Encoding: chunked` e SSE puro.
+  - **`firmware/src/main.cpp`:** novo `pumpSseStream` usado no lugar de `http.writeToStream`; `SseForwardStream` contabiliza `bytesForwarded`; quando o stream termina sem `done`, o firmware registra `ai-router stream incompleto: pump=... bytes=... hist=... heap=... max=...` nos logs do dispositivo para diagnóstico.
+  - **`firmware/web/agent.html`:** se o evento `done` vier com erro mas já houver texto recebido, o frontend aproveita o texto como resposta parcial em vez de descartar tudo e exibir erro.
+  - **`firmware/platformio.ini`:** `FW_VERSION` 0.8.59. **`firmware/src/agent_html.h`:** reconstruído.
+### Verificacao
+- `python firmware/scripts/build_web.py` OK; `python ferramentas/security-check.py` 0 crítico; firmware `0.8.59` compilado, publicado por OTA e verificado ao vivo com testes de chat em streaming (incluindo respostas maiores e repetidas) sem `stream incompleto`.
+
 ## [0.8.58] — 2026-12-24
 ### Corrigido
 - **Chat travado em "ola" retornando `Erro: sem resposta do servidor.`:** causa dupla — (1) o modelo padrão/selecionado apontava para provedores quebrados (`tokenrouter/deepseek` com HTTP 401 e `nvidia_nim/moonshotai/kimi-k3.1-pro`/`minimax` com timeout); (2) o frontend aguardava `loadPortals(true)` antes de enviar a mensagem e repetia a listagem a cada 90 s, enquanto o streaming do ESP32 abria TLS concorrente com chamadas de fundo e esgotava o heap.

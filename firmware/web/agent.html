@@ -14073,6 +14073,7 @@ async function chatStreamRequest(payloadObj,onProgress){
   try{await reader.cancel();}catch(_){}
   if(doneObj){
     if(doneObj.ok)return {ok:true,reply:acc,partial:!!doneObj.partial,model:doneObj.model||curModel};
+    if(acc.trim().length>0)return {ok:true,reply:acc,partial:true,model:doneObj.model||curModel};
     return {ok:false,error:doneObj.error||'falha desconhecida'};
   }
   if(acc.trim().length>0)return {ok:true,reply:acc,partial:true,model:curModel};

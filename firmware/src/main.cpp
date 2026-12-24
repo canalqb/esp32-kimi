@@ -789,6 +789,7 @@ public:
   bool streamOk = false;
   String histSample;
   String lineBuf;
+  size_t bytesForwarded = 0;
 
   SseForwardStream(httpd_req_t* r, bool sh) : req(r), saveHist(sh) {
     if (saveHist) histSample.reserve(1700);
@@ -834,6 +835,7 @@ public:
       clientClosed = true;
       return 0;
     }
+    bytesForwarded += size;
     for (size_t i = 0; i < size; i++) {
       char c = (char)buffer[i];
       if (c == '\n') {
@@ -848,6 +850,181 @@ public:
     return size;
   }
 };
+
+// Le a resposta SSE do ai-router direto do socket TLS, com suporte a
+// Transfer-Encoding: chunked. O HTTPClient::writeToStream() verifica
+// connected() antes de drenar o buffer e pode perder o ultimo chunk (deltas
+// + done) quando o servidor fecha a conexao logo apos envia-lo, causando
+// "conexao interrompida durante a geracao". Aqui sempre drenamos available()
+// antes de considerar EOF.
+static int pumpSseStream(WiFiClient* c, SseForwardStream& fwd, uint32_t idleMs) {
+  if (!c) return -1;
+  uint32_t lastData = millis();
+  auto waitAvail = [&]() -> int {
+    while (true) {
+      int av = c->available();
+      if (av > 0) { lastData = millis(); return av; }
+      if (!c->connected()) {
+        if (c->available() > 0) continue;
+        return 0;  // EOF
+      }
+      if (millis() - lastData >= idleMs) return -1;  // timeout
+      delay(1);
+    }
+  };
+  auto readByte = [&](uint8_t& b) -> int {
+    int av = waitAvail();
+    if (av <= 0) return av;
+    int r = c->read();
+    if (r < 0) return 0;
+    b = (uint8_t)r;
+    return 1;
+  };
+  auto readLine = [&](String& out) -> int {
+    out = "";
+    while (out.length() < 1024) {
+      uint8_t b;
+      int r = readByte(b);
+      if (r <= 0) return r;
+      if (b == '\n') return 1;
+      if (b != '\r') out += (char)b;
+    }
+    return 2;
+  };
+  auto feed = [&](const uint8_t* buf, size_t n) -> bool {
+    if (!n) return true;
+    return fwd.write(buf, n) == n;
+  };
+  auto readExactFeed = [&](long n) -> int {
+    uint8_t buf[512];
+    while (n > 0) {
+      int av = c->available();
+      if (av <= 0) {
+        if (!c->connected()) {
+          if (c->available() > 0) continue;
+          return 0;
+        }
+        if (millis() - lastData >= idleMs) return -1;
+        delay(1);
+        continue;
+      }
+      int want = av;
+      if (want > (int)sizeof(buf)) want = (int)sizeof(buf);
+      if (want > n) want = (int)n;
+      int got = c->read(buf, want);
+      if (got <= 0) {
+        if (!c->connected()) return 0;
+        delay(1);
+        continue;
+      }
+      lastData = millis();
+      if (!feed(buf, got)) return -2;  // cliente fechou
+      n -= got;
+    }
+    return 1;
+  };
+  auto readExactBytes = [&](uint8_t* dst, size_t n) -> int {
+    size_t got = 0;
+    while (got < n) {
+      int av = c->available();
+      if (av <= 0) {
+        if (!c->connected()) {
+          if (c->available() > 0) continue;
+          return 0;
+        }
+        if (millis() - lastData >= idleMs) return -1;
+        delay(1);
+        continue;
+      }
+      int take = av;
+      if (take > (int)(n - got)) take = (int)(n - got);
+      int r = c->read(dst + got, take);
+      if (r <= 0) {
+        if (!c->connected()) return 0;
+        delay(1);
+        continue;
+      }
+      got += r;
+      lastData = millis();
+    }
+    return 1;
+  };
+
+  // Detecta chunked pela primeira linha (tamanho em hex). SSE puro comeca
+  // com ':' (padding) ou "data:", nunca com hex isolado.
+  String line;
+  int r = readLine(line);
+  if (r <= 0) return r;
+  line.trim();
+  String sizePart = line;
+  int semi = sizePart.indexOf(';');
+  if (semi >= 0) sizePart = sizePart.substring(0, semi);
+  sizePart.trim();
+  bool chunked = sizePart.length() > 0 && sizePart.length() <= 16;
+  if (chunked) {
+    for (size_t i = 0; i < sizePart.length(); i++) {
+      char ch = sizePart[i];
+      if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F'))) {
+        chunked = false;
+        break;
+      }
+    }
+  }
+  if (!chunked) {
+    String raw = line + "\n";
+    if (!feed((const uint8_t*)raw.c_str(), raw.length())) return -2;
+    while (true) {
+      int av = c->available();
+      if (av > 0) {
+        uint8_t buf[512];
+        int want = av > (int)sizeof(buf) ? (int)sizeof(buf) : av;
+        int got = c->read(buf, want);
+        if (got > 0) {
+          lastData = millis();
+          if (!feed(buf, got)) return -2;
+        }
+        continue;
+      }
+      if (!c->connected()) {
+        if (c->available() > 0) continue;
+        break;
+      }
+      if (millis() - lastData >= idleMs) return -1;
+      delay(1);
+    }
+    return 1;
+  }
+  while (true) {
+    line.trim();
+    if (!line.length()) {
+      int rr = readLine(line);
+      if (rr <= 0) return rr;
+      continue;
+    }
+    char* endp = nullptr;
+    long chunk = strtol(line.c_str(), &endp, 16);
+    if (chunk <= 0) {
+      // consome trailers ate linha vazia/EOF
+      uint32_t t0 = millis();
+      while (millis() - t0 < 2000) {
+        String tr;
+        int rr = readLine(tr);
+        if (rr <= 0) break;
+        tr.trim();
+        if (!tr.length()) break;
+      }
+      break;
+    }
+    int rr = readExactFeed(chunk);
+    if (rr <= 0) return rr;
+    uint8_t crlf[2];
+    int r2 = readExactBytes(crlf, 2);
+    if (r2 <= 0) return r2;
+    rr = readLine(line);
+    if (rr <= 0) return rr;
+  }
+  return 1;
+}
 
 esp_err_t streamAgentToHttps(httpd_req_t* req, const String& message, const String& clientId, String customSystem, bool useHistory, bool saveHistory, int maxTokens, bool longTask) {
   agentBusy = true;
@@ -952,12 +1129,17 @@ esp_err_t streamAgentToHttps(httpd_req_t* req, const String& message, const Stri
       httpd_resp_set_hdr(req, "Connection", "close");
 
       SseForwardStream fwd(req, saveHistory);
-      http.writeToStream(&fwd);
+      int pumpRes = pumpSseStream(http.getStreamPtr(), fwd, reqTimeout);
       http.end();
       agentBusy = false;
 
       if (fwd.lineBuf.length()) fwd.handleLine(fwd.lineBuf);
       if (!fwd.clientClosed && !fwd.sawDone) {
+        queueLog("warn", String("ai-router stream incompleto: pump=") + String(pumpRes) +
+                          " bytes=" + String((unsigned)fwd.bytesForwarded) +
+                          " hist=" + String((unsigned)fwd.histSample.length()) +
+                          " heap=" + String((unsigned)ESP.getFreeHeap()) +
+                          " max=" + String((unsigned)ESP.getMaxAllocHeap()));
         String tail = "data: {\"type\":\"done\",";
         if (fwd.histSample.length() > 0) {
           tail += "\"ok\":true,\"partial\":true,\"finish_reason\":\"stream_interrupted\",\"model\":\"";
