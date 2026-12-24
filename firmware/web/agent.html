@@ -240,6 +240,9 @@ button.send:disabled{opacity:.55;cursor:not-allowed}
 .frow:last-child{border-bottom:0}
 .frow .fl{flex:1;min-width:190px}
 .frow .fl b{font-size:13px;display:block}
+.frow .fl b a.prov-link{color:inherit;text-decoration:none}
+.frow .fl b a.prov-link:hover{color:var(--ac);text-decoration:underline}
+.frow .fl b a.prov-link::after{content:' \2197';font-size:10px;color:var(--mut);font-weight:400}
 .frow .fl span{font-size:11px;color:var(--mut);display:block;margin-top:2px;line-height:1.4}
 .frow .fc{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .frow.col{flex-direction:column;align-items:stretch}
@@ -3069,6 +3072,15 @@ async function delToken(idx){
   renderTokens();
   await savePrefs();
 }
+const PROV_SITE={
+deepinfra:'https://deepinfra.com/dash/keys',
+deepseek:'https://platform.deepseek.com/api_keys',
+gemini:'https://aistudio.google.com/apikey',
+nvidia_nim:'https://build.nvidia.com/settings/api-keys',
+ollama_cloud:'https://ollama.com/settings/keys',
+openrouter:'https://openrouter.ai/keys',
+tokenrouter:'https://www.tokenrouter.com/'
+};
 function renderProvKeys(){
   ['mk','ck'].forEach(pf=>{
     const sel=$(pf+'Prov'),list=$(pf+'List');
@@ -3085,8 +3097,10 @@ function renderProvKeys(){
     provs.forEach(p=>{
       const d=document.createElement('div');d.className='frow';d.style.padding='7px 4px';
       const stTxt=p.has_user_key?('sua chave: '+esc(p.user_hint)):(p.has_server_key?'chave do servidor ativa':'sem chave configurada');
+      const site=PROV_SITE[p.slug]||'';
+      const nameHtml=site?'<a class="prov-link" href="'+esc(site)+'" target="_blank" rel="noopener noreferrer" title="Abrir site do fornecedor">'+esc(p.name)+'</a>':esc(p.name);
       const actBtn=p.has_user_key?'<button class="act ghost" style="padding:5px 9px;font-size:11px" onclick="delProvKey(\''+esc(p.slug)+'\')">Remover</button>':'';
-      d.innerHTML='<div class="fl"><b>'+esc(p.name)+'</b><span>'+stTxt+'</span></div><div class="fc">'+actBtn+'</div>';
+      d.innerHTML='<div class="fl"><b>'+nameHtml+'</b><span>'+stTxt+'</span></div><div class="fc">'+actBtn+'</div>';
       list.appendChild(d);
     });
   });
