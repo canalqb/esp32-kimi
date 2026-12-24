@@ -2,6 +2,17 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.56] — 2026-12-24
+### Adicionado
+- **Relay local OAuth para MCP (`ferramentas/mcp_oauth_relay.py` + `ferramentas/iniciar-mcp-relay.bat`):** resolve o erro `Redirect URI not allowed for this client` do MCP do Base44. O Base44 só aceita OAuth com `redirect_uri` de ferramentas suportadas ou em `localhost`; o relay escuta somente em `127.0.0.1:8787`, expõe `/health` e encaminha `/oauth/callback` para o callback do Supabase preservando apenas `state`, `code` e erros (sem registrar códigos/estado nos logs).
+- **`oauth_redirect_url` por servidor MCP (`supabase/functions/_shared/mcp.ts`):** campo opcional validado (apenas `http://localhost:<porta>/...` ou `http://127.0.0.1:<porta>/...`; vazio usa o callback padrão do Supabase). Quando o redirect muda, o cliente DCR antigo é descartado para novo registro; `save_server`/`connect` retornam `warning` quando o Base44 é usado sem relay local. `list` expõe `oauth_redirect_url_default`.
+- **UI MCP (`firmware/web/agent.html`):** campo **Redirect URI OAuth (opcional)** no modo personalizado, uso automático de `http://127.0.0.1:8787/oauth/callback` ao conectar `app.base44.com`, verificação de `/health` do relay antes de abrir a autorização e aviso claro quando o relay não responde. `firmware/src/agent_html.h` reconstruído.
+### Corrigido
+- **Login OAuth no MCP do Base44:** o callback do Supabase era rejeitado pelo Base44 (`invalid_request` / `Redirect URI not allowed for this client`). O fluxo agora usa o relay local em `127.0.0.1:8787`, endereço aceito pelo Base44 via DCR (302 para consentimento). O Device Code Flow do Base44 só aceita o `client_id` da CLI oficial e o Personal Access Token não é documentado para o MCP.
+- **`docs/MCP.md`:** documentados o diagnóstico do Base44, o relay local, o campo `oauth_redirect_url` e os passos de uso.
+### Verificacao
+- `npx -y deno check` OK em `_shared/mcp.ts`, `mcp/index.ts` e `ai-router/index.ts`; testes unitários Deno 7/7 OK (incluindo `normalizeOAuthRedirectUrl`, `resolveMcpRedirectUrl` e aviso Base44); testes do relay Python OK (`/health`, `/oauth/callback`, descarte de parâmetros, CORS, `OPTIONS`) e `/health` validado localmente em `127.0.0.1:8787`; `mcp` Edge Function publicada e teste ao vivo do Base44 OK (servidor sem relay retorna aviso; com relay retorna `auth_url` com `redirect_uri=http://127.0.0.1:8787/oauth/callback`); `python firmware/scripts/build_web.py` OK (ASCII puro + JS validado; HTML 827.392 B, gzip 227.401 B); `python ferramentas/security-check.py` 0 crítico / 10 avisos conhecidos; firmware `0.8.56` compilado, publicado por OTA e verificado ao vivo (`fw=0.8.56`, `backend=ready`, marcadores MCP/relay presentes no HTML servido).
+
 ## [Portal Engine 0.1.0] — 2026-12-24
 ### Adicionado
 - **Motor Inteligente de Aprendizado e Automacao de Portais (`portal_engine/`):** servico local em Python, independente do firmware, que cadastra portais, abre com Playwright/Chrome, autentica com credenciais protegidas em cofre local criptografado (Fernet), coleta DOM/acessibilidade/screenshots, usa o modelo de IA instalado (ou heuristica) para gerar resumo, regras e workflows, salva em SQLite + JSON versionado e sincroniza o conhecimento com o Google Drive.

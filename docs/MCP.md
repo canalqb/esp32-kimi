@@ -80,8 +80,8 @@ O `ai-router` só envia ao modelo ferramentas de servidores `ativo=true` e `stat
 | Ação | Campos principais | Retorno |
 |---|---|---|
 | `list` / `get` / `audit` | `client_id` | `{ ok, owner_email, drive_path, servers, audit, restored_from_drive }` |
-| `save_server` | `id?`, `nome?`, `url`, `transporte` (`auto`/`http`/`sse`), `auth` (`auto`/`oauth`/`bearer`/`apikey`/`basic`/`none`), `timeout`, `ativo`, `token?`, `header_nome?`, `usuario?`, `senha?`, `client_id_oauth?`, `client_secret?`, `headers?`, `return_url?` | `{ ok, server, status, auth_url?, erro?, tools_count?, drive_saved }` |
-| `connect` / `reconnect` / `discover` / `oauth_start` | `id`, `return_url?` | `{ ok, server, status, auth_url?, erro?, tools_count? }` |
+| `save_server` | `id?`, `nome?`, `url`, `transporte` (`auto`/`http`/`sse`), `auth` (`auto`/`oauth`/`bearer`/`apikey`/`basic`/`none`), `timeout`, `ativo`, `token?`, `header_nome?`, `usuario?`, `senha?`, `client_id_oauth?`, `client_secret?`, `headers?`, `oauth_redirect_url?`, `return_url?` | `{ ok, server, status, auth_url?, warning?, erro?, tools_count?, drive_saved }` |
+| `connect` / `reconnect` / `discover` / `oauth_start` | `id`, `return_url?` | `{ ok, server, status, auth_url?, warning?, erro?, tools_count? }` |
 | `toggle_server` | `id`, `ativo` | `{ ok, server }` |
 | `delete_server` | `id` | `{ ok, deleted }` |
 | `set_tool` / `toggle_tool` | `id`, `tool`, `habilitada?`, `exigeAprovacao?` | `{ ok, server, tool }` |
@@ -105,6 +105,7 @@ Erros de validação retornam `{ ok: false, error, code }` com HTTP 400/403/404/
       "ativo": true,
       "transporte": "http",
       "url": "https://servidor.exemplo.com/mcp",
+      "oauth_redirect_url": "",
       "auth": "auto",
       "timeout": 30000,
       "status": "conectado",
@@ -183,6 +184,37 @@ No firmware, o proxy é `POST /api/mcp` (limite de 4 KB no corpo do ESP32). Em `
 
 ---
 
+## 6.1 Base44 e provedores que exigem `redirect_uri` em localhost
+
+O MCP do Base44 (`https://app.base44.com/mcp`) só aceita OAuth com `redirect_uri` de ferramentas de IA que o Base44 suporta oficialmente (ChatGPT, Claude, Cursor, Gemini, Antigravity etc.) ou endereços `localhost` para ferramentas locais. Um callback em nuvem como `https://ouwaaeiqemiguqdmwnib.supabase.co/functions/v1/mcp/oauth/callback` é rejeitado pelo Base44 com:
+
+```json
+{"error":"invalid_request","error_description":"Redirect URI not allowed for this client"}
+```
+
+A documentação oficial do Base44 confirma que mudar a configuração do MCP não resolve esse erro: o Base44 precisa adicionar suporte a cada ferramenta. O Device Code Flow do Base44 também é restrito ao `client_id` da CLI oficial (retorna `invalid_client` para clientes DCR próprios), e o Personal Access Token é documentado para a Apps API, não para o MCP.
+
+### Solução do CanalQb: relay local em `127.0.0.1:8787`
+
+O Base44 aceita `http://127.0.0.1:8787/oauth/callback` quando esse endereço é registrado via DCR. O CanalQb inclui um relay local que recebe o retorno OAuth nesse endereço e redireciona para o callback padrão do Supabase, preservando apenas `state`, `code` e parâmetros de erro:
+
+- **`ferramentas/mcp_oauth_relay.py`:** servidor Python (stdlib) que escuta somente em `127.0.0.1:8787`, expõe `GET /health` (usado pela UI para verificar se o relay está ativo) e `GET /oauth/callback` (302 para o callback do Supabase). Não registra `code`/`state` nos logs e descarta parâmetros desconhecidos.
+- **`ferramentas/iniciar-mcp-relay.bat`:** atalho para iniciar o relay no Windows.
+- **`oauth_redirect_url` por servidor:** campo opcional em `save_server`/`config_mcp.json` (aceita apenas `http://localhost:<porta>/...` ou `http://127.0.0.1:<porta>/...`). Vazio usa o callback padrão do Supabase. Quando o redirect muda, o cliente DCR antigo é descartado para registrar um novo com o redirect correto.
+- **UI (`Configurações → MCP`):** ao conectar `app.base44.com`, a conexão rápida usa automaticamente `http://127.0.0.1:8787/oauth/callback` e verifica `/health` antes de abrir a autorização. O modo personalizado também tem o campo **Redirect URI OAuth (opcional)**.
+
+### Passo a passo (Base44)
+
+1. No computador, execute `ferramentas\iniciar-mcp-relay.bat` e mantenha a janela aberta.
+2. No CanalQb, abra **Configurações → MCP** e cole `https://app.base44.com/mcp` em **Conexão rápida** (ou use o modo personalizado com **Redirect URI OAuth** = `http://127.0.0.1:8787/oauth/callback`).
+3. Clique em **Conectar** e conclua o login/consentimento do Base44 na janela aberta (é necessário plano Builder ou superior no Base44).
+4. O Base44 redireciona para `http://127.0.0.1:8787/oauth/callback`; o relay encaminha para o callback do Supabase, que troca o código (PKCE), salva os tokens cifrados no Drive e descobre as ferramentas.
+5. Marque **Habilitada** / **Exige aprovação** conforme necessário.
+
+> O relay não contorna nenhuma restrição do Base44: usa o fluxo OAuth padrão com um `redirect_uri` em localhost que o próprio Base44 aceita. Se o Base44 passar a exigir aprovação explícita para o CanalQb, solicite suporte ao Customer Care do Base44.
+
+---
+
 ## 7. Verificação realizada
 
 - `deno check supabase/functions/mcp/index.ts supabase/functions/ai-router/index.ts` OK.
@@ -191,6 +223,7 @@ No firmware, o proxy é `POST /api/mcp` (limite de 4 KB no corpo do ESP32). Em `
 - Teste ao vivo do `ai-router`: requisição normal (não-streaming e SSE) sem ferramentas — OK.
 - Servidor público real **DeepWiki** (`https://mcp.deepwiki.com/mcp`): conexão, descoberta de 3 ferramentas, execução manual de `read_wiki_structure` (`facebook/react`, ~0,5 s) e chamada automática pelo chat via `ai-router` (`mcp_tools` com `ok:true`, resposta final em português) — OK. O `ai-router` preserva `thought_signature` quando o provedor envia e, na rodada final sem ferramentas, achata o histórico de `tool_calls` em texto para garantir a resposta mesmo no Gemini 2.5 (endpoint OpenAI-compat).
 - `python firmware/scripts/build_web.py` (ASCII puro + JS validado) e `python ferramentas/security-check.py` (0 crítico / 10 avisos conhecidos) — OK.
+- **Base44 (2026-12-24):** diagnóstico ao vivo confirmou que o `/oauth/authorize` do Base44 rejeita o callback do Supabase (`Redirect URI not allowed for this client`) e aceita `http://127.0.0.1:8787/oauth/callback` registrado via DCR (302 para consentimento). Testes unitários Deno (7/7, incluindo `normalizeOAuthRedirectUrl`, `resolveMcpRedirectUrl` e aviso Base44) e testes do relay Python (`/health`, `/oauth/callback`, descarte de parâmetros e CORS) OK. O login completo no Base44 depende das credenciais/consentimento do usuário e não foi automatizado nos testes.
 
 > Provedores externos como Base44, Hugging Face, fal.ai e Replicate não foram testados individualmente ao vivo; o fluxo OAuth/DCR e o modo personalizado foram validados por testes mockados e o servidor público DeepWiki validou o caminho real sem autenticação.
 
@@ -201,5 +234,6 @@ No firmware, o proxy é `POST /api/mcp` (limite de 4 KB no corpo do ESP32). Em `
 - **STDIO local** não é suportado na nuvem (apenas servidores HTTPS remotos).
 - **Políticas administrativas** (`ALL_USERS`, `SELECTED_USERS`, `PRIVATE_ADMIN`, `DISABLED_BY_ADMIN`) do M08 ainda não foram implementadas; hoje cada usuário gerencia os seus próprios servidores.
 - OAuth com provedores que exigem particularidades (ex.: client metadata document, token endpoint não padrão) pode precisar de `MCP_CLIENT_METADATA_URL` ou do modo personalizado com client pré-registrado.
+- **Base44:** o OAuth só funciona com `redirect_uri` em localhost (relay local) enquanto o Base44 não aprovar o CanalQb como ferramenta suportada; o relay precisa estar rodando no computador do usuário durante a autorização. O Device Code Flow do Base44 não é utilizável por clientes próprios (o endpoint de device só aceita o client da CLI oficial) e o Personal Access Token não é documentado para o MCP.
 - O cache do `ai-router` para a configuração MCP é de 20 s; alterações feitas em **Configurações → MCP** podem levar até 20 s para valer em conversas já em andamento em outra instância.
 - Imagens MCP são limitadas a 8 MB em base64 por item e salvas em `CanalQb_AI/biblioteca/mcp/<servidor>/`.

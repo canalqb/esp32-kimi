@@ -64,6 +64,7 @@ export type McpServer = {
   ativo: boolean;
   transporte: 'auto' | 'http' | 'sse';
   url: string;
+  oauth_redirect_url?: string;
   auth: 'auto' | 'oauth' | 'bearer' | 'apikey' | 'basic' | 'none';
   timeout: number;
   status: 'novo' | 'conectado' | 'autorizar' | 'personalizar' | 'erro';
@@ -108,7 +109,8 @@ type McpSecrets = {
   auth_header_nome?: string;
   auth_user?: string;
   auth_pass?: string;
-  cliente?: { client_id: string; client_secret?: string };
+  cliente?: { client_id: string; client_secret?: string; redirect_uris?: string[] };
+  cliente_manual?: boolean;
   tokens?: any;
 };
 
@@ -448,6 +450,10 @@ export function normalizeConfig(raw: any, ownerEmail: string, cid: string): McpC
       ativo: sv.ativo !== false,
       transporte: cleanTransport(sv.transporte),
       url: String(sv.url || '').trim().slice(0, 2048),
+      oauth_redirect_url: (() => {
+        const r = normalizeOAuthRedirectUrl(sv.oauth_redirect_url || '');
+        return r.ok ? r.url : '';
+      })(),
       auth: cleanAuth(sv.auth),
       timeout: clampTimeout(sv.timeout),
       status: cleanStatus(sv.status),
@@ -588,11 +594,58 @@ export function buildHeaders(server: McpServer, secrets: McpSecrets): Record<str
 
 /* ============================ OAuth / transporte ============================ */
 
-function mcpRedirectUrl(): string {
+export function mcpRedirectUrl(): string {
   const env = String(Deno.env.get('MCP_OAUTH_REDIRECT_URL') || '').trim();
   if (env) return env;
   const base = String(Deno.env.get('SUPABASE_URL') || '').replace(/\/+$/, '');
   return base ? `${base}/functions/v1/mcp/oauth/callback` : '';
+}
+
+/**
+ * Redirect URI OAuth local (localhost/127.0.0.1) opcional por servidor.
+ * Provedores como o Base44 so aceitam redirect_uri em localhost para clientes
+ * fora da lista oficial; o relay local encaminha o retorno ao callback padrao.
+ */
+export function normalizeOAuthRedirectUrl(raw: unknown): { ok: boolean; url: string; error: string } {
+  const s = String(raw ?? '').trim();
+  if (!s) return { ok: true, url: '', error: '' };
+  if (s.length > 512) return { ok: false, url: '', error: 'Redirect URI OAuth muito longo (maximo 512 caracteres)' };
+  if (/[\r\n\t\s]/.test(s)) return { ok: false, url: '', error: 'Redirect URI OAuth invalido' };
+  let u: URL;
+  try {
+    u = new URL(s);
+  } catch (_) {
+    return { ok: false, url: '', error: 'Redirect URI OAuth invalido' };
+  }
+  if (u.username || u.password) return { ok: false, url: '', error: 'Nao inclua usuario/senha no Redirect URI OAuth' };
+  if (u.hash) return { ok: false, url: '', error: 'Redirect URI OAuth nao pode conter fragmento (#)' };
+  if (u.search) return { ok: false, url: '', error: 'Redirect URI OAuth nao pode conter query string' };
+  const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  const isLocal = host === 'localhost' || host === '127.0.0.1';
+  if (u.protocol !== 'http:' || !isLocal) {
+    return { ok: false, url: '', error: 'Use somente http://localhost:<porta>/... ou http://127.0.0.1:<porta>/... no Redirect URI OAuth (ou deixe vazio para o callback padrao do CanalQb)' };
+  }
+  if (!u.port) return { ok: false, url: '', error: 'Informe a porta no Redirect URI OAuth local (ex.: http://127.0.0.1:8787/oauth/callback)' };
+  if (!u.pathname || u.pathname === '/') return { ok: false, url: '', error: 'Informe o caminho no Redirect URI OAuth local (ex.: /oauth/callback)' };
+  return { ok: true, url: u.toString(), error: '' };
+}
+
+export function resolveMcpRedirectUrl(server: Pick<McpServer, 'oauth_redirect_url'> | null | undefined): string {
+  const norm = normalizeOAuthRedirectUrl(server?.oauth_redirect_url || '');
+  return norm.ok && norm.url ? norm.url : mcpRedirectUrl();
+}
+
+export function base44RedirectWarning(serverUrl: string, redirectUrl: string): string {
+  try {
+    const u = new URL(String(serverUrl || ''));
+    const host = u.hostname.toLowerCase();
+    const isBase44 = host === 'app.base44.com' || host.endsWith('.base44.com');
+    const isLocal = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(String(redirectUrl || ''));
+    if (isBase44 && !isLocal) {
+      return 'O Base44 so aceita OAuth com redirect_uri em localhost (ex.: http://127.0.0.1:8787/oauth/callback). Execute iniciar-mcp-relay.bat e informe o Redirect URI OAuth no modo personalizado.';
+    }
+  } catch (_) { /* ignora */ }
+  return '';
 }
 
 function prunePending(pending: Record<string, any>) {
@@ -766,6 +819,17 @@ async function connectServer(
   returnUrl?: string,
 ) {
   const secrets = await readSecrets(server);
+  const redirectUrl = resolveMcpRedirectUrl(server);
+  // Se o cliente DCR salvo foi registrado com outro redirect_uri, registra de novo.
+  if (
+    secrets.cliente && !secrets.cliente_manual &&
+    Array.isArray(secrets.cliente.redirect_uris) && secrets.cliente.redirect_uris.length &&
+    !secrets.cliente.redirect_uris.includes(redirectUrl)
+  ) {
+    delete secrets.cliente;
+    delete secrets.tokens;
+    await writeSecrets(server, secrets);
+  }
   const nonce = randomToken(16);
   const stateToken = await encryptMcpState({
     d: deviceId,
@@ -785,7 +849,7 @@ async function connectServer(
     pending,
     nonce,
     stateToken,
-    redirectUrl: mcpRedirectUrl(),
+    redirectUrl,
     persist: async () => {
       await saveMcpConfig(drv, folderId, config);
       invalidateMcpCache(deviceId, cid);
@@ -808,10 +872,12 @@ async function connectServer(
     if (e instanceof UnauthorizedError && ctx.authUrl) {
       server.status = 'autorizar';
       server.erro = null;
+      const warning = base44RedirectWarning(server.url, ctx.redirectUrl);
       return {
         status: 'autorizar' as const,
         server_id: server.id,
         auth_url: ctx.authUrl,
+        warning: warning || undefined,
         message: 'Autorize o acesso no provedor e volte para concluir a conexao.',
       };
     }
@@ -846,6 +912,7 @@ export function sanitizeServer(server: McpServer) {
     ativo: server.ativo !== false,
     transporte: server.transporte,
     url: server.url,
+    oauth_redirect_url: server.oauth_redirect_url || '',
     auth: server.auth,
     timeout: server.timeout,
     status: server.status,
@@ -901,6 +968,15 @@ export async function saveServer(deviceId: string, cid: string, input: Record<st
   const auth = input.auth !== undefined ? cleanAuth(input.auth) : (prev?.auth || 'auto');
   const timeout = input.timeout !== undefined ? clampTimeout(input.timeout) : (prev?.timeout || 30000);
   const ativo = input.ativo !== undefined ? !!input.ativo : (prev ? prev.ativo !== false : true);
+  const prevRedirect = prev?.oauth_redirect_url || '';
+  let nextRedirect = prevRedirect;
+  if (input.oauth_redirect_url !== undefined || input.redirect_uri !== undefined) {
+    const rawRedirect = input.oauth_redirect_url !== undefined ? input.oauth_redirect_url : input.redirect_uri;
+    const normRedirect = normalizeOAuthRedirectUrl(rawRedirect);
+    if (!normRedirect.ok) throw new McpError(normRedirect.error, 400, 'invalid_redirect_url');
+    nextRedirect = normRedirect.url;
+  }
+  const redirectChanged = !!prev && prevRedirect !== nextRedirect;
 
   const secrets: McpSecrets = prev ? await readSecrets(prev) : {};
   if (input.headers !== undefined) {
@@ -929,20 +1005,30 @@ export async function saveServer(deviceId: string, cid: string, input: Record<st
     if (p) secrets.auth_pass = p;
     else delete secrets.auth_pass;
   }
-  if (input.clear_client === true) delete secrets.cliente;
+  if (input.clear_client === true) {
+    delete secrets.cliente;
+    delete secrets.cliente_manual;
+  }
   const oauthClientId = String(input.client_id_oauth || input.oauth_client_id || '').trim();
   const oauthClientSecret = String(input.client_secret || '').trim();
   if (oauthClientId || oauthClientSecret) {
     const cur: any = secrets.cliente && typeof secrets.cliente === 'object' ? secrets.cliente : {};
     if (oauthClientId) cur.client_id = oauthClientId.slice(0, 300);
     if (oauthClientSecret) cur.client_secret = oauthClientSecret.slice(0, 500);
-    if (cur.client_id) secrets.cliente = cur;
+    if (cur.client_id) {
+      secrets.cliente = cur;
+      secrets.cliente_manual = true;
+    }
   }
 
   const urlChanged = !!prev && prev.url !== url;
   if (urlChanged) {
     delete secrets.tokens;
     delete secrets.cliente;
+    delete secrets.cliente_manual;
+  } else if (redirectChanged) {
+    delete secrets.tokens;
+    if (!secrets.cliente_manual) delete secrets.cliente;
   }
   if (auth !== 'auto' && auth !== 'oauth') delete secrets.tokens;
 
@@ -952,6 +1038,7 @@ export async function saveServer(deviceId: string, cid: string, input: Record<st
     ativo,
     transporte,
     url,
+    oauth_redirect_url: nextRedirect,
     auth,
     timeout,
     status: 'novo',
@@ -1103,7 +1190,7 @@ export async function finishOAuth(params: URLSearchParams) {
     pending,
     nonce,
     stateToken,
-    redirectUrl: mcpRedirectUrl(),
+    redirectUrl: resolveMcpRedirectUrl(server),
     persist: async () => {
       await saveMcpConfig(drv, folderId, config);
       invalidateMcpCache(deviceId, cid);
@@ -1231,7 +1318,7 @@ export async function executeTool(opts: {
     pending: await readPending(config),
     nonce: randomToken(8),
     stateToken: '',
-    redirectUrl: mcpRedirectUrl(),
+    redirectUrl: resolveMcpRedirectUrl(server),
     persist: async () => {
       await saveMcpConfig(drv, folderId, config);
       invalidateMcpCache(deviceId, cid);
