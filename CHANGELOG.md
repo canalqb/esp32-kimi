@@ -2,6 +2,19 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.48] — 2026-12-24
+### Corrigido
+- **Voz indisponível ao trocar de voz em outros dispositivos (especialmente celulares):**
+  - **Causa raiz:** a cota gratuita do Gemini 2.5 Flash TTS é de apenas 10 requisições por dia; cada teste/resposta consumia a cota e o endpoint `tts` passava a responder `502` (`429 RESOURCE_EXHAUSTED`). No celular, o fallback local também falhava porque as vozes carregam de forma assíncrona, o `speechSynthesis` exige gesto do usuário e o `play()` do áudio após o `fetch` é bloqueado pela política de autoplay.
+  - **`supabase/functions/_shared/audio.ts`:** fallback automático para o TTS pt-BR do Google Tradutor em MP3 (com divisão em blocos e remoção de ID3), cooldown de 10 minutos ao receber `429` do Gemini e retorno do provedor usado (`gemini` ou `translate`). O `whatsapp-webhook` também passa a usar o fallback.
+  - **`supabase/functions/tts/index.ts`:** cache persistente em `esp32.tts_cache` (chave `sha256(voz|texto)`), com headers `X-TTS-Voice`, `X-TTS-Provider` e `X-TTS-Cache`; respostas repetidas não consomem cota e a limpeza remove registros com mais de 30 dias.
+  - **`supabase/migrations/0015_tts_cache.sql`:** tabela `esp32.tts_cache` com RLS e acesso restrito ao `service_role`.
+  - **`firmware/web/agent.html`:** status de voz honesto (HD ativa, modo alternativo do servidor, voz local ativa, fallback ou indisponível); cache local de áudios; fallback do navegador robusto (`waitForVoices`, divisão em blocos, nova tentativa sem voz explícita, retomada periódica no Chrome Android e detecção de bloqueio); desbloqueio do áudio no primeiro toque/tecla; botão flutuante **Toque para ouvir** quando o autoplay móvel é bloqueado; tratamento de voz local que não existe em outro aparelho (aviso e retorno para voz HD); `onVoiceChange` salva a preferência e `fillPrefs` reaplica a voz sincronizada do Drive.
+  - **`firmware/platformio.ini`:** `FW_VERSION` 0.8.48. **`firmware/src/agent_html.h`:** reconstruído (HTML 755.852 B, gzip 209.134 B, ASCII puro, JS validado).
+  - **`docs/API.md`:** documentado o `tts` com cache, fallback e headers de resposta.
+### Verificação
+- Migração 0015 aplicada; `tts` e `whatsapp-webhook` publicados no Supabase; testes ao vivo do `tts` (primeira chamada `provider=translate`, `cache=miss`; segunda `cache=hit`); testes Node da lógica de voz (seleção local, fallback, autoplay bloqueado e aviso de voz ausente) OK; `build_web.py` OK; `security-check.py` 0 crítico / 10 avisos conhecidos; firmware compilado e publicado por OTA.
+
 ## [0.8.47] — 2026-12-23
 ### Alterado
 - **Páginas legais (Privacidade e Termos) revisadas com o Prompt Mestre Master Rules 9.6 e links corrigidos:**

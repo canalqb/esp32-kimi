@@ -72,7 +72,7 @@ Base: `https://ouwaaeiqemiguqdmwnib.supabase.co/functions/v1`
 | `model-sync` | POST (Bearer token) | Forca sincronizacao do catalogo NVIDIA NIM |
 | `ai-router` | POST (Bearer token) | `{model?, messages, temperature?, max_tokens?, top_p?}` -> `{ok, provider, model, content, usage, ms}` |
 | `device-keys` | GET/POST (Bearer token) | Lista/salva/remove chaves de provedores do usuario (cifradas em AES-256-GCM no servidor; Drive recebe apenas metadados) |
-| `tts` | POST | Sintese de voz HD via Gemini (autenticacao pendente; exige mudanca no frontend/firmware) |
+| `tts` | POST | `{text, voice?}` -> MP3 (`audio/mpeg`) com cache em `esp32.tts_cache` e fallback automatico: Gemini 2.5 Flash TTS (HD) e, se a cota/falha impedir, TTS pt-BR do Google Tradutor. Headers `X-TTS-Voice`, `X-TTS-Provider` (`gemini`/`translate`) e `X-TTS-Cache` (`hit`/`miss`) |
 
 Todas as chamadas exigem o header `apikey` (anon key). As autenticadas (`device-config`, `model-catalog`, `model-sync`, `ai-router`, `device-keys`, `device-heartbeat`, `drive-*`, `portal-credentials`) exigem `Authorization: Bearer <token do dispositivo>`.
 
