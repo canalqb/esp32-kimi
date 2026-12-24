@@ -2077,7 +2077,10 @@ esp_err_t httpsSessionsPostHandler(httpd_req_t* req) {
   bool ok = sbRequestRaw("POST", "/drive-sessions", sbuf, (size_t)got, out, code);
   if (ok && code == 401 && deviceAuth(true)) ok = sbRequestRaw("POST", "/drive-sessions", sbuf, (size_t)got, out, code);
   free(sbuf);
-  if (!ok) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
+  if (!ok) {
+    queueLog("warn", String("drive-sessions sem resposta: ") + sbLastFail + " code=" + String(code) + " heap=" + String((unsigned)ESP.getFreeHeap()));
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
+  }
   return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
 }
 

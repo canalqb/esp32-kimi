@@ -176,6 +176,18 @@ h1{font-size:15px;margin:0}
 footer{padding:10px 14px 14px;border-top:1px solid var(--line);background:var(--card)}
 .form{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:7px;align-items:stretch;position:relative}
 .qwrap{position:relative;width:100%;display:flex;align-items:flex-end}
+.pattach{display:none;gap:8px;flex-wrap:wrap;align-items:center;padding:8px 10px;border:1px dashed var(--line);border-radius:12px;background:var(--bg)}
+.pattach.on{display:flex}
+.patt{position:relative;display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:6px 8px;max-width:280px}
+.patt img{width:44px;height:44px;object-fit:cover;border-radius:7px;flex:0 0 44px;background:#0b1220}
+.patt .meta{min-width:0;display:flex;flex-direction:column;gap:2px}
+.patt .nm{font-size:11.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:170px}
+.patt .sz{font-size:10.5px;color:var(--mut)}
+.patt .rm{border:0;background:none;color:var(--mut);cursor:pointer;padding:2px 4px;font-size:16px;line-height:1}
+.patt .rm:hover{color:#dc2626}
+.pattach .phint{font-size:11px;color:var(--mut);margin-left:auto}
+.msg.user .uimgs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.msg.user .uimgs img{max-width:190px;max-height:150px;border-radius:9px;border:1px solid rgba(255,255,255,.35);cursor:pointer;display:block;background:#0b1220}
 .ftools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .ftools .tool{padding:7px 11px;border-radius:10px;font-size:13px;max-width:none}
 .atmenu{position:absolute;left:0;right:0;bottom:calc(100% + 6px);background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(10,20,40,.22);max-height:190px;overflow-y:auto;display:none;z-index:40;padding:4px}
@@ -611,6 +623,7 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
   <footer>
     <form class="form" onsubmit="send(event)">
       <div class="atmenu" id="atMenu"></div>
+      <div class="pattach" id="pAttach" aria-live="polite"></div>
       <div class="qwrap">
         <textarea id="q" rows="1" placeholder="Digite sua mensagem, @hostname, /biblioteca ou diga CanalQb..." maxlength="2000"></textarea>
         <button class="send" id="btn" type="submit">Enviar</button>
@@ -1576,9 +1589,10 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
     <div class="pb">
       <input type="file" id="chatFileIn" style="display:none" onchange="handleChatFile(this)">
       <button class="row" type="button" onclick="$('chatFileIn').click()"><span class="nm"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:5px"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>Enviar arquivo de texto, c&oacute;digo, CSV ou JSON</span><span class="ck">Drive + Chat</span></button>
+      <button class="row" type="button" onclick="pasteImageFromClipboard()"><span class="nm"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:5px"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>Colar imagem copiada (Ctrl+V no prompt)</span><span class="ck">Vis&atilde;o IA</span></button>
       <button class="row" type="button" onclick="openInlineLibrary()"><span class="nm"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:5px"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>Escolher da Biblioteca do Google Drive</span><span class="ck">Drive ativo</span></button>
       <button class="row" type="button" onclick="openLibraryFolder()"><span class="nm"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:5px"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>Abrir pasta Biblioteca no Google Drive</span><span class="ck">Acesso Full</span></button>
-      <p class="hint">Arquivos enviados ficam salvos em <code>CanalQb_AI/biblioteca/</code> no seu Google Drive e podem ser inseridos direto no prompt.</p>
+      <p class="hint">Arquivos enviados ficam salvos em <code>CanalQb_AI/biblioteca/</code> no seu Google Drive e podem ser inseridos direto no prompt. Imagens copiadas podem ser coladas com Ctrl+V no campo de mensagem.</p>
     </div>
   </div>
 </div>
@@ -2208,6 +2222,7 @@ function resetUiLoggedOut(){
   try{renderProjects();}catch(e){}
   try{renderTickets();}catch(e){}
   try{closeInlineLibrary();}catch(e){}
+  try{clearPendingImgs();}catch(e){}
   try{renderLibrary([]);}catch(e){}
   try{syncToolbar();}catch(e){}
 }
@@ -10085,6 +10100,7 @@ async function newChat(){
   $('msgs').innerHTML='<div class="msg bot">Nova conversa. A primeira mensagem cria automaticamente uma sess\u00e3o no seu Google Drive com o assunto para voc\u00ea retomar depois.</div>';
   try{syncChatAd()}catch(e){}
   try{chatHistReset([])}catch(e){}
+  try{clearPendingImgs();}catch(e){}
   $('search').value='';renderSessions();toast('Nova conversa iniciada');loadStatus();
 }
 async function safeJson(r){
@@ -10492,6 +10508,180 @@ async function useLibraryFile(id){
   libImportCard(f,'refer\u00eancia inserida no prompt');
   toast('Arquivo importado para o prompt: '+f.name);
   closeInlineLibrary();closeModal();
+}
+let pendingImgs=[];
+function pastedImgExt(mime){
+  const m=String(mime||'').toLowerCase();
+  if(m==='image/jpeg'||m==='image/jpg')return 'jpg';
+  if(m==='image/webp')return 'webp';
+  if(m==='image/gif')return 'gif';
+  if(m==='image/bmp')return 'bmp';
+  if(m==='image/svg+xml')return 'svg';
+  return 'png';
+}
+function pastedImgName(mime,idx){
+  const d=new Date(),p=n=>String(n).padStart(2,'0');
+  const stamp=''+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds());
+  return 'imagem-colada-'+stamp+(idx?'-'+idx:'')+'.'+pastedImgExt(mime);
+}
+async function preparePastedImage(file,mime){
+  const m=String(mime||file.type||'image/png').toLowerCase();
+  const maxDim=1280;
+  try{
+    const keep=m!=='image/svg+xml'&&m!=='image/gif'&&file.size<=700000;
+    let bmp=null;
+    try{bmp=await createImageBitmap(file);}catch(e){}
+    if(bmp){
+      const scale=Math.min(1,maxDim/Math.max(bmp.width||1,bmp.height||1));
+      if(keep&&scale>=1){try{bmp.close&&bmp.close();}catch(e){}return {blob:file,mime:m};}
+      const w=Math.max(1,Math.round((bmp.width||1)*scale)),h=Math.max(1,Math.round((bmp.height||1)*scale));
+      const cv=document.createElement('canvas');cv.width=w;cv.height=h;
+      const ctx=cv.getContext('2d');
+      ctx.fillStyle='#ffffff';ctx.fillRect(0,0,w,h);ctx.drawImage(bmp,0,0,w,h);
+      try{bmp.close&&bmp.close();}catch(e){}
+      const blob=await new Promise(res=>cv.toBlob(res,'image/jpeg',0.88));
+      if(blob)return {blob:blob,mime:'image/jpeg'};
+    }
+    if(m==='image/svg+xml'||m==='image/gif'){
+      const url=URL.createObjectURL(file);
+      try{
+        const img=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error('img'));im.src=url;});
+        const scale=Math.min(1,maxDim/Math.max(img.width||1,img.height||1));
+        const w=Math.max(1,Math.round((img.width||1)*scale)),h=Math.max(1,Math.round((img.height||1)*scale));
+        const cv=document.createElement('canvas');cv.width=w;cv.height=h;
+        const ctx=cv.getContext('2d');ctx.fillStyle='#ffffff';ctx.fillRect(0,0,w,h);ctx.drawImage(img,0,0,w,h);
+        const blob=await new Promise(res=>cv.toBlob(res,'image/jpeg',0.88));
+        if(blob)return {blob:blob,mime:'image/jpeg'};
+      }finally{try{URL.revokeObjectURL(url);}catch(e){}}
+    }
+  }catch(e){}
+  return {blob:file,mime:m};
+}
+function renderPendingImgs(){
+  const box=$('pAttach');if(!box)return;
+  if(!pendingImgs.length){box.classList.remove('on');box.innerHTML='';return;}
+  box.classList.add('on');
+  box.innerHTML=pendingImgs.map((im,i)=>'<div class="patt"><img src="'+esc(im.preview)+'" alt=""><div class="meta"><span class="nm">'+esc(im.name)+'</span><span class="sz">'+esc(fmtBytes(im.size))+'</span></div><button class="rm" type="button" onclick="removePendingImg('+i+')" data-tip="Remover imagem" aria-label="Remover imagem">&times;</button></div>').join('')+'<span class="phint">A imagem sera enviada junto com o prompt</span>';
+}
+function removePendingImg(i){
+  const im=pendingImgs[i];if(!im)return;
+  try{URL.revokeObjectURL(im.preview);}catch(e){}
+  pendingImgs.splice(i,1);renderPendingImgs();
+}
+function clearPendingImgs(){
+  pendingImgs.forEach(im=>{try{URL.revokeObjectURL(im.preview);}catch(e){}});
+  pendingImgs=[];renderPendingImgs();
+}
+async function addPendingImageFile(file){
+  if(!file||!/^image\//i.test(file.type||''))return false;
+  if(file.size>12*1024*1024){toast('Imagem muito grande (max 12 MB)');return false;}
+  if(pendingImgs.length>=4){toast('Limite de 4 imagens por mensagem');return false;}
+  const srcMime=String(file.type||'image/png').toLowerCase();
+  const prep=await preparePastedImage(file,srcMime);
+  const mime=prep.mime||srcMime;
+  const base=pastedImgName(mime,pendingImgs.length+1).replace(/\.[^.]+$/,'');
+  const name=base+'.'+pastedImgExt(mime);
+  const preview=URL.createObjectURL(prep.blob);
+  pendingImgs.push({id:'pimg_'+Date.now()+'_'+Math.random().toString(36).slice(2,7),blob:prep.blob,mime:mime,name:name,size:prep.blob.size,preview:preview});
+  return true;
+}
+async function handlePromptPaste(e){
+  const cd=e.clipboardData||window.clipboardData;if(!cd)return;
+  const files=[];
+  try{
+    const items=cd.items?Array.from(cd.items):[];
+    for(const it of items){
+      if(it&&it.kind==='file'&&/^image\//i.test(it.type||'')){
+        const f=it.getAsFile&&it.getAsFile();
+        if(f)files.push(f);
+      }
+    }
+    if(!files.length&&cd.files){Array.from(cd.files).forEach(f=>{if(f&&/^image\//i.test(f.type||''))files.push(f);});}
+  }catch(err){}
+  if(!files.length)return;
+  e.preventDefault();
+  let added=0;
+  for(const f of files){if(await addPendingImageFile(f))added++;}
+  if(added){renderPendingImgs();toast(added===1?'Imagem colada no prompt':'Imagens coladas no prompt');const q=$('q');if(q)q.focus();}
+}
+async function pasteImageFromClipboard(){
+  try{
+    if(!navigator.clipboard||!navigator.clipboard.read){toast('Use Ctrl+V no campo de mensagem');return;}
+    const items=await navigator.clipboard.read();
+    let added=0;
+    for(const it of items){
+      const mt=(it.types||[]).find(t=>/^image\//i.test(t));
+      if(!mt)continue;
+      const blob=await it.getType(mt);
+      const f=new File([blob],pastedImgName(mt,pendingImgs.length+1),{type:mt});
+      if(await addPendingImageFile(f))added++;
+    }
+    if(!added){toast('Nenhuma imagem na area de transferencia');return;}
+    renderPendingImgs();toast(added===1?'Imagem colada no prompt':'Imagens coladas no prompt');
+    closeModal();const q=$('q');if(q)q.focus();
+  }catch(e){toast('Nao foi possivel ler a area de transferencia; use Ctrl+V no prompt');}
+}
+async function sessionsPostRetry(payload,tries){
+  let lastErr='falha ao chamar o servidor';
+  const n=tries||3;
+  for(let i=0;i<n;i++){
+    try{
+      const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      const j=await safeJson(r);
+      if(j&&j.ok)return j;
+      lastErr=(j&&j.error)||lastErr;
+      const transient=/sem resposta|tls_ocupado/i.test(lastErr)||r.status>=500;
+      if(!transient)return j||{ok:false,error:lastErr};
+    }catch(e){lastErr=String((e&&e.message)||e||lastErr);}
+    if(i<n-1)await new Promise(res=>setTimeout(res,900));
+  }
+  return {ok:false,error:lastErr};
+}
+async function uploadPastedImages(list){
+  const out=[];
+  for(const im of list){
+    const mime=im.mime||im.blob.type||'image/png';
+    const name=im.name;
+    let id='',url='';
+    if(im.blob.size>0&&im.blob.size<=3000){
+      const buf=new Uint8Array(await im.blob.arrayBuffer());
+      let bin='';for(let i=0;i<buf.length;i++)bin+=String.fromCharCode(buf[i]);
+      const j=await sessionsPostRetry({action:'upload_library',client_id:CID,name:name,mime:mime,content_b64:btoa(bin)},3);
+      if(!j.ok)throw new Error(j.error||'falha ao enviar imagem');
+      id=(j.file&&j.file.id)||'';url=(j.file&&(j.file.webViewLink||j.file.url))||'';
+      if(Array.isArray(j.files))libFiles=j.files;
+    }else{
+      const j=await sessionsPostRetry({action:'init_upload_library',client_id:CID,name:name,mime:mime,size:im.blob.size,origin:location.origin},3);
+      if(!j.ok||!j.upload_url)throw new Error(j.error||'o Drive nao liberou a URL de upload');
+      if(j.folder_url)libFolderUrl=j.folder_url;
+      const up=await fetch(j.upload_url,{method:'PUT',headers:{'Content-Type':mime},body:im.blob});
+      if(!up.ok){const t=await up.text().catch(()=> '');throw new Error('Google Drive HTTP '+up.status+(t?' '+t.slice(0,140):''));}
+      const meta=await up.json().catch(()=>null);
+      id=(meta&&meta.id)||'';url=(meta&&meta.webViewLink)||(id?('https://drive.google.com/file/d/'+id+'/view'):'');
+    }
+    if(!id)throw new Error('o Drive nao retornou o ID da imagem');
+    out.push({id:id,name:name,mime:mime,size:im.blob.size,preview:im.preview,url:url});
+  }
+  return out;
+}
+function addUserWithImages(text,imgs){
+  const d=document.createElement('div');
+  d.className='msg user';
+  if(imgs&&imgs.length){
+    const wrap=document.createElement('div');wrap.className='uimgs';
+    imgs.forEach(im=>{
+      const el=document.createElement('img');el.src=im.preview;el.alt=im.name||'imagem anexada';
+      el.onclick=()=>{try{openLightbox(im.preview,im.name||'imagem');}catch(e){}};
+      wrap.appendChild(el);
+    });
+    d.appendChild(wrap);
+  }
+  const tx=document.createElement('div');tx.textContent=text||'';d.appendChild(tx);
+  const host=$('msgs');const ad=chatAdEl&&chatAdEl.parentNode===host?chatAdEl:null;
+  if(ad)host.insertBefore(d,ad);else host.appendChild(d);
+  $('chat').scrollTop=$('chat').scrollHeight;
+  try{syncChatAd()}catch(e){}
+  return d;
 }
 async function handleChatFile(inp){
   const f=inp&&inp.files&&inp.files[0];if(!f)return;
@@ -14517,9 +14707,14 @@ async function chatStreamRequest(payloadObj,onProgress){
 }
 async function send(ev,opts){
 ev.preventDefault();
-const q=$('q');const text=q.value.trim();if(!text||busy)return;
+const q=$('q');let text=q.value.trim();
+const imgs=pendingImgs.slice();
+if((!text&&!imgs.length)||busy)return;
+if(!text&&imgs.length)text='Analise a imagem anexada.';
 if(opts&&opts.noHist){try{chatHistCancel()}catch(e){}}
-else{try{chatHistPush(text)}catch(e){}}
+else if(!imgs.length){try{chatHistPush(text)}catch(e){}}
+let pMention=[];
+if(!imgs.length){
 const libCmd=/^\/biblioteca(?:\s+([\s\S]+))?$/i.exec(text);
 if(libCmd){
   q.value='';q.style.height='auto';
@@ -14535,7 +14730,7 @@ const tFeed=(pTkt||tState||tCmd||tRep||ticketLinkPending||curSharedProjId)?null:
 const tNum=(pTkt||tCmd||tRep||tFeed)?null:ticketNumberCommand(text);
 const eCmd=(!ticketState&&!ticketLinkPending&&!curSharedProjId&&!pTkt&&!tCmd&&!tRep&&!tFeed&&!tNum)?portalEngineCommand(text):null;
 const pCmd=(!eCmd&&!ticketState&&!ticketLinkPending&&!curSharedProjId&&!pTkt&&!tCmd&&!tRep&&!tFeed&&!tNum)?portalCommand(text):null;
-const pMention=(!eCmd&&!pCmd&&!pTkt&&drv&&drv.connected&&portals.length)?portalMentionedForContext(text):[];
+pMention=(!eCmd&&!pCmd&&!pTkt&&drv&&drv.connected&&portals.length)?portalMentionedForContext(text):[];
 const pInfo=/\b(?:como|procure|pesquise|fale|explique|o que|qual|quais|onde|quando|quem|link|sobre)\b/.test(ticketNorm(text));
 const kCmd=(!ticketState&&!ticketLinkPending&&!curSharedProjId&&!pTkt&&!tCmd&&!tRep&&!tFeed&&!tNum&&!eCmd&&!pCmd)?knowledgeCommand(text):null;
 const tLooks=(!ticketState&&!tNum&&!tFeed&&!ticketLinkPending&&!pTkt&&!tCmd&&!tRep&&!kCmd&&!eCmd&&!pCmd&&!curSharedProjId&&!(pMention.length&&pInfo))?ticketLooksLikeRequest(text):false;
@@ -14562,12 +14757,28 @@ else if(tQuick){const rep=withSessionTitleAtEnd(tQuick,(curSessId&&curSessTitle)
 busy=false;$('btn').disabled=false;q.focus();loadStatus();
 return;
 }
+}
 q.value='';q.style.height='auto';$('btn').disabled=true;busy=true;
+let upImgs=[];
+if(imgs.length){
+if(!(drv&&drv.connected)){toast('Conecte o Google Drive para anexar imagens');busy=false;$('btn').disabled=false;q.focus();return;}
+try{
+upImgs=await uploadPastedImages(imgs);
+}catch(e){
+busy=false;$('btn').disabled=false;q.focus();
+add('err','Falha ao anexar imagem: '+(e&&e.message?e.message:e));
+return;
+}
+if(!(opts&&opts.noHist)){try{chatHistPush(text)}catch(e){}}
+try{upImgs.forEach(u=>{libFiles=[{id:u.id,name:u.name,mimeType:u.mime,mime:u.mime,size:u.size,modifiedTime:new Date().toISOString(),webViewLink:u.url,url:u.url}].concat(libFiles.filter(f=>f.id!==u.id));});renderLibrary();}catch(e){}
+clearPendingImgs();
+}
+const wireText=upImgs.length?(text+upImgs.map(u=>'\n[[canalqb_img:'+u.id+']]').join('')):text;
 if(curSharedProjId){
-add('user','**Voc\u00ea ('+esc(drv.account||'')+')**\n'+text);
+if(upImgs.length)addUserWithImages('**Voc\u00ea ('+esc(drv.account||'')+')**\n'+text,upImgs);else add('user','**Voc\u00ea ('+esc(drv.account||'')+')**\n'+text);
 try{
 const sr=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-action:'shared_project_send',client_id:CID,project_id:curSharedProjId,role:'user',content:text
+action:'shared_project_send',client_id:CID,project_id:curSharedProjId,role:'user',content:wireText
 })});
 const sj=await safeJson(sr);
 if(sj.ok&&sj.message&&Number(sj.message.id||0)>curSharedLastId)curSharedLastId=Number(sj.message.id||0);
@@ -14576,7 +14787,7 @@ if(!$('sharedAiOn')||!$('sharedAiOn').checked){
 busy=false;$('btn').disabled=false;q.focus();return;
 }
 }else{
-add('user',text);
+if(upImgs.length)addUserWithImages(text,upImgs);else add('user',text);
 }
 const doKb=shouldKnowledgePreValidate(text);
 const doCq=shouldCanalQbPreValidate(text);
@@ -14606,7 +14817,7 @@ const validationLine=valParts.length?('\n\n---\n**Valida\u00e7\u00e3o pr\u00e9vi
 const basePrompt=buildClientPrompt();
 let netCtx=injectNetworkMentions(text);
 if(netCtx.length>1200)netCtx=trimPromptContext(netCtx,1200);
-const MAX_SYS=Math.max(6500,Math.min(10000,19800-JSON.stringify(text).length));
+const MAX_SYS=Math.max(6500,Math.min(10000,19800-JSON.stringify(wireText).length));
 let kbCtx=kbCtx0;
 let siteCtx=siteCtx0;
 let portalCtx=portalCtx0;
@@ -14627,10 +14838,10 @@ siteCtx=trimPromptContext(siteCtx,siteMax);
 }
 }
 let sysPrompt=basePrompt+netCtx+kbCtx+siteCtx+portalCtx;
-const sysBudget=19800-JSON.stringify(text).length-400;
-if(sysPrompt.length>sysBudget)sysPrompt=fitSystemPromptForPayload(basePrompt,text);
+const sysBudget=19800-JSON.stringify(wireText).length-400;
+if(sysPrompt.length>sysBudget)sysPrompt=fitSystemPromptForPayload(basePrompt,wireText);
 const payloadObj={
-message:text,
+message:wireText,
 model:prefs.selected_model||st.selected_model||'',
 client_id:CID,
 system_prompt:sysPrompt
@@ -14778,6 +14989,7 @@ if(sendEnter&&!e.shiftKey){e.preventDefault();send(e)}
 else if(!sendEnter&&(e.ctrlKey||e.metaKey)){e.preventDefault();send(e)}
 }
 });
+$('q').addEventListener('paste',handlePromptPaste);
 $('q').addEventListener('input',function(){
 if(chatHistIdx>=0){chatHistIdx=-1;chatHistDraft='';}
 this.style.height='auto';this.style.height=Math.min(this.scrollHeight,140)+'px';updateAtMenu();

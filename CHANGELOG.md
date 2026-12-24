@@ -2,6 +2,28 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.64] — 2026-12-24
+### Adicionado
+- **Colar imagem no prompt do chat com visao pela IA (`firmware/web/agent.html`):**
+  - Colar com **Ctrl+V** ou botao direito no campo `#q` (inclusive imagens copiadas de outros sites) le `clipboardData.items`/`files` (`handlePromptPaste`), mostra previa em chips (`#pAttach`, `.pattach`, `.patt`) com miniatura, nome, tamanho e botao de remover; limite de 4 imagens por mensagem e 12 MB por imagem.
+  - Nova opcao **Colar imagem copiada** no menu `+` do prompt (`pasteImageFromClipboard`, `navigator.clipboard.read()`), com icone SVG e selo `Visao IA`; nova linha de dica mencionando Ctrl+V.
+  - Compressao automatica no navegador (`preparePastedImage`): redimensiona para no maximo 1280 px e converte para JPEG q=0.88 quando necessario; mantem o original apenas para imagens nao SVG/GIF com ate 700 KB e dimensoes dentro do limite.
+  - Envio junto ao texto: `send()` ignora comandos (`/biblioteca`, chamados, portais, motor) quando ha imagens anexadas, usa `Analise a imagem anexada.` se o prompt estiver vazio, faz upload para `CanalQb_AI/biblioteca` no Google Drive (`upload_library` para arquivos ate 3000 B ou `init_upload_library` + `PUT` resumable direto do navegador), adiciona `[[canalqb_img:<id>]]` somente no texto enviado (`wireText`) e exibe miniaturas da mensagem do usuario (`addUserWithImages`, `.msg.user .uimgs`, clique abre lightbox).
+  - `sessionsPostRetry`: repete ate 3 vezes chamadas ao proxy `/api/sessions` quando o ESP32 responde falha transitoria (`sem resposta do servidor`/`tls_ocupado`), evitando erro ao colar imagens em momentos de oscilacao do TLS.
+  - `clearPendingImgs` limpa previas e libera object URLs ao enviar, iniciar novo chat ou sair da sessao.
+- **Visao no backend `ai-router` (`supabase/functions/ai-router/index.ts`, publicado):**
+  - Detecta marcadores `[[canalqb_img:<id>]]` na ultima mensagem do usuario, valida que o arquivo esta em `CanalQb_AI/biblioteca` no Google Drive, e imagem suportada (`png/jpeg/webp/gif/bmp`) e tamanho ate 8 MB, baixa o binario e monta partes `image_url` com data URL base64; remove os marcadores do historico antigo.
+  - Filtra candidatos de modelo quando a mensagem tem imagem (`VISION_MODEL_RE`: Gemini, GPT-4o/4.1, Claude, VL, Omni etc.) e retorna erro claro se nenhum modelo do dispositivo suportar visao.
+  - `contentToText` passa a tratar conteudo multimodal na deteccao de tarefas longas.
+- **Diagnostico no firmware (`firmware/src/main.cpp`):** falha do proxy `/api/sessions` para `/drive-sessions` agora registra `drive-sessions sem resposta` com `sbLastFail`, `code` e heap em `esp32.device_logs`.
+- **`firmware/platformio.ini`:** `FW_VERSION` 0.8.64. **`firmware/src/agent_html.h`:** reconstruido (HTML 872.602 B, gzip 238.344 B, ASCII puro, JS validado). **`releases/v0.8.64/`:** `manifest.json`, `SHA256SUMS.txt`, `RELEASE_NOTES.md` e binarios (`firmware.bin` 1.713.040 B, SHA-256 `f31ae72f4d7ebe5e3a48121558b326a49f0d92d1fd90f5b5e57e1eac876bf9e0`).
+### Verificacao
+- Teste de UI com Playwright (Chrome headless, backend simulado): evento `paste` com PNG gera chip de previa, envio com texto anexa `[[canalqb_img:...]]`, chama `init_upload_library` e faz `PUT` direto, limpa previas e mostra miniaturas na mensagem; envio so de imagem usa `Analise a imagem anexada.`; remocao de chip e linha **Colar imagem copiada** no menu `+` OK; nenhum erro de pagina.
+- Teste ao vivo de visao pelo navegador via ESP32: gerou JPEG 1280x960 (`CANALQB 12345` / `TESTE DE VISAO`), `init_upload_library` com retry OK, `PUT` direto no Google Drive HTTP 200, `/api/chat` com marcador respondeu `"A imagem exibe os textos \"CANALQB\" e \"TESTE DE VISAO\", além do número \"12345\"."` (7,9 s) e limpeza do arquivo de teste OK.
+- Teste ao vivo da UI completa no ESP32 0.8.64 (Playwright/Chrome headless): evento `paste` com JPEG 1280x960 gerou chip `imagem-colada-...jpg` (35 KB), envio pelo botao Enviar mostrou miniatura em `.msg.user .uimgs`, respondeu `"A imagem exibe o texto \"CANALQB 54321\" acompanhado pelo número 54321 e pela frase em verde \"TESTE UI COLAR\"."` e nao gerou erros de pagina.
+- Teste ao vivo anterior com WebP de 116 KB (multimetro) OK e regressao de chat somente texto OK (`OK.`).
+- `python ferramentas/security-check.py`: 0 critico / 10 avisos conhecidos; firmware 0.8.64 compilado (RAM 33,0% / 108.048 B, Flash 85,9% / 1.688.096 B), publicado por OTA e verificado ao vivo.
+
 ## [0.8.63] — 2026-12-24
 ### Adicionado
 - **Biblioteca inline no chat + botao "Usar arquivo" (`firmware/web/agent.html`):**

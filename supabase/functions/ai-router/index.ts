@@ -6,6 +6,7 @@
 // POST { model?, agent?, messages: [{role, content}], temperature?, max_tokens?, long_task? }
 import { authDevice, cors, db, json, log } from '../_shared/util.ts';
 import { decryptUserSecret } from '../_shared/secrets.ts';
+import { cleanClientId, ensureSubfolder, getDriveAuth } from '../_shared/drive.ts';
 import {
   buildMcpToolResultForModel,
   executeMcpToolForChat,
@@ -47,6 +48,117 @@ const COOLDOWN_ERROR_MS = 300000;   // 5 min para erro HTTP/auth/5xx
 const COOLDOWN_TIMEOUT_MS = 25000;  // 25 s para timeout (nao pune modelo saudavel por 5 min)
 const MAX_REPLY_CHARS = 48000;      // limite seguro para JSON/RAM do ESP32
 
+const IMG_MARKER_SRC = '\\[\\[canalqb_img:([a-zA-Z0-9_-]{10,})\\]\\]';
+const VISION_MODEL_RE = /(gemini|gpt-4o|gpt-4\.1|claude|vision|(^|[\/_-])vl([\/_-]|$)|omni)/i;
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const IMAGE_MIME_RE = /^image\/(png|jpeg|jpg|webp|gif|bmp)$/i;
+
+function contentToText(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((p: any) => (p && typeof p === 'object' && typeof p.text === 'string' ? p.text : ''))
+      .filter(Boolean)
+      .join('\n');
+  }
+  return content === undefined || content === null ? '' : String(content);
+}
+
+function extractImageIds(text: string): string[] {
+  const ids: string[] = [];
+  const re = new RegExp(IMG_MARKER_SRC, 'g');
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    if (m[1] && !ids.includes(m[1])) ids.push(m[1]);
+  }
+  return ids;
+}
+
+function stripImageMarkers(text: string): string {
+  return String(text || '').replace(new RegExp(IMG_MARKER_SRC, 'g'), '').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+async function loadDriveImages(deviceId: string, clientId: string, ids: string[]): Promise<{ parts: any[]; errors: string[] }> {
+  const parts: any[] = [];
+  const errors: string[] = [];
+  if (!ids.length) return { parts, errors };
+  const cid = cleanClientId(clientId);
+  const drv = await getDriveAuth(deviceId, cid);
+  if (!drv) {
+    errors.push('Google Drive nao conectado');
+    return { parts, errors };
+  }
+  const rootId = String(drv.conn?.root_folder_id || drv.conn?.folder_id || '').trim();
+  if (!rootId) {
+    errors.push('pasta CanalQb_AI nao encontrada no Drive');
+    return { parts, errors };
+  }
+  const libId = await ensureSubfolder(drv.access, rootId, 'biblioteca');
+  if (!libId) {
+    errors.push('pasta CanalQb_AI/biblioteca indisponivel');
+    return { parts, errors };
+  }
+  for (const id of ids) {
+    try {
+      const metaRes = await fetch(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?fields=id,name,mimeType,parents,size,trashed`,
+        { headers: { Authorization: `Bearer ${drv.access}` } },
+      );
+      if (!metaRes.ok) {
+        errors.push(`imagem ${id}: HTTP ${metaRes.status}`);
+        continue;
+      }
+      const meta = await metaRes.json().catch(() => null);
+      if (!meta || meta.trashed) {
+        errors.push(`imagem ${id}: arquivo indisponivel`);
+        continue;
+      }
+      const parents: string[] = Array.isArray(meta.parents) ? meta.parents : [];
+      if (!parents.includes(libId)) {
+        errors.push(`imagem ${id}: fora de CanalQb_AI/biblioteca`);
+        continue;
+      }
+      const mime = String(meta.mimeType || '').toLowerCase();
+      if (!IMAGE_MIME_RE.test(mime)) {
+        errors.push(`imagem ${id}: formato nao suportado (${mime || 'desconhecido'})`);
+        continue;
+      }
+      const size = Number(meta.size || 0);
+      if (size > MAX_IMAGE_BYTES) {
+        errors.push(`imagem ${id}: muito grande (${Math.round(size / 1024)} KB)`);
+        continue;
+      }
+      const binRes = await fetch(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media`,
+        { headers: { Authorization: `Bearer ${drv.access}` } },
+      );
+      if (!binRes.ok) {
+        errors.push(`imagem ${id}: falha ao baixar (HTTP ${binRes.status})`);
+        continue;
+      }
+      const buf = new Uint8Array(await binRes.arrayBuffer());
+      if (!buf.length) {
+        errors.push(`imagem ${id}: arquivo vazio`);
+        continue;
+      }
+      if (buf.length > MAX_IMAGE_BYTES) {
+        errors.push(`imagem ${id}: muito grande`);
+        continue;
+      }
+      let bin = '';
+      for (let i = 0; i < buf.length; i += 0x4000) {
+        bin += String.fromCharCode.apply(null, Array.from(buf.subarray(i, i + 0x4000)));
+      }
+      const b64 = btoa(bin);
+      const m = mime === 'image/jpg' ? 'image/jpeg' : mime;
+      parts.push({ type: 'image_url', image_url: { url: `data:${m};base64,${b64}` } });
+    } catch (e) {
+      errors.push(`imagem ${id}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  return { parts, errors };
+}
+
 const LONG_TASK_RE = /\b(crie\s+um\s+post|criar\s+um\s+post|prompt\s*9\.?6|master\s*rules|artigo\s+completo|pesquisa\s+extensa|pesquisa\s+profunda|guia\s+completo|dossi[eê]|relat[oó]rio\s+completo|3000\s*palavras|texto\s+completo|manual\s+completo|documenta[cç][aã]o\s+completa|continue\s+exatamente|continuar\s+gera[cç][aã]o)\b|\{crie\s+um/i;
 
 const downUntil = new Map<string, number>();
@@ -58,7 +170,7 @@ function detectLongTask(body: Record<string, any>, messages: any[]): { isLong: b
   if (explicitLong) return { isLong: true, explicitLong: true };
   for (let i = messages.length - 1; i >= 0; i--) {
     if (messages[i]?.role === 'user') {
-      const txt = String(messages[i]?.content || '');
+      const txt = contentToText(messages[i]?.content);
       if (LONG_TASK_RE.test(txt)) return { isLong: true, explicitLong: false };
       break;
     }
@@ -466,6 +578,36 @@ Deno.serve(async (req) => {
   const messages = Array.isArray(body.messages) ? body.messages : [];
   if (!messages.length) return json({ ok: false, error: 'messages e obrigatorio' }, 400);
 
+  // Anexos de imagem colados no prompt: marcador [[canalqb_img:<fileId>]] no ultimo usuario.
+  let hasImage = false;
+  const lastUserIdx = (() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i]?.role === 'user') return i;
+    }
+    return -1;
+  })();
+  if (lastUserIdx >= 0) {
+    const lastTxt = contentToText(messages[lastUserIdx]?.content);
+    const imgIds = extractImageIds(lastTxt);
+    if (imgIds.length) {
+      const { parts, errors } = await loadDriveImages(device.id, String(body.client_id || 'default'), imgIds);
+      if (!parts.length) {
+        return json({ ok: false, error: `Nao foi possivel carregar a imagem anexada: ${errors.join('; ') || 'erro desconhecido'}` }, 400);
+      }
+      hasImage = true;
+      let clean = stripImageMarkers(lastTxt) || 'Analise a imagem anexada.';
+      if (errors.length) clean += `\n\n[Observacao: ${errors.length} imagem(ns) anexada(s) nao pode(ram) ser carregada(s): ${errors.join('; ')}]`;
+      messages[lastUserIdx] = { ...messages[lastUserIdx], content: [{ type: 'text', text: clean }, ...parts] };
+    }
+  }
+  for (let i = 0; i < messages.length; i++) {
+    if (i === lastUserIdx) continue;
+    const c = messages[i]?.content;
+    if (typeof c === 'string' && c.includes('[[canalqb_img:')) {
+      messages[i] = { ...messages[i], content: stripImageMarkers(c) || '[imagem anexada]' };
+    }
+  }
+
   const { isLong, explicitLong } = detectLongTask(body, messages);
   // Orcamento seguro: 84s quando cliente envia long_task (FW 0.8.29 timeout 95s / Cloudflare 100s);
   // 62s/52s para respostas normais (FW 0.8.29 timeout 75s). O idle timeout foi ampliado
@@ -513,6 +655,7 @@ Deno.serve(async (req) => {
     const row = modelsById.get(modelId);
     const provider = row ? provById.get(row.provider_id) : provBySlug.get(providerSlug || '');
     if (!provider || !hasKey(provider)) return;
+    if (hasImage && !VISION_MODEL_RE.test(modelId)) return;
     const label = `${provider.slug}/${modelId}`;
     if (seen.has(label) || (downUntil.get(label) || 0) > Date.now()) return;
     seen.add(label);
@@ -525,7 +668,7 @@ Deno.serve(async (req) => {
   for (const id of CHAIN) add(id);                       // 3. demais modelos do catalogo
 
   if (!candidates.length) {
-    return json({ ok: false, error: 'nenhum provedor/modelo disponivel no momento; tente em alguns minutos' }, 502);
+    return json({ ok: false, error: hasImage ? 'nenhum modelo com suporte a imagens disponivel no momento; tente em alguns minutos' : 'nenhum provedor/modelo disponivel no momento; tente em alguns minutos' }, 502);
   }
 
   const payloadBase: Record<string, unknown> = { messages };
