@@ -132,6 +132,10 @@ Exemplo de corpo:
 - `/portal` - lista os portais cadastrados (sem senha)
 - `acessar <nome>` / `entrar <nome>` / `conectar <nome>` - faz login e navega
   pelo servidor, mostrando usuario, empresa, projetos, permissoes e funcoes
+- `abrir chamado <nome>` / `quero abrir um chamado no <nome>` - faz login no
+  servidor (`browse`), seleciona a empresa do grupo conforme a marca citada
+  (`TECNOSET` para Lexmark/Xerox, `TRSERVICE` para Zebra), abre o portal em
+  nova aba e inicia o fluxo de abertura de chamado no chat (aba Chamados/Drive)
 - `abrir <nome>` / `abrir portal <nome>` - abre o link no navegador
 - `navegar <nome> [caminho]` - faz login e navega para o caminho informado
 - `funcoes <nome>` / `permissoes <nome>` - mostra as funcoes/menu e permissoes
@@ -236,7 +240,10 @@ Para uma nova instalacao:
 
 - O agente executa somente funcoes de **leitura** (GET) da allowlist; abrir
   chamado, responder mensagem, anexar arquivo ou alterar dados no portal ainda
-  nao e feito pelo chat (use **Abrir portal** no navegador).
+  nao e feito pelo chat (use **Abrir portal** no navegador). O comando
+  `abrir chamado <portal>` faz login no servidor, abre o portal em nova aba e
+  conduz o chamado local na aba **Chamados**/Drive para copiar e enviar no
+  portal; a criacao via API (POST) do Techub ainda nao e feita pelo chat.
 - O botao **Abrir portal** apenas abre o link no navegador; o login automatico
   e feito pelo servidor nas acoes `login`/`browse`/`exec` e no contexto do chat.
 - A listagem WebDAV e a consulta de paginas sao somente leitura; download de

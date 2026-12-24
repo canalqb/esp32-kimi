@@ -2,6 +2,16 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.52] — 2026-12-24
+### Corrigido
+- **Abertura de chamado por prompt agora faz login no portal citado antes de conduzir o chamado:**
+  - **`firmware/web/agent.html`:** novo detector `portalTicketOpenIntent` e fluxo `runPortalTicketOpen`. Frases como `quero abrir um chamado no portal antigo da techub`, `abrir chamado <portal>` ou `novo chamado no <portal>` deixam de cair na resposta rapida com apenas o link e passam a: (1) carregar os portais cadastrados; (2) fazer login real no servidor via `browse` com as credenciais protegidas; (3) selecionar a empresa do grupo Techub conforme a marca citada (`TECNOSET` para Lexmark/Xerox, `TRSERVICE` para Zebra); (4) abrir o portal em nova aba; (5) exibir usuario autenticado, empresa, projetos, permissoes e funcoes; e (6) iniciar o fluxo de abertura de chamado no chat (aba **Chamados**/Drive) quando o prompt de chamado esta ativo.
+  - **`firmware/web/agent.html`:** `techubQuickReply` nao intercepta mais pedidos de abertura de chamado que mencionam portal/Techub; `send()` prioriza `pTkt` antes de `ticketCommand`, `portalCommand` e respostas rapidas. Consultas informativas (`como`, `qual`, `link`, `onde` etc.) continuam usando o contexto autenticado do portal.
+  - **`docs/PORTAL_CREDENTIALS.md`:** documentado o comando `abrir chamado <portal>` e a limitacao de escrita via API (o login e a navegacao sao reais no servidor; a criacao via POST no Techub ainda nao e feita pelo chat).
+  - **`firmware/platformio.ini`:** `FW_VERSION` 0.8.52. **`firmware/src/agent_html.h`:** reconstruido (HTML 810.608 B, gzip 222.768 B, ASCII puro, JS validado).
+### Verificacao
+- `build_web.py` OK (ASCII puro + JS validado); `security-check.py` 0 critico / 10 avisos conhecidos; teste CDP ao vivo do chat com login real no Portal Antigo Techub via `/api/portals` (`browse`), abertura do portal e inicio do fluxo de chamado; firmware compilado, publicado por OTA e verificado ao vivo em `0.8.52`.
+
 ## [0.8.51] — 2026-12-24
 ### Adicionado
 - **MCP (Model Context Protocol) por usuário, salvo no Google Drive e com chamada automática de ferramentas no agente (M08):**
