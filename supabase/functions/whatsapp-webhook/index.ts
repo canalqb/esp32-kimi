@@ -763,6 +763,10 @@ Deno.serve(async (req) => {
           }
         }
 
+        const personName = isGroup
+          ? (senderName || chat.senderPhone)
+          : (String(allowed?.label || '').trim() || senderName || directPhone);
+
         if (!isAudio && msgType !== 'text') {
           await updateRow({
             body: `[${msgType || 'midia'}]`,
@@ -838,8 +842,8 @@ Deno.serve(async (req) => {
               .eq('id', activeSess.id);
           }
           const confirmText = activeSess
-            ? 'Sess\u00e3o encerrada. Envie uma nova mensagem quando quiser iniciar uma nova sess\u00e3o.'
-            : 'N\u00e3o h\u00e1 sess\u00e3o ativa no momento. Envie uma mensagem para iniciar uma nova sess\u00e3o.';
+            ? `Sess\u00e3o encerrada${personName ? `, ${personName}` : ''}. Envie uma nova mensagem quando quiser iniciar uma nova sess\u00e3o.`
+            : `N\u00e3o h\u00e1 sess\u00e3o ativa no momento${personName ? `, ${personName}` : ''}. Envie uma mensagem para iniciar uma nova sess\u00e3o.`;
           let closeSentOk = false;
           let closeSendErr = '';
           if (accessToken) {
@@ -896,8 +900,13 @@ Deno.serve(async (req) => {
         if (isGroup) {
           sysBase +=
             `Voc\u00ea est\u00e1 respondendo no grupo do WhatsApp "${chatName}". ` +
-            `A mensagem atual foi enviada por ${senderName || chat.senderPhone}. ` +
+            `A mensagem atual foi enviada por ${personName}. ` +
+            `Sempre comece a resposta chamando essa pessoa pelo nome "${personName}" (ex.: "Ol\u00e1, ${personName}!"), tanto em texto quanto em \u00e1udio. ` +
             'Responda para o grupo de forma objetiva; se for uma pergunta individual, dirija-se a quem perguntou. ';
+        } else {
+          sysBase +=
+            `O nome/apelido do contato que est\u00e1 perguntando \u00e9 "${personName}". ` +
+            `Sempre comece a resposta chamando essa pessoa pelo nome "${personName}" (ex.: "Ol\u00e1, ${personName}!"), tanto em texto quanto em \u00e1udio. `;
         }
         if (isAudio) {
           sysBase += 'O usu\u00e1rio enviou uma mensagem de \u00e1udio; a transcri\u00e7\u00e3o fiel est\u00e1 abaixo. ';
@@ -925,7 +934,7 @@ Deno.serve(async (req) => {
           if (r.reply) aiMessages.push({ role: 'assistant', content: String(r.reply).slice(0, 2000) });
         }
         const currentUserContent = isGroup
-          ? `[${senderName || chat.senderPhone}]: ${userPrompt}`
+          ? `[${personName}]: ${userPrompt}`
           : userPrompt;
         aiMessages.push({ role: 'user', content: currentUserContent });
 

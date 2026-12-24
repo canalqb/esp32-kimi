@@ -3157,6 +3157,12 @@ function waCopyText(txt,label){
     navigator.clipboard.writeText(v).then(()=>toast((label||'Texto')+' copiado')).catch(()=>toast('N\u00e3o foi poss\u00edvel copiar'));
   }else{toast('Copie manualmente: '+v)}
 }
+function waLabelForPhone(phone){
+  const p=String(phone||'').replace(/\D+/g,'');
+  if(!p)return '';
+  const hit=(waNumbers||[]).find(n=>String(n.phone_e164||'').replace(/\D+/g,'')===p);
+  return hit&&hit.label?String(hit.label).trim():'';
+}
 function renderWhatsapp(errMsg){
   const c=waCfg||{};
   const owner=c.owner_email||(drv&&drv.account)||'-';
@@ -3194,6 +3200,7 @@ function renderWhatsapp(errMsg){
         const stTxt=(n.is_active?'Ativo':'Pausado')+' &middot; '+(n.message_count||0)+' msg(s)';
         d.innerHTML='<div class="fl"><b>'+esc(n.label||n.phone_e164)+'</b><span><code>'+esc(n.phone_e164)+'</code> &middot; '+stTxt+'</span></div>'
           +'<div class="fc" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">'
+          +'<button class="act ghost" type="button" onclick="editWhatsappNumber(\''+esc(n.id)+'\')">Editar</button>'
           +'<button class="act ghost" type="button" onclick="sendWhatsappTest(\''+esc(n.phone_e164)+'\')">Testar envio</button>'
           +'<button class="act ghost" type="button" onclick="toggleWhatsappNumber(\''+esc(n.id)+'\')">'+(n.is_active?'Pausar':'Ativar')+'</button>'
           +'<button class="act danger" type="button" onclick="deleteWhatsappNumber(\''+esc(n.id)+'\')">Remover</button>'
@@ -3213,8 +3220,9 @@ function renderWhatsapp(errMsg){
         const stMap={replied:'Respondida',session_closed:'Sess\u00e3o encerrada',ignored_unauthorized:'Ignorada (n\u00e3o autorizado)',ignored_no_trigger:'Ignorada (sem gatilho)',ignored_no_mention:'Ignorada (sem @ no grupo)',ignored_group_disabled:'Ignorada (grupo desativado)',ignored_disabled:'Ignorada (desativado)',ignored_non_text:'Ignorada (n\u00e3o-texto)',error:'Erro'};
         const stLbl=stMap[m.status]||m.status||'';
         const tag=(m.chat_type==='group'?'[Grupo] ':'')+(m.reply_mode==='audio'?'[Audio] ':'');
+        const lbl=waLabelForPhone(m.from_phone);
         const sub=(m.body?('Msg: '+esc(m.body)):'')+(m.error?('<br>Erro: '+esc(m.error)):(m.reply?('<br>Resp: '+esc(m.reply)):''));
-        d.innerHTML='<div class="fl"><b>'+tag+esc(m.from_phone)+' &middot; '+esc(stLbl)+'</b><span>'+sub+'</span></div>'
+        d.innerHTML='<div class="fl"><b>'+tag+esc(lbl||m.from_phone)+' &middot; '+esc(stLbl)+'</b><span>'+sub+'</span></div>'
           +(m.id?'<div class="fc" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="act danger" type="button" onclick="deleteWhatsappMessage(\''+esc(m.id)+'\')">Excluir</button></div>':'');
         ll.appendChild(d);
       });
@@ -3321,6 +3329,23 @@ async function toggleWhatsappNumber(id){
     const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'toggle_number',client_id:CID,id:id})});
     const j=await safeJson(r);
     if(j&&j.ok){waCfg=j.config||waCfg;waNumbers=j.allowed_numbers||[];waLogs=j.recent_messages||[];renderWhatsapp();toast('Status atualizado');}
+    else toast('Erro: '+((j&&j.error)||'falha'));
+  }catch(e){toast('Falha: '+e)}
+}
+async function editWhatsappNumber(id){
+  if(!(drv&&drv.connected))return;
+  const cur=(waNumbers||[]).find(n=>String(n.id)===String(id));
+  if(!cur){toast('N\u00famero n\u00e3o encontrado');return}
+  const label=await qPrompt('Apelido do n\u00famero (ex.: Meu celular):','Apelido','Continuar',cur.label||'');
+  if(label===null)return;
+  const phoneRaw=await qPrompt('N\u00famero com DDI + DDD (ex.: 5511999999999):','DDI + DDD + n\u00famero','Salvar',cur.phone_e164||'');
+  if(phoneRaw===null)return;
+  const phone=String(phoneRaw||'').replace(/\D+/g,'');
+  if(phone.length<8||phone.length>15){toast('Informe o n\u00famero com DDI + DDD (ex.: 5511999999999)');return}
+  try{
+    const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'update_number',client_id:CID,id:id,phone_e164:phone,label:String(label||'').trim()})});
+    const j=await safeJson(r);
+    if(j&&j.ok){waCfg=j.config||waCfg;waNumbers=Array.isArray(j.allowed_numbers)?j.allowed_numbers:waNumbers;waLogs=Array.isArray(j.recent_messages)?j.recent_messages:waLogs;renderWhatsapp();toast('N\u00famero atualizado');}
     else toast('Erro: '+((j&&j.error)||'falha'));
   }catch(e){toast('Falha: '+e)}
 }

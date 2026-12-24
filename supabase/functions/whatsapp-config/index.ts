@@ -534,6 +534,69 @@ Deno.serve(async (req) => {
       });
     }
 
+    if (action === 'update_number') {
+      const id = String(body.id || '').trim();
+      if (!id) return json({ ok: false, error: 'id obrigatorio' }, 400);
+      const { data: cur } = await db
+        .from('whatsapp_allowed_numbers')
+        .select('id, phone_e164, label, is_active')
+        .eq('id', id)
+        .eq('device_id', deviceId)
+        .eq('owner_email', ownerEmail)
+        .maybeSingle();
+      if (!cur) return json({ ok: false, error: 'numero nao encontrado' }, 404);
+      const phone = normalizePhone(body.phone_e164 || body.phone || cur.phone_e164);
+      if (!phone) return json({ ok: false, error: 'Informe um numero valido com DDI + DDD (ex.: 5511999999999)' }, 400);
+      const label = body.label !== undefined ? String(body.label || '').trim().slice(0, 60) : String(cur.label || '');
+      if (phone !== cur.phone_e164) {
+        const { data: conflict } = await db
+          .from('whatsapp_allowed_numbers')
+          .select('id')
+          .eq('device_id', deviceId)
+          .eq('owner_email', ownerEmail)
+          .eq('phone_e164', phone)
+          .neq('id', id)
+          .maybeSingle();
+        if (conflict) return json({ ok: false, error: 'Este numero ja esta na sua lista autorizada.' }, 409);
+      }
+      const { error } = await db
+        .from('whatsapp_allowed_numbers')
+        .update({ phone_e164: phone, label, drive_client_id: cid })
+        .eq('id', id)
+        .eq('device_id', deviceId)
+        .eq('owner_email', ownerEmail);
+      if (error) return json({ ok: false, error: `Falha ao atualizar numero: ${error.message}` }, 500);
+      if (phone !== cur.phone_e164) {
+        await db
+          .from('whatsapp_messages')
+          .update({ from_phone: phone })
+          .eq('device_id', deviceId)
+          .eq('owner_email', ownerEmail)
+          .eq('from_phone', cur.phone_e164);
+      }
+      const st = await loadState(deviceId, ownerEmail);
+      const driveRes = st.rawConfig
+        ? await persistUserWhatsappToDrive(drv, ownerEmail, st.rawConfig, st.allowed_numbers)
+        : { saved: false, fileId: '' };
+      await log(deviceId, 'info', 'whatsapp numero atualizado', {
+        owner: ownerEmail,
+        id,
+        phone_changed: phone !== cur.phone_e164,
+        label_changed: label !== String(cur.label || ''),
+        drive_saved: driveRes.saved,
+      });
+      return json({
+        ok: true,
+        owner_email: ownerEmail,
+        drive_saved: driveRes.saved,
+        message: 'Numero autorizado atualizado.',
+        config: st.config,
+        allowed_numbers: st.allowed_numbers,
+        sessions: st.sessions,
+        recent_messages: st.recent_messages,
+      });
+    }
+
     if (action === 'toggle_number') {
       const id = String(body.id || '').trim();
       if (!id) return json({ ok: false, error: 'id obrigatorio' }, 400);

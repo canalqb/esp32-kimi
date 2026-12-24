@@ -2,6 +2,17 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.45] — 2026-12-23
+### Adicionado
+- **Apelido nas mensagens de auditoria, saudação pelo apelido e edição de números do WhatsApp:**
+  - **`firmware/web/agent.html`:** a auditoria (`waLogList`) agora mostra o **apelido** cadastrado para o número (`waLabelForPhone`) em vez do telefone; cada número autorizado ganhou o botão **Editar** (`editWhatsappNumber`), que permite corrigir apelido e telefone via `update_number`.
+  - **`supabase/functions/whatsapp-config/index.ts`:** nova ação `update_number` (`{ action: "update_number", id, phone_e164, label }`) com validação de telefone, bloqueio de duplicidade, atualização do histórico de auditoria quando o telefone muda e sincronização com o Google Drive.
+  - **`supabase/functions/whatsapp-webhook/index.ts`:** respostas de texto e áudio (e fechamento de sessão) agora chamam a pessoa pelo apelido cadastrado (em grupos, pelo nome do remetente), com instrução explícita no prompt do modelo.
+  - **`docs/WHATSAPP.md`:** documentadas a ação `update_number`, a exibição do apelido na auditoria e a saudação pelo apelido.
+  - **`firmware/platformio.ini`:** `FW_VERSION` 0.8.45. **`firmware/src/agent_html.h`:** reconstruído (HTML 743.396 B, gzip 206.068 B, ASCII puro, JS validado).
+### Verificação
+- `whatsapp-config` e `whatsapp-webhook` publicados no Supabase; `update_number` validado ao vivo com número temporário (alteração de apelido/telefone, conflito 409 e limpeza no banco/Drive); `build_web.py` OK; `security-check.py` 0 crítico / 10 avisos conhecidos.
+
 ## [0.8.44] — 2026-12-23
 ### Adicionado
 - **Excluir mensagens de auditoria do WhatsApp:**
