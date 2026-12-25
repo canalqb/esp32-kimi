@@ -86,6 +86,36 @@ const VISION_MODEL_RE = /(gemini|gpt-4o|gpt-4\.1|claude|vision|(^|[\/_-])vl([\/_
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const IMAGE_MIME_RE = /^image\/(png|jpeg|jpg|webp|gif|bmp)$/i;
 
+// Cooldown por chave de API: quando uma chave atinge limite/401/429, as proximas
+// mensagens tentam primeiro as outras chaves do mesmo provedor.
+const keyDownUntil = new Map<string, number>();
+const KEY_COOLDOWN_AUTH_MS = 300000; // 5 min para 401/402/403/quota
+const KEY_COOLDOWN_RATE_MS = 60000;  // 60 s para 429/rate limit
+
+function keyTag(providerId: string, key: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `${providerId}:${(h >>> 0).toString(36)}`;
+}
+
+function isKeyFailure(status: number, error: string): boolean {
+  if (status === 401 || status === 402 || status === 403 || status === 429) return true;
+  const e = String(error || '').toLowerCase();
+  return /(api[\s_-]?key|invalid key|unauthorized|forbidden|quota|rate[\s_-]?limit|too many requests|insufficient|billing|credit|exceeded|limit reached|resource_exhausted)/.test(e);
+}
+
+function keyCooldownMs(status: number, error: string): number {
+  if (status === 429) return KEY_COOLDOWN_RATE_MS;
+  const e = String(error || '').toLowerCase();
+  if (status !== 401 && status !== 402 && status !== 403 && /(rate[\s_-]?limit|too many requests|quota|resource_exhausted)/.test(e)) {
+    return KEY_COOLDOWN_RATE_MS;
+  }
+  return KEY_COOLDOWN_AUTH_MS;
+}
+
 type ChatType = 'direct' | 'group';
 
 type ChatCtx = {
@@ -160,46 +190,80 @@ async function readOwnerDriveWhatsappConfig(drv: any) {
   }
 }
 
-/** Monta o mapa de chaves por provedor (env + credenciais do usuario), preferindo client 'default'. */
+/** Monta a lista de chaves por provedor (env + credenciais do usuario), preferindo client 'default'. */
 async function resolveProviderKeys(deviceId: string) {
   const { data: providers } = await db.from('ai_providers').select('*').eq('is_active', true);
   const { data: userCreds } = await db
     .from('user_model_credentials')
-    .select('provider_id, encrypted_key, client_id')
+    .select('id, provider_id, encrypted_key, client_id, created_at')
     .eq('user_id', deviceId)
-    .eq('is_active', true);
+    .eq('is_active', true)
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true });
   const provMap = new Map<string, any>();
   const provById = new Map<string, any>();
   for (const p of providers || []) {
     provMap.set(p.slug, p);
     provById.set(p.id, p);
   }
-  const userKeyMap = new Map<string, string>();
-  const sortedCreds = [...(userCreds || [])].sort((a: any, b: any) =>
-    (a.client_id === 'default' ? 0 : 1) - (b.client_id === 'default' ? 0 : 1)
-  );
+  // Prefere chaves do client 'default' e mantem a ordem de cadastro dentro de cada grupo.
+  const sortedCreds = [...(userCreds || [])].sort((a: any, b: any) => {
+    const ca = a.client_id === 'default' ? 0 : 1;
+    const cb = b.client_id === 'default' ? 0 : 1;
+    if (ca !== cb) return ca - cb;
+    const ta = Date.parse(a.created_at || '') || 0;
+    const tb = Date.parse(b.created_at || '') || 0;
+    return ta - tb;
+  });
+  const encBySlug = new Map<string, string[]>();
   for (const uc of sortedCreds) {
     if (!uc.encrypted_key) continue;
     const p = provById.get(uc.provider_id);
-    if (!p || userKeyMap.has(p.slug)) continue;
-    const plain = await decryptUserSecret(uc.encrypted_key);
-    if (plain) userKeyMap.set(p.slug, plain);
+    if (!p) continue;
+    const arr = encBySlug.get(p.slug) || [];
+    arr.push(String(uc.encrypted_key));
+    encBySlug.set(p.slug, arr);
   }
-  const resolveKey = (p: any) =>
-    userKeyMap.get(p.slug) ||
-    Deno.env.get(KEY_ENV[p.slug] || '') ||
-    (p.api_key_env ? Deno.env.get(p.api_key_env) : '') ||
-    '';
-  return { providers: providers || [], provMap, resolveKey };
+  const decryptedBySlug = new Map<string, string[]>();
+  const resolveKeys = async (p: any): Promise<string[]> => {
+    if (p.auth_type === 'none') return [];
+    const cached = decryptedBySlug.get(p.slug);
+    if (cached) return cached;
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const enc of encBySlug.get(p.slug) || []) {
+      const plain = await decryptUserSecret(enc);
+      if (plain && !seen.has(plain)) {
+        seen.add(plain);
+        out.push(plain);
+      }
+    }
+    if (!out.length) {
+      const envKey = Deno.env.get(KEY_ENV[p.slug] || '') || (p.api_key_env ? Deno.env.get(p.api_key_env) : '') || '';
+      if (envKey) out.push(envKey);
+    }
+    decryptedBySlug.set(p.slug, out);
+    return out;
+  };
+  const hasKey = (p: any) => {
+    if (p.auth_type === 'none') return true;
+    if ((encBySlug.get(p.slug) || []).length > 0) return true;
+    return !!(Deno.env.get(KEY_ENV[p.slug] || '') || (p.api_key_env ? Deno.env.get(p.api_key_env) : ''));
+  };
+  return { providers: providers || [], provMap, resolveKeys, hasKey };
 }
 
 async function resolveGeminiKey(deviceId: string): Promise<string> {
   const envKey = Deno.env.get('GEMINI_API_KEY') || '';
   if (envKey) return envKey;
   try {
-    const { provMap, resolveKey } = await resolveProviderKeys(deviceId);
+    const { provMap, resolveKeys } = await resolveProviderKeys(deviceId);
     const p = provMap.get('gemini');
-    return p ? resolveKey(p) : '';
+    if (!p) return '';
+    const keys = await resolveKeys(p);
+    const now = Date.now();
+    const usable = keys.find((k) => (keyDownUntil.get(keyTag(p.id, k)) || 0) <= now);
+    return usable || keys[0] || '';
   } catch (_) {
     return '';
   }
@@ -211,14 +275,14 @@ async function generateAiReply(
   preferredModel: string,
   opts?: { hasImage?: boolean; maxTokens?: number },
 ): Promise<{ ok: boolean; content: string; model: string; error?: string }> {
-  const { providers, provMap, resolveKey } = await resolveProviderKeys(device.id);
+  const { providers, provMap, resolveKeys, hasKey } = await resolveProviderKeys(device.id);
 
   const candidates: { provider: any; modelId: string }[] = [];
   const seen = new Set<string>();
   const push = (slug: string, modelId: string) => {
     const p = provMap.get(slug);
     if (!p || !modelId) return;
-    if (p.auth_type === 'bearer' && !resolveKey(p)) return;
+    if (!hasKey(p)) return;
     if (opts?.hasImage && !VISION_MODEL_RE.test(modelId)) return;
     const key = `${slug}:${modelId}`;
     if (seen.has(key)) return;
@@ -253,36 +317,54 @@ async function generateAiReply(
   for (const c of candidates) {
     const left = deadline - Date.now();
     if (left < 3500) break;
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), Math.min(perTryMs, left - 500));
-    try {
-      const url = `${String(c.provider.base_url).replace(/\/+$/, '')}/chat/completions`;
-      const key = resolveKey(c.provider);
-      const r = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(key ? { Authorization: `Bearer ${key}` } : {}),
-        },
-        body: JSON.stringify({
-          model: c.modelId,
-          messages,
-          temperature: 0.4,
-          max_tokens: opts?.maxTokens || 1400,
-          stream: false,
-        }),
-        signal: ctrl.signal,
-      });
-      const j = await r.json().catch(() => ({}));
-      const txt = String(j?.choices?.[0]?.message?.content || '').trim();
-      if (r.ok && txt) {
-        return { ok: true, content: txt, model: `${c.provider.slug}/${c.modelId}` };
+    const allKeys = await resolveKeys(c.provider);
+    const keySlots: (string | undefined)[] = c.provider.auth_type === 'none' ? [undefined] : allKeys;
+    const nowKey = Date.now();
+    const usableKeys = keySlots.filter((k) => k === undefined || (keyDownUntil.get(keyTag(c.provider.id, k)) || 0) <= nowKey);
+    if (!usableKeys.length) {
+      lastErr = `${c.provider.slug}: chaves em cooldown`;
+      continue;
+    }
+    for (let ki = 0; ki < usableKeys.length; ki++) {
+      const leftKey = deadline - Date.now();
+      if (leftKey < 3500) break;
+      const key = usableKeys[ki];
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), Math.min(perTryMs, leftKey - 500));
+      try {
+        const url = `${String(c.provider.base_url).replace(/\/+$/, '')}/chat/completions`;
+        const r = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(key ? { Authorization: `Bearer ${key}` } : {}),
+          },
+          body: JSON.stringify({
+            model: c.modelId,
+            messages,
+            temperature: 0.4,
+            max_tokens: opts?.maxTokens || 1400,
+            stream: false,
+          }),
+          signal: ctrl.signal,
+        });
+        const j = await r.json().catch(() => ({}));
+        const txt = String(j?.choices?.[0]?.message?.content || '').trim();
+        if (r.ok && txt) {
+          return { ok: true, content: txt, model: `${c.provider.slug}/${c.modelId}` };
+        }
+        const errMsg = String(j?.error?.message || j?.error || `HTTP ${r.status}`).slice(0, 180);
+        lastErr = errMsg;
+        if (key !== undefined && isKeyFailure(r.status, errMsg)) {
+          keyDownUntil.set(keyTag(c.provider.id, key), Date.now() + keyCooldownMs(r.status, errMsg));
+          if (ki + 1 < usableKeys.length) continue;
+        }
+      } catch (e) {
+        lastErr = e instanceof Error ? e.message : String(e);
+      } finally {
+        clearTimeout(timer);
       }
-      lastErr = String(j?.error?.message || j?.error || `HTTP ${r.status}`).slice(0, 180);
-    } catch (e) {
-      lastErr = e instanceof Error ? e.message : String(e);
-    } finally {
-      clearTimeout(timer);
+      break;
     }
   }
 

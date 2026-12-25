@@ -163,6 +163,35 @@ async function loadDriveImages(deviceId: string, clientId: string, ids: string[]
 const LONG_TASK_RE = /\b(crie\s+um\s+post|criar\s+um\s+post|prompt\s*9\.?6|master\s*rules|artigo\s+completo|pesquisa\s+extensa|pesquisa\s+profunda|guia\s+completo|dossi[eê]|relat[oó]rio\s+completo|3000\s*palavras|texto\s+completo|manual\s+completo|documenta[cç][aã]o\s+completa|continue\s+exatamente|continuar\s+gera[cç][aã]o)\b|\{crie\s+um/i;
 
 const downUntil = new Map<string, number>();
+// Cooldown por chave de API: quando uma chave atinge limite/401/429, as proximas
+// requisicoes tentam primeiro as outras chaves do mesmo provedor.
+const keyDownUntil = new Map<string, number>();
+const KEY_COOLDOWN_AUTH_MS = 300000; // 5 min para 401/402/403/quota
+const KEY_COOLDOWN_RATE_MS = 60000;  // 60 s para 429/rate limit
+
+function keyTag(providerId: string, key: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `${providerId}:${(h >>> 0).toString(36)}`;
+}
+
+function isKeyFailure(status: number, error: string): boolean {
+  if (status === 401 || status === 402 || status === 403 || status === 429) return true;
+  const e = String(error || '').toLowerCase();
+  return /(api[\s_-]?key|invalid key|unauthorized|forbidden|quota|rate[\s_-]?limit|too many requests|insufficient|billing|credit|exceeded|limit reached|resource_exhausted)/.test(e);
+}
+
+function keyCooldownMs(status: number, error: string): number {
+  if (status === 429) return KEY_COOLDOWN_RATE_MS;
+  const e = String(error || '').toLowerCase();
+  if (status !== 401 && status !== 402 && status !== 403 && /(rate[\s_-]?limit|too many requests|quota|resource_exhausted)/.test(e)) {
+    return KEY_COOLDOWN_RATE_MS;
+  }
+  return KEY_COOLDOWN_AUTH_MS;
+}
 
 type Candidate = { provider: any; modelId: string; label: string };
 
@@ -704,31 +733,53 @@ Deno.serve(async (req) => {
   const { data: models } = await db.from('ai_models').select('*').eq('status', 'active');
   const { data: userCreds } = await db
     .from('user_model_credentials')
-    .select('provider_id, encrypted_key')
+    .select('id, provider_id, encrypted_key, created_at')
     .eq('user_id', device.id)
     .eq('client_id', cid)
-    .eq('is_active', true);
-  const userKeyEntries = await Promise.all(
-    (userCreds || []).map(async (c: any) => {
-      const key = await decryptUserSecret(c.encrypted_key);
-      return [c.provider_id, key] as [string, string];
-    }),
-  );
-  const userKeyByProv = new Map<string, string>(
-    userKeyEntries.filter(([, key]) => !!key),
-  );
+    .eq('is_active', true)
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true });
+  // Cada provedor pode ter varias chaves (mais antiga primeiro). A decifragem e
+  // preguicosa: so decifra as chaves do provedor quando ele for realmente tentado.
+  const userEncByProv = new Map<string, string[]>();
+  for (const c of userCreds || []) {
+    if (!c?.encrypted_key) continue;
+    const arr = userEncByProv.get(c.provider_id) || [];
+    arr.push(String(c.encrypted_key));
+    userEncByProv.set(c.provider_id, arr);
+  }
+  const decryptedByProv = new Map<string, string[]>();
+  const resolveKeys = async (p: any): Promise<string[]> => {
+    if (p.auth_type === 'none') return [];
+    const cached = decryptedByProv.get(p.id);
+    if (cached) return cached;
+    const out: string[] = [];
+    const seenKeys = new Set<string>();
+    for (const enc of userEncByProv.get(p.id) || []) {
+      const key = await decryptUserSecret(enc);
+      if (key && !seenKeys.has(key)) {
+        seenKeys.add(key);
+        out.push(key);
+      }
+    }
+    if (!out.length) {
+      const env = KEY_ENV[p.slug];
+      const envKey = env ? Deno.env.get(env) : '';
+      if (envKey) out.push(envKey);
+    }
+    decryptedByProv.set(p.id, out);
+    return out;
+  };
   const provBySlug = new Map<string, any>((providers || []).map((p: any) => [p.slug, p]));
   const provById = new Map<string, any>((providers || []).map((p: any) => [p.id, p]));
   const modelsById = new Map<string, any>((models || []).map((m: any) => [m.model_id, m]));
 
-  const resolveKey = (p: any): string | undefined => {
-    if (p.auth_type === 'none') return undefined;
-    const uk = userKeyByProv.get(p.id);
-    if (uk) return uk;
+  const hasKey = (p: any) => {
+    if (p.auth_type === 'none') return true;
+    if ((userEncByProv.get(p.id) || []).length > 0) return true;
     const env = KEY_ENV[p.slug];
-    return env ? Deno.env.get(env) : undefined;
+    return !!(env && Deno.env.get(env));
   };
-  const hasKey = (p: any) => p.auth_type === 'none' || !!resolveKey(p);
 
   const candidates: Candidate[] = [];
   const seen = new Set<string>();
@@ -811,7 +862,14 @@ Deno.serve(async (req) => {
           }
           const ttft = Math.min(i === 0 ? ttftPrimaryMs : ttftFallbackMs, remaining - 1000);
           const url = `${String(c.provider.base_url).replace(/\/+$/, '')}/chat/completions`;
-          const apiKey = resolveKey(c.provider);
+          const allKeys = await resolveKeys(c.provider);
+          const keySlots: (string | undefined)[] = c.provider.auth_type === 'none' ? [undefined] : allKeys;
+          const nowKey = Date.now();
+          const usableKeys = keySlots.filter((k) => k === undefined || (keyDownUntil.get(keyTag(c.provider.id, k)) || 0) <= nowKey);
+          if (!usableKeys.length) {
+            attempts.push(`${c.label} -> chaves em cooldown`);
+            continue;
+          }
           const t0 = Date.now();
 
           const reqPayload: Record<string, unknown> = { ...payloadBase, model: c.modelId };
@@ -836,33 +894,62 @@ Deno.serve(async (req) => {
             }
           };
 
-          const toolRes = await callProviderWithTools({
-            url,
-            apiKey,
-            basePayload: reqPayload,
-            messages,
-            toolsPayload,
-            bindings: mcpBindings,
-            deviceId: device.id,
-            clientId: cid,
-            ttftMs: ttft,
-            idleMs,
-            deadlineMs: deadline - 500,
-            onDelta: (piece) => {
-              pendingDelta += piece;
-              flushDelta(false);
-            },
-            onReset: () => {
-              flushDelta(true);
-              emit({ type: 'reset' });
-              emittedChars = 0;
-            },
-            onTool: (ev) => emit({ type: 'status', stage: 'tools', tool: ev.tool, server_id: ev.server_id, ok: ev.ok }),
-          });
-          const res = toolRes.res;
-          flushDelta(true);
+          let res: StreamResult | null = null;
+          let toolRes: ToolRoundResult | null = null;
+          for (let ki = 0; ki < usableKeys.length; ki++) {
+            const apiKey = usableKeys[ki];
+            const keyLabel = usableKeys.length > 1 ? ` chave ${ki + 1}/${usableKeys.length}` : '';
+            const tr = await callProviderWithTools({
+              url,
+              apiKey,
+              basePayload: reqPayload,
+              messages,
+              toolsPayload,
+              bindings: mcpBindings,
+              deviceId: device.id,
+              clientId: cid,
+              ttftMs: ttft,
+              idleMs,
+              deadlineMs: deadline - 500,
+              onDelta: (piece) => {
+                pendingDelta += piece;
+                flushDelta(false);
+              },
+              onReset: () => {
+                flushDelta(true);
+                emit({ type: 'reset' });
+                emittedChars = 0;
+              },
+              onTool: (ev) => emit({ type: 'status', stage: 'tools', tool: ev.tool, server_id: ev.server_id, ok: ev.ok }),
+            });
+            res = tr.res;
+            toolRes = tr;
+            flushDelta(true);
+            if (res.ok) break;
+            attempts.push(`${c.label}${keyLabel} -> ${res.error.slice(0, 60)}`);
+            if (apiKey !== undefined && isKeyFailure(res.status, res.error)) {
+              keyDownUntil.set(keyTag(c.provider.id, apiKey), Date.now() + keyCooldownMs(res.status, res.error));
+              await log(device.id, 'warn', 'ai-router chave falhou; tentando proxima chave', {
+                model: c.label,
+                key_index: ki + 1,
+                keys_total: usableKeys.length,
+                status: res.status,
+                stream: true,
+                detail: res.error.slice(0, 300),
+              });
+              if (emittedChars > 0) {
+                emit({ type: 'reset' });
+                emittedChars = 0;
+              }
+              if (ki + 1 < usableKeys.length) {
+                emit({ type: 'status', stage: 'connecting', provider: c.provider.slug, model: c.modelId, key_index: ki + 2 });
+                continue;
+              }
+            }
+            break;
+          }
 
-          if (res.ok) {
+          if (res?.ok && toolRes) {
             await log(device.id, 'info', 'ai-router ok', {
               provider: c.provider.slug,
               model: c.modelId,
@@ -895,15 +982,14 @@ Deno.serve(async (req) => {
           if (emittedChars > 0) {
             emit({ type: 'reset' });
           }
-          lastError = `${c.label}: ${res.error}`;
-          attempts.push(`${c.label} -> ${res.error.slice(0, 60)}`);
-          downUntil.set(c.label, Date.now() + (res.timedOut ? COOLDOWN_TIMEOUT_MS : COOLDOWN_ERROR_MS));
+          lastError = `${c.label}: ${res?.error || 'falha desconhecida'}`;
+          downUntil.set(c.label, Date.now() + (res?.timedOut ? COOLDOWN_TIMEOUT_MS : COOLDOWN_ERROR_MS));
           await log(device.id, 'warn', 'ai-router fallback', {
             model: c.label,
-            status: res.status,
-            timed_out: res.timedOut,
+            status: res?.status,
+            timed_out: res?.timedOut,
             stream: true,
-            detail: res.error.slice(0, 300),
+            detail: (res?.error || '').slice(0, 300),
           });
         }
 
@@ -934,7 +1020,14 @@ Deno.serve(async (req) => {
     }
     const ttft = Math.min(i === 0 ? ttftPrimaryMs : ttftFallbackMs, remaining - 1000);
     const url = `${String(c.provider.base_url).replace(/\/+$/, '')}/chat/completions`;
-    const apiKey = resolveKey(c.provider);
+    const allKeys = await resolveKeys(c.provider);
+    const keySlots: (string | undefined)[] = c.provider.auth_type === 'none' ? [undefined] : allKeys;
+    const nowKey = Date.now();
+    const usableKeys = keySlots.filter((k) => k === undefined || (keyDownUntil.get(keyTag(c.provider.id, k)) || 0) <= nowKey);
+    if (!usableKeys.length) {
+      attempts.push(`${c.label} -> chaves em cooldown`);
+      continue;
+    }
     const t0 = Date.now();
 
     const reqPayload: Record<string, unknown> = { ...payloadBase, model: c.modelId };
@@ -945,22 +1038,43 @@ Deno.serve(async (req) => {
       if (/gemini-2\.5/i.test(c.modelId)) reqPayload.reasoning_effort = 'low';
     }
 
-    const toolRes = await callProviderWithTools({
-      url,
-      apiKey,
-      basePayload: reqPayload,
-      messages,
-      toolsPayload,
-      bindings: mcpBindings,
-      deviceId: device.id,
-      clientId: cid,
-      ttftMs: ttft,
-      idleMs,
-      deadlineMs: deadline - 500,
-    });
-    const res = toolRes.res;
+    let res: StreamResult | null = null;
+    let toolRes: ToolRoundResult | null = null;
+    for (let ki = 0; ki < usableKeys.length; ki++) {
+      const apiKey = usableKeys[ki];
+      const keyLabel = usableKeys.length > 1 ? ` chave ${ki + 1}/${usableKeys.length}` : '';
+      const tr = await callProviderWithTools({
+        url,
+        apiKey,
+        basePayload: reqPayload,
+        messages,
+        toolsPayload,
+        bindings: mcpBindings,
+        deviceId: device.id,
+        clientId: cid,
+        ttftMs: ttft,
+        idleMs,
+        deadlineMs: deadline - 500,
+      });
+      res = tr.res;
+      toolRes = tr;
+      if (res.ok) break;
+      attempts.push(`${c.label}${keyLabel} -> ${res.error.slice(0, 60)}`);
+      if (apiKey !== undefined && isKeyFailure(res.status, res.error)) {
+        keyDownUntil.set(keyTag(c.provider.id, apiKey), Date.now() + keyCooldownMs(res.status, res.error));
+        await log(device.id, 'warn', 'ai-router chave falhou; tentando proxima chave', {
+          model: c.label,
+          key_index: ki + 1,
+          keys_total: usableKeys.length,
+          status: res.status,
+          detail: res.error.slice(0, 300),
+        });
+        if (ki + 1 < usableKeys.length) continue;
+      }
+      break;
+    }
 
-    if (res.ok) {
+    if (res?.ok && toolRes) {
       await log(device.id, 'info', 'ai-router ok', {
         provider: c.provider.slug,
         model: c.modelId,
@@ -987,14 +1101,13 @@ Deno.serve(async (req) => {
       });
     }
 
-    lastError = `${c.label}: ${res.error}`;
-    attempts.push(`${c.label} -> ${res.error.slice(0, 60)}`);
-    downUntil.set(c.label, Date.now() + (res.timedOut ? COOLDOWN_TIMEOUT_MS : COOLDOWN_ERROR_MS));
+    lastError = `${c.label}: ${res?.error || 'falha desconhecida'}`;
+    downUntil.set(c.label, Date.now() + (res?.timedOut ? COOLDOWN_TIMEOUT_MS : COOLDOWN_ERROR_MS));
     await log(device.id, 'warn', 'ai-router fallback', {
       model: c.label,
-      status: res.status,
-      timed_out: res.timedOut,
-      detail: res.error.slice(0, 300),
+      status: res?.status,
+      timed_out: res?.timedOut,
+      detail: (res?.error || '').slice(0, 300),
     });
   }
 

@@ -1,6 +1,6 @@
 import { authDevice, cors, db, json, log } from '../_shared/util.ts';
 import { cleanClientId, ensureDriveStructure, getDriveAuth, upsertDriveJsonFile } from '../_shared/drive.ts';
-import { encryptUserSecret } from '../_shared/secrets.ts';
+import { decryptUserSecret, encryptUserSecret } from '../_shared/secrets.ts';
 
 const KEY_ENV: Record<string, string> = {
   nvidia_nim: 'NVIDIA_API_KEY',
@@ -12,10 +12,18 @@ const KEY_ENV: Record<string, string> = {
   deepinfra: 'DEEPINFRA_API_KEY',
 };
 
+const MAX_KEYS_PER_PROVIDER = 10;
+const MAX_KEY_LEN = 4096;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function maskKey(k: string) {
   const s = k.trim();
   if (s.length <= 8) return '****';
   return `${s.slice(0, 4)}...${s.slice(-4)}`;
+}
+
+function cleanLabel(raw: unknown) {
+  return String(raw || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 60);
 }
 
 async function listProviders(deviceId: string, clientId: string) {
@@ -27,22 +35,38 @@ async function listProviders(deviceId: string, clientId: string) {
     .order('name');
   const { data: creds } = await db
     .from('user_model_credentials')
-    .select('provider_id, key_hint, is_active, updated_at')
+    .select('id, provider_id, key_hint, label, is_active, updated_at, created_at')
     .eq('user_id', deviceId)
     .eq('client_id', clientId)
-    .eq('is_active', true);
+    .eq('is_active', true)
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true });
 
-  const byProv = new Map<string, any>((creds || []).map((c: any) => [c.provider_id, c]));
+  const byProv = new Map<string, any[]>();
+  for (const c of creds || []) {
+    const arr = byProv.get(c.provider_id) || [];
+    arr.push(c);
+    byProv.set(c.provider_id, arr);
+  }
   return (providers || []).map((p: any) => {
-    const u = byProv.get(p.id);
+    const list = byProv.get(p.id) || [];
+    const keys = list.map((c: any) => ({
+      id: String(c.id || ''),
+      hint: String(c.key_hint || ''),
+      label: String(c.label || ''),
+      updated_at: String(c.updated_at || ''),
+      created_at: String(c.created_at || ''),
+    }));
     const hasEnv = !!KEY_ENV[p.slug] && !!Deno.env.get(KEY_ENV[p.slug]);
     return {
       slug: p.slug,
       name: p.name,
-      has_user_key: !!u,
-      user_hint: u?.key_hint || '',
+      has_user_key: keys.length > 0,
+      user_hint: keys[0]?.hint || '',
+      key_count: keys.length,
+      keys,
       has_server_key: hasEnv,
-      source: u ? 'user' : hasEnv ? 'server' : 'none',
+      source: keys.length ? 'user' : hasEnv ? 'server' : 'none',
     };
   });
 }
@@ -64,12 +88,19 @@ async function syncModelsFileToDrive(deviceId: string, clientId: string) {
     .eq('status', 'active');
   const { data: creds } = await db
     .from('user_model_credentials')
-    .select('provider_id, key_hint, updated_at')
+    .select('provider_id, key_hint, label, updated_at')
     .eq('user_id', deviceId)
     .eq('client_id', clientId)
-    .eq('is_active', true);
+    .eq('is_active', true)
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true });
 
-  const credByProv = new Map<string, any>((creds || []).map((c: any) => [c.provider_id, c]));
+  const credsByProv = new Map<string, any[]>();
+  for (const c of creds || []) {
+    const arr = credsByProv.get(c.provider_id) || [];
+    arr.push(c);
+    credsByProv.set(c.provider_id, arr);
+  }
   const modsByProv = new Map<string, string[]>();
   for (const m of models || []) {
     const arr = modsByProv.get(m.provider_id) || [];
@@ -83,14 +114,20 @@ async function syncModelsFileToDrive(deviceId: string, clientId: string) {
     conta: st.account,
     pasta_canalqb_id: st.folder_id,
     provedores: (providers || []).map((p: any) => {
-      const c = credByProv.get(p.id);
+      const list = credsByProv.get(p.id) || [];
       return {
         slug: p.slug,
         nome: p.name,
         base_url: p.base_url,
         auth_type: p.auth_type,
-        has_key: !!c,
-        key_hint: c?.key_hint || '',
+        has_key: list.length > 0,
+        key_hint: list[0]?.key_hint || '',
+        keys_count: list.length,
+        keys: list.map((c: any) => ({
+          hint: c.key_hint || '',
+          label: c.label || '',
+          updated_at: c.updated_at || '',
+        })),
         modelos: modsByProv.get(p.id) || [],
       };
     }),
@@ -116,6 +153,7 @@ Deno.serve(async (req) => {
       client_id: cid,
       drive_connected: !!drv,
       drive_file: 'CanalQb_AI/config/config_modelos.json',
+      max_keys_per_provider: MAX_KEYS_PER_PROVIDER,
       providers: await listProviders(deviceId, cid),
     });
   }
@@ -138,6 +176,7 @@ Deno.serve(async (req) => {
       client_id: cid,
       drive_connected: !!drv,
       drive_file: 'CanalQb_AI/config/config_modelos.json',
+      max_keys_per_provider: MAX_KEYS_PER_PROVIDER,
       providers: await listProviders(deviceId, cid),
     });
   }
@@ -158,14 +197,26 @@ Deno.serve(async (req) => {
   if (!prov) return json({ ok: false, error: 'provedor nao encontrado' }, 404);
 
   if (action === 'del') {
-    await db
-      .from('user_model_credentials')
-      .delete()
-      .eq('user_id', deviceId)
-      .eq('client_id', cid)
-      .eq('provider_id', prov.id);
+    const credId = String(body.credential_id || body.key_id || '').trim();
+    if (credId) {
+      if (!UUID_RE.test(credId)) return json({ ok: false, error: 'credential_id invalido' }, 400);
+      await db
+        .from('user_model_credentials')
+        .delete()
+        .eq('id', credId)
+        .eq('user_id', deviceId)
+        .eq('client_id', cid)
+        .eq('provider_id', prov.id);
+    } else {
+      await db
+        .from('user_model_credentials')
+        .delete()
+        .eq('user_id', deviceId)
+        .eq('client_id', cid)
+        .eq('provider_id', prov.id);
+    }
     const sync = await syncModelsFileToDrive(deviceId, cid);
-    await log(deviceId, 'info', `chave removida e sincronizada no Drive: ${slug}`, { client_id: cid });
+    await log(deviceId, 'info', credId ? `chave removida e sincronizada no Drive: ${slug}` : `todas as chaves removidas e sincronizadas no Drive: ${slug}`, { client_id: cid });
     return json({
       ok: true,
       client_id: cid,
@@ -178,6 +229,51 @@ Deno.serve(async (req) => {
 
   const apiKey = String(body.api_key || '').trim();
   if (apiKey.length < 6) return json({ ok: false, error: 'chave/token muito curta' }, 400);
+  if (apiKey.length > MAX_KEY_LEN) return json({ ok: false, error: 'chave/token muito longa' }, 400);
+  const label = cleanLabel(body.label);
+
+  const { data: existing } = await db
+    .from('user_model_credentials')
+    .select('id, encrypted_key, label')
+    .eq('user_id', deviceId)
+    .eq('client_id', cid)
+    .eq('provider_id', prov.id)
+    .eq('is_active', true)
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true });
+
+  // Evita duplicar a mesma chave no provedor: se ja existir, apenas atualiza o apelido.
+  for (const row of existing || []) {
+    const plain = await decryptUserSecret(row.encrypted_key);
+    if (plain && plain === apiKey) {
+      let labelUpdated = false;
+      if (label && label !== String(row.label || '')) {
+        await db
+          .from('user_model_credentials')
+          .update({ label, updated_at: new Date().toISOString() })
+          .eq('id', row.id)
+          .eq('user_id', deviceId)
+          .eq('client_id', cid);
+        labelUpdated = true;
+      }
+      const sync = labelUpdated ? await syncModelsFileToDrive(deviceId, cid) : { ok: true as const, file_id: '', path: 'CanalQb_AI/config/config_modelos.json' };
+      if (labelUpdated && !sync.ok) return json({ ok: false, error: sync.error }, 502);
+      return json({
+        ok: true,
+        duplicate: true,
+        key_id: String(row.id || ''),
+        client_id: cid,
+        drive_synced: sync.ok,
+        drive_file: sync.path,
+        file_id: sync.file_id || '',
+        providers: await listProviders(deviceId, cid),
+      });
+    }
+  }
+
+  if ((existing || []).length >= MAX_KEYS_PER_PROVIDER) {
+    return json({ ok: false, error: `limite de ${MAX_KEYS_PER_PROVIDER} chaves por provedor atingido; remova uma chave antes de adicionar outra` }, 400);
+  }
 
   const hint = maskKey(apiKey);
   let encryptedKey = '';
@@ -186,25 +282,28 @@ Deno.serve(async (req) => {
   } catch (_) {
     return json({ ok: false, error: 'falha ao criptografar chave no servidor' }, 500);
   }
-  const { error } = await db.from('user_model_credentials').upsert(
-    {
+  const { data: inserted, error } = await db
+    .from('user_model_credentials')
+    .insert({
       user_id: deviceId,
       client_id: cid,
       provider_id: prov.id,
       encrypted_key: encryptedKey,
       key_hint: hint,
+      label,
       is_active: true,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: 'user_id,client_id,provider_id' },
-  );
+    })
+    .select('id')
+    .single();
   if (error) return json({ ok: false, error: 'falha ao salvar chave no servidor' }, 500);
 
   const sync = await syncModelsFileToDrive(deviceId, cid);
   if (!sync.ok) return json({ ok: false, error: sync.error }, 502);
-  await log(deviceId, 'info', `chave salva no servidor e metadados sincronizados no Drive (config_modelos.json): ${slug} (${hint})`, { client_id: cid });
+  await log(deviceId, 'info', `chave adicionada no servidor e metadados sincronizados no Drive (config_modelos.json): ${slug} (${hint})`, { client_id: cid });
   return json({
     ok: true,
+    duplicate: false,
+    key_id: String(inserted?.id || ''),
     client_id: cid,
     drive_synced: true,
     drive_file: sync.path,

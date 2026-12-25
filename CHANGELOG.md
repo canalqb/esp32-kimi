@@ -2,6 +2,21 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.74] — 2026-12-25
+### Adicionado
+- **Várias chaves de API por provedor (até 10) (`supabase/migrations/0021_multi_model_keys.sql`, `supabase/functions/device-keys/index.ts`, `firmware/web/agent.html`, `firmware/src/agent_html.h`):**
+  - Migração 0021 remove a restrição única por usuário/cliente/provedor em `esp32.user_model_credentials`, adiciona a coluna `label` (apelido) e índice parcial das chaves ativas.
+  - `device-keys`: `list` retorna `key_count`, `keys` (id, hint, label, datas) e `max_keys_per_provider: 10`; `set` aceita `label`, evita duplicar a mesma chave (atualiza o apelido) e limita a 10 chaves por provedor; `del` aceita `credential_id` para remover uma chave ou remove todas quando omitido. `CanalQb_AI/config/config_modelos.json` no Drive passa a listar `keys_count` e `keys` (apenas hints e apelidos, sem segredos).
+  - Painel "Tokens, APIs e senhas" e "Modelos ativos": campo de apelido, lista de chaves por provedor com botão "Remover" individual e "Remover todas" quando há mais de uma.
+- **Rotação automática de chaves (`supabase/functions/ai-router/index.ts`, `supabase/functions/whatsapp-webhook/index.ts`):**
+  - Em falha de autenticação/limite (401/402/403/429/quota), a chave entra em cooldown (5 min auth, 1 min rate) e a próxima chave do mesmo provedor é tentada automaticamente, em streaming e sem streaming; nenhuma chave é gravada em logs (apenas `chave i/N`).
+- **Firmware 0.8.74:** HTML embutido reconstruído (`agent_html.h`) e OTA aplicada no dispositivo (`ver=0.8.74`, `verified:true`).
+### Verificação
+- `node --check` em `device-keys`, `ai-router` e `whatsapp-webhook`; `python firmware/scripts/build_web.py` (HTML ASCII/JS validado).
+- Deploy das Edge Functions `device-keys`, `ai-router` e `whatsapp-webhook`.
+- Teste ao vivo controlado (sessão temporária removida ao final): `device-keys` list/set 2 chaves com apelido, duplicada atualiza apelido, `del` por `credential_id`, `del` todas, `drive_synced:true`, banco limpo ao final; `ai-router` com 2 chaves inválidas em `nvidia_nim/google/gemma-3-12b-it` registrou `chave 1/2` e `chave 2/2` (HTTP 401) e caiu no fallback `gemini` com `ok:true`; regressão `gemini-2.5-flash` non-stream e stream OK.
+- HTML servido em `https://esp32.canalqb.com.br/` contém os novos marcadores (`ckLabel`, `mkLabel`, "Apelido", "Remover todas", "Adicionar chave").
+
 ## [0.8.73] — 2026-12-25
 ### Corrigido
 - **Google Drive — erro "Drive POST HTTP 401" ao salvar token/configuração (`supabase/functions/_shared/drive.ts`, `device-keys`, `drive-status`, `drive-sessions`, `whatsapp-config`, `whatsapp-webhook`, `ai-router`, `_shared/image_engine.ts`, `_shared/mcp.ts`):**

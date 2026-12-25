@@ -322,6 +322,11 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
 .btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .kbd{display:inline-block;padding:2px 7px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-family:ui-monospace,Consolas,monospace;font-size:11px}
 .tok{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:6px;margin-bottom:8px;align-items:center}
+.klist{display:flex;flex-direction:column;gap:4px;margin-top:6px}
+.kitem{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;color:var(--mut)}
+.kitem code{font-size:10.5px}
+.kitem em{font-style:normal;color:var(--txt);font-size:11px}
+.kitem .act{padding:3px 7px;font-size:10.5px}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#16223d;color:#fff;font-size:12px;padding:10px 16px;border-radius:999px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:120;max-width:90vw;text-align:center}
 .toast.on{opacity:1}
 .qdlg{position:fixed;inset:0;background:rgba(12,22,40,.58);backdrop-filter:blur(2px);z-index:115;display:none;align-items:center;justify-content:center;padding:16px}
@@ -974,11 +979,13 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
           <p class="lead">Chaves de API dos provedores de IA (salvas no servidor e usadas pelo agente) e cofre de tokens/APIs com 3 campos: <b>nome</b>, <b>link</b> e <b>valor</b>.</p>
           <div class="grp" style="padding:12px">
             <b style="font-size:13px;display:block;margin-bottom:8px">Chaves de API dos modelos (servidor)</b>
-            <div class="tok" style="grid-template-columns:180px 1fr auto">
+            <div class="tok" style="grid-template-columns:170px 1fr 150px auto">
               <select id="ckProv"><option value="">Carregando...</option></select>
               <input class="fi secret" id="ckKey" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" placeholder="Cole a chave / token da API do provedor">
-              <button class="act" onclick="saveProvKey('ck')">Salvar chave</button>
+              <input class="fi" id="ckLabel" type="text" maxlength="60" autocomplete="off" placeholder="Apelido (opcional)">
+              <button class="act" onclick="saveProvKey('ck')">Adicionar chave</button>
             </div>
+            <p class="hint" style="margin:0 0 8px">Voc&ecirc; pode cadastrar at&eacute; 10 chaves por provedor. Se uma chave falhar ou atingir o limite, o agente troca automaticamente para a pr&oacute;xima.</p>
             <div id="ckList"><p class="hint">Carregando provedores...</p></div>
           </div>
           <div class="grp" style="padding:12px">
@@ -1373,10 +1380,11 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
     <div class="pb">
       <div class="grp" style="padding:11px;margin-bottom:12px">
         <b style="font-size:12.5px;display:block;margin-bottom:6px">Tokens / API dos modelos</b>
-        <div class="tok" style="grid-template-columns:150px 1fr auto;margin-bottom:6px">
+        <div class="tok" style="grid-template-columns:140px 1fr 130px auto;margin-bottom:6px">
           <select id="mkProv"><option value="">Carregando...</option></select>
           <input class="fi secret" id="mkKey" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" placeholder="Cole sua API key / token...">
-          <button class="act" onclick="saveProvKey('mk')">Salvar</button>
+          <input class="fi" id="mkLabel" type="text" maxlength="60" autocomplete="off" placeholder="Apelido (opcional)">
+          <button class="act" onclick="saveProvKey('mk')">Adicionar</button>
         </div>
         <div id="mkList"><p class="hint" style="margin:4px 0 0">Carregando provedores...</p></div>
       </div>
@@ -3705,12 +3713,27 @@ function renderProvKeys(){
     if(prev&&provs.some(p=>p.slug===prev))sel.value=prev;
     list.innerHTML='';
     provs.forEach(p=>{
+      const keys=Array.isArray(p.keys)?p.keys:[];
+      const cnt=keys.length||p.key_count||0;
       const d=document.createElement('div');d.className='frow';d.style.padding='7px 4px';
-      const stTxt=p.has_user_key?('sua chave: '+esc(p.user_hint)):(p.has_server_key?'chave do servidor ativa':'sem chave configurada');
+      let stTxt='sem chave configurada';
+      if(cnt>1)stTxt=cnt+' chaves cadastradas';
+      else if(cnt===1)stTxt='1 chave cadastrada';
+      else if(p.has_user_key)stTxt='sua chave: '+esc(p.user_hint||'');
+      else if(p.has_server_key)stTxt='chave do servidor ativa';
       const site=PROV_SITE[p.slug]||'';
       const nameHtml=site?'<a class="prov-link" href="'+esc(site)+'" target="_blank" rel="noopener noreferrer" title="Abrir site do fornecedor">'+esc(p.name)+'</a>':esc(p.name);
-      const actBtn=p.has_user_key?'<button class="act ghost" style="padding:5px 9px;font-size:11px" onclick="delProvKey(\''+esc(p.slug)+'\')">Remover</button>':'';
-      d.innerHTML='<div class="fl"><b>'+nameHtml+'</b><span>'+stTxt+'</span></div><div class="fc">'+actBtn+'</div>';
+      let keysHtml='';
+      if(keys.length){
+        keysHtml='<div class="klist">'+keys.map(k=>{
+          const lbl=k.label?'<em>'+esc(k.label)+'</em>':'';
+          return '<div class="kitem"><code>'+esc(k.hint||'****')+'</code>'+lbl+'<button class="act ghost danger" type="button" onclick="delProvKey(\''+esc(p.slug)+'\',\''+esc(k.id||'')+'\')">Remover</button></div>';
+        }).join('')+'</div>';
+      }
+      let actBtn='';
+      if(cnt>1)actBtn='<button class="act ghost danger" style="padding:5px 9px;font-size:11px" onclick="delProvKey(\''+esc(p.slug)+'\')">Remover todas</button>';
+      else if(!keys.length&&p.has_user_key)actBtn='<button class="act ghost" style="padding:5px 9px;font-size:11px" onclick="delProvKey(\''+esc(p.slug)+'\')">Remover</button>';
+      d.innerHTML='<div class="fl"><b>'+nameHtml+'</b><span>'+stTxt+'</span>'+keysHtml+'</div><div class="fc">'+actBtn+'</div>';
       list.appendChild(d);
     });
   });
@@ -3725,19 +3748,33 @@ async function loadProvKeys(){
 }
 async function saveProvKey(pf){
   const slug=($(pf+'Prov').value||'').trim(),key=($(pf+'Key').value||'').trim();
+  const lblEl=$(pf+'Label');const label=lblEl?(lblEl.value||'').trim():'';
   if(!slug||key.length<6){toast('Escolha o provedor e cole a chave de API');return}
   try{
-    const r=await qFetch('/api/keys',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'set',client_id:CID,provider:slug,api_key:key})});
+    const payload={action:'set',client_id:CID,provider:slug,api_key:key};
+    if(label)payload.label=label;
+    const r=await qFetch('/api/keys',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
     const j=await r.json();
-    if(j.ok){provs=j.providers||[];$(pf+'Key').value='';renderProvKeys();toast('Salvo no seu Google Drive ('+(j.drive_file||'config_modelos.json')+')')}
+    if(j.ok){
+      provs=j.providers||[];
+      $(pf+'Key').value='';if(lblEl)lblEl.value='';
+      renderProvKeys();
+      if(j.duplicate)toast('Essa chave ja esta cadastrada'+(label?' (apelido atualizado)':''));
+      else{
+        const p=provs.find(x=>x.slug===slug),n=(p&&p.key_count)?p.key_count:1;
+        toast('Chave adicionada ('+n+' cadastrada'+(n===1?'':'s')+') e salva no seu Google Drive ('+(j.drive_file||'config_modelos.json')+')');
+      }
+    }
     else toast('Erro: '+(j.error||'falha ao salvar'));
   }catch(e){toast('Falha: '+e)}
 }
-async function delProvKey(slug){
+async function delProvKey(slug,id){
   try{
-    const r=await qFetch('/api/keys',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'del',client_id:CID,provider:slug})});
+    const payload={action:'del',client_id:CID,provider:slug};
+    if(id)payload.credential_id=id;
+    const r=await qFetch('/api/keys',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
     const j=await r.json();
-    if(j.ok){provs=j.providers||[];renderProvKeys();toast('Chave removida do seu Drive')}
+    if(j.ok){provs=j.providers||[];renderProvKeys();toast(id?'Chave removida do seu Drive':'Chaves removidas do seu Drive')}
     else toast('Erro: '+(j.error||'falha'));
   }catch(e){toast('Falha: '+e)}
 }
