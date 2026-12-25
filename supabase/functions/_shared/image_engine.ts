@@ -5,7 +5,7 @@
 // - Geracao: Hugging Face, Google Gemini, fal.ai, Replicate, Black Forest Labs e personalizado.
 // - Toda imagem obtida e validada (MIME real/assinatura, tamanho, SSRF) e salva em
 //   CanalQb_AI/biblioteca/imagens, com metadados (.txt) e registro em esp32.media_files.
-import { db } from './util.ts';
+import { db, sha256Hex } from './util.ts';
 import {
   cleanClientId,
   driveFetch,
@@ -57,7 +57,7 @@ export const IMAGE_CATALOG: ImageProviderDef[] = [
     name: 'Unsplash API',
     kind: 'search',
     needsToken: true,
-    freeTier: 'Plano gratuito (limites conforme a modalidade); exige atribuicao ao autor e ao Unsplash.',
+    freeTier: 'Plano gratuito (limites conforme a modalidade); intervalo minimo de 80 segundos entre usos para evitar abusos; exige atribuicao ao autor e ao Unsplash.',
     docsUrl: 'https://unsplash.com/documentation',
     signupUrl: 'https://unsplash.com/developers',
     tokenLabel: 'Access Key',
@@ -911,7 +911,70 @@ async function searchWikimedia(query: string, limit: number, timeoutMs: number):
   return out;
 }
 
+// Intervalo minimo entre chamadas a Unsplash (protecao contra abusos).
+export const UNSPLASH_MIN_INTERVAL_MS = 80_000;
+let unsplashMemLastAt = 0;
+
+async function claimUnsplashSlot(token: string): Promise<void> {
+  const now = Date.now();
+  const key = 'unsplash:' + (await sha256Hex(String(token || 'anonymous'))).slice(0, 32);
+  const nowIso = new Date(now).toISOString();
+  const cutoffIso = new Date(now - UNSPLASH_MIN_INTERVAL_MS).toISOString();
+  const blocked = (lastMs: number) => {
+    const waitMs = Math.max(0, UNSPLASH_MIN_INTERVAL_MS - (now - lastMs));
+    if (waitMs > 0) {
+      const secs = Math.max(1, Math.ceil(waitMs / 1000));
+      throw new Error(`intervalo minimo de 80s entre usos da Unsplash; aguarde ${secs}s`);
+    }
+  };
+  try {
+    // Reserva atomica: so atualiza se o ultimo uso tiver mais de 80s.
+    const upd = await db
+      .from('provider_rate_limits')
+      .update({ last_used_at: nowIso, updated_at: nowIso })
+      .eq('key', key)
+      .lte('last_used_at', cutoffIso)
+      .select('last_used_at');
+    if (upd.error) throw upd.error;
+    if (Array.isArray(upd.data) && upd.data.length) {
+      unsplashMemLastAt = now;
+      return;
+    }
+    // Primeiro uso: tenta inserir a linha de controle.
+    const ins = await db
+      .from('provider_rate_limits')
+      .insert({ key, provider: 'unsplash', last_used_at: nowIso, updated_at: nowIso })
+      .select('last_used_at');
+    if (!ins.error && Array.isArray(ins.data) && ins.data.length) {
+      unsplashMemLastAt = now;
+      return;
+    }
+    // Linha existente: verifica o ultimo uso e, se ja passou de 80s, reserva de novo.
+    const cur = await db.from('provider_rate_limits').select('last_used_at').eq('key', key).maybeSingle();
+    if (cur.error) throw cur.error;
+    if (cur.data?.last_used_at) blocked(new Date(cur.data.last_used_at).getTime());
+    const upd2 = await db
+      .from('provider_rate_limits')
+      .update({ last_used_at: nowIso, updated_at: nowIso })
+      .eq('key', key)
+      .lte('last_used_at', cutoffIso)
+      .select('last_used_at');
+    if (upd2.error) throw upd2.error;
+    if (Array.isArray(upd2.data) && upd2.data.length) {
+      unsplashMemLastAt = now;
+      return;
+    }
+    throw new Error('intervalo minimo de 80s entre usos da Unsplash; aguarde alguns segundos');
+  } catch (e) {
+    if (e instanceof Error && /intervalo minimo/.test(e.message)) throw e;
+    // Se o banco estiver indisponivel, mantem a protecao em memoria do worker.
+    if (unsplashMemLastAt) blocked(unsplashMemLastAt);
+    unsplashMemLastAt = now;
+  }
+}
+
 async function searchUnsplash(query: string, token: string, limit: number, timeoutMs: number): Promise<ImageCandidate[]> {
+  await claimUnsplashSlot(token);
   const url = `https://api.unsplash.com/search/photos?query=${encodeURIComponent(query)}&per_page=${Math.max(1, Math.min(8, limit))}&content_filter=high`;
   const j = await fetchJson(url, { Authorization: `Client-ID ${token}`, 'Accept-Version': 'v1' }, timeoutMs);
   const out: ImageCandidate[] = [];

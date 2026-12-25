@@ -2088,8 +2088,11 @@ esp_err_t httpsSessionsPostHandler(httpd_req_t* req) {
     return sendHttpsJson(req, "{\"ok\":false,\"error\":\"dispositivo nao autenticado\"}");
   }
   String out; int code = 0;
-  bool ok = sbRequestRaw("POST", "/drive-sessions", sbuf, (size_t)got, out, code);
-  if (ok && code == 401 && deviceAuth(true)) ok = sbRequestRaw("POST", "/drive-sessions", sbuf, (size_t)got, out, code);
+  String act;
+  jsonExtractString(sbuf, "action", act, 32);
+  bool isImport = (act == "project_import_base44");
+  bool ok = sbRequestRaw("POST", "/drive-sessions", sbuf, (size_t)got, out, code, 65000, isImport ? 1 : 3);
+  if (ok && code == 401 && deviceAuth(true)) ok = sbRequestRaw("POST", "/drive-sessions", sbuf, (size_t)got, out, code, 65000, isImport ? 1 : 3);
   free(sbuf);
   if (!ok) {
     queueLog("warn", String("drive-sessions sem resposta: ") + sbLastFail + " code=" + String(code) + " heap=" + String((unsigned)ESP.getFreeHeap()));

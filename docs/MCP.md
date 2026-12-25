@@ -213,6 +213,17 @@ O Base44 aceita `http://127.0.0.1:8787/oauth/callback` quando esse endereço é 
 
 > O relay não contorna nenhuma restrição do Base44: usa o fluxo OAuth padrão com um `redirect_uri` em localhost que o próprio Base44 aceita. Se o Base44 passar a exigir aprovação explícita para o CanalQb, solicite suporte ao Customer Care do Base44.
 
+### Importar um app Base44 para Projetos e sessão (automático)
+
+Com o MCP do Base44 conectado, o CanalQb importa o app para `CanalQb_AI/projetos/<nome>` e cria (ou reutiliza) uma sessão em `CanalQb_AI/sessoes/` vinculada ao projeto:
+
+- **Pelo chat:** peça de forma natural, por exemplo `importe o projeto Capivara Digital do base44 para uma sessão dentro de projetos`. O painel reconhece a intenção (`base44ImportIntent`), não responde texto genérico de compatibilidade e chama `drive-sessions` (`action: "project_import_base44"`). Se houver mais de um app sem correspondência, o painel pergunta qual usar.
+- **Pelo painel:** em **Projetos**, use o botão **Importar do Base44**.
+- **Execução em segundo plano:** a importação roda como job (`esp32.import_jobs`, migração `0024_import_jobs.sql`) e o painel consulta `project_import_status` a cada 2 s (até 6 min), evitando o limite de 65 s do ESP32. O tempo típico observado foi ~65 s para 184 arquivos.
+- **Somente leitura:** usa apenas `list_user_apps`, `get_app_status`, `get_app_preview_url`, `list_branches`, `list_entity_schemas`, `list_directory` e `read_file`; não altera o app no Base44.
+- **Conteúdo gerado:** `project.json`, `instrucoes.md`, `readme.md`, `release.md` e `conhecimento/base44/` (`base44_resumo.md`, `base44_estrutura.md`, `base44_entidades.json`, `base44_readme.md`, `base44_manifest.json`, `base44_codigo.json` e os arquivos individuais). O contexto do projeto é injetado no prompt do chat quando a sessão/projeto está aberto.
+- **Segurança:** a `previewUrl` é gravada sem `_preview_token` (apenas o booleano `preview_has_token`). Se o build do app no Base44 estiver com erro, a importação ainda copia o código e registra o status no resumo.
+
 ---
 
 ## 7. Verificação realizada

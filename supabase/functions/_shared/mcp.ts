@@ -1325,8 +1325,12 @@ export async function executeTool(opts: {
   saveImages?: boolean;
   audit?: boolean;
   via?: string;
+  maxTextChars?: number;
+  maxStructuredChars?: number;
 }): Promise<McpExecResult> {
   const { deviceId, cid, config, drv, folderId, server, toolName, args, timeoutMs, approve, saveImages, audit, via } = opts;
+  const maxTextChars = Math.max(1000, Math.min(500000, Number(opts.maxTextChars || 12000)));
+  const maxStructuredChars = Math.max(1000, Math.min(600000, Number(opts.maxStructuredChars || 8000)));
   if (server.ativo === false) throw new McpError('Servidor MCP pausado', 409, 'server_paused');
   const tool = server.ferramentas?.[toolName];
   if (!tool) throw new McpError('Ferramenta MCP nao encontrada', 404, 'tool_not_found');
@@ -1363,7 +1367,7 @@ export async function executeTool(opts: {
       if (!item || typeof item !== 'object') continue;
       const it: any = item;
       if (it.type === 'text') {
-        outContent.push({ type: 'text', text: String(it.text || '').slice(0, 12000) });
+        outContent.push({ type: 'text', text: String(it.text || '').slice(0, maxTextChars) });
       } else if (it.type === 'image') {
         const mime = String(it.mimeType || 'image/png').slice(0, 80);
         const bytes = b64ToBytes(String(it.data || ''));
@@ -1399,7 +1403,7 @@ export async function executeTool(opts: {
             outContent.push({ type: 'text', text: `[Imagem recebida (${mime})]` });
           }
         } else if (res.text) {
-          outContent.push({ type: 'text', text: String(res.text).slice(0, 12000) });
+          outContent.push({ type: 'text', text: String(res.text).slice(0, maxTextChars) });
         } else {
           outContent.push({ type: 'text', text: `[Recurso: ${String(res.uri || '')} ${mime}]`.trim() });
         }
@@ -1410,7 +1414,7 @@ export async function executeTool(opts: {
     let structured: any = undefined;
     if (r?.structuredContent && typeof r.structuredContent === 'object') {
       try {
-        if (JSON.stringify(r.structuredContent).length <= 8000) structured = r.structuredContent;
+        if (JSON.stringify(r.structuredContent).length <= maxStructuredChars) structured = r.structuredContent;
       } catch (_) { /* ignora */ }
     }
     const isError = !!r?.isError;

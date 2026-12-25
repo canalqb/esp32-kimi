@@ -32,7 +32,7 @@ Pesquisa:
 | ID | Nome | Token | Observação |
 |---|---|---|---|
 | `wikimedia` | Wikimedia Commons | não | Gratuito, habilitado por padrão; busca com hints em português (ex.: `papagaio` → `papagaio ave`) |
-| `unsplash` | Unsplash | sim (Access Key) | Plano gratuito com limites |
+| `unsplash` | Unsplash | sim (Access Key) | Plano gratuito com limites; intervalo mínimo de 80 s entre usos para evitar abusos; exige atribuição |
 | `pixabay` | Pixabay | sim (API key) | Plano gratuito |
 | `brave` | Brave Search API | sim | Plano gratuito/baixo custo |
 | `serpapi` | SerpAPI | sim | Google Images via API |
@@ -49,6 +49,12 @@ Geração:
 | `custom` | Personalizado | definido pelo usuário | Endpoint HTTPS, método, headers e payload com `{{prompt}}` |
 
 Cada item do catálogo traz `docsUrl` e `signupUrl` exibidos no painel para facilitar o cadastro.
+
+### Limite de uso da Unsplash (80 s)
+
+- Antes de cada chamada à API da Unsplash (pesquisa ou teste), `claimUnsplashSlot` (`_shared/image_engine.ts`) reserva um horário na tabela `esp32.provider_rate_limits` (migração `0023_provider_rate_limits.sql`) usando um `UPDATE` condicional atômico (`last_used_at <= agora - 80 s`), com fallback em memória do worker se o banco estiver indisponível.
+- Se outra chamada ocorreu há menos de 80 s, a operação é recusada com `intervalo minimo de 80s entre usos da Unsplash; aguarde Xs` sem consumir a API.
+- O controle é por token (hash SHA-256 do token, sem armazenar o segredo) e vale para pesquisa e teste.
 
 ### Configuração por usuário
 

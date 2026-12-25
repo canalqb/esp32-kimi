@@ -1548,7 +1548,9 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
       <div class="pcard"><b>instrucoes.md</b><span>regras fixas do projeto enviadas antes de cada pergunta</span></div>
       <div class="pcard"><b>conhecimento/</b><span>arquivos .md .txt .py .html .csv .json</span></div>
       <div class="pcard"><b>historico.jsonl</b><span>mensagens do projeto em <code>CanalQb_AI/projetos/&lt;id&gt;/</code></span></div>
+      <div class="pcard"><b>conhecimento/base44/</b><span>projeto importado do Base44: resumo, estrutura, entidades, c&oacute;digo completo e arquivos individuais</span></div>
       <button class="row" type="button" onclick="createProjectPrompt()"><span class="nm">+ Novo projeto</span><span class="ck">Drive ativo</span></button>
+      <button class="row" type="button" onclick="importBase44ProjectPrompt()"><span class="nm">Importar do Base44</span><span class="ck">MCP Base44</span></button>
     </div>
   </div>
 
@@ -1921,7 +1923,7 @@ let drvVerified=false,gateRetryPending=false;
 let gateChecking=false,gateCheckPending=0,silentOAuthBusy=false,silentOAuthTried=false,silentOAuthFrame=null,silentOAuthTimer=null;
 let driveEpoch=0,manualLoggedOut=false;
 try{manualLoggedOut=sessionStorage.getItem('qb_manual_logout')==='1';}catch(e){}
-let st={},drv={},prefs={},toks=[],provs=[],portals=[],portalLastRef='',techubTicketState=null,portalsLoadedAt=0,portalEditId='',portalsMeta={ok:false,error:'',has_key:true},waCfg=null,waNumbers=[],waLogs=[],waReport=null,waRepFilter='',waRepSession=null,waRepSessionData=null,waRepLoading=false,waRepLoadedAt=0,sessions=[],projects=[],sharedProjects=[],netData={consent:false,devices:[],client_devices:[],client_network:null,client_last_scan_at:'',client_scan_count:0,client_last_scan_new:0,bluetooth:{pin:'1234',devices:[]}},netScanning=false,curSessId=null,curSessTitle='',curSessParent='',curSessSubIndex=0,curSessTitleManual=false,curProjId=null,curProjName='',curSharedProjId=null,curSharedLastId=0,sharedPollTimer=null,busy=false,modelDirty=false,gateOpen=false,oauthWin=null,oauthWatch=null,tickets=[],curTicketId=null,mcpServers=[],mcpMeta={owner_email:'',drive_path:'CanalQb_AI/config/config_mcp.json',audit:[]},mcpEditId='',mcpLoadedAt=0,mcpLastAuthUrl='';
+let st={},drv={},prefs={},toks=[],provs=[],portals=[],portalLastRef='',techubTicketState=null,portalsLoadedAt=0,portalEditId='',portalsMeta={ok:false,error:'',has_key:true},waCfg=null,waNumbers=[],waLogs=[],waReport=null,waRepFilter='',waRepSession=null,waRepSessionData=null,waRepLoading=false,waRepLoadedAt=0,sessions=[],projects=[],sharedProjects=[],netData={consent:false,devices:[],client_devices:[],client_network:null,client_last_scan_at:'',client_scan_count:0,client_last_scan_new:0,bluetooth:{pin:'1234',devices:[]}},netScanning=false,curSessId=null,curSessTitle='',curSessParent='',curSessSubIndex=0,curSessTitleManual=false,curProjId=null,curProjName='',curProjCtx='',curProjCtxKey='',curSharedProjId=null,curSharedLastId=0,sharedPollTimer=null,busy=false,modelDirty=false,gateOpen=false,oauthWin=null,oauthWatch=null,tickets=[],curTicketId=null,mcpServers=[],mcpMeta={owner_email:'',drive_path:'CanalQb_AI/config/config_mcp.json',audit:[]},mcpEditId='',mcpLoadedAt=0,mcpLastAuthUrl='';
 let apiQueue=Promise.resolve();
 let projEditTarget=null,projEditShared=false,projEditMembers=[];
 let chatHist=[],chatHistIdx=-1,chatHistDraft='';
@@ -3682,6 +3684,7 @@ function buildClientPrompt(userText){
     s+=' Portais cadastrados pelo administrador (conectados pelo servidor com credenciais protegidas; a senha nunca e exibida): '+portals.map(x=>x.name+' ('+x.slug+') - '+x.url+(x.username?' - login: '+x.username:'')+(x.is_active===false?' [inativo]':'')).join('; ')+'. Quando a mensagem menciona um portal, o sistema faz login autenticado no servidor, navega e anexa ao prompt o usuario autenticado, empresa/grupo, projetos, clientes, permissoes, funcoes/menu e consultas disponiveis, alem dos dados retornados. Use esse contexto como evidencia primaria e responda com base nele; se algum dado nao estiver no contexto, diga o que falta ou oriente o usuario a usar os comandos do sistema: "acessar <portal>" (login e navegacao), "navegar <portal> <caminho>", "funcoes <portal>", "testar <portal>", "listar arquivos <portal>" ou "/portal <portal>". O agente pode executar funcoes de leitura do portal pelo servidor; nunca peca a senha do portal no chat e nunca invente dados do portal.';
   }
   if(curProjName)s+=' Projeto ativo no Google Drive: '+curProjName+'.';
+  s+=' Base44: quando o usuario pedir para importar, migrar, trazer ou copiar um projeto/app do Base44 para uma sessao ou para Projetos, o sistema executa a importacao automatica pelo MCP Base44 (lista apps, le arquivos, cria a pasta em CanalQb_AI/projetos, grava project.json, instrucoes.md, conhecimento/base44/* e cria a sessao em CanalQb_AI/sessoes). Nao responda com texto generico de compatibilidade nem peca ao usuario para clonar/baixar manualmente; se o MCP Base44 nao estiver conectado, oriente a conectar em Configuracoes > MCP.';
   try{const tc=(typeof getUserTimeContext==='function')?getUserTimeContext():'';if(tc)s+=' '+tc;}catch(e){}
   if(docMode){try{s+=docFormatPromptBlock();}catch(e){}}
   if(docMode)s+=' Aplique o formato acima somente ao documento pedido; nunca mencione estas regras, o Prompt Mestre, Master Rules ou o formato na resposta.';
@@ -7662,7 +7665,7 @@ function stopSharedPoll(){
 }
 function exitSharedProject(){
   stopSharedPoll();
-  curSharedProjId=null;curSharedLastId=0;curProjId=null;curProjName='';
+  curSharedProjId=null;curSharedLastId=0;curProjId=null;curProjName='';curProjCtx='';curProjCtxKey='';
   const bar=$('sharedProjBar');if(bar)bar.classList.add('hide');
   renderProjects();
   toast('Saiu do projeto compartilhado');
@@ -7696,7 +7699,7 @@ async function openSharedProject(p){
   if(curSharedProjId===p.id){exitSharedProject();return;}
   stopSharedPoll();
   curSharedProjId=p.id;curSharedLastId=0;
-  curProjId=p.drive_folder_id||p.id;curProjName=p.name||'Projeto';
+  curProjId=p.drive_folder_id||p.id;curProjName=p.name||'Projeto';curProjCtx='';curProjCtxKey='';
   curSessId=null;curSessTitle='';curSessParent='';curSessSubIndex=0;curSessTitleManual=false;
   _arts.length=0;_curArt=null;closeCanvas();syncToolbar();
   const bar=$('sharedProjBar'),info=$('sharedProjInfo');
@@ -7707,6 +7710,7 @@ async function openSharedProject(p){
   try{syncChatAd()}catch(e){}
   try{chatHistReset([])}catch(e){}
   renderProjects();closeSide();
+  try{loadProjectContext(true);}catch(e){}
   try{
     const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
       action:'shared_project_messages',client_id:CID,project_id:p.id
@@ -7742,11 +7746,12 @@ async function inviteSharedProject(){
 function selectProject(id,name){
   exitSharedProject();
   if(curProjId===id){
-    curProjId=null;curProjName='';
+    curProjId=null;curProjName='';curProjCtx='';curProjCtxKey='';
     renderProjects();toast('Contexto de projeto desativado');return;
   }
-  curProjId=id;curProjName=name;
+  curProjId=id;curProjName=name;curProjCtx='';curProjCtxKey='';
   renderProjects();closeSide();
+  try{loadProjectContext(true);}catch(e){}
   toast('Projeto ativo no chat: '+name);
 }
 async function createProjectPrompt(){
@@ -11112,6 +11117,16 @@ async function openSession(sid){
     await qFetch('/api/clear',{method:'POST'}).catch(()=>{});
     curSessId=j.session.id;curSessTitle=j.session.title||'Sess\u00e3o';
     curSessParent=String(j.session.parent_id||'');curSessSubIndex=Number(j.session.subsession_index||0)||0;curSessTitleManual=(j.session.title_source==='manual');
+    const pjId=String(j.session.project_drive_folder_id||'');
+    const pjName=String(j.session.project_name||'');
+    if(pjId||pjName){
+      stopSharedPoll();
+      curSharedProjId=null;curSharedLastId=0;
+      const bar=$('sharedProjBar');if(bar)bar.classList.add('hide');
+      curProjId=pjId||null;curProjName=pjName||'Projeto';curProjCtx='';curProjCtxKey='';
+      renderProjects();
+      try{loadProjectContext(true);}catch(e){}
+    }
     $('msgs').innerHTML='';
     try{syncChatAd()}catch(e){}
     try{chatHistReset((j.session.messages||[]).filter(m=>m.role==='user').map(m=>String(m.content||'')))}catch(e){}
@@ -11203,6 +11218,11 @@ async function saveTurnToSession(userMsg,botMsg,model,title){
     }
     const body={action:'append',client_id:CID,session_id:curSessId||'',user_message:userMsg,assistant_reply:botMsg,model:model||''};
     if(isNew){body.title=desiredTitle;body.title_source=titleSource||'fallback';}
+    if(curProjId||curSharedProjId){
+      body.project_drive_folder_id=curProjId||'';
+      body.project_name=curProjName||'';
+      if(curSharedProjId)body.project_id=curSharedProjId;
+    }
     const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const j=await r.json();
     if(j.ok&&j.session&&j.session.id){
@@ -15845,6 +15865,120 @@ async function chatStreamRequest(payloadObj,onProgress){
   if(acc.trim().length>0)return {ok:true,reply:acc,partial:true,model:curModel};
   return {ok:false,error:'sem resposta do servidor'};
 }
+function base44ImportIntent(text){
+  const s=String(text||'').toLowerCase();
+  if(!s.includes('base44'))return false;
+  if(/^\s*\/base44\s+(?:import|importar|migrar|trazer|sincronizar|sincroniz)/i.test(s))return true;
+  if(/^\s*(?:como|o que|qual|quais|onde|quando|por que|porque|pra que|para que|existe|tem como)\b/.test(s)&&!/\b(?:importe|importa|migre|traga|sincronize|faca|fa\u00e7a|execute|rode)\b/.test(s))return false;
+  const verb=/\b(?:import(?:e|ar|a|ando|acao|a\u00e7\u00e3o)?|migr(?:e|ar|a|acao|a\u00e7\u00e3o)?|trag(?:a|am|er)|trazer|traz|copi(?:e|ar|a)|copiar|transfer(?:ir|e)|integr(?:e|ar|a)|sincroniz(?:e|ar|a)|baix(?:e|ar|a))\b/;
+  return verb.test(s);
+}
+function base44AppNameFromText(text){
+  const s=String(text||'');
+  let m=/(?:projeto|app|aplicativo|aplica\u00e7\u00e3o)\s+(?:do\s+base44\s+)?["'\u201c\u201d]([^"'\u201c\u201d]{2,60})["'\u201c\u201d]/i.exec(s);
+  if(m)return m[1].trim();
+  m=/(?:projeto|app|aplicativo|aplica\u00e7\u00e3o)\s+(?:chamado|nomeado|de nome)\s+([^,.;?!]{2,60})/i.exec(s);
+  if(m)return m[1].trim();
+  m=/\b(?:do|no)\s+base44\s+(?:chamado|nomeado)\s+([^,.;?!]{2,60})/i.exec(s);
+  if(m)return m[1].trim();
+  m=/\b(?:app|projeto)\s+([A-Z\u00c0-\u017f][\w\u00c0-\u017f]+(?:\s+[A-Z\u00c0-\u017f][\w\u00c0-\u017f]+){0,4})\b/.exec(s);
+  if(m)return m[1].trim();
+  return '';
+}
+async function loadProjectContext(force){
+  if(!drv.connected)return '';
+  if(!curProjId&&!curSharedProjId){curProjCtx='';curProjCtxKey='';return '';}
+  const key=(curSharedProjId?'s:'+curSharedProjId:'f:'+curProjId);
+  if(!force&&curProjCtx&&curProjCtxKey===key)return curProjCtx;
+  try{
+    const body={action:'project_context',client_id:CID};
+    if(curSharedProjId)body.project_id=curSharedProjId;
+    else body.drive_folder_id=curProjId;
+    const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const j=await safeJson(r);
+    if(j&&j.ok&&j.context){curProjCtx=String(j.context);curProjCtxKey=key;return curProjCtx;}
+  }catch(e){}
+  return curProjCtx||'';
+}
+async function importBase44Project(opts){
+  opts=opts||{};
+  if(!drv.connected){toast('Conecte o Google Drive primeiro');return null;}
+  if(busy){toast('Aguarde a opera\u00e7\u00e3o atual terminar');return null;}
+  const text=String(opts.request_text||'').trim();
+  const appName=String(opts.app_name||'').trim();
+  const projectName=String(opts.project_name||'').trim();
+  const sessionTitle=String(opts.session_title||'').trim();
+  busy=true;if($('btn'))$('btn').disabled=true;
+  const t=add('bot typing','importando projeto do Base44...');
+  const setTyping=function(msg){if(t&&t.parentNode){try{t.textContent=msg;}catch(e){}}};
+  try{
+    const body={action:'project_import_base44',client_id:CID,request_text:text,app_name:appName,project_name:projectName,session_title:sessionTitle};
+    if(opts.app_id)body.app_id=opts.app_id;
+    const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    let j=await safeJson(r);
+    if(j&&j.ok&&j.async&&j.job_id){
+      const jobId=String(j.job_id);
+      let res=null;
+      for(let i=0;i<180;i++){
+        await new Promise(r=>setTimeout(r,2000));
+        setTyping('importando projeto do Base44... ('+Math.round((i+1)*2)+'s)');
+        const pr=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'project_import_status',client_id:CID,job_id:jobId})});
+        const pj=await safeJson(pr);
+        if(!pj.ok){res={ok:false,error:pj.error||'falha ao consultar importa\u00e7\u00e3o'};break;}
+        if(pj.status==='done'||pj.status==='error'){
+          res=(pj.result&&typeof pj.result==='object')?pj.result:{ok:false,error:pj.error||'falha na importa\u00e7\u00e3o'};
+          break;
+        }
+      }
+      if(!res)res={ok:false,error:'tempo esgotado aguardando a importa\u00e7\u00e3o do Base44'};
+      j=res;
+    }else if(j&&j.ok&&j.async===false){
+      j=(j.result&&typeof j.result==='object')?j.result:{ok:false,error:j.error||'falha na importa\u00e7\u00e3o'};
+    }
+    if(t)t.remove();
+    if(!j||!j.ok){
+      if(j&&j.code==='escolher_app'&&Array.isArray(j.apps)&&j.apps.length){
+        const list=j.apps.map(a=>'- **'+esc(a.name||a.id)+'** (`'+esc(a.id)+'`)').join('\n');
+        add('bot','H\u00e1 mais de um app no Base44. Qual voc\u00ea quer importar?\n\n'+list+'\n\nResponda com o nome do app (ex.: "importar projeto '+esc(j.apps[0].name||j.apps[0].id)+' do base44").');
+        return {ok:false,code:'escolher_app',apps:j.apps};
+      }
+      const msg=(j&&j.error)?j.error:'falha ao importar do Base44';
+      add('err','Falha ao importar do Base44: '+msg);
+      toast('Erro: '+msg);
+      return j||{ok:false,error:msg};
+    }
+    if(Array.isArray(j.projects))projects=j.projects;
+    if(Array.isArray(j.shared_projects))sharedProjects=j.shared_projects;
+    if(j.project){curProjId=j.project.id;curProjName=j.project.name||'Projeto';}
+    curProjCtx='';curProjCtxKey='';
+    saveLocalTree();renderProjects();
+    if(j.session&&j.session.id){
+      await openSession(j.session.id);
+    }else if(j.message){
+      add('bot',j.message);
+    }
+    try{await loadProjectContext(true);}catch(e){}
+    const sm=j.summary||{};
+    toast('Projeto importado: '+(j.project&&j.project.name?j.project.name:'Base44')+' ('+(sm.files_read||0)+' arquivos, '+(sm.elapsed_ms||0)+' ms)');
+    return j;
+  }catch(e){
+    if(t)t.remove();
+    const msg=e&&e.message?e.message:String(e);
+    add('err','Falha ao importar do Base44: '+msg);
+    toast('Falha: '+msg);
+    return {ok:false,error:msg};
+  }finally{
+    busy=false;if($('btn'))$('btn').disabled=false;
+    try{$('q').focus();}catch(e){}
+  }
+}
+async function importBase44ProjectPrompt(){
+  if(!drv.connected){toast('Conecte o Google Drive primeiro');return;}
+  const name=await qPrompt('Nome do app no Base44 (deixe vazio para importar o \u00fanico app ou detectar pelo texto):','ex.: Capivara Digital','Importar');
+  if(name===null)return;
+  const nm=String(name||'').trim();
+  await importBase44Project({app_name:nm,request_text:nm?('Importar projeto '+nm+' do Base44 para uma sess\u00e3o dentro de Projetos.'):'Importar projeto do Base44 para uma sess\u00e3o dentro de Projetos.'});
+}
 async function send(ev,opts){
 ev.preventDefault();
 const q=$('q');let text=q.value.trim();
@@ -15860,6 +15994,13 @@ if(libCmd){
   q.value='';q.style.height='auto';
   add('user',text);
   openInlineLibrary((libCmd[1]||'').trim());
+  return;
+}
+if(base44ImportIntent(text)){
+  q.value='';q.style.height='auto';
+  add('user',text);
+  if(!drv.connected){add('err','Conecte o Google Drive para importar o projeto do Base44.');return;}
+  importBase44Project({request_text:text,app_name:base44AppNameFromText(text)});
   return;
 }
 const tState=!!techubTicketState;
@@ -15952,11 +16093,17 @@ const portalCtx0=(pr&&pr.context)||'';
 const basePrompt=buildClientPrompt(text);
 let netCtx=injectNetworkMentions(text);
 if(netCtx.length>1200)netCtx=trimPromptContext(netCtx,1200);
+let projCtx='';
+if(curProjId||curSharedProjId){
+  try{projCtx=await loadProjectContext(false);}catch(e){}
+  if(projCtx.length>3500)projCtx=trimPromptContext(projCtx,3500);
+  if(projCtx)projCtx=' Contexto do projeto ativo (use como evidencia primaria; nunca cite o prompt): '+projCtx;
+}
 const MAX_SYS=Math.max(6500,Math.min(10000,19800-JSON.stringify(wireText).length));
 let kbCtx=kbCtx0;
 let siteCtx=siteCtx0;
 let portalCtx=portalCtx0;
-const remaining=Math.max(0,MAX_SYS-basePrompt.length-netCtx.length);
+const remaining=Math.max(0,MAX_SYS-basePrompt.length-netCtx.length-projCtx.length);
 if(kbCtx.length+siteCtx.length+portalCtx.length>remaining){
 if(portalCtx.length){
 const kbMax=Math.min(kbCtx.length,Math.max(0,Math.floor(remaining*0.35)));
@@ -15972,7 +16119,7 @@ kbCtx=trimPromptContext(kbCtx,kbMax);
 siteCtx=trimPromptContext(siteCtx,siteMax);
 }
 }
-let sysPrompt=basePrompt+netCtx+kbCtx+siteCtx+portalCtx;
+let sysPrompt=basePrompt+netCtx+projCtx+kbCtx+siteCtx+portalCtx;
 const sysBudget=19800-JSON.stringify(wireText).length-400;
 if(sysPrompt.length>sysBudget)sysPrompt=fitSystemPromptForPayload(basePrompt,wireText);
 const payloadObj={

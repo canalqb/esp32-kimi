@@ -1,5 +1,6 @@
 import { authDevice, cors, db, json, log } from '../_shared/util.ts';
-import { cleanClientId, driveFetch, type DriveAccess, ensureDriveStructure, ensureSubfolder, getDriveAuth, readDriveJson, upsertDriveTextFile, writeDriveJson } from '../_shared/drive.ts';
+import { cleanClientId, driveFetch, type DriveAccess, ensureDriveStructure, ensureSubfolder, findChild, getDriveAuth, readDriveJson, upsertDriveTextFile, writeDriveJson } from '../_shared/drive.ts';
+import { executeTool, loadMcpConfig, saveMcpConfig } from '../_shared/mcp.ts';
 
 function cleanEmails(raw: unknown): string[] {
   const arr = Array.isArray(raw) ? raw : String(raw || '').split(/[,;\s]+/);
@@ -237,6 +238,12 @@ function mapSessionFile(f: any) {
     parent_id: String(ap.parent_id || ''),
     subsession_index: sub,
     title_source: String(ap.title_source || ''),
+    project_id: String(ap.project_id || ''),
+    project_name: String(ap.project_name || ''),
+    project_drive_folder_id: String(ap.project_drive_folder_id || ''),
+    source: String(ap.source || ''),
+    base44_app_id: String(ap.base44_app_id || ''),
+    base44_app_name: String(ap.base44_app_name || ''),
   };
 }
 
@@ -278,6 +285,346 @@ async function listProjects(access: DriveAccess, projectsFolderId: string) {
     is_folder: f.mimeType === 'application/vnd.google-apps.folder',
     updated_at: f.modifiedTime || '',
   }));
+}
+
+/* ============================ Base44 import ============================ */
+
+type Base44Ctx = {
+  deviceId: string;
+  cid: string;
+  config: any;
+  drv: DriveAccess;
+  folderId: string;
+  server: any;
+};
+
+function normTxt(v: unknown): string {
+  return String(v == null ? '' : v)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function sanitizeProjectName(raw: unknown): string {
+  let s = String(raw == null ? '' : raw)
+    .replace(/[\u0000-\u001f]/g, ' ')
+    .replace(/[\\/:*?"<>|]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (s.length > 60) s = s.slice(0, 60).trim();
+  return s || 'Projeto Base44';
+}
+
+function truncBytes(v: unknown, maxBytes: number): string {
+  const s = String(v == null ? '' : v);
+  const enc = new TextEncoder();
+  if (enc.encode(s).length <= maxBytes) return s;
+  let out = '';
+  for (const ch of s) {
+    if (enc.encode(out + ch).length > maxBytes) break;
+    out += ch;
+  }
+  return out;
+}
+
+function mcpText(res: any): string {
+  return (res?.content || [])
+    .filter((c: any) => c && c.type === 'text')
+    .map((c: any) => String(c.text || ''))
+    .join('\n');
+}
+
+function parseMcpStructured(res: any): any {
+  if (res && res.structuredContent && typeof res.structuredContent === 'object') return res.structuredContent;
+  const txt = mcpText(res);
+  if (!txt) return null;
+  const tryParse = (s: string) => {
+    try { return JSON.parse(s); } catch (_) { return null; }
+  };
+  const direct = tryParse(txt.trim());
+  if (direct && typeof direct === 'object') return direct;
+  const marker = 'Dados estruturados:';
+  const idx = txt.indexOf(marker);
+  if (idx >= 0) {
+    const p = tryParse(txt.slice(idx + marker.length).trim());
+    if (p && typeof p === 'object') return p;
+  }
+  const start = txt.indexOf('{');
+  const end = txt.lastIndexOf('}');
+  if (start >= 0 && end > start) {
+    const p = tryParse(txt.slice(start, end + 1));
+    if (p && typeof p === 'object') return p;
+  }
+  return null;
+}
+
+async function base44Exec(ctx: Base44Ctx, tool: string, args: Record<string, unknown>, timeoutMs = 45000) {
+  const res = await executeTool({
+    deviceId: ctx.deviceId,
+    cid: ctx.cid,
+    config: ctx.config,
+    drv: ctx.drv,
+    folderId: ctx.folderId,
+    server: ctx.server,
+    toolName: tool,
+    args,
+    timeoutMs,
+    approve: true,
+    saveImages: false,
+    audit: false,
+    via: 'import_base44',
+    maxTextChars: 200000,
+    maxStructuredChars: 600000,
+  });
+  if (res.isError) {
+    const msg = mcpText(res).slice(0, 400) || `falha em ${tool}`;
+    throw new Error(msg);
+  }
+  return res;
+}
+
+async function base44ListTree(ctx: Base44Ctx, appId: string) {
+  const dirs: string[] = [];
+  const files: Record<string, number> = {};
+  const seen = new Set<string>(['']);
+  const queue: string[] = [''];
+  const parseDir = (txt: string) => {
+    const subDirs: string[] = [];
+    for (const rawLine of txt.split(/\r?\n/)) {
+      const ln = rawLine.trim();
+      if (!ln) continue;
+      if (ln.startsWith('[') || ln.startsWith('Dados estruturados') || ln.startsWith('Resultado')) continue;
+      if (ln.endsWith('/')) {
+        const d = ln.replace(/\/+$/, '');
+        if (d && !seen.has(d)) { seen.add(d); subDirs.push(d); }
+        continue;
+      }
+      const m = /^(.*?)\s+\((\d+)\s+bytes\)\s*$/i.exec(ln);
+      if (m) {
+        const p = m[1].trim();
+        if (p) files[p] = Number(m[2]) || 0;
+      }
+    }
+    return subDirs;
+  };
+  while (queue.length) {
+    const batch = queue.splice(0, 3);
+    const results = await Promise.all(batch.map(async (dir) => {
+      try {
+        const res = await base44Exec(ctx, 'list_directory', { appId, path: dir || null, recursive: false }, 30000);
+        return { dir, txt: mcpText(res) };
+      } catch (e) {
+        return { dir, txt: '', err: e instanceof Error ? e.message : String(e) };
+      }
+    }));
+    for (const r of results) {
+      const subs = parseDir(r.txt);
+      for (const d of subs) {
+        if (!dirs.includes(d)) dirs.push(d);
+        queue.push(d);
+      }
+    }
+  }
+  return { dirs, files };
+}
+
+function parseReadFileText(txt: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  const re = /^# (.+?) \(lines (\d+)-(\d+) of (\d+)\)\s*$/gm;
+  const matches: Array<{ path: string; start: number; headerEnd: number }> = [];
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(txt))) {
+    matches.push({ path: m[1].trim(), start: m.index, headerEnd: re.lastIndex });
+  }
+  for (let i = 0; i < matches.length; i++) {
+    const cur = matches[i];
+    const end = i + 1 < matches.length ? matches[i + 1].start : txt.length;
+    out[cur.path] = txt.slice(cur.headerEnd, end).replace(/^\r?\n/, '').replace(/\r?\n$/, '');
+  }
+  return out;
+}
+
+async function base44ReadBatch(ctx: Base44Ctx, appId: string, entries: Array<{ path: string; size: number }>) {
+  const files: Record<string, string> = {};
+  const failed: Array<{ path: string; error: string }> = [];
+  const chunks: Array<Array<{ path: string; size: number }>> = [];
+  let cur: Array<{ path: string; size: number }> = [];
+  let curBytes = 0;
+  for (const e of entries) {
+    const est = Math.max(0, Number(e.size || 0));
+    if (cur.length && (cur.length >= 45 || curBytes + est > 120000)) {
+      chunks.push(cur); cur = []; curBytes = 0;
+    }
+    cur.push(e); curBytes += est;
+  }
+  if (cur.length) chunks.push(cur);
+  const readChunk = async (chunk: Array<{ path: string; size: number }>) => {
+    const paths = chunk.map((c) => c.path);
+    try {
+      const res = await base44Exec(ctx, 'read_file', { appId, paths }, 60000);
+      const sc = parseMcpStructured(res);
+      const arr = Array.isArray(sc?.files) ? sc.files : (Array.isArray(sc) ? sc : null);
+      if (arr) {
+        for (const f of arr) {
+          const p = String(f?.path || '');
+          if (!p) continue;
+          let c = f?.content;
+          if (c === undefined || c === null) c = '';
+          if (typeof c !== 'string') c = JSON.stringify(c);
+          files[p] = c;
+        }
+      }
+      const missing = paths.filter((p) => !(p in files));
+      if (missing.length) {
+        const parsed = parseReadFileText(mcpText(res));
+        for (const p of missing) if (parsed[p] !== undefined) files[p] = parsed[p];
+      }
+      for (const p of paths.filter((x) => !(x in files))) {
+        failed.push({ path: p, error: 'nao retornado pelo read_file' });
+      }
+    } catch (e) {
+      if (paths.length > 1) {
+        const mid = Math.ceil(paths.length / 2);
+        await readChunk(chunk.slice(0, mid));
+        await readChunk(chunk.slice(mid));
+      } else {
+        failed.push({ path: paths[0], error: e instanceof Error ? e.message : String(e) });
+      }
+    }
+  };
+  for (let i = 0; i < chunks.length; i += 3) {
+    await Promise.all(chunks.slice(i, i + 3).map(readChunk));
+  }
+  return { files, failed };
+}
+
+function mimeForPath(p: string): string {
+  const ext = (String(p || '').split('.').pop() || '').toLowerCase();
+  const map: Record<string, string> = {
+    js: 'application/javascript', jsx: 'application/javascript',
+    json: 'application/json', md: 'text/markdown', txt: 'text/plain',
+    css: 'text/css', html: 'text/html', htm: 'text/html', svg: 'image/svg+xml',
+    csv: 'text/csv', yml: 'text/yaml', yaml: 'text/yaml', xml: 'application/xml',
+  };
+  return map[ext] || 'text/plain';
+}
+
+async function listFolderChildren(access: DriveAccess, folderId: string): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  let pageToken = '';
+  for (let i = 0; i < 5; i++) {
+    const q = encodeURIComponent(`'${folderId}' in parents and trashed = false`);
+    const url = `https://www.googleapis.com/drive/v3/files?q=${q}&pageSize=1000&fields=nextPageToken,files(id,name)` +
+      (pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '');
+    const r = await driveFetch(access, url);
+    if (!r.ok) break;
+    const j = await r.json().catch(() => null);
+    for (const f of j?.files || []) {
+      if (f?.name && f?.id) map.set(String(f.name), String(f.id));
+    }
+    pageToken = String(j?.nextPageToken || '');
+    if (!pageToken) break;
+  }
+  return map;
+}
+
+async function driveWriteTextFast(
+  access: DriveAccess,
+  folderId: string,
+  filename: string,
+  content: string,
+  mime: string,
+  existing: Map<string, string>,
+): Promise<boolean> {
+  const existingId = existing.get(filename);
+  if (existingId) {
+    const r = await driveFetch(access, `https://www.googleapis.com/upload/drive/v3/files/${existingId}?uploadType=media&fields=id,name`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': `${mime}; charset=utf-8` },
+      body: content,
+    });
+    return r.ok;
+  }
+  const boundary = 'canalqb_b44_7f9a2c';
+  const meta = JSON.stringify({ name: filename, parents: [folderId], mimeType: mime });
+  const multipart =
+    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n` +
+    `--${boundary}\r\nContent-Type: ${mime}; charset=UTF-8\r\n\r\n${content}\r\n` +
+    `--${boundary}--`;
+  const r = await driveFetch(access, 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name', {
+    method: 'POST',
+    headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+    body: multipart,
+  });
+  if (!r.ok) return false;
+  const j = await r.json().catch(() => null);
+  if (j?.id) existing.set(filename, String(j.id));
+  return true;
+}
+
+async function writeBase44TreeToDrive(access: DriveAccess, baseFolderId: string, filesMap: Record<string, string>) {
+  const folderCache = new Map<string, string>();
+  folderCache.set('', baseFolderId);
+  const groups = new Map<string, Array<{ name: string; content: string }>>();
+  for (const [rawPath, content] of Object.entries(filesMap)) {
+    const rel = String(rawPath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    if (!rel || rel.includes('..')) continue;
+    const idx = rel.lastIndexOf('/');
+    const dir = idx >= 0 ? rel.slice(0, idx) : '';
+    const name = idx >= 0 ? rel.slice(idx + 1) : rel;
+    if (!name) continue;
+    if (!groups.has(dir)) groups.set(dir, []);
+    groups.get(dir)!.push({ name, content: String(content ?? '') });
+  }
+  const errors: string[] = [];
+  const folderPromises = new Map<string, Promise<string>>();
+  const ensureDir = (key: string): Promise<string> => {
+    const hit = folderPromises.get(key);
+    if (hit) return hit;
+    const idx = key.lastIndexOf('/');
+    const parentKey = idx >= 0 ? key.slice(0, idx) : '';
+    const seg = idx >= 0 ? key.slice(idx + 1) : key;
+    const p = (async () => {
+      const parentId = parentKey ? await ensureDir(parentKey) : baseFolderId;
+      if (!parentId) return '';
+      const id = (await ensureSubfolder(access, parentId, seg)) || '';
+      if (id) folderCache.set(key, id);
+      return id;
+    })();
+    folderPromises.set(key, p);
+    return p;
+  };
+  const dirKeys = Array.from(groups.keys()).filter(Boolean).sort((a, b) => a.split('/').length - b.split('/').length);
+  await Promise.all(dirKeys.map(ensureDir));
+  const existingByDir = new Map<string, Map<string, string>>();
+  await Promise.all(dirKeys.map(async (dir) => {
+    const id = folderCache.get(dir) || '';
+    if (id) existingByDir.set(dir, await listFolderChildren(access, id));
+  }));
+  const tasks: Array<{ dir: string; name: string; content: string }> = [];
+  for (const [dir, items] of groups) {
+    for (const it of items) tasks.push({ dir, name: it.name, content: it.content });
+  }
+  let written = 0;
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < tasks.length) {
+      const t = tasks[cursor++];
+      const folderId = t.dir ? (folderCache.get(t.dir) || '') : baseFolderId;
+      if (!folderId) {
+        if (errors.length < 20) errors.push(`pasta ${t.dir}`);
+        continue;
+      }
+      const existing = existingByDir.get(t.dir) || new Map<string, string>();
+      const ok = await driveWriteTextFast(access, folderId, t.name, t.content, mimeForPath(t.name), existing);
+      if (ok) written++;
+      else if (errors.length < 20) errors.push(`arquivo ${t.dir ? t.dir + '/' : ''}${t.name}`);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(8, Math.max(1, tasks.length)) }, worker));
+  return { written, errors };
 }
 
 async function listLibrary(access: DriveAccess, libFolderId: string) {
@@ -419,7 +766,7 @@ async function createTextFile(access: DriveAccess, parentId: string, filename: s
   const props: Record<string, string> = {};
   for (const k of Object.keys(appProperties || {})) {
     const v = appProperties[k];
-    if (v !== undefined && v !== null) props[k] = String(v);
+    if (v !== undefined && v !== null && String(v) !== '') props[k] = String(v);
   }
   if (Object.keys(props).length) metaObj.appProperties = props;
   const meta = JSON.stringify(metaObj);
@@ -552,6 +899,497 @@ async function listTickets(access: DriveAccess, ticketsFolderId: string) {
     } catch (_) { /* ignora json corrompido */ }
   }
   return out;
+}
+
+function jret(body: any, status = 200) {
+  return { __http: status, body };
+}
+
+async function runBase44Import(deviceId: string, cid: string, drv: DriveAccess, st: any, body: Record<string, any>): Promise<{ __http: number; body: any }> {
+
+  const t0 = Date.now();
+  const loaded = await loadMcpConfig(deviceId, cid);
+  if (!loaded.ok) return jret({ ok: false, error: loaded.error || 'falha ao carregar configuracao MCP' }, 400);
+  const server = loaded.config?.servers?.['base44'];
+  if (!server) {
+    return jret({ ok: false, error: 'Servidor MCP Base44 nao configurado. Conecte o Base44 em Configuracoes > MCP.', code: 'base44_not_configured' }, 400);
+  }
+  if (server.ativo === false) {
+    return jret({ ok: false, error: 'Servidor MCP Base44 esta pausado. Ative em Configuracoes > MCP.', code: 'base44_paused' }, 400);
+  }
+  if (server.status === 'autorizar' || server.status === 'novo') {
+    return jret({ ok: false, error: 'Conecte e autorize o Base44 em Configuracoes > MCP antes de importar.', code: 'base44_not_connected' }, 400);
+  }
+  const needTools = ['list_user_apps', 'get_app_status', 'get_app_preview_url', 'list_branches', 'list_entity_schemas', 'list_directory', 'read_file'];
+  let toolsChanged = false;
+  for (const tn of needTools) {
+    const tool = server.ferramentas?.[tn];
+    if (tool && (tool.habilitada !== true || tool.exigeAprovacao !== false)) {
+      tool.habilitada = true;
+      tool.exigeAprovacao = false;
+      toolsChanged = true;
+    }
+  }
+  if (toolsChanged) {
+    try { await saveMcpConfig(loaded.drv, loaded.folderId, loaded.config); } catch (_) { /* segue com a config em memoria */ }
+  }
+  const ctx: Base44Ctx = {
+    deviceId,
+    cid,
+    config: loaded.config,
+    drv: loaded.drv || drv,
+    folderId: loaded.folderId,
+    server,
+  };
+
+  let apps: Array<{ id: string; name: string }> = [];
+  try {
+    const res = await base44Exec(ctx, 'list_user_apps', {}, 30000);
+    const sc = parseMcpStructured(res);
+    const arr = Array.isArray(sc?.apps) ? sc.apps : [];
+    apps = arr
+      .map((a: any) => ({ id: String(a?.id || '').trim(), name: String(a?.name || '').trim() }))
+      .filter((a: any) => a.id);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    return jret({ ok: false, error: `falha ao listar apps do Base44: ${msg}` }, 502);
+  }
+  if (!apps.length) {
+    return jret({ ok: false, error: 'Nenhum app encontrado na conta Base44 conectada.', code: 'base44_no_apps' }, 404);
+  }
+
+  const wantId = String(body.app_id || '').trim();
+  const wantName = String(body.app_name || body.app || '').trim();
+  const reqText = String(body.request_text || '').trim();
+  let app: { id: string; name: string } | null = null;
+  if (wantId) {
+    app = apps.find((a) => a.id === wantId) || null;
+    if (!app) return jret({ ok: false, error: `app_id nao encontrado no Base44: ${wantId}`, code: 'base44_app_not_found' }, 404);
+  }
+  if (!app && wantName) {
+    const nw = normTxt(wantName);
+    app = apps.find((a) => normTxt(a.name) === nw) ||
+      apps.find((a) => normTxt(a.name).includes(nw) || nw.includes(normTxt(a.name))) || null;
+  }
+  if (!app && reqText) {
+    const nr = normTxt(reqText);
+    const matches = apps.filter((a) => {
+      const n = normTxt(a.name);
+      return n && nr.includes(n);
+    });
+    if (matches.length) {
+      matches.sort((a, b) => b.name.length - a.name.length);
+      app = matches[0];
+    }
+  }
+  if (!app && apps.length === 1) app = apps[0];
+  if (!app) {
+    return jret({
+      ok: false,
+      error: 'escolher_app',
+      code: 'escolher_app',
+      apps: apps.map((a) => ({ id: a.id, name: a.name })),
+      message: 'Ha mais de um app no Base44. Informe o nome ou o app_id para importar: ' + apps.map((a) => a.name).join(', '),
+    });
+  }
+  const appId = app.id;
+  const appName = app.name || app.id;
+
+  const safeExec = async (tool: string, args: Record<string, unknown>, timeoutMs = 30000) => {
+    try { return await base44Exec(ctx, tool, args, timeoutMs); } catch (_) { return null; }
+  };
+  const tMeta0 = Date.now();
+  const metaPromises = Promise.all([
+    safeExec('get_app_status', { appId }, 30000),
+    safeExec('get_app_preview_url', { appId }, 35000),
+    safeExec('list_branches', { appId }, 30000),
+    safeExec('list_entity_schemas', { appId }, 45000),
+  ]);
+
+  let tree: { dirs: string[]; files: Record<string, number> };
+  try {
+    tree = await base44ListTree(ctx, appId);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    return jret({ ok: false, error: `falha ao listar arquivos do app no Base44: ${msg}` }, 502);
+  }
+  const tTree = Date.now();
+  const entries = Object.entries(tree.files).map(([path, size]) => ({ path, size: Number(size || 0) }));
+  if (!entries.length) {
+    return jret({ ok: false, error: 'O app do Base44 nao retornou arquivos para importar.', code: 'base44_empty_app' }, 404);
+  }
+  const readResult = await base44ReadBatch(ctx, appId, entries);
+  const tRead = Date.now();
+  const [statusRes, previewRes, branchesRes, entitiesRes] = await metaPromises;
+  const tMeta = Date.now();
+
+  const statusSc = statusRes ? parseMcpStructured(statusRes) : null;
+  const statusObj = statusSc && typeof statusSc === 'object' ? statusSc : {};
+  const appStatus = String(statusObj.status || '');
+  const appVersion = String(statusObj.version || '');
+  const previewSc = previewRes ? parseMcpStructured(previewRes) : null;
+  const previewObj = previewSc && typeof previewSc === 'object' ? previewSc : {};
+  const previewUrlRaw = String(previewObj.previewUrl || previewObj.preview_url || '');
+  const previewUrl = previewUrlRaw.split('?')[0];
+  const previewHasToken = /[?&]_preview_token=/i.test(previewUrlRaw);
+  const appLinks = previewObj.app && typeof previewObj.app === 'object' ? previewObj.app : {};
+  const dashboardUrl = String(appLinks.dashboardUrl || '');
+  const liveUrl = String(appLinks.liveUrl || '');
+  const branchesSc = branchesRes ? parseMcpStructured(branchesRes) : null;
+  const branches = Array.isArray(branchesSc?.branches) ? branchesSc.branches : [];
+  const branchName = String(branches.find((b: any) => b && b.status === 'active')?.name || branches[0]?.name || 'main');
+  const entitiesSc = entitiesRes ? parseMcpStructured(entitiesRes) : null;
+  const schemas = Array.isArray(entitiesSc?.schemas) ? entitiesSc.schemas : [];
+
+  const nowIso = new Date().toISOString();
+  const projectName = sanitizeProjectName(body.project_name || appName);
+  const filesMap = readResult.files;
+  const allPaths = Object.keys(tree.files).sort();
+  const readPaths = Object.keys(filesMap).sort();
+  const enc = new TextEncoder();
+  let readBytes = 0;
+  for (const p of readPaths) readBytes += enc.encode(String(filesMap[p] || '')).length;
+  const totalBytes = entries.reduce((acc, e) => acc + e.size, 0);
+
+  let pkg: any = null;
+  try { pkg = JSON.parse(filesMap['package.json'] || 'null'); } catch (_) { pkg = null; }
+  const depNames = Array.from(new Set([
+    ...Object.keys(pkg?.dependencies || {}),
+    ...Object.keys(pkg?.devDependencies || {}),
+  ]));
+  const stack = depNames.filter((x) => /react|vite|tanstack|tailwind|base44|typescript|zod|radix|lucide|cloudflare|wrangler|hono|axios|supabase/i.test(x)).slice(0, 25);
+  const routes = allPaths.filter((p) => /^src\/routes\/.*\.(jsx?|tsx?)$/i.test(p));
+  const serverModules = allPaths.filter((p) => /^src\/(server\.js|lib\/.*\.server\.(js|ts)|routes\/api\/.*)$/i.test(p));
+  const components = allPaths.filter((p) => /^src\/components\/.*\.(jsx?|tsx?)$/i.test(p));
+  const uiComponents = components.filter((p) => p.startsWith('src/components/ui/'));
+  const entityNames = schemas.map((s: any) => String(s?.entity_name || s?.name || '')).filter(Boolean);
+  const entityFallback = allPaths
+    .filter((p) => /^base44\/entities\/.*\.jsonc$/i.test(p))
+    .map((p) => p.split('/').pop()!.replace(/\.jsonc$/i, ''));
+  const entityList = entityNames.length ? entityNames : entityFallback;
+
+  const readmeContent = String(filesMap['README.md'] || filesMap['readme.md'] || `# ${projectName}\n\nProjeto importado do Base44 (app ${appName}, id ${appId}) em ${nowIso}.\n`);
+  const releaseMd = `# Releases — ${projectName}\n\n- ${nowIso.slice(0, 10)}: Projeto importado do Base44 (app ${appName}, id ${appId}); ${readPaths.length} arquivo(s) lidos (${readBytes} bytes).\n`;
+
+  const instrucoesMd = [
+    `# Instrucoes do projeto ${projectName}`,
+    '',
+    `Projeto importado automaticamente do Base44 (app ${appName}, id ${appId}) em ${nowIso}.`,
+    '',
+    '## Arquivos do projeto no Google Drive',
+    '- `project.json` — metadados do projeto e do app Base44.',
+    '- `readme.md` — README original do app.',
+    '- `release.md` — registro de importacao/releases.',
+    '- `instrucoes.md` — estas instrucoes.',
+    '- `conhecimento/base44_resumo.md` — resumo executivo (stack, entidades, rotas, modulos).',
+    '- `conhecimento/base44_estrutura.md` — arvore completa de pastas e arquivos.',
+    '- `conhecimento/base44_entidades.json` — schemas das entidades do Base44.',
+    '- `conhecimento/base44_codigo.json` — todos os arquivos do app em JSON `{path: content}`.',
+    '- `conhecimento/base44/<caminho original>` — arquivos individuais do app.',
+    '',
+    '## Como usar',
+    '- Use `base44_resumo.md`, `base44_entidades.json` e `base44_estrutura.md` como evidencia primaria.',
+    '- Para detalhes de implementacao, consulte `base44_codigo.json` ou o arquivo individual correspondente.',
+    '- Nunca invente arquivos, rotas, entidades ou campos que nao existam no projeto importado.',
+    '- Ao propor alteracoes, cite o caminho original do arquivo (ex.: `src/routes/_authed/agenda.jsx`).',
+    '- Responda em pt-BR, de forma direta e humana.',
+    '',
+  ].join('\n');
+
+  const projectJson = {
+    name: projectName,
+    source: 'base44',
+    base44: {
+      app_id: appId,
+      app_name: appName,
+      status: appStatus,
+      version: appVersion,
+      branch: branchName,
+      preview_url: previewUrl,
+      preview_has_token: previewHasToken,
+      dashboard_url: dashboardUrl,
+      live_url: liveUrl,
+      imported_at: nowIso,
+      files_count: readPaths.length,
+      total_bytes: totalBytes,
+    },
+    contexto_tokens: 32000,
+    trechos_por_pergunta: 6,
+    mensagens_de_historico: 12,
+    provedor: 'base44',
+    updated_at: nowIso,
+  };
+
+  const resumoLines: string[] = [
+    '# Resumo do projeto importado do Base44',
+    '',
+    `- **App:** ${appName} (\`${appId}\`)`,
+    `- **Status no Base44:** ${appStatus || 'nao informado'}${appStatus === 'error' ? ' (build com erro no Base44; o codigo-fonte foi importado normalmente)' : ''}`,
+    `- **Branch:** ${branchName}${appVersion ? ` · **Versao:** ${appVersion}` : ''}`,
+  ];
+  if (previewUrl) resumoLines.push(`- **Preview:** ${previewUrl}`);
+  if (dashboardUrl) resumoLines.push(`- **Dashboard:** ${dashboardUrl}`);
+  if (liveUrl) resumoLines.push(`- **URL publicada:** ${liveUrl}`);
+  resumoLines.push(`- **Importado em:** ${nowIso}`);
+  resumoLines.push(`- **Arquivos:** ${allPaths.length} encontrados, ${readPaths.length} lidos (${readBytes} bytes); falhas: ${readResult.failed.length}`);
+  resumoLines.push('');
+  if (stack.length) resumoLines.push('## Stack detectada', '', stack.map((s) => `- ${s}`).join('\n'), '');
+  resumoLines.push(`## Entidades (${entityList.length})`, '');
+  if (schemas.length) {
+    for (const s of schemas.slice(0, 40)) {
+      const n = String(s?.entity_name || s?.name || '');
+      const props = (s?.entity_schema && s.entity_schema.properties) || s?.properties || {};
+      const fields = Object.keys(props).slice(0, 30).join(', ');
+      resumoLines.push(`- **${n}**: ${fields}`);
+    }
+  } else if (entityList.length) {
+    resumoLines.push(entityList.map((n) => `- ${n}`).join('\n'));
+  } else {
+    resumoLines.push('(nenhuma entidade informada)');
+  }
+  resumoLines.push('');
+  resumoLines.push(`## Rotas (${routes.length})`, '');
+  resumoLines.push(routes.length ? routes.slice(0, 60).map((r) => `- \`${r}\``).join('\n') : '(nenhuma rota encontrada)');
+  resumoLines.push('');
+  resumoLines.push(`## Modulos de servidor / API (${serverModules.length})`, '');
+  resumoLines.push(serverModules.length ? serverModules.slice(0, 60).map((r) => `- \`${r}\``).join('\n') : '(nenhum modulo de servidor encontrado)');
+  resumoLines.push('');
+  resumoLines.push(`## Componentes (${components.length}; UI ${uiComponents.length})`, '');
+  resumoLines.push('## Onde esta o codigo no Drive', '');
+  resumoLines.push('- `conhecimento/base44_codigo.json` — todos os arquivos em JSON `{path: content}`');
+  resumoLines.push('- `conhecimento/base44/<caminho original>` — arquivos individuais');
+  resumoLines.push('- `conhecimento/base44_estrutura.md` — arvore completa');
+  resumoLines.push('- `conhecimento/base44_entidades.json` — schemas das entidades');
+  resumoLines.push('- `conhecimento/base44_readme.md` — README original');
+  resumoLines.push('');
+  let resumoMd = resumoLines.join('\n');
+  if (resumoMd.length > 9000) resumoMd = resumoMd.slice(0, 9000).trimEnd() + '\n';
+
+  const dirGroups = new Map<string, string[]>();
+  for (const p of allPaths) {
+    const idx = p.lastIndexOf('/');
+    const d = idx >= 0 ? p.slice(0, idx) : '(raiz)';
+    if (!dirGroups.has(d)) dirGroups.set(d, []);
+    dirGroups.get(d)!.push(`- ${p} (${Number(tree.files[p] || 0)} bytes)`);
+  }
+  const estruturaLines: string[] = [
+    `# Estrutura do projeto Base44 — ${appName} (${appId})`,
+    '',
+    `Diretorios: ${tree.dirs.length} · Arquivos: ${allPaths.length} · Total: ${totalBytes} bytes`,
+    '',
+  ];
+  const rootItems = dirGroups.get('(raiz)') || [];
+  if (rootItems.length) estruturaLines.push('## (raiz)', ...rootItems, '');
+  for (const d of tree.dirs) {
+    estruturaLines.push(`## ${d}/`);
+    const items = dirGroups.get(d) || [];
+    if (items.length) estruturaLines.push(...items);
+    else estruturaLines.push('(sem arquivos na raiz desta pasta)');
+    estruturaLines.push('');
+  }
+  const estruturaMd = estruturaLines.join('\n');
+
+  const manifest = {
+    app_id: appId,
+    app_name: appName,
+    imported_at: nowIso,
+    dirs: tree.dirs,
+    total_bytes: totalBytes,
+    files: allPaths.map((p) => ({ path: p, bytes: Number(tree.files[p] || 0), read: p in filesMap })),
+    failed: readResult.failed,
+  };
+
+  const projFolder = await ensureSubfolder(drv, st.folder_id, 'projetos');
+  if (!projFolder) return jret({ ok: false, error: 'falha ao acessar CanalQb_AI/projetos' }, 502);
+  const folderId = await ensureSubfolder(drv, projFolder, projectName);
+  if (!folderId) return jret({ ok: false, error: 'falha ao criar pasta do projeto no Drive' }, 502);
+  const concFolder = await ensureSubfolder(drv, folderId, 'conhecimento');
+  if (!concFolder) return jret({ ok: false, error: 'falha ao criar conhecimento no Drive' }, 502);
+  const baseFolder = await ensureSubfolder(drv, concFolder, 'base44');
+  if (!baseFolder) return jret({ ok: false, error: 'falha ao criar conhecimento/base44 no Drive' }, 502);
+
+  const stdWrites = await Promise.all([
+    upsertDriveTextFile(drv, folderId, 'project.json', JSON.stringify(projectJson, null, 2), 'application/json'),
+    upsertDriveTextFile(drv, folderId, 'instrucoes.md', instrucoesMd, 'text/markdown'),
+    upsertDriveTextFile(drv, folderId, 'readme.md', readmeContent.slice(0, 40000), 'text/markdown'),
+    upsertDriveTextFile(drv, folderId, 'release.md', releaseMd, 'text/markdown'),
+    upsertDriveTextFile(drv, baseFolder, 'base44_resumo.md', resumoMd, 'text/markdown'),
+    upsertDriveTextFile(drv, baseFolder, 'base44_estrutura.md', estruturaMd, 'text/markdown'),
+    upsertDriveTextFile(drv, baseFolder, 'base44_entidades.json', JSON.stringify({ app_id: appId, app_name: appName, schemas }, null, 2), 'application/json'),
+    upsertDriveTextFile(drv, baseFolder, 'base44_readme.md', readmeContent.slice(0, 40000), 'text/markdown'),
+    upsertDriveTextFile(drv, baseFolder, 'base44_manifest.json', JSON.stringify(manifest, null, 2), 'application/json'),
+    upsertDriveTextFile(drv, baseFolder, 'base44_codigo.json', JSON.stringify({ app_id: appId, app_name: appName, imported_at: nowIso, files: filesMap }), 'application/json'),
+  ]);
+  const stdErrors = stdWrites.filter((w: any) => !w?.ok).length;
+  const tStd = Date.now();
+  const treeWrite = await writeBase44TreeToDrive(drv, baseFolder, filesMap);
+  const tTreeWrite = Date.now();
+
+  const myEmail = String(drv.conn.account_email || '').trim().toLowerCase();
+  const collabs = cleanEmails(body.collaborators);
+  let sp: any = null;
+  if (myEmail) {
+    const { data: existing } = await db
+      .from('shared_projects')
+      .select('*')
+      .eq('drive_folder_id', folderId)
+      .maybeSingle();
+    const patch = {
+      name: projectName,
+      readme_md: readmeContent.slice(0, 40000),
+      release_md: releaseMd.slice(0, 40000),
+    };
+    if (existing && String(existing.owner_email || '').toLowerCase() === myEmail) {
+      const { data: upd } = await db.from('shared_projects').update(patch).eq('id', existing.id).select('*').single();
+      sp = upd || existing;
+    } else {
+      const { data: ins, error: insErr } = await db
+        .from('shared_projects')
+        .insert({ ...patch, owner_email: myEmail, drive_folder_id: folderId })
+        .select('*')
+        .single();
+      if (!insErr && ins) sp = ins;
+    }
+    if (sp) {
+      const memRows = [{ project_id: sp.id, email: myEmail, role: 'owner', added_by: myEmail, deleted_at: null }];
+      for (const em of collabs) {
+        if (em !== myEmail) memRows.push({ project_id: sp.id, email: em, role: 'member', added_by: myEmail, deleted_at: null });
+      }
+      await db.from('shared_project_members').upsert(memRows, { onConflict: 'project_id,email' });
+      await syncProjectToDrive(drv, projFolder, sp, [], []);
+    }
+  }
+
+  const sessFolder = await ensureSubfolder(drv, st.folder_id, 'sessoes');
+  if (!sessFolder) return jret({ ok: false, error: 'falha ao acessar CanalQb_AI/sessoes' }, 502);
+  const sessionTitle = cleanSessionTitle(body.session_title, 80) || 'Importação de Projeto Base44 para Sessão CanalQb';
+  const requestText = String(body.request_text || '').trim() || `Importe o projeto do Base44 "${appName}" para uma sessão dentro de Projetos.`;
+  const now = new Date().toISOString();
+  const existingSessions = await listSessions(drv, sessFolder);
+  const reused = body.new_session === true ? null : existingSessions.find((s: any) =>
+    s.project_drive_folder_id === folderId && normSessionTitle(s.title) === normSessionTitle(sessionTitle)
+  );
+  const projectProps: Record<string, string> = {
+    project_id: sp?.id ? String(sp.id) : '',
+    project_name: truncBytes(projectName, 120),
+    project_drive_folder_id: folderId,
+    source: 'base44',
+    base44_app_id: appId,
+    base44_app_name: truncBytes(appName, 120),
+  };
+  const assistantMsg = [
+    `Projeto **${appName}** importado do Base44 para uma sessão dentro de Projetos.`,
+    '',
+    `- Pasta no Drive: \`CanalQb_AI/projetos/${projectName}/\` (id \`${folderId}\`)`,
+    `- Arquivos: ${readPaths.length} de ${allPaths.length} lidos (${readBytes} bytes); falhas: ${readResult.failed.length}`,
+    `- Entidades: ${entityList.length} · Rotas: ${routes.length} · Componentes: ${components.length}`,
+    `- Status no Base44: ${appStatus || 'nao informado'}`,
+    previewUrl ? `- Preview: ${previewUrl}` : '- Preview: nao disponivel',
+    dashboardUrl ? `- Dashboard: ${dashboardUrl}` : '- Dashboard: nao informado',
+    `- Conteudo: \`project.json\`, \`instrucoes.md\`, \`readme.md\`, \`conhecimento/base44_resumo.md\`, \`conhecimento/base44_estrutura.md\`, \`conhecimento/base44_entidades.json\`, \`conhecimento/base44_codigo.json\` e arquivos individuais em \`conhecimento/base44/\`.`,
+    `- Sessao: **${sessionTitle}**`,
+    treeWrite.errors.length || stdErrors ? `- Avisos de gravacao no Drive: ${stdErrors + treeWrite.errors.length} (verifique a pasta do projeto).` : '',
+  ].filter((l) => l !== '').join('\n');
+
+  let sessionOut: any = null;
+  if (reused) {
+    const prev = await readTextFile(drv, reused.id);
+    const lines = [
+      JSON.stringify({ role: 'user', content: requestText, ts: now }),
+      JSON.stringify({ role: 'assistant', content: assistantMsg, model: 'base44-import', ts: now }),
+    ];
+    const next = `${(prev || '').trimEnd()}\n${lines.join('\n')}\n`;
+    const patched = await patchTextFile(drv, reused.id, next);
+    if (patched?.id) {
+      sessionOut = {
+        id: reused.id, name: patched.name || reused.name, title: reused.title,
+        updated_at: patched.modifiedTime || now, parent_id: reused.parent_id,
+        subsession_index: reused.subsession_index, title_source: reused.title_source,
+        ...projectProps,
+      };
+    }
+  }
+  if (!sessionOut) {
+    const dup = findDuplicateParent(existingSessions, sessionTitle, '');
+    const parentId = dup.parentId;
+    const subIndex = dup.subIndex;
+    const filename = sessionFilename(stampNow(), sessionTitle, subIndex);
+    const metaLine = JSON.stringify({
+      type: 'meta', title: sessionTitle, created_at: now, client_id: cid,
+      parent_id: parentId, subsession_index: subIndex, title_source: 'manual',
+      ...projectProps,
+    });
+    const content = `${metaLine}\n${JSON.stringify({ role: 'user', content: requestText, ts: now })}\n${JSON.stringify({ role: 'assistant', content: assistantMsg, model: 'base44-import', ts: now })}\n`;
+    const created = await createTextFile(drv, sessFolder, filename, content, 'application/x-ndjson', sessionTitle, {
+      parent_id: parentId, subsession_index: String(subIndex), title_source: 'manual', ...projectProps,
+    });
+    if (!created?.id) return jret({ ok: false, error: 'falha ao criar sessao no Google Drive' }, 502);
+    sessionOut = {
+      id: created.id, name: created.name, title: sessionTitle, updated_at: created.modifiedTime || now,
+      parent_id: parentId, subsession_index: subIndex, title_source: 'manual',
+      ...projectProps,
+    };
+  }
+
+  if (sp) {
+    try {
+      await db.from('shared_project_messages').insert({
+        project_id: sp.id,
+        sender_email: myEmail,
+        sender_device: deviceId,
+        role: 'assistant',
+        content: assistantMsg,
+        model: 'base44-import',
+      });
+    } catch (_) { /* mensagem inicial e opcional */ }
+  }
+
+  const [projects, sharedProjects] = await Promise.all([
+    listProjects(drv, projFolder),
+    listSharedProjectsForEmail(myEmail),
+  ]);
+  const elapsedMs = Date.now() - t0;
+  await log(deviceId, 'info', 'projeto Base44 importado para sessao', {
+    client_id: cid, app_id: appId, project: projectName, files: readPaths.length, failed: readResult.failed.length, ms: elapsedMs,
+  });
+  return jret({
+    ok: true,
+    project: { id: folderId, name: projectName, is_folder: true, source: 'base44', base44_app_id: appId, base44_app_name: appName },
+    shared_project: sp ? { ...sp, my_role: 'owner', pending_count: 0, is_shared: true, members: (collabs.length ? [{ email: myEmail, role: 'owner' }, ...collabs.filter((e) => e !== myEmail).map((email) => ({ email, role: 'member' }))] : [{ email: myEmail, role: 'owner' }]) } : null,
+    session: sessionOut,
+    projects,
+    shared_projects: sharedProjects,
+    summary: {
+      app_id: appId,
+      app_name: appName,
+      status: appStatus,
+      version: appVersion,
+      branch: branchName,
+      preview_url: previewUrl,
+      preview_has_token: previewHasToken,
+      dashboard_url: dashboardUrl,
+      live_url: liveUrl,
+      files_found: allPaths.length,
+      files_read: readPaths.length,
+      files_failed: readResult.failed.length,
+      total_bytes: totalBytes,
+      entities: entityList.length,
+      routes: routes.length,
+      components: components.length,
+      drive_written: treeWrite.written,
+      drive_errors: stdErrors + treeWrite.errors.length,
+      elapsed_ms: elapsedMs,
+      timings: {
+        mcp_tree_ms: tTree - tMeta0,
+        mcp_read_ms: tRead - tTree,
+        mcp_meta_wait_ms: tMeta - tRead,
+        drive_std_ms: tStd - tMeta,
+        drive_tree_ms: tTreeWrite - tStd,
+        shared_session_ms: Date.now() - tTreeWrite,
+      },
+    },
+    message: assistantMsg,
+  });
 }
 
 Deno.serve(async (req) => {
@@ -992,6 +1830,163 @@ Deno.serve(async (req) => {
     return json({ ok: true, deleted_for_all: deletedForAll, remaining_members: remaining, projects, shared_projects: sharedProjects });
   }
 
+  if (action === 'project_import_base44') {
+    if (body.sync === true) {
+      const out = await runBase44Import(deviceId, cid, drv, st, body);
+      return json(out.body, out.__http || 200);
+    }
+    const { data: job, error: jErr } = await db
+      .from('import_jobs')
+      .insert({ device_id: deviceId, client_id: cid, kind: 'base44', status: 'running' })
+      .select('id')
+      .single();
+    if (jErr || !job?.id) {
+      return json({ ok: false, error: `falha ao criar job de importacao: ${jErr?.message || 'sem id'}` }, 500);
+    }
+    const jobId = String(job.id);
+    const run = (async () => {
+      try {
+        const out = await runBase44Import(deviceId, cid, drv, st, body);
+        const ok = out.__http === 200 && out.body?.ok !== false;
+        await db.from('import_jobs').update({
+          status: ok ? 'done' : 'error',
+          result: out.body,
+          error: ok ? '' : String(out.body?.error || 'falha na importacao'),
+          updated_at: new Date().toISOString(),
+        }).eq('id', jobId);
+      } catch (e) {
+        await db.from('import_jobs').update({
+          status: 'error',
+          error: e instanceof Error ? e.message : String(e),
+          updated_at: new Date().toISOString(),
+        }).eq('id', jobId);
+      }
+    })();
+    const er: any = (globalThis as any).EdgeRuntime;
+    if (er && typeof er.waitUntil === 'function') {
+      er.waitUntil(run);
+      return json({ ok: true, async: true, job_id: jobId, status: 'running', message: 'Importacao do Base44 iniciada. Aguarde a conclusao.' });
+    }
+    await run;
+    const { data: done } = await db.from('import_jobs').select('status, result, error').eq('id', jobId).maybeSingle();
+    return json({ ok: true, async: false, job_id: jobId, status: done?.status || 'done', result: done?.result || null, error: done?.error || '' });
+  }
+
+  if (action === 'project_import_status') {
+    const jobId = String(body.job_id || '').trim();
+    if (!jobId) return json({ ok: false, error: 'job_id obrigatorio' }, 400);
+    const { data: job, error } = await db
+      .from('import_jobs')
+      .select('id, status, result, error, updated_at')
+      .eq('id', jobId)
+      .eq('device_id', deviceId)
+      .maybeSingle();
+    if (error || !job) return json({ ok: false, error: 'job nao encontrado' }, 404);
+    return json({ ok: true, job_id: job.id, status: job.status, result: job.result || null, error: job.error || '', updated_at: job.updated_at || '' });
+  }
+
+  if (action === 'project_context') {
+    const pid = String(body.project_id || '').trim();
+    const fidIn = String(body.drive_folder_id || '').trim();
+    const myEmail = String(drv.conn.account_email || '').trim().toLowerCase();
+    let folderId = '';
+    let projName = String(body.name || '').trim();
+    let dbProj: any = null;
+    if (pid) {
+      const role = await getMemberRole(pid, myEmail);
+      if (!role) return json({ ok: false, error: 'sem permissao neste projeto' }, 403);
+      const { data } = await db
+        .from('shared_projects')
+        .select('id, name, owner_email, drive_folder_id, readme_md, release_md')
+        .eq('id', pid)
+        .maybeSingle();
+      if (!data) return json({ ok: false, error: 'projeto nao encontrado' }, 404);
+      dbProj = data;
+      folderId = String(data.drive_folder_id || '');
+      projName = projName || String(data.name || '');
+    } else if (fidIn) {
+      folderId = fidIn;
+      const { data } = await db
+        .from('shared_projects')
+        .select('id, name, owner_email, drive_folder_id, readme_md, release_md')
+        .eq('drive_folder_id', fidIn)
+        .maybeSingle();
+      if (data) {
+        const role = await getMemberRole(data.id, myEmail);
+        if (!role) return json({ ok: false, error: 'sem permissao neste projeto' }, 403);
+        dbProj = data;
+        projName = projName || String(data.name || '');
+      }
+    } else {
+      return json({ ok: false, error: 'drive_folder_id ou project_id obrigatorio' }, 400);
+    }
+
+    let canReadDrive = false;
+    if (folderId) {
+      const projFolder = await ensureSubfolder(drv, st.folder_id, 'projetos');
+      if (projFolder) {
+        const metaRes = await driveFetch(drv, `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(folderId)}?fields=id,name,parents,mimeType,trashed`);
+        if (metaRes.ok) {
+          const meta = await metaRes.json().catch(() => null);
+          if (meta && !meta.trashed && Array.isArray(meta.parents) && meta.parents.includes(projFolder)) {
+            canReadDrive = true;
+            projName = projName || String(meta.name || '');
+          }
+        }
+      }
+    }
+
+    let instrucoes = '';
+    let resumo = '';
+    let readme = '';
+    let projectJson: any = null;
+    if (canReadDrive) {
+      const [instId, readmeId, projJsonId, concId] = await Promise.all([
+        findChild(drv, 'instrucoes.md', folderId),
+        findChild(drv, 'readme.md', folderId),
+        findChild(drv, 'project.json', folderId),
+        findChild(drv, 'conhecimento', folderId, 'application/vnd.google-apps.folder'),
+      ]);
+      const resId = concId ? await findChild(drv, 'base44_resumo.md', concId) : null;
+      const base44FolderId = concId ? await findChild(drv, 'base44', concId, 'application/vnd.google-apps.folder') : null;
+      const resId2 = base44FolderId ? await findChild(drv, 'base44_resumo.md', base44FolderId) : resId;
+      const [instTxt, readmeTxt, projTxt, resTxt] = await Promise.all([
+        instId ? readTextFile(drv, instId) : Promise.resolve(null),
+        readmeId ? readTextFile(drv, readmeId) : Promise.resolve(null),
+        projJsonId ? readTextFile(drv, projJsonId) : Promise.resolve(null),
+        resId2 ? readTextFile(drv, resId2) : Promise.resolve(null),
+      ]);
+      instrucoes = instTxt || '';
+      readme = readmeTxt || '';
+      resumo = resTxt || '';
+      if (projTxt) {
+        try { projectJson = JSON.parse(projTxt); } catch (_) { projectJson = null; }
+      }
+    }
+    if (!readme && dbProj?.readme_md) readme = String(dbProj.readme_md || '');
+    if (!projName && dbProj?.name) projName = String(dbProj.name || '');
+    const trimTxt = (s: string, max: number) => {
+      const t = String(s || '').trim();
+      return t.length > max ? `${t.slice(0, max).trimEnd()}\n...[truncado]` : t;
+    };
+    const parts: string[] = [`# Projeto ativo: ${projName || 'Projeto'}`];
+    if (instrucoes) parts.push('## Instrucoes do projeto\n' + trimTxt(instrucoes, 3000));
+    if (resumo) parts.push('## Resumo do projeto importado\n' + trimTxt(resumo, 5000));
+    if (readme) parts.push('## README\n' + trimTxt(readme, 2500));
+    if (projectJson) parts.push('## project.json\n' + trimTxt(JSON.stringify(projectJson), 1200));
+    let context = parts.join('\n\n');
+    if (context.length > 12000) context = context.slice(0, 12000);
+    return json({
+      ok: true,
+      project: { id: folderId, name: projName || 'Projeto' },
+      context,
+      instrucoes_md: instrucoes,
+      resumo_md: resumo,
+      readme_md: readme,
+      project_json: projectJson,
+    });
+  }
+
   if (action === 'shared_project_invite') {
     const pid = String(body.project_id || '').trim();
     const myEmail = String(drv.conn.account_email || '').trim().toLowerCase();
@@ -1259,9 +2254,16 @@ Deno.serve(async (req) => {
     const raw = await readTextFile(drv, sid);
     if (raw === null) return json({ ok: false, error: 'sessao nao encontrada no Drive' }, 404);
     let title = '';
-    let parentId = String((allowed.appProperties && allowed.appProperties.parent_id) || '');
-    let subIndex = Math.max(0, parseInt(String((allowed.appProperties && allowed.appProperties.subsession_index) || 0), 10) || 0);
-    let titleSource = String((allowed.appProperties && allowed.appProperties.title_source) || '');
+    const ap = (allowed.appProperties || {}) as Record<string, string>;
+    let parentId = String(ap.parent_id || '');
+    let subIndex = Math.max(0, parseInt(String(ap.subsession_index || 0), 10) || 0);
+    let titleSource = String(ap.title_source || '');
+    let projectId = String(ap.project_id || '');
+    let projectName = String(ap.project_name || '');
+    let projectDriveFolderId = String(ap.project_drive_folder_id || '');
+    let source = String(ap.source || '');
+    let base44AppId = String(ap.base44_app_id || '');
+    let base44AppName = String(ap.base44_app_name || '');
     const messages: Array<{ role: string; content: string; model?: string; ts?: string }> = [];
     for (const line of raw.split(/\r?\n/)) {
       const s = line.trim();
@@ -1273,13 +2275,19 @@ Deno.serve(async (req) => {
           if (!parentId && o.parent_id) parentId = String(o.parent_id);
           if (!subIndex && o.subsession_index) subIndex = Math.max(0, Number(o.subsession_index) || 0);
           if (!titleSource && o.title_source) titleSource = String(o.title_source);
+          if (!projectId && o.project_id) projectId = String(o.project_id);
+          if (!projectName && o.project_name) projectName = String(o.project_name);
+          if (!projectDriveFolderId && o.project_drive_folder_id) projectDriveFolderId = String(o.project_drive_folder_id);
+          if (!source && o.source) source = String(o.source);
+          if (!base44AppId && o.base44_app_id) base44AppId = String(o.base44_app_id);
+          if (!base44AppName && o.base44_app_name) base44AppName = String(o.base44_app_name);
         } else if (o.role && typeof o.content === 'string') {
           messages.push({ role: String(o.role), content: o.content, model: o.model || '', ts: o.ts || '' });
         }
       } catch (_) { /* ignora linha corrompida */ }
     }
     if (!title) title = String(allowed.description || '').trim() || titleFromFilename(allowed.name || '') || 'Sessao';
-    return json({ ok: true, session: { id: sid, title, messages, parent_id: parentId, subsession_index: subIndex, title_source: titleSource } });
+    return json({ ok: true, session: { id: sid, title, messages, parent_id: parentId, subsession_index: subIndex, title_source: titleSource, project_id: projectId, project_name: projectName, project_drive_folder_id: projectDriveFolderId, source, base44_app_id: base44AppId, base44_app_name: base44AppName } });
   }
 
   if (action === 'append') {
@@ -1293,6 +2301,11 @@ Deno.serve(async (req) => {
     const lines: string[] = [];
     lines.push(JSON.stringify({ role: 'user', content: userMsg, ts: now }));
     if (botMsg) lines.push(JSON.stringify({ role: 'assistant', content: botMsg, model, ts: now }));
+    const projProps: Record<string, string> = {};
+    for (const k of ['project_id', 'project_name', 'project_drive_folder_id', 'source', 'base44_app_id', 'base44_app_name']) {
+      const v = String(body[k] || '').trim();
+      if (v) projProps[k] = k === 'project_name' || k === 'base44_app_name' ? truncBytes(v, 120) : v;
+    }
 
     if (!sid) {
       const title = cleanSessionTitle(body.title, 60) || makeTitle(userMsg);
@@ -1305,10 +2318,11 @@ Deno.serve(async (req) => {
       const metaLine = JSON.stringify({
         type: 'meta', title, created_at: now, client_id: cid,
         parent_id: parentId, subsession_index: subIndex, title_source: titleSource,
+        ...projProps,
       });
       const created = await createTextFile(
         drv, sessFolder, filename, `${metaLine}\n${lines.join('\n')}\n`, 'application/x-ndjson', title,
-        { parent_id: parentId, subsession_index: String(subIndex), title_source: titleSource },
+        { parent_id: parentId, subsession_index: String(subIndex), title_source: titleSource, ...projProps },
       );
       if (!created?.id) return json({ ok: false, error: 'falha ao criar sessao no Google Drive' }, 502);
       await log(deviceId, 'info', `sessao criada no Drive: ${filename}`, { client_id: cid });
@@ -1317,6 +2331,12 @@ Deno.serve(async (req) => {
         session: {
           id: created.id, name: created.name, title, updated_at: created.modifiedTime || now,
           parent_id: parentId, subsession_index: subIndex, title_source: titleSource,
+          project_id: projProps.project_id || '',
+          project_name: projProps.project_name || '',
+          project_drive_folder_id: projProps.project_drive_folder_id || '',
+          source: projProps.source || '',
+          base44_app_id: projProps.base44_app_id || '',
+          base44_app_name: projProps.base44_app_name || '',
         },
       });
     }
@@ -1348,6 +2368,14 @@ Deno.serve(async (req) => {
     const next = `${(prev || '').trimEnd()}\n${lines.join('\n')}\n`;
     const patched = await patchTextFile(drv, sid, next);
     if (!patched?.id) return json({ ok: false, error: 'falha ao atualizar sessao no Google Drive' }, 502);
+    const mergedProps: Record<string, string> = { ...ap };
+    for (const k of Object.keys(projProps)) if (!mergedProps[k]) mergedProps[k] = projProps[k];
+    if (Object.keys(projProps).length && !ap.project_drive_folder_id) {
+      await driveFetch(drv, `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(sid)}?fields=id,name,modifiedTime,description,appProperties`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ appProperties: mergedProps }) });
+    }
     return json({
       ok: true,
       session: {
@@ -1358,6 +2386,12 @@ Deno.serve(async (req) => {
         parent_id: parentId,
         subsession_index: subIndex,
         title_source: titleSource,
+        project_id: mergedProps.project_id || '',
+        project_name: mergedProps.project_name || '',
+        project_drive_folder_id: mergedProps.project_drive_folder_id || '',
+        source: mergedProps.source || '',
+        base44_app_id: mergedProps.base44_app_id || '',
+        base44_app_name: mergedProps.base44_app_name || '',
       },
     });
   }

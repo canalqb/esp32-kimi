@@ -200,7 +200,7 @@ function driveHttpError(method: 'GET' | 'PATCH' | 'POST', status: number): strin
   return `Drive ${method} HTTP ${status}`;
 }
 
-async function findChild(access: DriveAccess, name: string, parentId?: string, mimeType?: string) {
+export async function findChild(access: DriveAccess, name: string, parentId?: string, mimeType?: string) {
   const parts = [`name = '${name.replace(/'/g, "\\'")}'`, 'trashed = false'];
   if (parentId) parts.push(`'${parentId}' in parents`);
   if (mimeType) parts.push(`mimeType = '${mimeType}'`);

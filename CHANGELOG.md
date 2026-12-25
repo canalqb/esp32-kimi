@@ -2,6 +2,31 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.77] — 2026-12-25
+### Adicionado
+- **Importação automática de projeto Base44 para Projetos e sessão (`supabase/functions/drive-sessions/index.ts`, `supabase/functions/_shared/mcp.ts`, `supabase/functions/_shared/drive.ts`):**
+  - Novas ações em `drive-sessions`: `project_import_base44` (importa um app do Base44 via MCP conectado, usando apenas ferramentas read-only), `project_import_status` (consulta o job) e `project_context` (lê o contexto do projeto por `project_id` ou `drive_folder_id`).
+  - Execução em segundo plano: `project_import_base44` cria um job em `esp32.import_jobs` (migração `0024_import_jobs.sql`) e retorna `{ok, async:true, job_id, status:"running"}`; o painel consulta `project_import_status` a cada 2 s (até 6 min). Com `sync:true` executa de forma síncrona para testes. Evita o limite de 65 s do HTTPClient do ESP32 (o import real levou ~65–87 s).
+  - Conteúdo gerado em `CanalQb_AI/projetos/<nome>`: `project.json`, `instrucoes.md`, `readme.md`, `release.md`, `conhecimento/base44_resumo.md`, `base44_estrutura.md`, `base44_entidades.json`, `base44_readme.md`, `base44_manifest.json`, `base44_codigo.json` e os arquivos individuais em `conhecimento/base44/<caminho>`.
+  - Cria/atualiza `shared_projects` + `shared_project_members` e cria/reutiliza sessão em `CanalQb_AI/sessoes/` vinculada ao projeto (`project_id`, `project_name`, `project_drive_folder_id`, `source:"base44"`, `base44_app_id`, `base44_app_name` em `appProperties`/meta). Se houver vários apps sem correspondência, retorna `code:"escolher_app"` com a lista.
+  - `previewUrl` do Base44 é sanitizada (sem `_preview_token`; apenas `preview_has_token` booleano).
+  - `_shared/mcp.ts`: `executeTool` aceita `maxTextChars` e `maxStructuredChars`; `structuredContent` é preservado até o limite para leitura em lote de arquivos (`read_file`).
+- **Painel (`firmware/web/agent.html`, `firmware/src/agent_html.h`):**
+  - Botão **Importar do Base44** em **Projetos** e card `conhecimento/base44/`.
+  - Prompt inteligente: `base44ImportIntent` reconhece pedidos como "importe o projeto X do base44 para uma sessão dentro de projetos" e executa a importação em vez de responder texto genérico de compatibilidade; se o MCP não estiver conectado, orienta Configurações → MCP.
+  - `importBase44Project` faz polling de `project_import_status` (2 s, até 6 min), trata `escolher_app`/erro e abre a sessão criada; `loadProjectContext` injeta o contexto do projeto (limitado a 3500 caracteres) no prompt do chat; `openSession`/`selectProject`/`openSharedProject` restauram o contexto; `saveTurnToSession` envia os campos do projeto.
+- **Unsplash com intervalo mínimo de 80 s (`supabase/functions/_shared/image_engine.ts`, `supabase/migrations/0023_provider_rate_limits.sql`):**
+  - `claimUnsplashSlot` reserva o horário em `esp32.provider_rate_limits` com `UPDATE` condicional atômico (`last_used_at <= agora - 80 s`), com fallback em memória do worker; vale para pesquisa e teste.
+  - Se outra chamada ocorreu há menos de 80 s, retorna `intervalo minimo de 80s entre usos da Unsplash; aguarde Xs` sem chamar a API; o catálogo informa o intervalo.
+- **Firmware (`firmware/src/main.cpp`, `firmware/platformio.ini`):** `httpsSessionsPostHandler` detecta `action` e usa timeout de 65 s com 1 tentativa para `project_import_base44` (retorno rápido do job); `FW_VERSION` 0.8.77; HTML embutido reconstruído (`agent_html.h`).
+### Corrigido
+- **`project_context` não encontrava o resumo Base44:** agora busca `conhecimento/base44/base44_resumo.md` (subpasta `base44`), retornando `resumo_md` e o contexto completo (~9 KB no app Capivara Digital).
+- **Timeout do ESP32 na importação Base44:** o import síncrono (64–87 s) excedia o limite de 65 s do `HTTPClient`; agora roda como job em segundo plano com polling no painel.
+### Verificação
+- Teste ao vivo do fluxo assíncrono (`scratch/test_base44_import_async.py`, sessão temporária removida ao final): `project_import_base44` respondeu em 3,33 s (`async:true`, `status:"running"`); job concluído em 68,8 s; 184 arquivos lidos/gravados (566.678 bytes, 0 erros), 14 entidades, 21 rotas, 88 componentes; projeto `Capivara Digital` e sessão `Importação de Projeto Base44 para Sessão CanalQb` vinculados; `project_context` com 9154 caracteres, `has_resumo:true`, `has_token:false`; `list_all` listou projeto e sessão com metadados.
+- Teste ao vivo controlado do intervalo Unsplash (`scratch/test_unsplash_cooldown_live.py`, token falso temporário e limpeza ao final): 1ª chamada passou pelo controle e chegou à Unsplash (HTTP 401 do token falso); 2ª chamada em seguida foi bloqueada com `intervalo minimo de 80s entre usos da Unsplash; aguarde 73s`; configuração da Unsplash restaurada e linha de `provider_rate_limits` removida. A conta não tem token real da Unsplash configurado, então a pesquisa real na Unsplash não foi testada ao vivo.
+- `node --check` nos arquivos alterados; `python firmware/scripts/build_web.py` (HTML ASCII/JS validado); build PlatformIO `esp32s3` concluído; `python ferramentas/security-check.py` sem críticos; OTA `ver=0.8.77` aplicada no dispositivo e HTML live verificado.
+
 ## [0.8.76] — 2026-12-25
 ### Adicionado
 - **Motor de Inteligência Vocal (Emotional Voice Engine) sobre a voz atual (`supabase/functions/_shared/voice/`, novo):**
