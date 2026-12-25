@@ -1,0 +1,43 @@
+{
+  "name": "directions",
+  "description": "Exemplo de rota com Routes API computeRoutes.",
+  "request": {
+    "action": "directions",
+    "origin": "Avenida Paulista, 1578, Sao Paulo",
+    "destination": "Aeroporto de Congonhas, Sao Paulo",
+    "mode": "DRIVE",
+    "client_id": "pc-exemplo"
+  },
+  "response_example": {
+    "ok": true,
+    "action": "directions",
+    "cached": false,
+    "data": {
+      "origin": "Avenida Paulista, 1578, Sao Paulo",
+      "destination": "Aeroporto de Congonhas, Sao Paulo",
+      "mode": "DRIVE",
+      "distance_meters": 12400,
+      "distance_text": "12,4 km",
+      "duration_seconds": 1500,
+      "duration_text": "25 min",
+      "steps": [
+        {
+          "instruction": "Siga para sudoeste na Av. Paulista",
+          "maneuver": "TURN_SLIGHT_RIGHT",
+          "distance_text": "0,4 km",
+          "duration_text": "1 min"
+        }
+      ],
+      "polyline": "_p~iF~ps|U_ulLnnqC_mqNvxq`@",
+      "start": {"lat": -23.5614, "lng": -46.6559},
+      "end": {"lat": -23.6261, "lng": -46.6565},
+      "google_maps_url": "https://www.google.com/maps/dir/?api=1&origin=Avenida%20Paulista%2C%201578%2C%20Sao%20Paulo&destination=Aeroporto%20de%20Congonhas%2C%20Sao%20Paulo&travelmode=driving",
+      "source": "routes_new"
+    }
+  },
+  "notes": [
+    "O campo duration da Routes API vem como '1500s' e e convertido para segundos.",
+    "Os passos usam navigationInstruction.instructions (plural) e localizedValues.",
+    "A polyline e decodificada no frontend para desenhar a rota no mapa interativo."
+  ]
+}

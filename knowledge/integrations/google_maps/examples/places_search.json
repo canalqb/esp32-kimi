@@ -1,0 +1,47 @@
+{
+  "name": "places_search",
+  "description": "Exemplo de busca de estabelecimentos com Places API (New) searchText.",
+  "request": {
+    "action": "search_places",
+    "query": "hospitais em Sao Paulo",
+    "max_results": 3,
+    "open_now": false,
+    "client_id": "pc-exemplo"
+  },
+  "response_example": {
+    "ok": true,
+    "action": "search_places",
+    "cached": false,
+    "data": {
+      "query": "hospitais em Sao Paulo",
+      "count": 1,
+      "source": "places_new",
+      "places": [
+        {
+          "place_id": "ChIJ...",
+          "name": "Hospital Exemplo",
+          "address": "Av. Exemplo, 100 - Bela Vista, Sao Paulo - SP, 01310-100, Brasil",
+          "lat": -23.5614,
+          "lng": -46.6559,
+          "types": ["hospital", "point_of_interest", "establishment"],
+          "rating": 4.5,
+          "user_ratings": 1200,
+          "phone": "(11) 3000-0000",
+          "website": "https://exemplo.org.br",
+          "google_maps_url": "https://www.google.com/maps/search/?api=1&query=Hospital%20Exemplo&query_place_id=ChIJ...",
+          "open_now": true,
+          "hours": ["domingo: Aberto 24 horas"],
+          "price_level": "",
+          "status": "OPERATIONAL",
+          "primary_type": "Hospital",
+          "summary": ""
+        }
+      ]
+    }
+  },
+  "notes": [
+    "A chave do Google Maps fica somente no servidor (GOOGLE_MAPS_API_KEY).",
+    "O campo places e normalizado pelo gateway; nenhum campo da chave e retornado.",
+    "O mapa interativo e montado no chat com Leaflet/OpenStreetMap e fallback SVG."
+  ]
+}

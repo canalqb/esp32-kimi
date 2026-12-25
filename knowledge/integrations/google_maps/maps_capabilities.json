@@ -1,0 +1,87 @@
+{
+  "version": "1.0.0",
+  "provider": "google_maps",
+  "maps_integration": {
+    "enabled": true,
+    "provider": "google_maps",
+    "access_mode": "shared",
+    "credential_source": "server_environment",
+    "available_to_all_users": true,
+    "require_user_api_key": false,
+    "authentication_required": true,
+    "usage_control": true,
+    "show_maps_in_conversation": true
+  },
+  "capabilities": [
+    {
+      "id": "places_search",
+      "label": "Pesquisar estabelecimentos",
+      "description": "Pesquisa locais por nome, categoria ou cidade usando Places API (New) searchText.",
+      "apis": ["Places API (New)"],
+      "action": "search_places"
+    },
+    {
+      "id": "nearby",
+      "label": "Locais proximos",
+      "description": "Pesquisa locais proximos a coordenadas usando Places API (New) searchNearby ou searchText com locationBias.",
+      "apis": ["Places API (New)"],
+      "action": "nearby"
+    },
+    {
+      "id": "geocode",
+      "label": "Endereco para coordenadas",
+      "description": "Converte endereco ou local em coordenadas usando Places API (New) searchText, com Geocoding API como fallback.",
+      "apis": ["Places API (New)", "Geocoding API"],
+      "action": "geocode"
+    },
+    {
+      "id": "reverse_geocode",
+      "label": "Coordenadas para endereco",
+      "description": "Identifica o endereco de coordenadas usando Places API (New) searchNearby, com Geocoding API como fallback.",
+      "apis": ["Places API (New)", "Geocoding API"],
+      "action": "reverse_geocode"
+    },
+    {
+      "id": "directions",
+      "label": "Rotas e trajetos",
+      "description": "Calcula trajetos entre origem e destino com distancia, duracao, passos e polyline usando Routes API.",
+      "apis": ["Routes API"],
+      "action": "directions"
+    },
+    {
+      "id": "distance_matrix",
+      "label": "Distancias e duracoes",
+      "description": "Calcula distancia e tempo entre pares de origem e destino usando Routes API.",
+      "apis": ["Routes API"],
+      "action": "distance_matrix"
+    },
+    {
+      "id": "autocomplete",
+      "label": "Sugestoes de enderecos e locais",
+      "description": "Sugere enderecos e locais usando Places API (New) autocomplete.",
+      "apis": ["Places API (New)"],
+      "action": "autocomplete"
+    },
+    {
+      "id": "place_details",
+      "label": "Detalhes de um local",
+      "description": "Consulta telefone, site, horario de funcionamento, avaliacoes e coordenadas de um place_id.",
+      "apis": ["Places API (New)"],
+      "action": "place_details"
+    },
+    {
+      "id": "interactive_map",
+      "label": "Mapa interativo na conversa",
+      "description": "Renderiza mapa interativo no chat com Leaflet/OpenStreetMap e fallback SVG, sem expor a chave do Google Maps.",
+      "apis": ["Places API (New)", "Routes API"],
+      "action": "map"
+    },
+    {
+      "id": "static_map",
+      "label": "Imagem estatica de mapa",
+      "description": "Gera imagem de mapa via Maps Static API quando a API estiver ativada no projeto Google Cloud.",
+      "apis": ["Maps Static API"],
+      "action": "static_map"
+    }
+  ]
+}

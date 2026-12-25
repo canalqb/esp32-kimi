@@ -1,0 +1,53 @@
+{
+  "name": "geocoding",
+  "description": "Exemplo de geocodificacao e geocodificacao reversa usando Places API (New).",
+  "requests": [
+    {
+      "action": "geocode",
+      "address": "Avenida Paulista, 1578, Sao Paulo",
+      "client_id": "pc-exemplo"
+    },
+    {
+      "action": "reverse_geocode",
+      "lat": -23.5614,
+      "lng": -46.6559,
+      "client_id": "pc-exemplo"
+    }
+  ],
+  "response_examples": [
+    {
+      "ok": true,
+      "action": "geocode",
+      "data": {
+        "query": "Avenida Paulista, 1578, Sao Paulo",
+        "formatted_address": "Av. Paulista, 1578 - Bela Vista, Sao Paulo - SP, 01310-200, Brasil",
+        "lat": -23.5614,
+        "lng": -46.6559,
+        "place_id": "ChIJ...",
+        "name": "Av. Paulista, 1578",
+        "types": ["street_address", "establishment"],
+        "google_maps_url": "https://www.google.com/maps/search/?api=1&query=Av.%20Paulista%2C%201578&query_place_id=ChIJ...",
+        "source": "places_new"
+      }
+    },
+    {
+      "ok": true,
+      "action": "reverse_geocode",
+      "data": {
+        "lat": -23.5614,
+        "lng": -46.6559,
+        "formatted_address": "Av. Paulista, 1578 - Bela Vista, Sao Paulo - SP, 01310-200, Brasil",
+        "name": "Av. Paulista, 1578",
+        "place_id": "ChIJ...",
+        "types": ["street_address", "establishment"],
+        "google_maps_url": "https://www.google.com/maps/search/?api=1&query=Av.%20Paulista%2C%201578&query_place_id=ChIJ...",
+        "source": "places_new"
+      }
+    }
+  ],
+  "notes": [
+    "Places API (New) searchText e usado como primario para geocodificacao.",
+    "Places API (New) searchNearby com raio curto e usado para geocodificacao reversa.",
+    "Geocoding API legada e apenas fallback opcional, se estiver ativada no projeto."
+  ]
+}

@@ -1,0 +1,142 @@
+{
+  "version": "1.0.0",
+  "name": "google_maps_knowledge",
+  "provider": "google_maps",
+  "description": "Conhecimento e regras da integracao Google Maps compartilhada do agente CanalQb/ESP32.",
+  "maps_integration": {
+    "enabled": true,
+    "provider": "google_maps",
+    "access_mode": "shared",
+    "credential_source": "server_environment",
+    "available_to_all_users": true,
+    "require_user_api_key": false,
+    "authentication_required": true,
+    "usage_control": true,
+    "show_maps_in_conversation": true
+  },
+  "rules": [
+    "O Google Maps deve ser reconhecido como ferramenta de conhecimento geografico.",
+    "Qualquer usuario autenticado podera consultar a integracao, sem cadastrar chave propria.",
+    "A chave do Google Maps fica exclusivamente no ambiente seguro do servidor (GOOGLE_MAPS_API_KEY) e nunca e exibida, registrada ou enviada ao firmware, ao frontend ou a conversa.",
+    "Nao inventar enderecos, distancias, horarios, telefones, avaliacoes ou estabelecimentos.",
+    "Diferenciar informacoes retornadas pela API de informacoes estimadas ou conhecimento geral.",
+    "Apresentar mapas quando forem relevantes e links de navegacao para cada local ou rota.",
+    "Se a solicitacao exigir localizacao atual, solicitar autorizacao ao usuario ou usar a localizacao compartilhada explicitamente.",
+    "Nao apresentar resultados desatualizados ou em cache como informacoes em tempo real.",
+    "Respeitar limites de utilizacao e politicas de armazenamento do Google Maps Platform.",
+    "Atribuir os dados ao Google Maps quando forem exibidos."
+  ],
+  "intents": {
+    "places_search": [
+      "Encontrar restaurantes, hospitais, farmacias, supermercados e outros estabelecimentos.",
+      "Pesquisar estabelecimentos por nome ou categoria em uma cidade ou bairro.",
+      "Encontrar pontos turisticos e pontos de interesse."
+    ],
+    "nearby": [
+      "Pesquisar locais proximos ao usuario ou a um endereco informado.",
+      "Encontrar o local mais proximo de uma categoria."
+    ],
+    "geocode": [
+      "Consultar endereco e coordenadas de um local.",
+      "Obter latitude e longitude de um endereco."
+    ],
+    "reverse_geocode": [
+      "Descobrir o endereco de coordenadas ou da localizacao atual."
+    ],
+    "directions": [
+      "Calcular trajetos entre origem e destino.",
+      "Mostrar rota de carro, a pe, bicicleta ou transporte publico."
+    ],
+    "distance_matrix": [
+      "Consultar distancia e tempo de viagem entre locais."
+    ],
+    "autocomplete": [
+      "Sugerir enderecos e locais durante a digitacao."
+    ],
+    "place_details": [
+      "Consultar telefone, site, horario de funcionamento e avaliacoes de um local."
+    ]
+  },
+  "examples": [
+    {
+      "user": "Encontre hospitais proximos de mim.",
+      "intent": "nearby",
+      "needs_location": true
+    },
+    {
+      "user": "Restaurantes em Sao Paulo",
+      "intent": "places_search",
+      "location": "Sao Paulo"
+    },
+    {
+      "user": "Qual o endereco da Avenida Paulista, 1578?",
+      "intent": "geocode"
+    },
+    {
+      "user": "Como chegar de Avenida Paulista, 1578 ate o Aeroporto de Congonhas?",
+      "intent": "directions",
+      "origin": "Avenida Paulista, 1578",
+      "destination": "Aeroporto de Congonhas"
+    },
+    {
+      "user": "Distancia entre Curitiba e Florianopolis",
+      "intent": "distance_matrix"
+    }
+  ],
+  "apis": [
+    {
+      "id": "places_new",
+      "name": "Places API (New)",
+      "used_for": ["places_search", "nearby", "geocode", "reverse_geocode", "place_details", "autocomplete"],
+      "status": "primary"
+    },
+    {
+      "id": "routes_new",
+      "name": "Routes API",
+      "used_for": ["directions", "distance_matrix"],
+      "status": "primary"
+    },
+    {
+      "id": "geocoding",
+      "name": "Geocoding API",
+      "used_for": ["geocode", "reverse_geocode"],
+      "status": "fallback"
+    },
+    {
+      "id": "static_maps",
+      "name": "Maps Static API",
+      "used_for": ["static_map"],
+      "status": "optional"
+    },
+    {
+      "id": "maps_js",
+      "name": "Maps JavaScript API",
+      "used_for": ["interactive_map"],
+      "status": "not_used_server_key"
+    }
+  ],
+  "limits": {
+    "max_results": 8,
+    "max_radius_meters": 50000,
+    "daily_limit_per_device_default": 300,
+    "hourly_limit_per_device_default": 60,
+    "cache_ttl_seconds": {
+      "places_search": 600,
+      "nearby": 600,
+      "geocode": 86400,
+      "reverse_geocode": 86400,
+      "directions": 300,
+      "distance_matrix": 300,
+      "autocomplete": 3600,
+      "place_details": 3600,
+      "static_map": 3600
+    }
+  },
+  "security": {
+    "credential_env": "GOOGLE_MAPS_API_KEY",
+    "credential_location": "Supabase Edge Functions secrets",
+    "never_in": ["firmware", "frontend", "github", "chat", "knowledge_files"],
+    "authentication": "device bearer token via authDevice",
+    "allowed_hosts": ["places.googleapis.com", "routes.googleapis.com", "maps.googleapis.com"]
+  }
+}
