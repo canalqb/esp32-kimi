@@ -152,9 +152,9 @@ async function readOwnerDriveWhatsappConfig(drv: any) {
   try {
     if (!drv?.access) return null;
     const folderId = drv.conn?.config_folder_id ||
-      (drv.conn?.root_folder_id ? await ensureSubfolder(drv.access, String(drv.conn.root_folder_id), 'config') : '');
+      (drv.conn?.root_folder_id ? await ensureSubfolder(drv, String(drv.conn.root_folder_id), 'config') : '');
     if (!folderId) return null;
-    return await readDriveJsonFile(drv.access, String(folderId), 'config_whatsapp.json');
+    return await readDriveJsonFile(drv, String(folderId), 'config_whatsapp.json');
   } catch (_) {
     return null;
   }
@@ -438,13 +438,13 @@ async function syncWhatsappSessionToDrive(
 ): Promise<string> {
   try {
     if (!drv?.access || !drv?.conn?.root_folder_id) return '';
-    const sessFolderId = await ensureSubfolder(drv.access, String(drv.conn.root_folder_id), 'sessoes');
+    const sessFolderId = await ensureSubfolder(drv, String(drv.conn.root_folder_id), 'sessoes');
     if (!sessFolderId) return '';
 
     const filename = chat.chatType === 'group'
       ? `whatsapp-grupo-${sanitizeId(chat.chatId, 60) || 'grupo'}.json`
       : `whatsapp-${sanitizeId(chat.chatId, 40) || 'contato'}.json`;
-    const existing = await readDriveJsonFile(drv.access, sessFolderId, filename);
+    const existing = await readDriveJsonFile(drv, sessFolderId, filename);
     const nowIso = new Date().toISOString();
     const label = chat.chatType === 'group'
       ? `Grupo ${chat.chatName || chat.chatId}`
@@ -530,7 +530,7 @@ async function syncWhatsappSessionToDrive(
       sessions,
       messages: active?.messages || [],
     };
-    const up = await upsertDriveJsonFile(drv.access, sessFolderId, filename, doc);
+    const up = await upsertDriveJsonFile(drv, sessFolderId, filename, doc);
     return up.ok ? String(up.id || '') : '';
   } catch (_) {
     return '';
@@ -559,14 +559,14 @@ async function saveAudioToLibrary(
 ): Promise<string> {
   try {
     if (!drv?.access || !drv?.conn?.root_folder_id || !o.bytes?.length) return '';
-    const bibFolder = await ensureSubfolder(drv.access, String(drv.conn.root_folder_id), 'biblioteca');
+    const bibFolder = await ensureSubfolder(drv, String(drv.conn.root_folder_id), 'biblioteca');
     if (!bibFolder) return '';
-    const waFolder = await ensureSubfolder(drv.access, bibFolder, 'whatsapp');
+    const waFolder = await ensureSubfolder(drv, bibFolder, 'whatsapp');
     if (!waFolder) return '';
     const folderName = o.chatType === 'group'
       ? `grupo-${sanitizeId(o.groupId || o.chatId, 60) || 'grupo'}`
       : `contato-${sanitizeId(o.senderPhone || o.chatId, 40) || 'desconhecido'}`;
-    const subFolder = await ensureSubfolder(drv.access, waFolder, folderName);
+    const subFolder = await ensureSubfolder(drv, waFolder, folderName);
     if (!subFolder) return '';
 
     const mime = normalizeAudioMime(o.mimeType);
@@ -576,7 +576,7 @@ async function saveAudioToLibrary(
       `${compactTimestamp(o.tsSec)}_${sanitizeId(o.senderPhone || 'audio', 24)}_${shortId}`,
       100,
     );
-    const up = await uploadDriveBinaryFile(drv.access, subFolder, `${base}.${ext}`, o.bytes, mime);
+    const up = await uploadDriveBinaryFile(drv, subFolder, `${base}.${ext}`, o.bytes, mime);
     if (!up.ok || !up.id) return '';
 
     if (o.transcript) {
@@ -589,7 +589,7 @@ async function saveAudioToLibrary(
         `Mensagem WhatsApp: ${o.waMsgId}\n` +
         `Arquivo: ${base}.${ext}\n\n` +
         `Transcricao:\n${o.transcript}\n`;
-      await upsertDriveTextFile(drv.access, subFolder, `${base}.txt`, meta, 'text/plain');
+      await upsertDriveTextFile(drv, subFolder, `${base}.txt`, meta, 'text/plain');
     }
     return String(up.id || '');
   } catch (_) {
@@ -619,14 +619,14 @@ async function saveImageToLibrary(
 ): Promise<string> {
   try {
     if (!drv?.access || !drv?.conn?.root_folder_id || !o.bytes?.length) return '';
-    const bibFolder = await ensureSubfolder(drv.access, String(drv.conn.root_folder_id), 'biblioteca');
+    const bibFolder = await ensureSubfolder(drv, String(drv.conn.root_folder_id), 'biblioteca');
     if (!bibFolder) return '';
-    const waFolder = await ensureSubfolder(drv.access, bibFolder, 'whatsapp');
+    const waFolder = await ensureSubfolder(drv, bibFolder, 'whatsapp');
     if (!waFolder) return '';
     const folderName = o.chatType === 'group'
       ? `grupo-${sanitizeId(o.groupId || o.chatId, 60) || 'grupo'}`
       : `contato-${sanitizeId(o.senderPhone || o.chatId, 40) || 'desconhecido'}`;
-    const subFolder = await ensureSubfolder(drv.access, waFolder, folderName);
+    const subFolder = await ensureSubfolder(drv, waFolder, folderName);
     if (!subFolder) return '';
 
     const mime = normalizeImageMime(o.mimeType) || 'image/jpeg';
@@ -636,7 +636,7 @@ async function saveImageToLibrary(
       `${compactTimestamp(o.tsSec)}_${sanitizeId(o.senderPhone || 'imagem', 24)}_${shortId}`,
       100,
     );
-    const up = await uploadDriveBinaryFile(drv.access, subFolder, `${base}.${ext}`, o.bytes, mime);
+    const up = await uploadDriveBinaryFile(drv, subFolder, `${base}.${ext}`, o.bytes, mime);
     if (!up.ok || !up.id) return '';
 
     const meta =
@@ -648,7 +648,7 @@ async function saveImageToLibrary(
       `Mensagem WhatsApp: ${o.waMsgId}\n` +
       `Arquivo: ${base}.${ext}\n\n` +
       `Legenda:\n${o.caption || '(sem legenda)'}\n`;
-    await upsertDriveTextFile(drv.access, subFolder, `${base}.txt`, meta, 'text/plain');
+    await upsertDriveTextFile(drv, subFolder, `${base}.txt`, meta, 'text/plain');
     return String(up.id || '');
   } catch (_) {
     return '';

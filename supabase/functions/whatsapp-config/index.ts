@@ -94,7 +94,7 @@ async function resolveUserConfigFolder(drv: any): Promise<string> {
   if (!drv?.access) return '';
   if (drv?.conn?.config_folder_id) return String(drv.conn.config_folder_id);
   if (drv?.conn?.root_folder_id) {
-    const id = await ensureSubfolder(drv.access, String(drv.conn.root_folder_id), 'config');
+    const id = await ensureSubfolder(drv, String(drv.conn.root_folder_id), 'config');
     return id ? String(id) : '';
   }
   return '';
@@ -140,7 +140,7 @@ async function persistUserWhatsappToDrive(
       })),
       updated_at: new Date().toISOString(),
     };
-    const up = await upsertDriveJsonFile(drv.access, cfgFolderId, DRIVE_CONFIG_FILENAME, doc);
+    const up = await upsertDriveJsonFile(drv, cfgFolderId, DRIVE_CONFIG_FILENAME, doc);
     if (!up.ok) return { saved: false, fileId: '', error: up.error || 'Falha ao salvar no Drive' };
     return { saved: true, fileId: String(up.id || '') };
   } catch (e) {
@@ -163,7 +163,7 @@ async function restoreFromDriveIfMissing(deviceId: string, ownerEmail: string, c
 
   const cfgFolderId = await resolveUserConfigFolder(drv);
   if (!cfgFolderId) return false;
-  const saved = await readDriveJsonFile(drv.access, cfgFolderId, DRIVE_CONFIG_FILENAME);
+  const saved = await readDriveJsonFile(drv, cfgFolderId, DRIVE_CONFIG_FILENAME);
   if (!saved || typeof saved !== 'object') return false;
 
   const phoneNumberId = String(saved.phone_number_id || '').trim().replace(/[^0-9]/g, '').slice(0, 32);

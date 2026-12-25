@@ -3,6 +3,15 @@ import { decryptDriveToken, encryptDriveToken, isEncryptedDriveToken } from './s
 
 const SUBFOLDERS = ['config', 'sessoes', 'chamados', 'projetos', 'biblioteca', 'plugins', 'mcp', 'skill'];
 
+export type DriveAuth = {
+  conn: any;
+  access: string;
+  clientId: string;
+  deviceId: string;
+};
+
+export type DriveAccess = string | DriveAuth | { access: string; deviceId?: string; clientId?: string };
+
 export function cleanClientId(raw: unknown) {
   const s = String(raw || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
   return s || 'default';
@@ -124,10 +133,19 @@ export async function getDriveAuth(deviceId: string, clientId = 'default', force
         conn.access_expires_at = newExp;
       } else if (r.invalid) {
         // O usuario encerrou/revogou o login na conta Google: marca desconectado.
-        await db.from('drive_connections').update({
-          access_token: '',
-          updated_at: new Date().toISOString(),
-        }).eq('device_id', deviceId).eq('client_id', cid);
+        // So limpa se outra requisicao concorrente nao tiver renovado o token nesse meio-tempo.
+        const { data: cur } = await db
+          .from('drive_connections')
+          .select('access_token')
+          .eq('device_id', deviceId)
+          .eq('client_id', cid)
+          .maybeSingle();
+        if (!cur || cur.access_token === conn.access_token) {
+          await db.from('drive_connections').update({
+            access_token: '',
+            updated_at: new Date().toISOString(),
+          }).eq('device_id', deviceId).eq('client_id', cid);
+        }
         return null;
       } else if (!access || expMs <= Date.now()) {
         return null;
@@ -137,19 +155,59 @@ export async function getDriveAuth(deviceId: string, clientId = 'default', force
     }
   }
   if (!access) return null;
-  return { conn, access, clientId: cid };
+  return { conn, access, clientId: cid, deviceId };
 }
 
-async function findChild(access: string, name: string, parentId?: string, mimeType?: string) {
+/**
+ * Executa uma chamada a API do Google Drive com o token do usuario.
+ * Em HTTP 401 (token expirado/revogado ou renovado por outra requisicao), forca a renovacao
+ * do access_token via refresh_token e repete a chamada uma unica vez.
+ * Aceita `access` como string (compatibilidade) ou o objeto retornado por getDriveAuth
+ * (DriveAuth), que carrega deviceId/clientId e tem o token atualizado no proprio objeto.
+ */
+export async function driveFetch(input: DriveAccess, url: string, init: RequestInit = {}): Promise<Response> {
+  let token = '';
+  let deviceId = '';
+  let clientId = 'default';
+  let holder: { access: string } | null = null;
+  if (typeof input === 'string') {
+    token = input;
+  } else if (input && typeof input === 'object') {
+    holder = input as { access: string };
+    token = String((input as any).access || '');
+    deviceId = String((input as any).deviceId || '');
+    clientId = String((input as any).clientId || 'default');
+  }
+  const buildInit = (t: string): RequestInit => {
+    const headers = new Headers(init.headers || {});
+    headers.set('Authorization', `Bearer ${t}`);
+    return { ...init, headers };
+  };
+  let r = await fetch(url, buildInit(token));
+  if (r.status === 401 && deviceId) {
+    const refreshed = await getDriveAuth(deviceId, clientId, true);
+    if (refreshed?.access) {
+      token = refreshed.access;
+      if (holder) holder.access = token;
+      r = await fetch(url, buildInit(token));
+    }
+  }
+  return r;
+}
+
+function driveHttpError(method: 'GET' | 'PATCH' | 'POST', status: number): string {
+  if (status === 401) return 'Google Drive desconectado: reconecte sua conta Google no painel';
+  return `Drive ${method} HTTP ${status}`;
+}
+
+async function findChild(access: DriveAccess, name: string, parentId?: string, mimeType?: string) {
   const parts = [`name = '${name.replace(/'/g, "\\'")}'`, 'trashed = false'];
   if (parentId) parts.push(`'${parentId}' in parents`);
   if (mimeType) parts.push(`mimeType = '${mimeType}'`);
   const q = encodeURIComponent(parts.join(' and '));
   // Duas tentativas: uma falha transitoria da API nao pode virar pasta duplicada.
   for (let attempt = 0; attempt < 2; attempt++) {
-    const r = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&pageSize=5`, {
-      headers: { Authorization: `Bearer ${access}` },
-    });
+    const r = await driveFetch(access, `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&pageSize=5`);
     if (r.ok) {
       const j = await r.json();
       const id = j?.files?.[0]?.id || null;
@@ -161,18 +219,15 @@ async function findChild(access: string, name: string, parentId?: string, mimeTy
   return null;
 }
 
-async function createFolder(access: string, name: string, parentId?: string): Promise<{ id?: string; status: number }> {
+async function createFolder(access: DriveAccess, name: string, parentId?: string): Promise<{ id?: string; status: number }> {
   const meta: Record<string, unknown> = {
     name,
     mimeType: 'application/vnd.google-apps.folder',
   };
   if (parentId) meta.parents = [parentId];
-  const r = await fetch('https://www.googleapis.com/drive/v3/files?fields=id,name', {
+  const r = await driveFetch(access, 'https://www.googleapis.com/drive/v3/files?fields=id,name', {
     method: 'POST',
-    headers: {
-      Authorization: `Bearer ${access}`,
-      'Content-Type': 'application/json',
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(meta),
   });
   if (!r.ok) return { status: r.status };
@@ -180,20 +235,18 @@ async function createFolder(access: string, name: string, parentId?: string): Pr
   return { id: j.id, status: r.status };
 }
 
-async function ensureFolder(access: string, name: string, parentId?: string) {
+async function ensureFolder(access: DriveAccess, name: string, parentId?: string) {
   const existing = await findChild(access, name, parentId, 'application/vnd.google-apps.folder');
   if (existing) return existing;
   const created = await createFolder(access, name, parentId);
   return created.id || null;
 }
 
-export async function readDriveJsonFile(access: string, parentFolderId: string, filename: string) {
+export async function readDriveJsonFile(access: DriveAccess, parentFolderId: string, filename: string) {
   if (!parentFolderId) return null;
   const fileId = await findChild(access, filename, parentFolderId);
   if (!fileId) return null;
-  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
-    headers: { Authorization: `Bearer ${access}` },
-  });
+  const r = await driveFetch(access, `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`);
   if (!r.ok) return null;
   try {
     return await r.json();
@@ -203,7 +256,7 @@ export async function readDriveJsonFile(access: string, parentFolderId: string, 
 }
 
 export async function upsertDriveTextFile(
-  access: string,
+  access: DriveAccess,
   parentFolderId: string,
   filename: string,
   content: string,
@@ -213,18 +266,16 @@ export async function upsertDriveTextFile(
   const boundary = 'canalqb_boundary_7f9a2c';
 
   if (existingId) {
-    const r = await fetch(
+    const r = await driveFetch(
+      access,
       `https://www.googleapis.com/upload/drive/v3/files/${existingId}?uploadType=media&fields=id,name`,
       {
         method: 'PATCH',
-        headers: {
-          Authorization: `Bearer ${access}`,
-          'Content-Type': `${mimeType}; charset=utf-8`,
-        },
+        headers: { 'Content-Type': `${mimeType}; charset=utf-8` },
         body: content,
       },
     );
-    if (!r.ok) return { ok: false, error: `Drive PATCH HTTP ${r.status}` };
+    if (!r.ok) return { ok: false, error: driveHttpError('PATCH', r.status) };
     const j = await r.json();
     return { ok: true, id: j.id, name: j.name };
   }
@@ -243,24 +294,22 @@ export async function upsertDriveTextFile(
     `${content}\r\n` +
     `--${boundary}--`;
 
-  const r = await fetch(
+  const r = await driveFetch(
+    access,
     'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name',
     {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${access}`,
-        'Content-Type': `multipart/related; boundary=${boundary}`,
-      },
+      headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
       body: multipart,
     },
   );
-  if (!r.ok) return { ok: false, error: `Drive POST HTTP ${r.status}` };
+  if (!r.ok) return { ok: false, error: driveHttpError('POST', r.status) };
   const j = await r.json();
   return { ok: true, id: j.id, name: j.name };
 }
 
 export async function upsertDriveJsonFile(
-  access: string,
+  access: DriveAccess,
   parentFolderId: string,
   filename: string,
   data: unknown,
@@ -270,7 +319,7 @@ export async function upsertDriveJsonFile(
 
 /** Envia um arquivo binario (ex.: audio do WhatsApp) para uma pasta do Google Drive. */
 export async function uploadDriveBinaryFile(
-  access: string,
+  access: DriveAccess,
   parentFolderId: string,
   filename: string,
   bytes: Uint8Array,
@@ -290,19 +339,17 @@ export async function uploadDriveBinaryFile(
     full.set(bytes, head.length);
     full.set(tail, head.length + bytes.length);
 
-    const r = await fetch(
+    const r = await driveFetch(
+      access,
       'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,size,webViewLink',
       {
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${access}`,
-          'Content-Type': `multipart/related; boundary=${boundary}`,
-        },
+        headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
         body: full,
       },
     );
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) return { ok: false, error: `Drive POST HTTP ${r.status}` };
+    if (!r.ok) return { ok: false, error: driveHttpError('POST', r.status) };
     return { ok: true, id: String(j.id || ''), name: String(j.name || filename) };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
@@ -310,12 +357,12 @@ export async function uploadDriveBinaryFile(
 }
 
 export const readDriveJson = readDriveJsonFile;
-export async function writeDriveJson(access: string, parentFolderId: string, filename: string, data: unknown) {
+export async function writeDriveJson(access: DriveAccess, parentFolderId: string, filename: string, data: unknown) {
   const r = await upsertDriveJsonFile(access, parentFolderId, filename, data);
   return r.ok;
 }
 
-export async function ensureSubfolder(access: string, rootId: string, name: string) {
+export async function ensureSubfolder(access: DriveAccess, rootId: string, name: string) {
   return await ensureFolder(access, name, rootId);
 }
 
@@ -329,7 +376,7 @@ export async function discoverExistingDriveFolder(deviceId: string, clientId = '
   const cid = cleanClientId(clientId);
   const auth = await getDriveAuth(deviceId, cid);
   if (!auth) return null;
-  const { conn, access } = auth;
+  const { conn } = auth;
   if (conn.root_folder_id && conn.config_folder_id) {
     return {
       folder_id: conn.folder_id || conn.root_folder_id,
@@ -340,9 +387,9 @@ export async function discoverExistingDriveFolder(deviceId: string, clientId = '
 
   // 1. Procura pastas chamadas CanalQb_AI (mais recente primeiro)
   const q = encodeURIComponent("name = 'CanalQb_AI' and mimeType = 'application/vnd.google-apps.folder' and trashed = false");
-  const r = await fetch(
+  const r = await driveFetch(
+    auth,
     `https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime%20desc&pageSize=10&fields=files(id,name,parents,modifiedTime)`,
-    { headers: { Authorization: `Bearer ${access}` } },
   );
   if (!r.ok) return null;
   const j = await r.json();
@@ -354,10 +401,10 @@ export async function discoverExistingDriveFolder(deviceId: string, clientId = '
   let chosenParent: string | null = null;
 
   for (const f of candidates) {
-    const cfgId = await findChild(access, 'config', f.id, 'application/vnd.google-apps.folder');
+    const cfgId = await findChild(auth, 'config', f.id, 'application/vnd.google-apps.folder');
     if (cfgId) {
-      const hasDriveJson = await findChild(access, 'config_drive.json', cfgId);
-      const hasGeralJson = await findChild(access, 'config_geral.json', cfgId);
+      const hasDriveJson = await findChild(auth, 'config_drive.json', cfgId);
+      const hasGeralJson = await findChild(auth, 'config_geral.json', cfgId);
       if (hasDriveJson || hasGeralJson) {
         chosenRoot = f.id;
         chosenConfig = cfgId;
@@ -392,7 +439,7 @@ export async function ensureDriveStructure(deviceId: string, clientId = 'default
   const cid = cleanClientId(clientId);
   const auth = await getDriveAuth(deviceId, cid);
   if (!auth) return { ok: false as const, error: 'Google Drive nao conectado neste computador' };
-  const { conn, access } = auth;
+  const { conn } = auth;
 
   const target = extractFolderId(requestedFolderId !== undefined ? requestedFolderId : (conn.folder_id || ''));
   let rootId: string | null = conn.root_folder_id || null;
@@ -401,19 +448,19 @@ export async function ensureDriveStructure(deviceId: string, clientId = 'default
 
   if (requestedFolderId !== undefined || !rootId || !configId) {
     if (target) {
-      rootId = await ensureFolder(access, 'CanalQb_AI', target);
+      rootId = await ensureFolder(auth, 'CanalQb_AI', target);
       if (!rootId) {
-        rootId = await ensureFolder(access, 'CanalQb_AI');
+        rootId = await ensureFolder(auth, 'CanalQb_AI');
         note = 'Escopo drive.file nao permite escrever em pasta criada fora do app; pasta CanalQb_AI criada na raiz do seu Google Drive.';
       }
     } else {
-      rootId = await ensureFolder(access, 'CanalQb_AI');
+      rootId = await ensureFolder(auth, 'CanalQb_AI');
     }
     if (!rootId) return { ok: false as const, error: 'Falha ao criar a pasta CanalQb_AI no Google Drive' };
 
     configId = null;
     for (const sub of SUBFOLDERS) {
-      const id = await ensureFolder(access, sub, rootId);
+      const id = await ensureFolder(auth, sub, rootId);
       if (sub === 'config') configId = id;
     }
     if (!configId) return { ok: false as const, error: 'Falha ao criar subpasta CanalQb_AI/config no Google Drive' };
@@ -425,7 +472,7 @@ export async function ensureDriveStructure(deviceId: string, clientId = 'default
       updated_at: new Date().toISOString(),
     }).eq('device_id', deviceId).eq('client_id', cid);
 
-    await upsertDriveJsonFile(access, configId, 'config_drive.json', {
+    await upsertDriveJsonFile(auth, configId, 'config_drive.json', {
       atualizado_em: new Date().toISOString(),
       client_id: cid,
       conta: conn.account_email || '',

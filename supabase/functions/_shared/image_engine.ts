@@ -8,6 +8,7 @@
 import { db } from './util.ts';
 import {
   cleanClientId,
+  driveFetch,
   ensureDriveStructure,
   ensureSubfolder,
   getDriveAuth,
@@ -354,7 +355,7 @@ export async function loadImageConfig(deviceId: string, clientId = 'default'): P
       if (drv) {
         driveConnected = true;
         account = st.account || '';
-        const raw = await readDriveJsonFile(drv.access, st.config_folder_id, IMAGE_DRIVE_FILENAME);
+        const raw = await readDriveJsonFile(drv, st.config_folder_id, IMAGE_DRIVE_FILENAME);
         if (raw) cfg = normalizeImageConfig(raw);
       }
     }
@@ -407,7 +408,7 @@ export async function saveImageConfig(deviceId: string, clientId: string, cfg: I
     settings: cfg.settings,
     providers: cfg.providers,
   };
-  const up = await upsertDriveJsonFile(drv.access, st.config_folder_id, IMAGE_DRIVE_FILENAME, doc);
+  const up = await upsertDriveJsonFile(drv, st.config_folder_id, IMAGE_DRIVE_FILENAME, doc);
   if (!up.ok) return { ok: false as const, error: up.error || 'falha ao salvar no Drive' };
 
   // Espelha o indice operacional no banco (tokens ja cifrados).
@@ -725,16 +726,16 @@ export async function saveImageToDrive(
   if (!st.ok) return { ok: false, error: `Google Drive obrigatorio: ${st.error}` };
   const drv = await getDriveAuth(deviceId, cid);
   if (!drv) return { ok: false, error: 'Google Drive nao conectado' };
-  const libId = await ensureSubfolder(drv.access, st.folder_id, 'biblioteca');
+  const libId = await ensureSubfolder(drv, st.folder_id, 'biblioteca');
   if (!libId) return { ok: false, error: 'pasta CanalQb_AI/biblioteca indisponivel' };
-  const imgDir = await ensureSubfolder(drv.access, libId, 'imagens');
+  const imgDir = await ensureSubfolder(drv, libId, 'imagens');
   if (!imgDir) return { ok: false, error: 'pasta CanalQb_AI/biblioteca/imagens indisponivel' };
 
   const mime = normalizeImageMime(opts.mime) || 'image/jpeg';
   const ext = imageExtension(mime);
   const base = `${stampCompact()}_${slugify(opts.provider, 18)}_${slugify(opts.title || 'imagem', 32)}`;
   const filename = `${base}.${ext}`;
-  const up = await uploadDriveBinaryFile(drv.access, imgDir, filename, opts.bytes, mime);
+  const up = await uploadDriveBinaryFile(drv, imgDir, filename, opts.bytes, mime);
   if (!up.ok || !up.id) return { ok: false, error: up.error || 'falha ao salvar imagem no Drive' };
 
   const meta = [
@@ -750,7 +751,7 @@ export async function saveImageToDrive(
     `Salvo em: ${nowIso()}`,
   ].filter(Boolean).join('\n');
   try {
-    await upsertDriveTextFile(drv.access, imgDir, `${base}.txt`, meta, 'text/plain');
+    await upsertDriveTextFile(drv, imgDir, `${base}.txt`, meta, 'text/plain');
   } catch (_) { /* metadados sao opcionais */ }
 
   const path = `CanalQb_AI/biblioteca/imagens/${filename}`;
@@ -791,18 +792,18 @@ export async function loadDriveImageBytes(
   const drv = await getDriveAuth(deviceId, cid);
   if (!drv) return { ok: false, error: 'Google Drive nao conectado' };
   try {
-    const metaRes = await fetch(
+    const metaRes = await driveFetch(drv,
       `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,mimeType,size,trashed`,
-      { headers: { Authorization: `Bearer ${drv.access}` } },
+      { headers: {} },
     );
     if (!metaRes.ok) return { ok: false, error: `HTTP ${metaRes.status}` };
     const meta = await metaRes.json().catch(() => null);
     if (!meta || meta.trashed) return { ok: false, error: 'arquivo indisponivel' };
     const size = Number(meta.size || 0);
     if (size > MAX_IMAGE_BYTES_DEFAULT) return { ok: false, error: 'imagem muito grande' };
-    const binRes = await fetch(
+    const binRes = await driveFetch(drv,
       `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`,
-      { headers: { Authorization: `Bearer ${drv.access}` } },
+      { headers: {} },
     );
     if (!binRes.ok) return { ok: false, error: `HTTP ${binRes.status}` };
     const bytes = new Uint8Array(await binRes.arrayBuffer());

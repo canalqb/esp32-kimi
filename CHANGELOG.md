@@ -2,6 +2,20 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.73] — 2026-12-25
+### Corrigido
+- **Google Drive — erro "Drive POST HTTP 401" ao salvar token/configuração (`supabase/functions/_shared/drive.ts`, `device-keys`, `drive-status`, `drive-sessions`, `whatsapp-config`, `whatsapp-webhook`, `ai-router`, `_shared/image_engine.ts`, `_shared/mcp.ts`):**
+  - Causa raiz: os helpers de Drive (`upsertDriveTextFile`, `uploadDriveBinaryFile`, `readDriveJsonFile`, `findChild`, `createFolder`, `ensureFolder`, etc.) usavam o `access_token` obtido por `getDriveAuth` sem renovação em caso de HTTP 401. Quando o token expirava/invalidava (ou era renovado por outra requisição concorrente), o `POST` ao Google Drive falhava com 401 e `device-keys` retornava 502 com `Drive POST HTTP 401` ao salvar uma chave de modelo; apenas `drive-status` tinha retry.
+  - Novo helper `driveFetch(access, url, init)` em `_shared/drive.ts`: injeta `Authorization: Bearer <token>` e, em HTTP 401 com `deviceId`, chama `getDriveAuth(deviceId, clientId, true)` (refresh forçado via `refresh_token`), atualiza o token no objeto de auth e repete a chamada uma única vez. Todos os helpers de Drive e as chamadas diretas às APIs do Google Drive passaram a usá-lo.
+  - `getDriveAuth`: ao receber `invalid_grant`, só limpa `access_token` se outra requisição concorrente não tiver renovado o token nesse meio-tempo (evita derrubar a conexão após refresh simultâneo).
+  - Mensagem amigável: 401 persistente após a nova tentativa retorna `Google Drive desconectado: reconecte sua conta Google no painel` em vez de `Drive POST HTTP 401`.
+- **Documentação:** `docs/API.md` (retry 401 do `driveFetch` nas Edge Functions do Drive).
+### Verificação
+- `node --check` em todos os arquivos alterados (9 arquivos) e `python ferramentas/security-check.py`: resultado registrado no commit da release.
+- Deploy das 11 Edge Functions que importam `_shared/drive.ts`, `_shared/image_engine.ts` ou `_shared/mcp.ts`: `device-keys`, `drive-status`, `drive-sessions`, `whatsapp-config`, `whatsapp-webhook`, `ai-router`, `image-engine`, `mcp`, `portal-credentials`, `drive-oauth-callback`, `drive-oauth-start` (todas rc=0).
+- Teste ao vivo controlado em `device-keys` (sessão temporária removida ao final): com `access_token` inválido injetado na conexão do cliente (mantendo o `refresh_token`), `POST device-keys` (`action: del` em provedor sem chave + sincronização do `config_modelos.json`) retornou HTTP 200 `ok:true, drive_synced:true` em 5,04 s — o `driveFetch` recebeu 401, forçou o refresh, gravou o novo token cifrado (`enc:drv1:`) e repetiu o POST com sucesso; `drive-status` retornou HTTP 200 `connected:true`.
+- Correção exclusivamente de backend (Edge Functions + `_shared`); nenhuma alteração de firmware ou HTML embutido.
+
 ## [0.8.72] — 2026-12-25
 ### Corrigido
 - **WhatsApp — áudio como mensagem de voz nativa (PTT) (`supabase/functions/_shared/ogg_opus.ts`, `supabase/functions/tts/index.ts`, `supabase/functions/whatsapp-webhook/index.ts`, `supabase/functions/_shared/whatsapp.ts`):**

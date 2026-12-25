@@ -1,5 +1,5 @@
 import { authDevice, cors, db, json, log } from '../_shared/util.ts';
-import { cleanClientId, ensureDriveStructure, ensureSubfolder, getDriveAuth, readDriveJson, upsertDriveTextFile, writeDriveJson } from '../_shared/drive.ts';
+import { cleanClientId, driveFetch, type DriveAccess, ensureDriveStructure, ensureSubfolder, getDriveAuth, readDriveJson, upsertDriveTextFile, writeDriveJson } from '../_shared/drive.ts';
 
 function cleanEmails(raw: unknown): string[] {
   const arr = Array.isArray(raw) ? raw : String(raw || '').split(/[,;\s]+/);
@@ -31,7 +31,7 @@ function buildSolicitacoesMd(requests: any[]) {
 }
 
 async function syncProjectToDrive(
-  access: string,
+  access: DriveAccess,
   projectsFolderId: string,
   proj: any,
   requests: any[] | null = null,
@@ -240,11 +240,11 @@ function mapSessionFile(f: any) {
   };
 }
 
-async function listSessions(access: string, sessionsFolderId: string) {
+async function listSessions(access: DriveAccess, sessionsFolderId: string) {
   const q = encodeURIComponent(`'${sessionsFolderId}' in parents and trashed = false`);
   const fields = 'files(id,name,modifiedTime,size,description,appProperties)';
   const url = `https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime%20desc&pageSize=60&fields=${fields}`;
-  const r = await fetch(url, { headers: { Authorization: `Bearer ${access}` } });
+  const r = await driveFetch(access, url);
   if (r.ok) {
     const j = await r.json();
     const list = (j.files || [])
@@ -257,7 +257,7 @@ async function listSessions(access: string, sessionsFolderId: string) {
   // da conta inteira pelo padrao de nome. O usuario nunca fica sem a lista.
   const q2 = encodeURIComponent("trashed = false and name contains '.jsonl'");
   const url2 = `https://www.googleapis.com/drive/v3/files?q=${q2}&orderBy=modifiedTime%20desc&pageSize=60&fields=${fields}`;
-  const r2 = await fetch(url2, { headers: { Authorization: `Bearer ${access}` } });
+  const r2 = await driveFetch(access, url2);
   if (!r2.ok) return [];
   const j2 = await r2.json();
   return (j2.files || [])
@@ -266,10 +266,10 @@ async function listSessions(access: string, sessionsFolderId: string) {
     .map(mapSessionFile);
 }
 
-async function listProjects(access: string, projectsFolderId: string) {
+async function listProjects(access: DriveAccess, projectsFolderId: string) {
   const q = encodeURIComponent(`'${projectsFolderId}' in parents and trashed = false`);
   const url = `https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime%20desc&pageSize=30&fields=files(id,name,mimeType,modifiedTime)`;
-  const r = await fetch(url, { headers: { Authorization: `Bearer ${access}` } });
+  const r = await driveFetch(access, url);
   if (!r.ok) return [];
   const j = await r.json();
   return (j.files || []).map((f: any) => ({
@@ -280,7 +280,7 @@ async function listProjects(access: string, projectsFolderId: string) {
   }));
 }
 
-async function listLibrary(access: string, libFolderId: string) {
+async function listLibrary(access: DriveAccess, libFolderId: string) {
   const mapFiles = (arr: any[]) => (arr || []).map((f: any) => ({
     id: f.id,
     name: String(f.name || 'arquivo'),
@@ -296,7 +296,7 @@ async function listLibrary(access: string, libFolderId: string) {
   const listFolder = async (folderId: string) => {
     const q = encodeURIComponent(`'${folderId}' in parents and trashed = false`);
     const url = `https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime%20desc&pageSize=40&fields=files(id,name,mimeType,modifiedTime,size,thumbnailLink,webViewLink)`;
-    const r = await fetch(url, { headers: { Authorization: `Bearer ${access}` } });
+    const r = await driveFetch(access, url);
     if (!r.ok) return [];
     const j = await r.json();
     return mapFiles(j.files || []);
@@ -304,9 +304,7 @@ async function listLibrary(access: string, libFolderId: string) {
   const out = await listFolder(libFolderId);
   // Inclui arquivos de subpastas diretas (ex.: biblioteca/imagens)
   const fq = encodeURIComponent(`'${libFolderId}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`);
-  const fr = await fetch(`https://www.googleapis.com/drive/v3/files?q=${fq}&pageSize=20&fields=files(id,name)`, {
-    headers: { Authorization: `Bearer ${access}` },
-  });
+  const fr = await driveFetch(access, `https://www.googleapis.com/drive/v3/files?q=${fq}&pageSize=20&fields=files(id,name)`);
   if (fr.ok) {
     const fj = await fr.json().catch(() => null);
     for (const fo of fj?.files || []) {
@@ -318,22 +316,18 @@ async function listLibrary(access: string, libFolderId: string) {
 }
 
 /** Aceita arquivo da biblioteca ou de subpasta direta (ex.: biblioteca/imagens). */
-async function libraryFileAllowed(access: string, fileId: string, libFolderId: string) {
+async function libraryFileAllowed(access: DriveAccess, fileId: string, libFolderId: string) {
   const direct = await fileInFolder(access, fileId, libFolderId);
   if (direct) return direct;
   const fid = String(fileId || '').trim();
   if (!/^[a-zA-Z0-9_-]{10,}$/.test(fid) || /^tk_/.test(fid)) return null;
-  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${fid}?fields=id,name,parents,trashed,description,appProperties,mimeType,size,webViewLink`, {
-    headers: { Authorization: `Bearer ${access}` },
-  });
+  const r = await driveFetch(access, `https://www.googleapis.com/drive/v3/files/${fid}?fields=id,name,parents,trashed,description,appProperties,mimeType,size,webViewLink`);
   if (!r.ok) return null;
   const f = await r.json().catch(() => null);
   if (!f || f.trashed) return null;
   const parents: string[] = Array.isArray(f.parents) ? f.parents : [];
   for (const pid of parents) {
-    const pr = await fetch(`https://www.googleapis.com/drive/v3/files/${pid}?fields=id,parents,trashed`, {
-      headers: { Authorization: `Bearer ${access}` },
-    });
+    const pr = await driveFetch(access, `https://www.googleapis.com/drive/v3/files/${pid}?fields=id,parents,trashed`);
     if (!pr.ok) continue;
     const pf = await pr.json().catch(() => null);
     if (pf && !pf.trashed && Array.isArray(pf.parents) && pf.parents.includes(libFolderId)) return f;
@@ -350,7 +344,7 @@ function b64ToBytes(b64: string): Uint8Array {
 }
 
 async function uploadLibraryFile(
-  access: string,
+  access: DriveAccess,
   parentId: string,
   filename: string,
   content: string,
@@ -371,17 +365,16 @@ async function uploadLibraryFile(
   full.set(payload, head.length);
   full.set(tail, head.length + payload.length);
 
-  const r = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,modifiedTime,size,webViewLink', {
+  const r = await driveFetch(access, 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,modifiedTime,size,webViewLink', {
     method: 'POST',
-    headers: { Authorization: `Bearer ${access}`, 'Content-Type': `multipart/related; boundary=${boundary}` },
-    body: full,
-  });
+    headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+    body: full });
   if (!r.ok) return null;
   return await r.json();
 }
 
 async function initResumableLibraryUpload(
-  access: string,
+  access: DriveAccess,
   parentId: string,
   filename: string,
   mimeType: string,
@@ -389,7 +382,6 @@ async function initResumableLibraryUpload(
   origin: string,
 ) {
   const headers: Record<string, string> = {
-    Authorization: `Bearer ${access}`,
     'Content-Type': 'application/json; charset=UTF-8',
     'X-Upload-Content-Type': mimeType || 'application/octet-stream',
   };
@@ -399,7 +391,7 @@ async function initResumableLibraryUpload(
   if (origin && (origin.startsWith('https://') || origin.startsWith('http://'))) {
     headers['Origin'] = origin;
   }
-  const r = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,modifiedTime,size,webViewLink', {
+  const r = await driveFetch(access, 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,modifiedTime,size,webViewLink', {
     method: 'POST',
     headers,
     body: JSON.stringify({ name: filename, parents: [parentId], mimeType: mimeType || 'application/octet-stream' }),
@@ -413,15 +405,13 @@ async function initResumableLibraryUpload(
   return { ok: true as const, upload_url: uploadUrl };
 }
 
-async function readTextFile(access: string, fileId: string) {
-  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
-    headers: { Authorization: `Bearer ${access}` },
-  });
+async function readTextFile(access: DriveAccess, fileId: string) {
+  const r = await driveFetch(access, `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`);
   if (!r.ok) return null;
   return await r.text();
 }
 
-async function createTextFile(access: string, parentId: string, filename: string, content: string, mime = 'application/x-ndjson', description = '', appProperties: Record<string, string> = {}) {
+async function createTextFile(access: DriveAccess, parentId: string, filename: string, content: string, mime = 'application/x-ndjson', description = '', appProperties: Record<string, string> = {}) {
   const boundary = 'canalqb_sess_9a4e1b';
   const metaObj: Record<string, any> = { name: filename, parents: [parentId], mimeType: mime };
   const desc = String(description || '').trim();
@@ -437,41 +427,36 @@ async function createTextFile(access: string, parentId: string, filename: string
     `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n` +
     `--${boundary}\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n${content}\r\n` +
     `--${boundary}--`;
-  const r = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,modifiedTime,description,appProperties', {
+  const r = await driveFetch(access, 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,modifiedTime,description,appProperties', {
     method: 'POST',
-    headers: { Authorization: `Bearer ${access}`, 'Content-Type': `multipart/related; boundary=${boundary}` },
-    body,
-  });
+    headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+    body });
   if (!r.ok) return null;
   return await r.json();
 }
 
-async function patchTextFile(access: string, fileId: string, content: string) {
-  const r = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=media&fields=id,name,modifiedTime`, {
+async function patchTextFile(access: DriveAccess, fileId: string, content: string) {
+  const r = await driveFetch(access, `https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=media&fields=id,name,modifiedTime`, {
     method: 'PATCH',
-    headers: { Authorization: `Bearer ${access}`, 'Content-Type': 'text/plain; charset=utf-8' },
-    body: content,
-  });
+    headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    body: content });
   if (!r.ok) return null;
   return await r.json();
 }
 
-async function patchJsonFile(access: string, fileId: string, content: string) {
-  const r = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=media&fields=id,name,modifiedTime`, {
+async function patchJsonFile(access: DriveAccess, fileId: string, content: string) {
+  const r = await driveFetch(access, `https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=media&fields=id,name,modifiedTime`, {
     method: 'PATCH',
-    headers: { Authorization: `Bearer ${access}`, 'Content-Type': 'application/json; charset=utf-8' },
-    body: content,
-  });
+    headers: { 'Content-Type': 'application/json; charset=utf-8' },
+    body: content });
   if (!r.ok) return null;
   return await r.json();
 }
 
-async function fileInFolder(access: string, fileId: string, folderId: string) {
+async function fileInFolder(access: DriveAccess, fileId: string, folderId: string) {
   const fid = String(fileId || '').trim();
   if (!/^[a-zA-Z0-9_-]{10,}$/.test(fid) || /^tk_/.test(fid)) return null;
-  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${fid}?fields=id,name,parents,trashed,description,appProperties,mimeType,size,webViewLink`, {
-    headers: { Authorization: `Bearer ${access}` },
-  });
+  const r = await driveFetch(access, `https://www.googleapis.com/drive/v3/files/${fid}?fields=id,name,parents,trashed,description,appProperties,mimeType,size,webViewLink`);
   if (!r.ok) return null;
   const f = await r.json().catch(() => null);
   if (!f || f.trashed) return null;
@@ -481,14 +466,12 @@ async function fileInFolder(access: string, fileId: string, folderId: string) {
 }
 
 /** Aceita arquivo da pasta de sessoes ou sessao em pasta duplicada (nome no padrao). */
-async function sessionFileAllowed(access: string, fileId: string, sessionsFolderId: string) {
+async function sessionFileAllowed(access: DriveAccess, fileId: string, sessionsFolderId: string) {
   const inFolder = await fileInFolder(access, fileId, sessionsFolderId);
   if (inFolder) return inFolder;
   const fid = String(fileId || '').trim();
   if (!/^[a-zA-Z0-9_-]{10,}$/.test(fid) || /^tk_/.test(fid)) return null;
-  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${fid}?fields=id,name,trashed,description,appProperties`, {
-    headers: { Authorization: `Bearer ${access}` },
-  });
+  const r = await driveFetch(access, `https://www.googleapis.com/drive/v3/files/${fid}?fields=id,name,trashed,description,appProperties`);
   if (!r.ok) return null;
   const f = await r.json().catch(() => null);
   if (!f || f.trashed || !SESSION_NAME_RE.test(String(f.name || ''))) return null;
@@ -540,10 +523,10 @@ function findTicketConflict(tickets: any[], candidate: any, selfId: string) {
   return null;
 }
 
-async function listTickets(access: string, ticketsFolderId: string) {
+async function listTickets(access: DriveAccess, ticketsFolderId: string) {
   const q = encodeURIComponent(`'${ticketsFolderId}' in parents and trashed = false`);
   const url = `https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime%20desc&pageSize=50&fields=files(id,name,mimeType,modifiedTime)`;
-  const r = await fetch(url, { headers: { Authorization: `Bearer ${access}` } });
+  const r = await driveFetch(access, url);
   if (!r.ok) return [];
   const j = await r.json().catch(() => ({}));
   const files = (j.files || []).filter((f: any) => String(f.name || '').toLowerCase().endsWith('.json'));
@@ -591,26 +574,26 @@ Deno.serve(async (req) => {
   if (!drv) return json({ ok: false, error: 'Google Drive nao conectado' }, 400);
 
   if (action === 'get_network') {
-    const cfgFolder = await ensureSubfolder(drv.access, st.folder_id, 'config');
+    const cfgFolder = await ensureSubfolder(drv, st.folder_id, 'config');
     if (!cfgFolder) return json({ ok: false, error: 'falha ao acessar CanalQb_AI/config' }, 502);
-    const net = await readDriveJson(drv.access, cfgFolder, 'config_rede.json');
+    const net = await readDriveJson(drv, cfgFolder, 'config_rede.json');
     return json({ ok: true, network: net || { consent: false, devices: [] } });
   }
 
   if (action === 'save_network') {
-    const cfgFolder = await ensureSubfolder(drv.access, st.folder_id, 'config');
+    const cfgFolder = await ensureSubfolder(drv, st.folder_id, 'config');
     if (!cfgFolder) return json({ ok: false, error: 'falha ao acessar CanalQb_AI/config' }, 502);
     const netObj = (body.network && typeof body.network === 'object') ? body.network : { consent: false, devices: [] };
     netObj.updated_at = new Date().toISOString();
-    const ok = await writeDriveJson(drv.access, cfgFolder, 'config_rede.json', netObj);
+    const ok = await writeDriveJson(drv, cfgFolder, 'config_rede.json', netObj);
     if (!ok) return json({ ok: false, error: 'falha ao salvar config_rede.json no Drive' }, 502);
     return json({ ok: true, network: netObj });
   }
 
   if (action === 'list_library') {
-    const libFolder = await ensureSubfolder(drv.access, st.folder_id, 'biblioteca');
+    const libFolder = await ensureSubfolder(drv, st.folder_id, 'biblioteca');
     if (!libFolder) return json({ ok: false, error: 'falha ao acessar CanalQb_AI/biblioteca' }, 502);
-    const files = await listLibrary(drv.access, libFolder);
+    const files = await listLibrary(drv, libFolder);
     return json({ ok: true, folder_id: libFolder, folder_url: `https://drive.google.com/drive/folders/${libFolder}`, files });
   }
 
@@ -620,9 +603,9 @@ Deno.serve(async (req) => {
     const size = Number(body.size ?? -1);
     const origin = String(body.origin || '').trim().slice(0, 160);
     if (!fname) return json({ ok: false, error: 'nome do arquivo obrigatorio' }, 400);
-    const libFolder = await ensureSubfolder(drv.access, st.folder_id, 'biblioteca');
+    const libFolder = await ensureSubfolder(drv, st.folder_id, 'biblioteca');
     if (!libFolder) return json({ ok: false, error: 'falha ao acessar CanalQb_AI/biblioteca' }, 502);
-    const init = await initResumableLibraryUpload(drv.access, libFolder, fname, mime, size, origin);
+    const init = await initResumableLibraryUpload(drv, libFolder, fname, mime, size, origin);
     if (!init.ok) return json({ ok: false, error: init.error }, 502);
     return json({
       ok: true,
@@ -638,20 +621,20 @@ Deno.serve(async (req) => {
     const content = hasB64 ? String(body.content_b64) : String(body.content || '');
     const mime = String(body.mime || (hasB64 ? 'application/octet-stream' : 'text/plain')).slice(0, 100);
     if (!fname) return json({ ok: false, error: 'nome do arquivo obrigatorio' }, 400);
-    const libFolder = await ensureSubfolder(drv.access, st.folder_id, 'biblioteca');
+    const libFolder = await ensureSubfolder(drv, st.folder_id, 'biblioteca');
     if (!libFolder) return json({ ok: false, error: 'falha ao acessar CanalQb_AI/biblioteca' }, 502);
-    const up = await uploadLibraryFile(drv.access, libFolder, fname, content, mime, hasB64);
+    const up = await uploadLibraryFile(drv, libFolder, fname, content, mime, hasB64);
     if (!up?.id) return json({ ok: false, error: 'falha ao enviar arquivo para o Drive' }, 502);
-    const files = await listLibrary(drv.access, libFolder);
+    const files = await listLibrary(drv, libFolder);
     return json({ ok: true, file: up, files, folder_url: `https://drive.google.com/drive/folders/${libFolder}` });
   }
 
   if (action === 'read_library') {
     const fid = String(body.file_id || '').trim();
     if (!fid) return json({ ok: false, error: 'file_id obrigatorio' }, 400);
-    const libFolder = await ensureSubfolder(drv.access, st.folder_id, 'biblioteca');
+    const libFolder = await ensureSubfolder(drv, st.folder_id, 'biblioteca');
     if (!libFolder) return json({ ok: false, error: 'falha ao acessar CanalQb_AI/biblioteca' }, 502);
-    const meta = await libraryFileAllowed(drv.access, fid, libFolder);
+    const meta = await libraryFileAllowed(drv, fid, libFolder);
     if (!meta) return json({ ok: false, error: 'arquivo fora de CanalQb_AI/biblioteca' }, 403);
     const name = String(meta.name || 'arquivo');
     const mime = String(meta.mimeType || 'application/octet-stream');
@@ -667,12 +650,10 @@ Deno.serve(async (req) => {
     let txt: string | null = null;
     if (isG) {
       const expMime = mime.includes('spreadsheet') ? 'text/csv' : 'text/plain';
-      const er = await fetch(`https://www.googleapis.com/drive/v3/files/${fid}/export?mimeType=${encodeURIComponent(expMime)}`, {
-        headers: { Authorization: `Bearer ${drv.access}` },
-      });
+      const er = await driveFetch(drv, `https://www.googleapis.com/drive/v3/files/${fid}/export?mimeType=${encodeURIComponent(expMime)}`);
       if (er.ok) txt = await er.text();
     } else {
-      txt = await readTextFile(drv.access, fid);
+      txt = await readTextFile(drv, fid);
     }
     if (txt === null) return json({ ok: false, error: 'nao foi possivel ler o arquivo' }, 502);
     const limit = 1800;
@@ -683,45 +664,42 @@ Deno.serve(async (req) => {
   if (action === 'delete_library') {
     const fid = String(body.file_id || '').trim();
     if (!fid) return json({ ok: false, error: 'file_id obrigatorio' }, 400);
-    const libFolder = await ensureSubfolder(drv.access, st.folder_id, 'biblioteca');
+    const libFolder = await ensureSubfolder(drv, st.folder_id, 'biblioteca');
     if (!libFolder) return json({ ok: false, error: 'falha ao acessar CanalQb_AI/biblioteca' }, 502);
-    const allowed = await libraryFileAllowed(drv.access, fid, libFolder);
+    const allowed = await libraryFileAllowed(drv, fid, libFolder);
     if (!allowed) return json({ ok: false, error: 'arquivo fora de CanalQb_AI/biblioteca' }, 403);
-    await fetch(`https://www.googleapis.com/drive/v3/files/${fid}`, {
+    await driveFetch(drv, `https://www.googleapis.com/drive/v3/files/${fid}`, {
       method: 'PATCH',
-      headers: { Authorization: `Bearer ${drv.access}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ trashed: true }),
-    });
-    const files = await listLibrary(drv.access, libFolder);
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ trashed: true }) });
+    const files = await listLibrary(drv, libFolder);
     return json({ ok: true, files });
   }
 
   if (action === 'archive_all') {
-    const sessFolder = await ensureSubfolder(drv.access, st.folder_id, 'sessoes');
+    const sessFolder = await ensureSubfolder(drv, st.folder_id, 'sessoes');
     if (!sessFolder) return json({ ok: false, error: 'falha ao acessar sessoes' }, 502);
-    const archFolder = await ensureSubfolder(drv.access, sessFolder, 'arquivados');
+    const archFolder = await ensureSubfolder(drv, sessFolder, 'arquivados');
     if (!archFolder) return json({ ok: false, error: 'falha ao criar pasta arquivados' }, 502);
-    const cur = await listSessions(drv.access, sessFolder);
+    const cur = await listSessions(drv, sessFolder);
     await Promise.all(cur.map((s: any) =>
-      fetch(`https://www.googleapis.com/drive/v3/files/${s.id}?addParents=${archFolder}&removeParents=${sessFolder}`, {
+      driveFetch(drv, `https://www.googleapis.com/drive/v3/files/${s.id}?addParents=${archFolder}&removeParents=${sessFolder}`, {
         method: 'PATCH',
-        headers: { Authorization: `Bearer ${drv.access}`, 'Content-Type': 'application/json' },
-        body: '{}',
-      })
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}' })
     ));
     return json({ ok: true, moved: cur.length, sessions: [] });
   }
 
   if (action === 'delete_all') {
-    const sessFolder = await ensureSubfolder(drv.access, st.folder_id, 'sessoes');
+    const sessFolder = await ensureSubfolder(drv, st.folder_id, 'sessoes');
     if (!sessFolder) return json({ ok: false, error: 'falha ao acessar sessoes' }, 502);
-    const cur = await listSessions(drv.access, sessFolder);
+    const cur = await listSessions(drv, sessFolder);
     await Promise.all(cur.map((s: any) =>
-      fetch(`https://www.googleapis.com/drive/v3/files/${s.id}`, {
+      driveFetch(drv, `https://www.googleapis.com/drive/v3/files/${s.id}`, {
         method: 'PATCH',
-        headers: { Authorization: `Bearer ${drv.access}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ trashed: true }),
-      })
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ trashed: true }) })
     ));
     return json({ ok: true, deleted: cur.length, sessions: [] });
   }
@@ -729,17 +707,17 @@ Deno.serve(async (req) => {
   if (action === 'list_all') {
     const myEmail = String(drv.conn.account_email || '').trim().toLowerCase();
     const [sessFolder, projFolder, cfgFolder, chamadosFolder, sharedProjects] = await Promise.all([
-      ensureSubfolder(drv.access, st.folder_id, 'sessoes'),
-      ensureSubfolder(drv.access, st.folder_id, 'projetos'),
-      ensureSubfolder(drv.access, st.folder_id, 'config'),
-      ensureSubfolder(drv.access, st.folder_id, 'chamados'),
+      ensureSubfolder(drv, st.folder_id, 'sessoes'),
+      ensureSubfolder(drv, st.folder_id, 'projetos'),
+      ensureSubfolder(drv, st.folder_id, 'config'),
+      ensureSubfolder(drv, st.folder_id, 'chamados'),
       listSharedProjectsForEmail(myEmail),
     ]);
     const [sessions, projects, net, tickets] = await Promise.all([
-      sessFolder ? listSessions(drv.access, sessFolder) : Promise.resolve([]),
-      projFolder ? listProjects(drv.access, projFolder) : Promise.resolve([]),
-      cfgFolder ? readDriveJson(drv.access, cfgFolder, 'config_rede.json') : Promise.resolve(null),
-      chamadosFolder ? listTickets(drv.access, chamadosFolder) : Promise.resolve([]),
+      sessFolder ? listSessions(drv, sessFolder) : Promise.resolve([]),
+      projFolder ? listProjects(drv, projFolder) : Promise.resolve([]),
+      cfgFolder ? readDriveJson(drv, cfgFolder, 'config_rede.json') : Promise.resolve(null),
+      chamadosFolder ? listTickets(drv, chamadosFolder) : Promise.resolve([]),
     ]);
     return json({ ok: true, sessions, projects, shared_projects: sharedProjects, network: net || { consent: false, devices: [] }, tickets });
   }
@@ -747,9 +725,9 @@ Deno.serve(async (req) => {
   if (action === 'create_project') {
     const rawName = String(body.name || '').trim().slice(0, 64);
     if (!rawName) return json({ ok: false, error: 'nome do projeto obrigatorio' }, 400);
-    const projFolder = await ensureSubfolder(drv.access, st.folder_id, 'projetos');
+    const projFolder = await ensureSubfolder(drv, st.folder_id, 'projetos');
     if (!projFolder) return json({ ok: false, error: 'falha ao acessar CanalQb_AI/projetos' }, 502);
-    const createdId = await ensureSubfolder(drv.access, projFolder, rawName);
+    const createdId = await ensureSubfolder(drv, projFolder, rawName);
     if (!createdId) return json({ ok: false, error: 'falha ao criar pasta do projeto no Drive' }, 502);
     const collabs = cleanEmails(body.collaborators);
     const myEmail = String(drv.conn.account_email || '').trim().toLowerCase();
@@ -768,12 +746,12 @@ Deno.serve(async (req) => {
           if (em !== myEmail) memRows.push({ project_id: sp.id, email: em, role: 'member', added_by: myEmail });
         }
         await db.from('shared_project_members').upsert(memRows, { onConflict: 'project_id,email' });
-        await syncProjectToDrive(drv.access, projFolder, sp, [], []);
+        await syncProjectToDrive(drv, projFolder, sp, [], []);
         sharedProject = { ...sp, my_role: 'owner', pending_count: 0, is_shared: true, members: memRows.map((m) => ({ email: m.email, role: m.role })) };
       }
     }
     const [projects, sharedProjects] = await Promise.all([
-      listProjects(drv.access, projFolder),
+      listProjects(drv, projFolder),
       listSharedProjectsForEmail(myEmail),
     ]);
     return json({ ok: true, project: { id: createdId, name: rawName, is_folder: true }, shared_project: sharedProject, projects, shared_projects: sharedProjects });
@@ -789,12 +767,12 @@ Deno.serve(async (req) => {
       db.from('shared_project_members').select('email, role, created_at').eq('project_id', pid).is('deleted_at', null),
       db.from('shared_project_requests').select('*').eq('project_id', pid).order('id', { ascending: false }).limit(60),
       db.from('shared_project_messages').select('*').eq('project_id', pid).order('id', { ascending: true }).limit(120),
-      ensureSubfolder(drv.access, st.folder_id, 'projetos'),
+      ensureSubfolder(drv, st.folder_id, 'projetos'),
     ]);
     if (!proj) return json({ ok: false, error: 'projeto nao encontrado' }, 404);
     if (projFolder) {
       // Espelha a pasta raiz e os 4 arquivos padrao no Drive do usuario atual.
-      await syncProjectToDrive(drv.access, projFolder, proj, requests || [], messages || []);
+      await syncProjectToDrive(drv, projFolder, proj, requests || [], messages || []);
     }
     return json({ ok: true, project: proj, my_role: role, members: members || [], requests: requests || [], messages: messages || [] });
   }
@@ -808,11 +786,11 @@ Deno.serve(async (req) => {
     if (!pid && driveId) {
       const newName = String(body.name || '').trim().slice(0, 64);
       if (!newName) return json({ ok: false, error: 'nome do projeto obrigatorio' }, 400);
-      const projFolder = await ensureSubfolder(drv.access, st.folder_id, 'projetos');
+      const projFolder = await ensureSubfolder(drv, st.folder_id, 'projetos');
       if (!projFolder) return json({ ok: false, error: 'falha ao acessar CanalQb_AI/projetos' }, 502);
-      const metaRes = await fetch(
+      const metaRes = await driveFetch(drv,
         `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveId)}?fields=id,name,parents,mimeType,trashed`,
-        { headers: { Authorization: `Bearer ${drv.access}` } },
+        { headers: {} },
       );
       if (!metaRes.ok) return json({ ok: false, error: 'pasta do projeto nao encontrada' }, 404);
       const meta = await metaRes.json();
@@ -821,15 +799,14 @@ Deno.serve(async (req) => {
         return json({ ok: false, error: 'pasta fora de CanalQb_AI/projetos' }, 403);
       }
       if (newName !== String(meta.name || '')) {
-        const patchRes = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveId)}`, {
+        const patchRes = await driveFetch(drv, `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveId)}`, {
           method: 'PATCH',
-          headers: { Authorization: `Bearer ${drv.access}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: newName }),
-        });
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: newName }) });
         if (!patchRes.ok) return json({ ok: false, error: 'falha ao renomear pasta no Drive' }, 502);
       }
       if (typeof body.readme_md === 'string' && body.readme_md.trim()) {
-        await upsertDriveTextFile(drv.access, driveId, 'readme.md', body.readme_md.slice(0, 40000), 'text/markdown');
+        await upsertDriveTextFile(drv, driveId, 'readme.md', body.readme_md.slice(0, 40000), 'text/markdown');
       }
       const collabs = cleanEmails(body.collaborators ?? body.emails);
       let sharedProject: any = null;
@@ -871,8 +848,8 @@ Deno.serve(async (req) => {
           if (sp2) {
             sharedProject = sp2;
             await Promise.all([
-              upsertDriveTextFile(drv.access, driveId, 'readme.md', sp2.readme_md || `# ${sp2.name}\n\nAdministrador: ${sp2.owner_email}\n`, 'text/markdown'),
-              upsertDriveTextFile(drv.access, driveId, 'release.md', sp2.release_md || `# Releases — ${sp2.name}\n\nNenhuma release publicada ainda.\n`, 'text/markdown'),
+              upsertDriveTextFile(drv, driveId, 'readme.md', sp2.readme_md || `# ${sp2.name}\n\nAdministrador: ${sp2.owner_email}\n`, 'text/markdown'),
+              upsertDriveTextFile(drv, driveId, 'release.md', sp2.release_md || `# Releases — ${sp2.name}\n\nNenhuma release publicada ainda.\n`, 'text/markdown'),
             ]);
           }
         } else if (collabs.length) {
@@ -889,13 +866,13 @@ Deno.serve(async (req) => {
               if (em !== myEmail) memRows.push({ project_id: sp.id, email: em, role: 'member', added_by: myEmail });
             }
             await db.from('shared_project_members').upsert(memRows, { onConflict: 'project_id,email' });
-            await syncProjectToDrive(drv.access, projFolder, sp, [], []);
+            await syncProjectToDrive(drv, projFolder, sp, [], []);
             sharedProject = sp;
           }
         }
       }
       const [projects, sharedProjects] = await Promise.all([
-        listProjects(drv.access, projFolder),
+        listProjects(drv, projFolder),
         listSharedProjectsForEmail(myEmail),
       ]);
       return json({
@@ -917,21 +894,20 @@ Deno.serve(async (req) => {
     const { data: proj, error: uErr } = await db.from('shared_projects').update(patch).eq('id', pid).select('*').single();
     if (uErr || !proj) return json({ ok: false, error: uErr?.message || 'erro ao atualizar' }, 500);
     if (patch.name && before?.drive_folder_id && patch.name !== before.name) {
-      await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(before.drive_folder_id)}`, {
+      await driveFetch(drv, `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(before.drive_folder_id)}`, {
         method: 'PATCH',
-        headers: { Authorization: `Bearer ${drv.access}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: patch.name }),
-      });
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: patch.name }) });
     }
     const folderId = String(proj.drive_folder_id || before?.drive_folder_id || '').trim();
     if (folderId) {
       await Promise.all([
-        upsertDriveTextFile(drv.access, folderId, 'readme.md', proj.readme_md || `# ${proj.name}\n\nAdministrador: ${proj.owner_email}\n`, 'text/markdown'),
-        upsertDriveTextFile(drv.access, folderId, 'release.md', proj.release_md || `# Releases — ${proj.name}\n\nNenhuma release publicada ainda.\n`, 'text/markdown'),
+        upsertDriveTextFile(drv, folderId, 'readme.md', proj.readme_md || `# ${proj.name}\n\nAdministrador: ${proj.owner_email}\n`, 'text/markdown'),
+        upsertDriveTextFile(drv, folderId, 'release.md', proj.release_md || `# Releases — ${proj.name}\n\nNenhuma release publicada ainda.\n`, 'text/markdown'),
       ]);
     } else {
-      const projFolder = await ensureSubfolder(drv.access, st.folder_id, 'projetos');
-      if (projFolder) await syncProjectToDrive(drv.access, projFolder, proj, null, null);
+      const projFolder = await ensureSubfolder(drv, st.folder_id, 'projetos');
+      if (projFolder) await syncProjectToDrive(drv, projFolder, proj, null, null);
     }
     const sharedProjects = await listSharedProjectsForEmail(myEmail);
     return json({ ok: true, project: proj, shared_projects: sharedProjects });
@@ -965,26 +941,25 @@ Deno.serve(async (req) => {
         }
         // Remove apenas a pasta do Drive do usuario que pediu a exclusao.
         if (proj?.name) {
-          const projFolder = await ensureSubfolder(drv.access, st.folder_id, 'projetos');
+          const projFolder = await ensureSubfolder(drv, st.folder_id, 'projetos');
           if (projFolder) {
-            const list = await listProjects(drv.access, projFolder);
+            const list = await listProjects(drv, projFolder);
             const match = list.find((x: any) => x.name === proj.name);
             if (match?.id) {
-              await fetch(`https://www.googleapis.com/drive/v3/files/${match.id}`, {
+              await driveFetch(drv, `https://www.googleapis.com/drive/v3/files/${match.id}`, {
                 method: 'PATCH',
-                headers: { Authorization: `Bearer ${drv.access}`, 'Content-Type': 'application/json' },
-                body: JSON.stringify({ trashed: true }),
-              });
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ trashed: true }) });
             }
           }
         }
       }
     } else if (driveId) {
-      const projFolder = await ensureSubfolder(drv.access, st.folder_id, 'projetos');
+      const projFolder = await ensureSubfolder(drv, st.folder_id, 'projetos');
       if (!projFolder) return json({ ok: false, error: 'falha ao acessar CanalQb_AI/projetos' }, 502);
-      const metaRes = await fetch(
+      const metaRes = await driveFetch(drv,
         `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveId)}?fields=id,name,parents,trashed`,
-        { headers: { Authorization: `Bearer ${drv.access}` } },
+        { headers: {} },
       );
       if (!metaRes.ok) return json({ ok: false, error: 'pasta do projeto nao encontrada' }, 404);
       const meta = await metaRes.json();
@@ -1004,15 +979,14 @@ Deno.serve(async (req) => {
         }
       }
       deletedForAll = true;
-      await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveId)}`, {
+      await driveFetch(drv, `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveId)}`, {
         method: 'PATCH',
-        headers: { Authorization: `Bearer ${drv.access}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ trashed: true }),
-      });
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ trashed: true }) });
     }
-    const projFolder = await ensureSubfolder(drv.access, st.folder_id, 'projetos');
+    const projFolder = await ensureSubfolder(drv, st.folder_id, 'projetos');
     const [projects, sharedProjects] = await Promise.all([
-      projFolder ? listProjects(drv.access, projFolder) : Promise.resolve([]),
+      projFolder ? listProjects(drv, projFolder) : Promise.resolve([]),
       listSharedProjectsForEmail(myEmail),
     ]);
     return json({ ok: true, deleted_for_all: deletedForAll, remaining_members: remaining, projects, shared_projects: sharedProjects });
@@ -1140,9 +1114,9 @@ Deno.serve(async (req) => {
     const [{ data: requests }, { data: messages }, projFolder] = await Promise.all([
       db.from('shared_project_requests').select('*').eq('project_id', pid).order('id', { ascending: false }).limit(60),
       db.from('shared_project_messages').select('*').eq('project_id', pid).order('id', { ascending: true }).limit(120),
-      ensureSubfolder(drv.access, st.folder_id, 'projetos'),
+      ensureSubfolder(drv, st.folder_id, 'projetos'),
     ]);
-    if (projFolder && proj) await syncProjectToDrive(drv.access, projFolder, proj, requests || [], messages || []);
+    if (projFolder && proj) await syncProjectToDrive(drv, projFolder, proj, requests || [], messages || []);
     return json({ ok: true, status: decision, project: proj, requests: requests || [], messages: messages || [] });
   }
 
@@ -1182,11 +1156,11 @@ Deno.serve(async (req) => {
     return json({ ok: true, message: msg });
   }
 
-  const chamadosFolder = await ensureSubfolder(drv.access, st.folder_id, 'chamados');
+  const chamadosFolder = await ensureSubfolder(drv, st.folder_id, 'chamados');
   if (!chamadosFolder) return json({ ok: false, error: 'falha ao acessar CanalQb_AI/chamados' }, 502);
 
   if (action === 'list_tickets') {
-    const tickets = await listTickets(drv.access, chamadosFolder);
+    const tickets = await listTickets(drv, chamadosFolder);
     return json({ ok: true, tickets });
   }
 
@@ -1208,7 +1182,7 @@ Deno.serve(async (req) => {
       updated_at: now,
     };
     const tid = String(body.ticket_id || '').trim();
-    const existingTickets = await listTickets(drv.access, chamadosFolder);
+    const existingTickets = await listTickets(drv, chamadosFolder);
     const conflict = findTicketConflict(existingTickets, payload, tid);
     if (conflict) {
       return json({
@@ -1220,9 +1194,9 @@ Deno.serve(async (req) => {
       }, 409);
     }
     if (tid) {
-      const existing = await fileInFolder(drv.access, tid, chamadosFolder);
+      const existing = await fileInFolder(drv, tid, chamadosFolder);
       if (existing) {
-        const patched = await patchJsonFile(drv.access, tid, JSON.stringify(payload, null, 2));
+        const patched = await patchJsonFile(drv, tid, JSON.stringify(payload, null, 2));
         if (!patched?.id) return json({ ok: false, error: 'falha ao atualizar chamado no Google Drive' }, 502);
         const oldName = String(existing.name || patched.name || '');
         const prefixMatch = oldName.match(/^(\d{4}-\d{2}-\d{2}_\d{4})__/);
@@ -1230,11 +1204,10 @@ Deno.serve(async (req) => {
         const wantName = `${prefix}__${slugifyTitle(title)}.json`;
         let finalName = patched.name || oldName;
         if (oldName !== wantName || String(existing.description || '') !== title) {
-          const metaRes = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(tid)}?fields=id,name,modifiedTime,description`, {
+          const metaRes = await driveFetch(drv, `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(tid)}?fields=id,name,modifiedTime,description`, {
             method: 'PATCH',
-            headers: { Authorization: `Bearer ${drv.access}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: wantName, description: title }),
-          });
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: wantName, description: title }) });
           if (metaRes.ok) {
             const renamed = await metaRes.json().catch(() => ({}));
             if (renamed?.name) finalName = renamed.name;
@@ -1247,7 +1220,7 @@ Deno.serve(async (req) => {
       }
     }
     const filename = `${stampNow()}__${slugifyTitle(title)}.json`;
-    const createdFile = await createTextFile(drv.access, chamadosFolder, filename, JSON.stringify(payload, null, 2), 'application/json', title);
+    const createdFile = await createTextFile(drv, chamadosFolder, filename, JSON.stringify(payload, null, 2), 'application/json', title);
     if (!createdFile?.id) return json({ ok: false, error: 'falha ao criar chamado no Google Drive' }, 502);
     await log(deviceId, 'info', `chamado criado no Drive: ${filename}`, { client_id: cid });
     return json({
@@ -1259,32 +1232,31 @@ Deno.serve(async (req) => {
   if (action === 'delete_ticket') {
     const tid = String(body.ticket_id || '').trim();
     if (!tid) return json({ ok: false, error: 'ticket_id obrigatorio' }, 400);
-    const existing = await fileInFolder(drv.access, tid, chamadosFolder);
+    const existing = await fileInFolder(drv, tid, chamadosFolder);
     if (existing) {
-      await fetch(`https://www.googleapis.com/drive/v3/files/${tid}`, {
+      await driveFetch(drv, `https://www.googleapis.com/drive/v3/files/${tid}`, {
         method: 'PATCH',
-        headers: { Authorization: `Bearer ${drv.access}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ trashed: true }),
-      });
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ trashed: true }) });
     }
-    const tickets = await listTickets(drv.access, chamadosFolder);
+    const tickets = await listTickets(drv, chamadosFolder);
     return json({ ok: true, tickets });
   }
 
-  const sessFolder = await ensureSubfolder(drv.access, st.folder_id, 'sessoes');
+  const sessFolder = await ensureSubfolder(drv, st.folder_id, 'sessoes');
   if (!sessFolder) return json({ ok: false, error: 'falha ao acessar CanalQb_AI/sessoes' }, 502);
 
   if (action === 'list') {
-    const sessions = await listSessions(drv.access, sessFolder);
+    const sessions = await listSessions(drv, sessFolder);
     return json({ ok: true, sessions });
   }
 
   if (action === 'load') {
     const sid = String(body.session_id || '').trim();
     if (!sid) return json({ ok: false, error: 'session_id obrigatorio' }, 400);
-    const allowed = await sessionFileAllowed(drv.access, sid, sessFolder);
+    const allowed = await sessionFileAllowed(drv, sid, sessFolder);
     if (!allowed) return json({ ok: false, error: 'sessao fora de CanalQb_AI/sessoes' }, 403);
-    const raw = await readTextFile(drv.access, sid);
+    const raw = await readTextFile(drv, sid);
     if (raw === null) return json({ ok: false, error: 'sessao nao encontrada no Drive' }, 404);
     let title = '';
     let parentId = String((allowed.appProperties && allowed.appProperties.parent_id) || '');
@@ -1325,7 +1297,7 @@ Deno.serve(async (req) => {
     if (!sid) {
       const title = cleanSessionTitle(body.title, 60) || makeTitle(userMsg);
       const titleSource = String(body.title_source || (body.title ? 'ai' : 'fallback')).replace(/[^a-z_]/gi, '').slice(0, 20) || 'fallback';
-      const existing = await listSessions(drv.access, sessFolder);
+      const existing = await listSessions(drv, sessFolder);
       const dup = findDuplicateParent(existing, title, '');
       const parentId = dup.parentId;
       const subIndex = dup.subIndex;
@@ -1335,7 +1307,7 @@ Deno.serve(async (req) => {
         parent_id: parentId, subsession_index: subIndex, title_source: titleSource,
       });
       const created = await createTextFile(
-        drv.access, sessFolder, filename, `${metaLine}\n${lines.join('\n')}\n`, 'application/x-ndjson', title,
+        drv, sessFolder, filename, `${metaLine}\n${lines.join('\n')}\n`, 'application/x-ndjson', title,
         { parent_id: parentId, subsession_index: String(subIndex), title_source: titleSource },
       );
       if (!created?.id) return json({ ok: false, error: 'falha ao criar sessao no Google Drive' }, 502);
@@ -1349,9 +1321,9 @@ Deno.serve(async (req) => {
       });
     }
 
-    const allowed = await sessionFileAllowed(drv.access, sid, sessFolder);
+    const allowed = await sessionFileAllowed(drv, sid, sessFolder);
     if (!allowed) return json({ ok: false, error: 'sessao fora de CanalQb_AI/sessoes' }, 403);
-    const prev = await readTextFile(drv.access, sid);
+    const prev = await readTextFile(drv, sid);
     let existingTitle = String(allowed.description || '').trim();
     const ap = (allowed.appProperties || {}) as Record<string, string>;
     let parentId = String(ap.parent_id || '');
@@ -1374,7 +1346,7 @@ Deno.serve(async (req) => {
       }
     }
     const next = `${(prev || '').trimEnd()}\n${lines.join('\n')}\n`;
-    const patched = await patchTextFile(drv.access, sid, next);
+    const patched = await patchTextFile(drv, sid, next);
     if (!patched?.id) return json({ ok: false, error: 'falha ao atualizar sessao no Google Drive' }, 502);
     return json({
       ok: true,
@@ -1395,9 +1367,9 @@ Deno.serve(async (req) => {
     if (!sid) return json({ ok: false, error: 'session_id obrigatorio' }, 400);
     const newTitle = cleanSessionTitle(body.title, 80);
     if (!newTitle) return json({ ok: false, error: 'titulo obrigatorio' }, 400);
-    const allowed = await sessionFileAllowed(drv.access, sid, sessFolder);
+    const allowed = await sessionFileAllowed(drv, sid, sessFolder);
     if (!allowed) return json({ ok: false, error: 'sessao fora de CanalQb_AI/sessoes' }, 403);
-    const prev = await readTextFile(drv.access, sid);
+    const prev = await readTextFile(drv, sid);
     if (prev === null) return json({ ok: false, error: 'sessao nao encontrada no Drive' }, 404);
     const now = new Date().toISOString();
     const ap = (allowed.appProperties || {}) as Record<string, string>;
@@ -1425,7 +1397,7 @@ Deno.serve(async (req) => {
     let parentId = curParent;
     let subIndex = curSub;
     if (normSessionTitle(newTitle) !== normSessionTitle(oldTitle)) {
-      const sessions = await listSessions(drv.access, sessFolder);
+      const sessions = await listSessions(drv, sessFolder);
       const dup = findDuplicateParent(sessions, newTitle, sid);
       parentId = dup.parentId;
       subIndex = dup.subIndex;
@@ -1435,7 +1407,7 @@ Deno.serve(async (req) => {
       parent_id: parentId, subsession_index: subIndex, title_source: titleSource,
     });
     outLines.unshift(JSON.stringify(metaObj));
-    const patched = await patchTextFile(drv.access, sid, `${outLines.join('\n')}\n`);
+    const patched = await patchTextFile(drv, sid, `${outLines.join('\n')}\n`);
     if (!patched?.id) return json({ ok: false, error: 'falha ao atualizar sessao no Google Drive' }, 502);
     const oldName = String(patched.name || allowed.name || '');
     const prefixMatch = oldName.match(/^(\d{4}-\d{2}-\d{2}_\d{4})__/);
@@ -1449,15 +1421,13 @@ Deno.serve(async (req) => {
       || String(ap.subsession_index || '0') !== String(subIndex)
       || String(ap.title_source || '') !== titleSource;
     if (needMeta) {
-      const metaRes = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(sid)}?fields=id,name,modifiedTime,description,appProperties`, {
+      const metaRes = await driveFetch(drv, `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(sid)}?fields=id,name,modifiedTime,description,appProperties`, {
         method: 'PATCH',
-        headers: { Authorization: `Bearer ${drv.access}`, 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: newName,
           description: newTitle,
-          appProperties: { parent_id: parentId, subsession_index: String(subIndex), title_source: titleSource },
-        }),
-      });
+          appProperties: { parent_id: parentId, subsession_index: String(subIndex), title_source: titleSource } }) });
       if (!metaRes.ok) return json({ ok: false, error: 'falha ao renomear sessao no Google Drive' }, 502);
       const renamed = await metaRes.json().catch(() => ({}));
       if (renamed?.name) finalName = renamed.name;
@@ -1476,14 +1446,13 @@ Deno.serve(async (req) => {
   if (action === 'delete') {
     const sid = String(body.session_id || '').trim();
     if (!sid) return json({ ok: false, error: 'session_id obrigatorio' }, 400);
-    const allowed = await sessionFileAllowed(drv.access, sid, sessFolder);
+    const allowed = await sessionFileAllowed(drv, sid, sessFolder);
     if (!allowed) return json({ ok: false, error: 'sessao fora de CanalQb_AI/sessoes' }, 403);
-    await fetch(`https://www.googleapis.com/drive/v3/files/${sid}`, {
+    await driveFetch(drv, `https://www.googleapis.com/drive/v3/files/${sid}`, {
       method: 'PATCH',
-      headers: { Authorization: `Bearer ${drv.access}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ trashed: true }),
-    });
-    const sessions = await listSessions(drv.access, sessFolder);
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ trashed: true }) });
+    const sessions = await listSessions(drv, sessFolder);
     return json({ ok: true, sessions });
   }
 

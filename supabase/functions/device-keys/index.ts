@@ -96,7 +96,7 @@ async function syncModelsFileToDrive(deviceId: string, clientId: string) {
     }),
   };
 
-  const up = await upsertDriveJsonFile(drv.access, st.config_folder_id, 'config_modelos.json', doc);
+  const up = await upsertDriveJsonFile(drv, st.config_folder_id, 'config_modelos.json', doc);
   if (!up.ok) return { ok: false as const, error: up.error };
   return { ok: true as const, file_id: up.id, path: 'CanalQb_AI/config/config_modelos.json' };
 }

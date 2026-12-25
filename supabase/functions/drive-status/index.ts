@@ -1,5 +1,5 @@
 import { authDevice, cors, db, json, log } from '../_shared/util.ts';
-import { cleanClientId, discoverExistingDriveFolder, ensureDriveStructure, getDriveAuth, readDriveJsonFile, upsertDriveJsonFile } from '../_shared/drive.ts';
+import { cleanClientId, discoverExistingDriveFolder, driveFetch, ensureDriveStructure, getDriveAuth, readDriveJsonFile, upsertDriveJsonFile } from '../_shared/drive.ts';
 
 function fmtBytes(n: number) {
   if (!Number.isFinite(n) || n < 0) return '';
@@ -20,19 +20,16 @@ async function buildStatus(deviceId: string, adminEmail: string, clientId: strin
   let folder = drv.conn.root_folder_id || drv.conn.folder_id || '';
   let cfgFolderId = drv.conn.config_folder_id || '';
 
-  const fetchQuota = async (token: string) => {
-    const r = await fetch('https://www.googleapis.com/drive/v3/about?fields=storageQuota', {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    return r;
+  const fetchQuota = async (d: any) => {
+    return await driveFetch(d, 'https://www.googleapis.com/drive/v3/about?fields=storageQuota');
   };
 
   let quota = '';
   let config: unknown = null;
   try {
     const [aboutRes, cfgInitial] = await Promise.all([
-      fetchQuota(drv.access),
-      withConfig && cfgFolderId ? readDriveJsonFile(drv.access, cfgFolderId, 'config_geral.json') : Promise.resolve(null),
+      fetchQuota(drv),
+      withConfig && cfgFolderId ? readDriveJsonFile(drv, cfgFolderId, 'config_geral.json') : Promise.resolve(null),
     ]);
     let r = aboutRes;
     config = cfgInitial;
@@ -42,8 +39,8 @@ async function buildStatus(deviceId: string, adminEmail: string, clientId: strin
         return { ok: true, client_id: cid, connected: false, is_admin: false, account: '', folder: '', quota: '' };
       }
       const [retryAbout, retryCfg] = await Promise.all([
-        fetchQuota(drv.access),
-        withConfig && cfgFolderId ? readDriveJsonFile(drv.access, cfgFolderId, 'config_geral.json') : Promise.resolve(null),
+        fetchQuota(drv),
+        withConfig && cfgFolderId ? readDriveJsonFile(drv, cfgFolderId, 'config_geral.json') : Promise.resolve(null),
       ]);
       r = retryAbout;
       config = retryCfg;
@@ -72,7 +69,7 @@ async function buildStatus(deviceId: string, adminEmail: string, clientId: strin
       }
     }
     if (withConfig && cfgFolderId && !config) {
-      config = await readDriveJsonFile(drv.access, cfgFolderId, 'config_geral.json');
+      config = await readDriveJsonFile(drv, cfgFolderId, 'config_geral.json');
     }
   }
 
@@ -154,7 +151,7 @@ Deno.serve(async (req) => {
       conta: st.account,
       ...(typeof body.config === 'object' && body.config ? body.config : {}),
     };
-    const up = await upsertDriveJsonFile(drv.access, st.config_folder_id, 'config_geral.json', cfgPayload);
+    const up = await upsertDriveJsonFile(drv, st.config_folder_id, 'config_geral.json', cfgPayload);
     if (!up.ok) return json({ ok: false, error: up.error }, 502);
     await log(deviceId, 'info', 'config_geral.json salvo no Drive', { client_id: cid });
     return json({ ok: true, drive_file: 'CanalQb_AI/config/config_geral.json', file_id: up.id });
@@ -185,7 +182,7 @@ Deno.serve(async (req) => {
       tunnel_token: String(body.tunnel_token || '').trim(),
       api_token: String(body.api_token || '').trim(),
     };
-    const up = await upsertDriveJsonFile(drv.access, st.config_folder_id, 'config_cloudflare.json', payload);
+    const up = await upsertDriveJsonFile(drv, st.config_folder_id, 'config_cloudflare.json', payload);
     if (!up.ok) return json({ ok: false, error: up.error }, 502);
     await log(deviceId, 'info', 'config_cloudflare.json salvo no Drive', { client_id: cid });
     return json({ ok: true, drive_file: 'CanalQb_AI/config/config_cloudflare.json', file_id: up.id });

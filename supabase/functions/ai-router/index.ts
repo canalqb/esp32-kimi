@@ -6,7 +6,7 @@
 // POST { model?, agent?, messages: [{role, content}], temperature?, max_tokens?, long_task? }
 import { authDevice, cors, db, json, log } from '../_shared/util.ts';
 import { decryptUserSecret } from '../_shared/secrets.ts';
-import { cleanClientId, ensureSubfolder, getDriveAuth } from '../_shared/drive.ts';
+import { cleanClientId, driveFetch, ensureSubfolder, getDriveAuth } from '../_shared/drive.ts';
 import { runImageIntent } from '../_shared/image_engine.ts';
 import {
   buildMcpToolResultForModel,
@@ -94,16 +94,16 @@ async function loadDriveImages(deviceId: string, clientId: string, ids: string[]
     errors.push('pasta CanalQb_AI nao encontrada no Drive');
     return { parts, errors };
   }
-  const libId = await ensureSubfolder(drv.access, rootId, 'biblioteca');
+  const libId = await ensureSubfolder(drv, rootId, 'biblioteca');
   if (!libId) {
     errors.push('pasta CanalQb_AI/biblioteca indisponivel');
     return { parts, errors };
   }
   for (const id of ids) {
     try {
-      const metaRes = await fetch(
+      const metaRes = await driveFetch(drv,
         `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?fields=id,name,mimeType,parents,size,trashed`,
-        { headers: { Authorization: `Bearer ${drv.access}` } },
+        { headers: {} },
       );
       if (!metaRes.ok) {
         errors.push(`imagem ${id}: HTTP ${metaRes.status}`);
@@ -129,9 +129,9 @@ async function loadDriveImages(deviceId: string, clientId: string, ids: string[]
         errors.push(`imagem ${id}: muito grande (${Math.round(size / 1024)} KB)`);
         continue;
       }
-      const binRes = await fetch(
+      const binRes = await driveFetch(drv,
         `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media`,
-        { headers: { Authorization: `Bearer ${drv.access}` } },
+        { headers: {} },
       );
       if (!binRes.ok) {
         errors.push(`imagem ${id}: falha ao baixar (HTTP ${binRes.status})`);

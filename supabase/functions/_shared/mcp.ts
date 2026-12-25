@@ -486,7 +486,7 @@ export async function loadMcpConfig(deviceId: string, cid: string) {
   const folder = await ensureConfigFolder(deviceId, cid);
   if (!folder.ok) return { ok: false as const, error: folder.error, drv: null as any, folderId: '', config: null as any, restored: false };
   const ownerEmail = String(folder.drv?.conn?.account_email || '').trim().toLowerCase();
-  const raw = await readDriveJsonFile(folder.drv.access, folder.folderId, MCP_DRIVE_FILENAME);
+  const raw = await readDriveJsonFile(folder.drv, folder.folderId, MCP_DRIVE_FILENAME);
   const restored = !!raw && typeof raw === 'object';
   const config = normalizeConfig(raw, ownerEmail, cid);
   return { ok: true as const, drv: folder.drv, folderId: folder.folderId, config, restored };
@@ -494,7 +494,7 @@ export async function loadMcpConfig(deviceId: string, cid: string) {
 
 export async function saveMcpConfig(drv: any, folderId: string, config: McpConfig) {
   config.updated_at = new Date().toISOString();
-  const up = await upsertDriveJsonFile(drv.access, folderId, MCP_DRIVE_FILENAME, config);
+  const up = await upsertDriveJsonFile(drv, folderId, MCP_DRIVE_FILENAME, config);
   if (!up.ok) return { ok: false as const, error: up.error || 'Falha ao salvar configuracao MCP no Drive' };
   return { ok: true as const, id: String(up.id || '') };
 }
@@ -1273,12 +1273,12 @@ async function saveMcpImageToDrive(drv: any, serverId: string, mime: string, byt
   try {
     const rootId = String(drv?.conn?.root_folder_id || '');
     if (!rootId) return { ok: false as const, error: 'pasta raiz do Drive indisponivel' };
-    const bib = await ensureSubfolder(drv.access, rootId, 'biblioteca');
+    const bib = await ensureSubfolder(drv, rootId, 'biblioteca');
     if (!bib) return { ok: false as const, error: 'falha ao acessar CanalQb_AI/biblioteca' };
-    const mcpDir = await ensureSubfolder(drv.access, bib, 'mcp');
+    const mcpDir = await ensureSubfolder(drv, bib, 'mcp');
     if (!mcpDir) return { ok: false as const, error: 'falha ao acessar biblioteca/mcp' };
     const sid = cleanServerId(serverId) || 'srv';
-    const srvDir = await ensureSubfolder(drv.access, mcpDir, sid);
+    const srvDir = await ensureSubfolder(drv, mcpDir, sid);
     if (!srvDir) return { ok: false as const, error: 'falha ao criar pasta do servidor' };
     const extMap: Record<string, string> = {
       'image/png': 'png',
@@ -1290,7 +1290,7 @@ async function saveMcpImageToDrive(drv: any, serverId: string, mime: string, byt
     };
     const ext = extMap[String(mime || '').toLowerCase()] || 'bin';
     const filename = `mcp-${sid}-${Date.now()}-${randomToken(4)}.${ext}`;
-    const up = await uploadDriveBinaryFile(drv.access, srvDir, filename, bytes, mime || 'application/octet-stream');
+    const up = await uploadDriveBinaryFile(drv, srvDir, filename, bytes, mime || 'application/octet-stream');
     if (!up.ok) return { ok: false as const, error: up.error || 'falha no upload' };
     return {
       ok: true as const,

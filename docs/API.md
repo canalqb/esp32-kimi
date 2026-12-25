@@ -114,3 +114,5 @@ Todas as chamadas exigem o header `apikey` (anon key). As autenticadas (`device-
 | `drive-oauth-start` | POST (Bearer token) | Gera `state` em `esp32.drive_oauth_states` e retorna `auth_url` do Google OAuth (`drive.file`, `openid`, `email`, `profile`, `access_type=offline`, `prompt=consent`). |
 | `drive-oauth-callback` | GET (Google redirect) | Troca `code` por tokens, grava em `esp32.drive_connections` e exibe pagina de confirmacao. |
 | `drive-status` | GET (Bearer token) | Atualiza `access_token` via `refresh_token` se necessario, consulta `storageQuota` no Drive e retorna `{ok, connected, account, folder, scope, quota}`. |
+
+Todas as chamadas as APIs do Google Drive feitas pelas Edge Functions (`device-keys`, `drive-status`, `drive-sessions`, `whatsapp-config`, `whatsapp-webhook`, `ai-router`, `image-engine`, `mcp`) usam o helper `driveFetch` (`supabase/functions/_shared/drive.ts`): em HTTP 401 ele forca a renovacao do `access_token` via `refresh_token` e repete a requisicao uma unica vez. Se a conta Google tiver sido revogada/desconectada, a resposta traz `Google Drive desconectado: reconecte sua conta Google no painel` em vez de `Drive POST HTTP 401`.
