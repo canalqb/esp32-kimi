@@ -10,6 +10,13 @@ import { cleanClientId, driveFetch, ensureSubfolder, getDriveAuth } from '../_sh
 import { runImageIntent } from '../_shared/image_engine.ts';
 import { cleanHumanReply } from '../_shared/humanize.ts';
 import {
+  buildDocSystemPrompt,
+  docFormatDocId,
+  extractDocFormatUrl,
+  getMasterRulesText,
+  isDocMode,
+} from '../_shared/master_rules.ts';
+import {
   buildMcpToolResultForModel,
   executeMcpToolForChat,
   getMcpToolsForChat,
@@ -48,7 +55,7 @@ const CHAIN = [
 
 const COOLDOWN_ERROR_MS = 300000;   // 5 min para erro HTTP/auth/5xx
 const COOLDOWN_TIMEOUT_MS = 25000;  // 25 s para timeout (nao pune modelo saudavel por 5 min)
-const MAX_REPLY_CHARS = 48000;      // limite seguro para JSON/RAM do ESP32
+const MAX_REPLY_CHARS = 64000;      // limite seguro para JSON/RAM do ESP32 (streaming)
 
 const IMG_MARKER_SRC = '\\[\\[canalqb_img:([a-zA-Z0-9_-]{10,})\\]\\]';
 const VISION_MODEL_RE = /(gemini|gpt-4o|gpt-4\.1|claude|vision|(^|[\/_-])vl([\/_-]|$)|omni)/i;
@@ -196,7 +203,8 @@ function keyCooldownMs(status: number, error: string): number {
 
 type Candidate = { provider: any; modelId: string; label: string };
 
-function detectLongTask(body: Record<string, any>, messages: any[]): { isLong: boolean; explicitLong: boolean } {
+function detectLongTask(body: Record<string, any>, messages: any[], docMode = false): { isLong: boolean; explicitLong: boolean } {
+  if (docMode) return { isLong: true, explicitLong: true };
   const explicitLong = body.long_task === true || Number(body.max_tokens || 0) > 3200;
   if (explicitLong) return { isLong: true, explicitLong: true };
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -730,7 +738,34 @@ Deno.serve(async (req) => {
     }
   }
 
-  const { isLong, explicitLong } = detectLongTask(body, messages);
+  // Modo documento (Master Rules 9.6): injeta o texto integral do Prompt Mestre
+  // no system prompt, pois o ESP32 nao comporta os ~84 KB do documento completo.
+  let docMode = false;
+  try {
+    const sysIdx = messages.findIndex((m: any) => m?.role === 'system');
+    const sysText = sysIdx >= 0 ? contentToText(messages[sysIdx]?.content) : '';
+    const lastUserText = lastUserIdx >= 0 ? contentToText(messages[lastUserIdx]?.content) : '';
+    if (isDocMode(sysText, lastUserText)) {
+      docMode = true;
+      const docUrl = extractDocFormatUrl(sysText);
+      const mr = await getMasterRulesText(docUrl);
+      const newSys = buildDocSystemPrompt(sysText, mr.text, lastUserText);
+      if (sysIdx >= 0) messages[sysIdx] = { ...messages[sysIdx], content: newSys };
+      else messages.unshift({ role: 'system', content: newSys });
+      await log(device.id, 'info', 'master rules 9.6 injetado no system prompt', {
+        version: mr.version,
+        source: mr.source,
+        chars: mr.text.length,
+        doc_id: docFormatDocId(docUrl),
+      });
+    }
+  } catch (e) {
+    await log(device.id, 'warn', 'falha ao injetar master rules 9.6', {
+      error: e instanceof Error ? e.message : String(e),
+    });
+  }
+
+  const { isLong, explicitLong } = detectLongTask(body, messages, docMode);
   // Orcamento seguro: 84s quando cliente envia long_task (FW 0.8.29 timeout 95s / Cloudflare 100s);
   // 62s/52s para respostas normais (FW 0.8.29 timeout 75s). O idle timeout foi ampliado
   // (40s em tarefas longas / 30s no chat normal) para modelos que fazem pausas longas

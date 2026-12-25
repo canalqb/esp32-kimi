@@ -159,6 +159,11 @@ export function cleanHumanReply(raw: string): string {
     return `\u0000CODE${idx}\u0000`;
   });
   s = s.replace(/(?:\*\*|__)?\[(AUDIO|TEXTO|TEXT)\](?:\*\*|__)?/gi, '');
+  // Vazamentos do gatilho e da assinatura do Prompt Mestre fora dos blocos de codigo.
+  s = s.replace(/(^|\n)\s*(?:\*\*|__)?\s*\{Crie um post\}\s*(?:\*\*|__)?\s*(?=\n|$)/gi, '$1');
+  s = s.replace(/^\s*(?:\*\*|__)?\s*\{Crie um post\}\s*(?:\*\*|__)?\s*[:\-]?\s*/i, '');
+  s = s.replace(/(^|\n)\s*(?:\*\*|__)?\s*Feito com Master Rules Claude v9\.6\s*(?:\*\*|__)?\s*(?=\n|$)/gi, '$1');
+  s = s.replace(/^\s*(?:\*\*|__)?\s*Feito com Master Rules Claude v9\.6\s*(?:\*\*|__)?\s*[:\-]?\s*/i, '');
   s = removeMetaTailLines(s);
   s = s.replace(RULE_CLAUSE_RE, '$1$2');
   s = s.replace(RULE_TRAIL_RE, '');
