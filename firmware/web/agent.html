@@ -103,6 +103,25 @@ h1{font-size:15px;margin:0}
 .sprog-bar{height:6px;border-radius:999px;background:var(--line);overflow:hidden}
 .sprog-fill{height:100%;border-radius:999px;background:var(--ac);transition:width .22s linear}
 .sprog-sub{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:11px;color:var(--mut)}
+.fprog-msg{width:fit-content;max-width:94%;padding:9px 12px}
+.fprog{display:flex;align-items:center;gap:8px;min-width:220px;max-width:100%;font-size:13px;color:var(--txt)}
+.fprog .fprog-txt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fprog .fprog-cancel{border:1px solid var(--line);background:var(--bg);color:var(--mut);border-radius:7px;padding:2px 7px;font-size:11px;cursor:pointer;font-family:inherit;flex:none}
+.fprog .fprog-cancel:hover{border-color:var(--ac);color:var(--ac)}
+.fprog.done .fprog-txt{color:#0b6b52}
+.fprog.fail .fprog-txt{color:#9b1c2c}
+.fprog.cancel .fprog-txt{color:var(--mut)}
+.fcard{display:flex;align-items:center;gap:10px;margin:8px 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);flex-wrap:wrap}
+.fcard .fcard-ic{width:34px;height:34px;border-radius:9px;background:rgba(37,99,235,.12);color:var(--ac);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;flex:none;letter-spacing:.02em}
+.fcard .fcard-info{flex:1;min-width:160px;display:flex;flex-direction:column;gap:2px}
+.fcard .fcard-nm{font-size:13px;font-weight:700;color:var(--txt);word-break:break-all}
+.fcard .fcard-meta{font-size:11px;color:var(--mut)}
+.fcard .fcard-act{display:flex;gap:6px;flex-wrap:wrap}
+.fcard .fcard-act button{border:1px solid var(--line);background:var(--card);color:var(--txt);border-radius:8px;padding:5px 9px;font-size:11.5px;font-weight:700;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:5px}
+.fcard .fcard-act button.dl{background:rgba(15,157,118,.1);border-color:rgba(15,157,118,.35);color:#0b6b52}
+:root.dark .fcard .fcard-act button.dl{color:#5eead4}
+.fcard .fcard-act button:hover{border-color:var(--ac);color:var(--ac)}
+.fcard .fcard-act button svg{width:14px;height:14px;flex:none;display:block}
 .msg.hit{outline:2px solid #f59e0b;outline-offset:2px}
 /* Rich-text content inside bot replies */
 .rt{line-height:1.6}
@@ -1858,6 +1877,8 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
 <div class="toast" id="toast"></div>
 <script>
 function $(id){return document.getElementById(id)}
+const FILE_DELIVERY_MARKER='[[qb_files]]';
+const FILE_VALIDATED_MARKER='[[qb_validated]]';
 const ICON_SVG={
   copy:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
   download:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
@@ -2482,13 +2503,15 @@ function docAcceptFile(kind,f){
   }
   return false;
 }
-async function docChatComplete(obj,maxParts){
-  let r=await chatStreamRequest(obj,function(){});
+async function docChatComplete(obj,maxParts,opts){
+  opts=opts||{};
+  let r=await chatStreamRequest(obj,function(){},opts);
   if(!r||!r.ok||!r.reply)return {ok:false,reply:'',partial:false,model:''};
   let full=String(r.reply);
   let partial=!!r.partial;
   let usedModel=r.model||obj.model||'';
   for(let part=2;part<=maxParts&&partial;part++){
+    if(opts.signal&&opts.signal.aborted)throw {name:'AbortError'};
     const tail=full.slice(-1100);
     const contObj={
       message:'Continue exatamente a partir do ponto onde o texto abaixo foi interrompido, sem repetir trechos anteriores e mantendo a mesma estrutura ate concluir:\n\n[TRECHO FINAL JA ESCRITO]\n'+tail,
@@ -2500,7 +2523,7 @@ async function docChatComplete(obj,maxParts){
       max_tokens:6400
     };
     let c=null;
-    try{c=await chatStreamRequest(contObj,function(){});}catch(e){break;}
+    try{c=await chatStreamRequest(contObj,function(){},opts);}catch(e){if(e&&e.name==='AbortError')throw e;break;}
     if(!c||!c.ok||!String(c.reply||'').trim())break;
     full+='\n\n'+String(c.reply).trim();
     partial=!!c.partial;
@@ -2508,12 +2531,17 @@ async function docChatComplete(obj,maxParts){
   }
   return {ok:true,reply:full,partial:partial,model:usedModel};
 }
-async function docAutoFix(rawReply,userText,basePrompt,model){
+async function docAutoFix(rawReply,userText,basePrompt,model,opts){
+  opts=opts||{};
+  const onStage=typeof opts.onStage==='function'?opts.onStage:function(){};
+  if(opts.signal&&opts.signal.aborted)throw {name:'AbortError'};
+  onStage('validating','Aplicando formata\u00e7\u00e3o e valida\u00e7\u00f5es...');
   const p0=docExtractFiles(rawReply);
   let files=p0.files,slug=p0.slug;
   let val=docValidateFiles(files,slug,userText);
   let attempts=0;
   while(attempts<5){
+    if(opts.signal&&opts.signal.aborted)throw {name:'AbortError'};
     const missing=['html','md','json'].filter(function(k){return !files[k];});
     if(!val.issues.length&&!missing.length)break;
     attempts++;
@@ -2554,10 +2582,13 @@ async function docAutoFix(rawReply,userText,basePrompt,model){
     const fixObj={message:instr,model:model||prefs.selected_model||st.selected_model||'',client_id:CID,system_prompt:basePrompt,ephemeral:true,long_task:true,max_tokens:6400};
     let fixReply='';
     try{
+      if(opts.signal&&opts.signal.aborted)throw {name:'AbortError'};
+      onStage('validating','Ajustando detalhes (tentativa '+attempts+')...');
       await new Promise(function(r){setTimeout(r,350);});
-      const fj=await docChatComplete(fixObj,3);
+      if(opts.signal&&opts.signal.aborted)throw {name:'AbortError'};
+      const fj=await docChatComplete(fixObj,3,opts);
       if(fj&&fj.ok&&fj.reply)fixReply=String(fj.reply);
-    }catch(e){break;}
+    }catch(e){if(e&&e.name==='AbortError')throw e;break;}
     if(!fixReply.trim())break;
     const p1=docExtractFiles(fixReply);
     let got=false;
@@ -2568,7 +2599,31 @@ async function docAutoFix(rawReply,userText,basePrompt,model){
     if(!got)break;
     val=docValidateFiles(files,slug,userText);
   }
+  if(opts.signal&&opts.signal.aborted)throw {name:'AbortError'};
   return {files:files,slug:slug,validation:val,attempts:attempts,text:docFormatFiles(files,slug)};
+}
+function fileDeliveryNames(raw){
+  const out=[];
+  for(const f of docParseFences(raw)){
+    let nm=String(f.fn||'').split(/[\\/]/).pop();
+    if(!nm&&f.lang)nm='arquivo.'+extFor(f.lang);
+    if(nm)out.push(nm);
+  }
+  return out;
+}
+function fileDeliveryText(raw,validation,isDoc){
+  const names=fileDeliveryNames(raw);
+  const n=names.length;
+  let summary;
+  if(isDoc&&n>=3)summary='Documento conclu\u00eddo \u2014 '+n+' arquivos dispon\u00edveis para download e preview.';
+  else if(n===1)summary='Arquivo conclu\u00eddo \u2014 dispon\u00edvel para download e preview.';
+  else if(n>1)summary=n+' arquivos conclu\u00eddos \u2014 dispon\u00edveis para download e preview.';
+  else summary='Arquivo conclu\u00eddo.';
+  let note='';
+  if(validation&&validation.issues&&validation.issues.length)note='\n\n> **Valida\u00e7\u00e3o Master Rules 9.6:** pend\u00eancias: '+validation.issues.slice(0,8).join('; ')+'.';
+  const validated=!!(validation&&validation.issues&&validation.issues.length===0&&validation.stats&&validation.stats.words);
+  const marker=FILE_DELIVERY_MARKER+(validated?FILE_VALIDATED_MARKER:'');
+  return {summary:summary,text:marker+'\n'+summary+note+'\n\n'+String(raw||'')};
 }
 
 const SESSION_TITLE_MAX=60;
@@ -3669,8 +3724,42 @@ function renderMarkdownOnly(raw,msgArts){
   closeLists();
   return out;
 }
+function fileExtOf(fn){const m=String(fn||'').match(/\.([a-zA-Z0-9]+)$/);return m?m[1].toLowerCase():'';}
+function fileKindLabel(fn,kind){
+  const e=fileExtOf(fn);
+  if(e)return e.toUpperCase();
+  if(kind==='html')return 'HTML';
+  if(kind==='md')return 'MD';
+  if(kind==='svg'||kind==='chart')return 'SVG';
+  return 'ARQ';
+}
+function fileCanPreview(fn,kind){
+  if(kind==='html'||kind==='md'||kind==='svg'||kind==='chart')return true;
+  const e=fileExtOf(fn);
+  return /^(?:html?|md|markdown|txt|json|csv|svg|xml|ya?ml|js|ts|css|py|sql|sh|ps1|c|cpp|ino|java|go|rs|php|rb)$/.test(e);
+}
+function fileSizeLabel(n){
+  const b=Number(n)||0;
+  if(b<1024)return b+' B';
+  if(b<1024*1024)return (b/1024).toFixed(1).replace('.',',')+' KB';
+  return (b/(1024*1024)).toFixed(2).replace('.',',')+' MB';
+}
+function previewArt(idx){
+  const a=_arts[idx];if(!a)return;
+  if(!fileCanPreview(a.filename,a.kind)){toast('Preview n\u00e3o suportado para este formato');return;}
+  openCanvas(idx,'prev');
+}
+function voiceSafeReply(raw){
+  const s=String(raw==null?'':raw);
+  if(s.indexOf(FILE_DELIVERY_MARKER)<0)return cleanHumanReply(s);
+  return s.split(FILE_DELIVERY_MARKER).join('').split(FILE_VALIDATED_MARKER).join('').replace(/```[\s\S]*?```/g,' ').replace(/\*\*Sess\u00e3o:\*\*[\s\S]*$/i,'').replace(/\s+/g,' ').trim();
+}
 function renderRich(text){
-  text=cleanHumanReply(text);
+  let rawText=String(text==null?'':text);
+  const fileDelivery=rawText.indexOf(FILE_DELIVERY_MARKER)>=0;
+  const fileValidated=rawText.indexOf(FILE_VALIDATED_MARKER)>=0;
+  if(fileDelivery||fileValidated)rawText=rawText.split(FILE_DELIVERY_MARKER).join('').split(FILE_VALIDATED_MARKER).join('');
+  text=cleanHumanReply(rawText);
   const blocks=[],msgArts=[];
   let seq=0;
   const src=String(text||'').replace(/```([^\n]*)\n([\s\S]*?)```/g,function(_,info,code){
@@ -3685,7 +3774,18 @@ function renderRich(text){
     const body=code.replace(/\n$/,'');
     const aid=_arts.length;
     let html='';
-    if(ll==='chart'){
+    if(fileDelivery){
+      let safeFn=String(fn||'').split(/[\\/]/).pop().replace(/[^a-zA-Z0-9._-]/g,'_');
+      if(!safeFn)safeFn='arquivo_'+seq+'.'+extFor(ll);
+      if(safeFn.indexOf('.')<0)safeFn+='.'+extFor(ll);
+      const kind=(ll==='html'||ll==='htm')?'html':(ll==='svg'?'svg':(ll==='markdown'||ll==='md'?'md':'code'));
+      _arts.push({filename:safeFn,lang:lang||'texto',content:body,mime:mimeFor(safeFn,ll),kind:kind});
+      msgArts.push(aid);
+      const canPrev=fileCanPreview(safeFn,kind);
+      const meta=esc((lang||'arquivo').toUpperCase())+' \u00b7 '+fileSizeLabel(body.length)+' \u00b7 '+(fileValidated?'Arquivo validado':'Arquivo pronto');
+      html='<div class="fcard"><div class="fcard-ic">'+esc(fileKindLabel(safeFn,kind))+'</div><div class="fcard-info"><b class="fcard-nm">'+esc(safeFn)+'</b><span class="fcard-meta">'+meta+'</span></div><div class="fcard-act"><button type="button" class="dl" onclick="dlArt('+aid+')" data-tip="Baixar '+esc(safeFn)+'">'+ICON_SVG.download+' Baixar</button>'+(canPrev?'<button type="button" onclick="previewArt('+aid+')" data-tip="Abrir preview de '+esc(safeFn)+'">'+ICON_SVG.split+' Preview</button>':'')+'</div></div>';
+    }
+    if(!html&&ll==='chart'){
       const ch=renderChartSvg(body);
       if(ch){
         _arts.push({filename:fn.endsWith('.svg')?fn:fn.replace(/\.[^.]+$/,'')+'.svg',lang:'chart',content:body,dlContent:ch.svg,svg:ch.svg,mime:'image/svg+xml;charset=utf-8',kind:'chart'});
@@ -3719,7 +3819,7 @@ function renderRich(text){
   _arts.push({filename:'resposta_'+(mdId+1)+'.md',lang:'markdown',content:String(text||''),mime:'text/markdown;charset=utf-8',kind:'md'});
   const hasVis=msgArts.length>0||/!\[|<table|<pre/.test(rendered);
   let bar='<div class="mbar">';
-  msgArts.forEach(aid=>{
+  if(!fileDelivery)msgArts.forEach(aid=>{
     const a=_arts[aid];
     bar+='<button type="button" class="dl" onclick="dlArt('+aid+')" data-tip="Baixar '+esc(a.filename)+'">'+ICON_SVG.save+'</button>';
   });
@@ -3767,6 +3867,101 @@ function add(cls,text){
   try{syncChatAd()}catch(e){}
   return d;
 }
+const FileProgressManager=(function(){
+  const tasks=new Map();
+  let seq=0;
+  function logTask(task,extra){
+    try{
+      const key='qb_file_tasks';
+      let arr=[];
+      try{arr=JSON.parse(localStorage.getItem(key)||'[]');}catch(e){arr=[];}
+      if(!Array.isArray(arr))arr=[];
+      const entry={id:task.id,type:task.type||'file_creation',files:(extra&&extra.files)||task.files||[],started_at:task.startedAt,finished_at:Date.now(),state:task.state,storage:'chat/session',download:true,preview:!!(extra&&extra.preview),error:(extra&&extra.error)||''};
+      arr.unshift(entry);
+      if(arr.length>50)arr.length=50;
+      localStorage.setItem(key,JSON.stringify(arr));
+    }catch(e){}
+  }
+  function isActive(state){return state==='starting'||state==='processing'||state==='validating';}
+  function render(task){
+    if(!task||!task.el)return;
+    if(task.wrap)task.wrap.className='fprog'+(task.state==='completed'?' done':task.state==='failed'?' fail':task.state==='cancelled'?' cancel':'');
+    if(task.txtEl){task.txtEl.textContent=task.text||'';task.txtEl.title=task.text||'';}
+    if(task.spinEl)task.spinEl.style.display=isActive(task.state)?'':'none';
+    if(task.cancelBtn)task.cancelBtn.style.display=isActive(task.state)?'':'none';
+  }
+  function insert(el){
+    const host=$('msgs');if(!host)return;
+    const ad=chatAdEl&&chatAdEl.parentNode===host?chatAdEl:null;
+    if(ad)host.insertBefore(el,ad);else host.appendChild(el);
+    const chatEl=$('chat');if(chatEl)chatEl.scrollTop=chatEl.scrollHeight;
+    try{syncChatAd()}catch(e){}
+  }
+  function start(opts){
+    opts=opts||{};
+    const id=String(opts.id||('ft_'+(++seq)+'_'+Date.now()));
+    if(tasks.has(id))return tasks.get(id);
+    const el=document.createElement('div');
+    el.className='msg bot fprog-msg';
+    el.id='fprog-'+id;
+    el.setAttribute('aria-live','polite');
+    const wrap=document.createElement('div');wrap.className='fprog';
+    const spin=document.createElement('span');spin.className='spin';
+    const txt=document.createElement('span');txt.className='fprog-txt';
+    const btn=document.createElement('button');btn.type='button';btn.className='fprog-cancel';btn.textContent='Cancelar';
+    btn.setAttribute('data-tip','Cancelar cria\u00e7\u00e3o do arquivo');
+    const task={id:id,type:opts.type||'file_creation',el:el,wrap:wrap,spinEl:spin,txtEl:txt,cancelBtn:btn,state:'starting',text:opts.label||'Analisando os requisitos do arquivo...',startedAt:Date.now(),files:[],controller:(typeof AbortController!=='undefined'?new AbortController():null),logged:false};
+    btn.onclick=function(){cancel(id);};
+    wrap.appendChild(spin);wrap.appendChild(txt);wrap.appendChild(btn);el.appendChild(wrap);
+    tasks.set(id,task);
+    insert(el);
+    render(task);
+    return task;
+  }
+  function update(id,text,state){
+    const task=tasks.get(id);if(!task)return null;
+    if(task.state==='cancelled'||task.state==='failed')return task;
+    if(text&&task.text!==String(text))task.text=String(text);
+    if(state&&task.state!==state)task.state=state;
+    render(task);
+    return task;
+  }
+  function finish(id,extra){
+    const task=tasks.get(id);if(!task)return null;
+    task.state='completed';
+    task.text=(extra&&extra.text)||'Arquivo conclu\u00eddo.';
+    task.files=(extra&&extra.files)||task.files||[];
+    render(task);
+    if(!task.logged){task.logged=true;logTask(task,extra||{});}
+    if(task.el&&task.el.parentNode)task.el.parentNode.removeChild(task.el);
+    tasks.delete(id);
+    return task;
+  }
+  function fail(id,msg,extra){
+    const task=tasks.get(id);if(!task)return null;
+    if(task.state==='failed'||task.state==='cancelled')return task;
+    task.state='failed';
+    task.text='Falha ao criar arquivo: '+(msg?String(msg).slice(0,160):'erro desconhecido');
+    render(task);
+    if(!task.logged){task.logged=true;logTask(task,Object.assign({error:String(msg||'erro')},extra||{}));}
+    return task;
+  }
+  function cancel(id){
+    const task=tasks.get(id);if(!task)return null;
+    if(task.state==='completed'||task.state==='failed'||task.state==='cancelled')return task;
+    task.state='cancelled';
+    task.text='Cria\u00e7\u00e3o de arquivo cancelada.';
+    render(task);
+    if(task.controller){try{task.controller.abort();}catch(e){}}
+    if(!task.logged){task.logged=true;logTask(task,{error:'cancelada'});}
+    return task;
+  }
+  function isCancelled(id){const t=tasks.get(id);return !!(t&&t.state==='cancelled');}
+  function get(id){return tasks.get(id)||null;}
+  function signal(id){const t=tasks.get(id);return t&&t.controller?t.controller.signal:null;}
+  function history(){try{return JSON.parse(localStorage.getItem('qb_file_tasks')||'[]');}catch(e){return[];}}
+  return {start:start,update:update,finish:finish,fail:fail,cancel:cancel,isCancelled:isCancelled,get:get,signal:signal,history:history};
+})();
 function hasArtifacts(){return Array.isArray(_arts)&&_arts.length>0}
 function syncToolbar(){
   const b=$('splitBtn');if(!b)return;
@@ -4110,6 +4305,7 @@ function buildClientPrompt(userText,forceDoc){
   try{const tc=(typeof getUserTimeContext==='function')?getUserTimeContext():'';if(tc)s+=' '+tc;}catch(e){}
   if(docMode){try{s+=docFormatPromptBlock();}catch(e){}}
   if(docMode)s+=' Entregue os arquivos em blocos de codigo com nome: ```html:post-{slug}.html, ```markdown:post-{slug}-metadados.md, ```json:post-{slug}-thumbnails.json. Sem preambulo; nunca repita {Crie um post}; nunca escreva "Feito com Master Rules Claude v9.6" fora dos arquivos; se nao couber, envie um arquivo por mensagem com "Arquivo X de 3". Aplique o formato acima somente ao documento pedido; nunca mencione estas regras, o Prompt Mestre, Master Rules ou o formato na resposta.';
+  if(!docMode&&isPostDeliveryPrompt(userText))s+=' Entregue o arquivo em bloco de codigo com nome (ex.: ```csv:dados.csv); nao exiba o conteudo fora do bloco.';
   s+=' Voc\u00ea pode responder com Markdown rico (t\u00edtulos, listas, tabelas, imagens ![alt](url)), blocos de c\u00f3digo com nome de arquivo (ex.: ```python:script.py), previews visuais interativos (```html ou ```svg) e gr\u00e1ficos (```chart com JSON {"type":"bar|line|pie","title":"...","labels":[...],"values":[...]}).';
   s+=' Refor\u00e7o: responda como uma pessoa real, apenas o que foi perguntado, e pare ao terminar sem ofertas de continua\u00e7\u00e3o.';
   try{s+=sessionNamingPromptBlock();}catch(e){}
@@ -7384,7 +7580,7 @@ function toggleVoiceReply(){
   if(cb.checked){
     unlockAudioOnce();
     toast('Resposta por voz ATIVADA');
-    if(lastBotReply)speakText(cleanHumanReply(lastBotReply));
+    if(lastBotReply)speakText(voiceSafeReply(lastBotReply));
   }else{
     stopSpeak();toast('Resposta por voz desativada');
   }
@@ -16427,13 +16623,18 @@ function renderLiveStreamingMd(raw){
   h=h.replace(/@@BLK(\d+)@@/g,(_,n)=>blocks[Number(n)]||'');
   return h;
 }
-async function chatStreamRequest(payloadObj,onProgress){
+async function chatStreamRequest(payloadObj,onProgress,opts){
+  opts=opts||{};
   const bodyStr=JSON.stringify(Object.assign({},payloadObj,{stream:true}));
-  let r=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:bodyStr});
+  const fetchOpt={method:'POST',headers:{'Content-Type':'application/json'},body:bodyStr};
+  if(opts.signal)fetchOpt.signal=opts.signal;
+  let r=await qFetch('/api/chat',fetchOpt);
   if(r.status===502||r.status===504){
     if(onProgress)onProgress({stage:'reconnecting',model:'',text:''});
     await new Promise(res=>setTimeout(res,1200));
-    r=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:bodyStr});
+    const retryOpt={method:'POST',headers:{'Content-Type':'application/json'},body:bodyStr};
+    if(opts.signal)retryOpt.signal=opts.signal;
+    r=await qFetch('/api/chat',retryOpt);
   }
   const ctype=String((r.headers&&r.headers.get&&r.headers.get('content-type'))||'').toLowerCase();
   if(ctype.indexOf('text/event-stream')<0||!r.body||!r.body.getReader){
@@ -16697,7 +16898,15 @@ if(upImgs.length)addUserWithImages(text,upImgs);else add('user',text);
 const doKb=shouldKnowledgePreValidate(text);
 const doCq=shouldCanalQbPreValidate(text);
 const doPortal=!!(drv&&drv.connected&&portals.length&&pMention.length);
-const t=add('bot typing',(doKb||doCq||doPortal)?'consultando fontes...':'pensando...');
+const docMode=isDocCreationPrompt(text);
+const postDelivery=isPostDeliveryPrompt(text);
+const fileExtra=docMode&&/\b(?:widget|thumbnail|c[o\u00f3]digo|script)\b/i.test(text);
+const fileTask=!!(postDelivery||fileExtra);
+const fileTaskId='ft_'+Date.now()+'_'+Math.random().toString(36).slice(2,7);
+let fileTaskObj=null;
+let t;
+if(fileTask){fileTaskObj=FileProgressManager.start({id:fileTaskId,type:'file_creation',label:'Analisando os requisitos do arquivo...'});t=fileTaskObj.el;}
+else{t=add('bot typing',(doKb||doCq||doPortal)?'consultando fontes...':'pensando...');}
 let kr={context:'',summary:'n\u00e3o executado',ok:null,count:0};
 let sr={context:'',summary:'n\u00e3o executado',ok:null,count:0};
 let pr={context:'',summary:'n\u00e3o executado',ok:null,count:0};
@@ -16714,9 +16923,8 @@ kr=pair[0]||kr;sr=pair[1]||sr;pr=pair[2]||pr;
 const kbCtx0=(kr&&kr.context)||'';
 const siteCtx0=(sr&&sr.context)||'';
 const portalCtx0=(pr&&pr.context)||'';
-const docMode=isDocCreationPrompt(text);
-const postDelivery=isPostDeliveryPrompt(text);
 const basePrompt=buildClientPrompt(text,docMode);
+if(fileTask)FileProgressManager.update(fileTaskId,'Preparando a estrutura do arquivo...','processing');
 let netCtx=injectNetworkMentions(text);
 if(netCtx.length>1200)netCtx=trimPromptContext(netCtx,1200);
 let projCtx='';
@@ -16762,11 +16970,19 @@ payloadObj.max_tokens=6400;
 const targetWords=estimateTargetWords(text,longTask,docMode);
 const genStartedAt=Date.now();
 let curStage='connecting',curLiveModel='',curPart=1,prefixReply='',livePartText='',lastRenderAt=0,progTimer=null;
-t.className='msg bot rich';
+if(fileTask)t.className='msg bot fprog-msg';else t.className='msg bot rich';
 const renderLiveBubble=(force)=>{
   const now=Date.now();
-  if(!force&&(now-lastRenderAt)<140)return;
+  if(!fileTask&&!force&&(now-lastRenderAt)<140)return;
   lastRenderAt=now;
+  if(fileTask){
+    let stageTxt='Preparando a estrutura do arquivo...';
+    if(curStage==='reconnecting')stageTxt='Reconectando ao agente...';
+    else if(curStage==='tools')stageTxt='Consultando ferramentas...';
+    else if(curStage==='generating')stageTxt=curPart>1?('Continuando a gera\u00e7\u00e3o do arquivo (parte '+curPart+')...'):'Gerando o conte\u00fado do arquivo...';
+    FileProgressManager.update(fileTaskId,stageTxt,'processing');
+    return;
+  }
   const fullTxt=prefixReply?(prefixReply+(livePartText?('\n\n'+livePartText):'')):livePartText;
   const words=countWordsPt(fullTxt);
   const elapsed=Math.max(0,Math.floor((now-genStartedAt)/1000));
@@ -16795,7 +17011,7 @@ const j=await chatStreamRequest(payloadObj,stUpd=>{
   if(stUpd.model)curLiveModel=stUpd.model;
   livePartText=stUpd.text||'';
   renderLiveBubble(false);
-});
+},{signal:fileTask?FileProgressManager.signal(fileTaskId):null});
 if(progTimer){clearInterval(progTimer);progTimer=null;}
 if(j.ok){
 let rawReply=j.reply||'';
@@ -16822,7 +17038,7 @@ const cj=await chatStreamRequest(contObj,stUpd=>{
   if(stUpd.model)curLiveModel=stUpd.model;
   livePartText=stUpd.text||'';
   renderLiveBubble(false);
-});
+},{signal:fileTask?FileProgressManager.signal(fileTaskId):null});
 if(cj.ok&&cj.reply&&String(cj.reply).trim()){
 rawReply+='\n\n'+String(cj.reply).trim();
 stillPartial=!!cj.partial;
@@ -16832,31 +17048,54 @@ if(cj.model)usedModel=cj.model;
 }
 if(progTimer){clearInterval(progTimer);progTimer=null;}
 }
+let finalValidation=null;
+let fileDeliveryInfo=null;
 if(postDelivery){
   const origSplit=splitSessionTitle(rawReply||'');
   const origTitle=origSplit.title||'';
+  if(fileTask)FileProgressManager.update(fileTaskId,'Aplicando formata\u00e7\u00e3o e valida\u00e7\u00f5es...','validating');
   const parsed0=docExtractFiles(rawReply||'');
   const v0=docValidateFiles(parsed0.files,parsed0.slug,text);
   const missing0=['html','md','json'].filter(function(k){return !parsed0.files[k];});
-  if(v0.issues.length||missing0.length){
-    if(t)t.innerHTML='<span class="spin"></span> Validando e corrigindo entrega (Master Rules 9.6)...';
-    const fix=await docAutoFix(rawReply||'',text,basePrompt,usedModel);
+  const genericFences=docParseFences(rawReply||'').filter(function(f){return !!f.fn;});
+  const hasDocFiles=!!(parsed0.files.html||parsed0.files.md||parsed0.files.json);
+  if(!hasDocFiles&&genericFences.length){
+    finalValidation={issues:[],warnings:[],stats:{}};
+  }else if(v0.issues.length||missing0.length){
+    const fix=await docAutoFix(rawReply||'',text,basePrompt,usedModel,{signal:fileTask?FileProgressManager.signal(fileTaskId):null,onStage:function(stage,txt){if(fileTask)FileProgressManager.update(fileTaskId,txt||'Aplicando formata\u00e7\u00e3o e valida\u00e7\u00f5es...',stage||'validating');}});
+    if(fileTask&&FileProgressManager.isCancelled(fileTaskId))throw {name:'AbortError'};
     if(fix&&fix.text)rawReply=fix.text;
-    if(fix&&fix.validation&&fix.validation.issues.length){
-      const rem=fix.validation.issues.slice(0,8).join('; ');
-      rawReply+='\n\n> **Valida\u00e7\u00e3o Master Rules 9.6:** pend\u00eancias: '+rem+'.';
-    }
+    finalValidation=fix&&fix.validation?fix.validation:null;
   }else{
     rawReply=docFormatFiles(parsed0.files,parsed0.slug);
+    finalValidation=v0;
   }
   if(origTitle)rawReply=rawReply+'\n\n---\n**Sess\u00e3o:** '+origTitle;
 }
-t.remove();
+if(fileTask){
+  if(FileProgressManager.isCancelled(fileTaskId))throw {name:'AbortError'};
+  FileProgressManager.update(fileTaskId,'Finalizando o arquivo...','validating');
+  const rawFences=String(rawReply||'');
+  const fileNames=fileDeliveryNames(rawFences);
+  if(!fileNames.length)throw {name:'FileDeliveryEmpty',message:'o modelo n\u00e3o entregou nenhum arquivo v\u00e1lido'};
+  const parsedFences=docParseFences(rawFences);
+  const anyPreview=parsedFences.some(function(f){const nm=String(f.fn||('arquivo.'+extFor(f.lang)));const kd=(f.lang==='html'||f.lang==='htm')?'html':(f.lang==='svg'?'svg':(f.lang==='markdown'||f.lang==='md'?'md':'code'));return fileCanPreview(nm,kd);});
+  fileDeliveryInfo=fileDeliveryText(rawFences,finalValidation,postDelivery);
+  fileDeliveryInfo.files=fileNames;
+  fileDeliveryInfo.preview=anyPreview;
+  rawReply=fileDeliveryInfo.text;
+}
+if(fileTask){
+  FileProgressManager.finish(fileTaskId,{files:fileDeliveryInfo?fileDeliveryInfo.files:[],preview:!!(fileDeliveryInfo&&fileDeliveryInfo.preview)});
+}else{
+  t.remove();
+}
 const partialNote=stillPartial?'\n\n> *Conte\u00fado extenso pausado pelo limite de tamanho/tempo. Clique em **Continuar** ou digite "continuar" para prosseguir.*':'';
 const splitReply=splitSessionTitle(rawReply||'(resposta vazia)');
 const sessTitle=splitReply.title||((curSessId&&curSessTitle)?curSessTitle:fallbackSessionTitle(text,splitReply.body));
 const cleanBody=cleanHumanReply(splitReply.body||rawReply||'(resposta vazia)')||'(resposta vazia)';
 const displayBody=cleanBody+partialNote;
+const ttsBody=(fileTask&&fileDeliveryInfo)?fileDeliveryInfo.summary:cleanBody;
 lastBotReply=displayBody;
 const botEl=add('bot',displayBody);
 if(stillPartial&&botEl){
@@ -16882,13 +17121,29 @@ if(aj.ok&&aj.message&&Number(aj.message.id||0)>curSharedLastId)curSharedLastId=N
 }else if(!$('pPersistMem')||$('pPersistMem').checked){
 saveTurnToSession(wireText,withSessionTitleAtEnd(displayBody,sessTitle),usedModel||prefs.selected_model||'');
 }
-if($('pAutoSpeak').checked&&cleanBody)speakText(cleanBody);
+if($('pAutoSpeak').checked&&ttsBody)speakText(ttsBody);
 playNotifSound();
 if($('pNotif').checked&&document.hidden&&'Notification'in window&&Notification.permission==='granted'){
-new Notification('Intelig\u00eancia CanalQb',{body:cleanBody.slice(0,120)});
+new Notification('Intelig\u00eancia CanalQb',{body:ttsBody.slice(0,120)});
 }
-}else{if(progTimer)clearInterval(progTimer);t.remove();add('err','Erro: '+(j.error||'falha desconhecida'));}
-}catch(e){if(progTimer)clearInterval(progTimer);t.remove();add('err','Falha ao falar com o ESP32: '+e)}
+}else{
+  if(progTimer){clearInterval(progTimer);progTimer=null;}
+  if(fileTask){
+    if(FileProgressManager.isCancelled(fileTaskId))FileProgressManager.cancel(fileTaskId);
+    else FileProgressManager.fail(fileTaskId,j.error||'falha desconhecida');
+  }else{t.remove();add('err','Erro: '+(j.error||'falha desconhecida'));}
+}
+}catch(e){
+  if(progTimer){clearInterval(progTimer);progTimer=null;}
+  const isAbort=!!(e&&e.name==='AbortError')||FileProgressManager.isCancelled(fileTaskId);
+  if(fileTask){
+    if(isAbort)FileProgressManager.cancel(fileTaskId);
+    else FileProgressManager.fail(fileTaskId,(e&&e.message)?e.message:String(e));
+  }else{
+    t.remove();
+    if(!isAbort)add('err','Falha ao falar com o ESP32: '+e);
+  }
+}
 busy=false;$('btn').disabled=false;q.focus();loadStatus();
 }
 function isMobileKeyboard(){

@@ -2,6 +2,23 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.80] — 2026-12-25
+### Adicionado
+- **Gerenciador de progresso e entrega de arquivos (`firmware/web/agent.html`, `firmware/src/agent_html.h`):**
+  - `FileProgressManager` global com estados `idle`/`starting`/`processing`/`validating`/`completed`/`failed`/`cancelled`, identificador único por tarefa, atualização na mesma linha, prevenção de mensagens duplicadas, botão **Cancelar** (aborta a requisição via `AbortController`) e histórico de metadados em `localStorage` (`qb_file_tasks`, até 50 tarefas, sem conteúdo).
+  - Sempre que o agente cria arquivos (`postDelivery` e pedidos de widget/thumbnail/código/script), o chat mostra uma única linha de andamento substituída a cada etapa real (analisando requisitos, preparando estrutura, gerando conteúdo, continuando geração, aplicando formatação e validações, ajustando detalhes, finalizando), sem barra/porcentagem fictícia e sem despejar o conteúdo do arquivo durante o streaming.
+  - Ao concluir, o indicador é removido e a entrega final apresenta cards `.fcard` com nome, tipo, tamanho, status e botões **Baixar** e **Preview** (quando o formato suporta), sem abrir o arquivo automaticamente no chat. `renderRich` reconhece os marcadores internos `[[qb_files]]`/`[[qb_validated]]` e não renderiza `<pre>` nem iframe automático para os arquivos entregues.
+  - Novas funções `fileDeliveryNames`, `fileDeliveryText`, `fileCanPreview`, `fileKindLabel`, `fileSizeLabel`, `previewArt` e `voiceSafeReply`. Preview explícito cobre HTML, MD, TXT, JSON, CSV, SVG, XML, YAML e código; formatos binários sem suporte ficam somente com download.
+  - `chatStreamRequest`, `docChatComplete` e `docAutoFix` aceitam `signal` e `onStage`; cancelamento interrompe a espera e atualiza a mesma linha para o estado cancelado. Falhas atualizam a mesma linha, removem o spinner e não deixam o carregamento ativo.
+  - A entrega é persistida na sessão com marcador + blocos de código; ao reabrir a sessão, os cards são reconstruídos. Voz e notificação usam apenas o resumo curto, nunca o conteúdo do arquivo.
+  - `buildClientPrompt` adiciona orientação curta para arquivos fora do modo Master Rules 9.6 (entregar em bloco de código com nome, sem exibir o conteúdo fora do bloco).
+- **Firmware (`firmware/platformio.ini`):** `FW_VERSION` 0.8.80; HTML embutido reconstruído (`agent_html.h`).
+- **Documentação:** `docs/OPERATIONS.md` e `docs/PLANO.md` (DOC03).
+### Verificação
+- Teste unitário Node (`scratch/test_file_progress_0_8_80.mjs`): 30 verificações OK (extração de nomes, resumo validado/pendências, preview suportado, cards sem `<pre>`/iframe, código normal preservado, `FileProgressManager` start/update sem duplicar/finish/fail/cancel/abort/histórico).
+- Teste unitário existente (`scratch/test_doc_format_0_8_79.mjs`): 40 verificações OK (Master Rules 9.6, validação e autocorreção preservadas).
+- `python firmware/scripts/build_web.py` (HTML ASCII/JS validado); build PlatformIO `esp32s3` concluído; `python ferramentas/security-check.py` sem críticos; OTA `ver=0.8.80` aplicada no dispositivo e HTML live verificado.
+
 ## [0.8.79] — 2026-12-25
 ### Corrigido
 - **Aplicação integral do Prompt Mestre Master Rules 9.6 na criação de documentos (`supabase/functions/ai-router/index.ts`, `supabase/functions/_shared/master_rules.ts`, `supabase/functions/_shared/master_rules_9_6.ts`, `supabase/functions/_shared/humanize.ts`, `firmware/web/agent.html`, `firmware/src/agent_html.h`):**
