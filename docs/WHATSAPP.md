@@ -12,7 +12,7 @@ Esta integração permite que **cada usuário autenticado** conecte e ative o se
 4. Quando alguém envia mensagem para o número daquele usuário:
    - a Meta chama `whatsapp-webhook` no Supabase;
    - o webhook identifica o `owner_email` pelo `phone_number_id`, valida `X-Hub-Signature-256` (HMAC-SHA256) e deduplica por `wa_message_id`;
-   - **números fora da allowlist daquele usuário são ignorados silenciosamente**;
+   - **números fora da allowlist daquele usuário não recebem resposta; a solicitação é registrada no histórico (mensagem + sessão `unauthorized`)**;
    - se o remetente estiver autorizado (com tratamento automático do 9º dígito brasileiro) e passar pelo gatilho configurado, a IA responde com contexto das últimas 6 trocas **da sessão ativa** e sincroniza a sessão em `CanalQb_AI/sessoes/whatsapp-<numero>.json` no **Google Drive pessoal daquele usuário**.
 
 ## Sessões de conversa por telefone
@@ -24,6 +24,7 @@ Cada número autorizado tem **sessões de conversa** (`esp32.whatsapp_sessions`)
 - **Fechamento pelo WhatsApp:** o usuário encerra a sessão enviando um comando de fechamento — `fechar`, `encerrar`, `finalizar`, `sair`, `fim`, `close`, `reset`, ou variações como `fechar sessão`, `encerrar conversa`, `finalizar atendimento` (também aceito após o gatilho, ex.: `Agente fechar`). O bot confirma o encerramento e a próxima mensagem abre uma nova sessão com contexto zerado.
 - **Drive:** o arquivo `CanalQb_AI/sessoes/whatsapp-<numero>.json` guarda as sessões do telefone (`sessions[]` com `status`, `started_at`, `closed_at`, `closed_by` e `messages[]`) e o `active_session_id`.
 - **API (`whatsapp-config`):** a ação `get` retorna `sessions` e `recent_messages[].session_id`; a ação `report` (`{ action: "report" }`) retorna `chat_report` com o resumo de envios por telefone/grupo e as sessões de cada um; a ação `session_messages` (`{ action: "session_messages", id }`) retorna as mensagens de uma sessão; a ação `close_session` (`{ action: "close_session", id }`) encerra uma sessão manualmente; a ação `update_number` (`{ action: "update_number", id, phone_e164, label }`) corrige o telefone ou o apelido de um número autorizado (o botão **Editar** aparece em cada número); a ação `delete_message` (`{ action: "delete_message", id }`) exclui uma mensagem do histórico de auditoria do dono (o botão **Excluir** aparece em cada linha de **Suas últimas mensagens recebidas (auditoria)**, que exibe o **apelido** do número quando cadastrado).
+- **Solicitações não autorizadas:** mensagens diretas de números fora da allowlist (ou de números pausados) são registradas em `esp32.whatsapp_messages` com status `registered_unauthorized` e vinculadas a uma sessão própria do telefone com `status = 'unauthorized'` e título **Solicitação não autorizada**. Elas aparecem no relatório e no detalhe da sessão, mas o bot **não responde**, não envia ajuda automática e não chama a IA. As sessões antigas com status legado `ignored_unauthorized` continuam visíveis como registradas.
 - **Saudação pelo apelido:** respostas de texto e áudio (e o fechamento de sessão) começam chamando a pessoa pelo apelido cadastrado no número autorizado (em grupos, pelo nome do remetente no WhatsApp), conforme instrução enviada ao modelo no `whatsapp-webhook`.
 
 > Migração: `python ferramentas/sb_admin.py --file supabase/migrations/0012_whatsapp_sessions.sql`
@@ -50,12 +51,12 @@ Cada número autorizado tem **sessões de conversa** (`esp32.whatsapp_sessions`)
 
 ## Vários números autorizados
 
-Em **Configurações → WhatsApp → Seus números autorizados** você pode incluir **quantos números quiser** (DDI + DDD + número, ex.: `5511999999999`, com apelido opcional). Todos os números ativos na allowlist conversam individualmente com o bot; números fora da lista continuam ignorados no privado.
+Em **Configurações → WhatsApp → Seus números autorizados** você pode incluir **quantos números quiser** (DDI + DDD + número, ex.: `5511999999999`, com apelido opcional). Todos os números ativos na allowlist conversam individualmente com o bot; números fora da lista não recebem resposta no privado, mas as solicitações ficam registradas no histórico.
 
 ## Grupos do WhatsApp
 
 - **Chamada no grupo:** o bot só responde em grupos quando é mencionado com `@canalqb_esp32` (nome configurável em **Nome de chamada no grupo (@)**), com o número do bot (`@5511960933790`), quando é mencionado em `context.mentions` ou quando alguém responde diretamente a uma mensagem dele.
-- **Quem pode chamar:** dentro do grupo, **qualquer participante** que mencionar o bot recebe resposta (não exige estar na allowlist). No privado, a allowlist continua obrigatória — um contato não autorizado nunca recebe resposta individual.
+- **Quem pode chamar:** dentro do grupo, **qualquer participante** que mencionar o bot recebe resposta (não exige estar na allowlist). No privado, a allowlist continua obrigatória — um contato não autorizado nunca recebe resposta individual (a solicitação fica registrada).
 - **Sessão por grupo:** cada grupo tem sua própria sessão (`chat_type = 'group'`, `phone_e164 = <group_id>`) e histórico isolado; o Drive guarda `CanalQb_AI/sessoes/whatsapp-grupo-<id>.json`.
 - **Fechar sessão no grupo:** mencionar o bot com `fechar`/`encerrar`/`sair`/`fim` encerra a sessão daquele grupo.
 - **Configuração:** `group_enabled` (liga/desliga respostas em grupos) e `group_mention` (nome sem `@`, padrão `canalqb_esp32`).

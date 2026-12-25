@@ -2,6 +2,24 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.69] — 2026-12-25
+### Corrigido
+- **WhatsApp — solicitações de telefones não autorizados registradas sem resposta (`supabase/functions/whatsapp-webhook/index.ts`, `supabase/functions/whatsapp-config/index.ts`, funções `whatsapp-webhook` e `whatsapp-config` publicadas):**
+  - Mensagens diretas de números fora da allowlist (ou pausados) continuam sem resposta, sem ajuda automática e sem chamada à IA, mas agora são registradas como solicitação: `whatsapp_messages.status = 'registered_unauthorized'`, vinculadas a uma sessão própria do telefone em `whatsapp_sessions` (`status = 'unauthorized'`, título `Solicitação não autorizada`).
+  - `recordUnauthorizedWhatsappRequest` reutiliza a mesma sessão `unauthorized` para mensagens seguintes do mesmo telefone, atualizando `message_count` e `last_message_at`; `findUnauthorizedWhatsappSession` considera as variantes do 9º dígito brasileiro.
+  - O relatório (`report`) passa a contar `registered_unauthorized` em `ignored_count` e retorna a sessão `unauthorized`; `session_messages` exibe as mensagens registradas sem resposta.
+- **Frontend (`firmware/web/agent.html`):**
+  - Lista de auditoria e detalhe da sessão: `registered_unauthorized` e o status legado `ignored_unauthorized` aparecem como **Registrada (não autorizado)**.
+  - Barra lateral, tabela do relatório e detalhe da sessão: sessões `unauthorized` aparecem como **Não autorizada**.
+  - Card do contato não autorizado no relatório exibe o aviso de que as solicitações ficam registradas, mas o WhatsApp não responde; textos de **Configurações > WhatsApp** atualizados.
+- **Documentação (`docs/WHATSAPP.md`):** seção de solicitações não autorizadas e textos de allowlist/grupos atualizados.
+- **`firmware/platformio.ini`:** `FW_VERSION` 0.8.69. **`firmware/src/agent_html.h`:** reconstruído (HTML 881.955 B, gzip 240.682 B, ASCII puro, JS validado). **`releases/v0.8.69/`:** `manifest.json`, `SHA256SUMS.txt`, `RELEASE_NOTES.md` e binários (`firmware.bin` 1.715.840 B, SHA-256 `c90ef8685bb95cc97b3c65b6cb00240fa3a522e002fe193b5fe23e11459d50a8`).
+### Verificação
+- Teste Node (`test_wa_unauth_0_8_69.js`): fallback de contatos, barra lateral, relatório, detalhe de sessão e ramo não autorizado sem envio/ajuda/IA.
+- Teste ao vivo assinado (HMAC-SHA256) no `whatsapp-webhook` com telefone fora da allowlist: 2 mensagens registradas como `registered_unauthorized`, mesma sessão `unauthorized` (`message_count` 2), `reply` vazio, sem `whatsapp_chat_help` e sem allowlist; `whatsapp-config` (`report`/`session_messages`) retornou `allowed:false`, `sent_count:0`, sessão e mensagens; dados de teste removidos.
+- `python ferramentas/security-check.py`: 0 crítico / 10 avisos conhecidos.
+- Firmware 0.8.69 compilado (RAM 33,0% / 108.048 B, Flash 86,0% / 1.690.868 B), publicado por OTA (`verified:true`) e verificado ao vivo (`fw=0.8.69`, `backend=ready`, HTML com os marcadores das solicitações não autorizadas).
+
 ## [0.8.68] — 2026-12-25
 ### Corrigido
 - **OAuth do Base44 em celular/outro aparelho (`firmware/web/agent.html`, `supabase/functions/_shared/mcp.ts`, funcao `mcp` publicada):**

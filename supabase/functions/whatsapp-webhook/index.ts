@@ -6,7 +6,8 @@
 //   - GET valida hub.verify_token contra esp32.whatsapp_config.verify_token ou env WHATSAPP_VERIFY_TOKEN.
 //   - POST valida X-Hub-Signature-256 (HMAC-SHA256) com o app_secret do dono daquela conta.
 //   - Conversas diretas: somente numeros ativos na allowlist daquele owner_email recebem resposta;
-//     numeros desconhecidos sao sempre ignorados silenciosamente (W03).
+//     numeros desconhecidos tem a solicitacao registrada (mensagem + sessao 'unauthorized'),
+//     mas nao recebem resposta nem ajuda automatica (W03).
 //   - Grupos: responde quando mencionado com @<group_mention> (padrao @canalqb_esp32) ou
 //     @<numero do bot>, para qualquer participante do grupo; mensagens diretas continuam
 //     exigindo numero autorizado.
@@ -302,6 +303,77 @@ async function getOrCreateActiveWhatsappSession(
   if (ins.data) return ins.data;
   // Corrida: outra mensagem pode ter criado a sessao ativa ao mesmo tempo.
   return await findActiveWhatsappSession(deviceId, ownerEmail, chat.chatId, chat.chatType, variants);
+}
+
+/** Busca a sessao de solicitacoes nao autorizadas do contato (status unauthorized). */
+async function findUnauthorizedWhatsappSession(
+  deviceId: string,
+  ownerEmail: string,
+  variants: string[],
+) {
+  const { data } = await db
+    .from('whatsapp_sessions')
+    .select('*')
+    .eq('device_id', deviceId)
+    .eq('owner_email', ownerEmail)
+    .eq('status', 'unauthorized')
+    .in('phone_e164', variants.length ? variants : [''])
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return data || null;
+}
+
+/**
+ * Registra uma solicitacao de telefone nao autorizado numa sessao propria
+ * (status 'unauthorized'), sem enviar resposta, ajuda automatica ou chamar a IA.
+ * Reutiliza a sessao de solicitacoes do mesmo telefone quando ja existe.
+ */
+async function recordUnauthorizedWhatsappRequest(
+  deviceId: string,
+  ownerEmail: string,
+  chat: ChatCtx,
+  variants: string[],
+) {
+  const nowIso = new Date().toISOString();
+  try {
+    const existing = await findUnauthorizedWhatsappSession(deviceId, ownerEmail, variants);
+    if (existing?.id) {
+      const upd = await db
+        .from('whatsapp_sessions')
+        .update({
+          message_count: Number(existing.message_count || 0) + 1,
+          last_message_at: nowIso,
+          chat_name: existing.chat_name || chat.chatName || '',
+        })
+        .eq('id', existing.id)
+        .select('*')
+        .single();
+      if (upd.data) return upd.data;
+      return existing;
+    }
+    const ins = await db
+      .from('whatsapp_sessions')
+      .insert({
+        device_id: deviceId,
+        owner_email: ownerEmail,
+        phone_e164: chat.chatId,
+        chat_type: chat.chatType,
+        chat_name: chat.chatName || '',
+        title: 'Solicita\u00e7\u00e3o n\u00e3o autorizada',
+        status: 'unauthorized',
+        started_at: nowIso,
+        last_message_at: nowIso,
+        message_count: 1,
+        closed_by: '',
+      })
+      .select('*')
+      .single();
+    if (ins.data) return ins.data;
+    return await findUnauthorizedWhatsappSession(deviceId, ownerEmail, variants);
+  } catch (_) {
+    return null;
+  }
 }
 
 /**
@@ -871,12 +943,21 @@ Deno.serve(async (req) => {
             .maybeSingle();
           allowed = allowedRow || null;
           if (!allowed) {
+            const reqSession = await recordUnauthorizedWhatsappRequest(device.id, ownerEmail, chat, variants);
             await updateRow({
-              body: bodyForLog.slice(0, 400),
+              body: bodyForLog.slice(0, 1000),
               audio_file_id: audioFileId,
               audio_transcript: transcript.slice(0, 4000),
-              status: 'ignored_unauthorized',
+              session_id: reqSession?.id || null,
+              status: 'registered_unauthorized',
               error: audioErr.slice(0, 300),
+            });
+            await log(device.id, 'info', 'whatsapp solicitacao nao autorizada registrada', {
+              owner: ownerEmail,
+              chat_type: chatType,
+              chat_id: chatId,
+              session_id: reqSession?.id || '',
+              wa_message_id: waMsgId,
             });
             continue;
           }

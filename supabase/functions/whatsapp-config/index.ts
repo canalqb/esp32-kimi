@@ -451,7 +451,7 @@ function buildChatReport(cfg: any, nums: any[], sessions: any[], aggMsgs: any[])
       }
     }
     if (st === 'error') entry.error_count++;
-    if (st.startsWith('ignored')) entry.ignored_count++;
+    if (st.startsWith('ignored') || st === 'registered_unauthorized') entry.ignored_count++;
     if (m.created_at && (!entry.last_message_at || String(m.created_at) > String(entry.last_message_at))) {
       entry.last_message_at = m.created_at;
     }

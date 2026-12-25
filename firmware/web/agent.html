@@ -1116,7 +1116,7 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
           </div>
           <div class="grp" style="padding:12px">
             <b style="font-size:13px;display:block;margin-bottom:8px">Seus n&uacute;meros autorizados (voc&ecirc; pode incluir v&aacute;rios)</b>
-            <p class="hint" style="margin:-2px 0 8px">Todos os n&uacute;meros ativos abaixo podem conversar individualmente com o bot. N&uacute;meros fora da lista s&atilde;o ignorados no privado; em grupos o bot responde a qualquer participante que chamar com @.</p>
+            <p class="hint" style="margin:-2px 0 8px">Todos os n&uacute;meros ativos abaixo podem conversar individualmente com o bot. N&uacute;meros fora da lista n&atilde;o recebem resposta no privado, mas as solicita&ccedil;&otilde;es ficam registradas no hist&oacute;rico; em grupos o bot responde a qualquer participante que chamar com @.</p>
             <div class="tok" style="grid-template-columns:1fr 1fr auto">
               <input class="fi" id="waNewPhone" placeholder="DDI + DDD + n&uacute;mero (ex.: 5511999999999)">
               <input class="fi" id="waNewLabel" placeholder="Apelido (ex.: Meu celular)">
@@ -4037,7 +4037,7 @@ function renderWhatsapp(errMsg){
     if(errMsg&&!waNumbers.length){
       nl.innerHTML='<p class="hint">'+esc(errMsg)+'</p>';
     }else if(!waNumbers.length){
-      nl.innerHTML='<p class="hint">Nenhum segundo n\u00famero autorizado ainda. N\u00fameros fora desta lista s\u00e3o sempre ignorados.</p>';
+      nl.innerHTML='<p class="hint">Nenhum segundo n\u00famero autorizado ainda. N\u00fameros fora desta lista n\u00e3o recebem resposta, mas as solicita\u00e7\u00f5es ficam registradas no hist\u00f3rico.</p>';
     }else{
       nl.innerHTML='';
       waNumbers.forEach(n=>{
@@ -4063,7 +4063,7 @@ function renderWhatsapp(errMsg){
       ll.innerHTML='';
       waLogs.slice(0,12).forEach(m=>{
         const d=document.createElement('div');d.className='frow';
-        const stMap={replied:'Respondida',session_closed:'Sess\u00e3o encerrada',ignored_unauthorized:'Ignorada (n\u00e3o autorizado)',ignored_no_trigger:'Ignorada (sem gatilho)',ignored_no_mention:'Ignorada (sem @ no grupo)',ignored_group_disabled:'Ignorada (grupo desativado)',ignored_disabled:'Ignorada (desativado)',ignored_non_text:'Ignorada (n\u00e3o-texto)',error:'Erro'};
+        const stMap={replied:'Respondida',session_closed:'Sess\u00e3o encerrada',registered_unauthorized:'Registrada (n\u00e3o autorizado)',ignored_unauthorized:'Registrada (n\u00e3o autorizado)',ignored_no_trigger:'Ignorada (sem gatilho)',ignored_no_mention:'Ignorada (sem @ no grupo)',ignored_group_disabled:'Ignorada (grupo desativado)',ignored_disabled:'Ignorada (desativado)',ignored_non_text:'Ignorada (n\u00e3o-texto)',error:'Erro'};
         const stLbl=stMap[m.status]||m.status||'';
         const tag=(m.chat_type==='group'?'[Grupo] ':'')+(m.reply_mode==='audio'?'[Audio] ':'');
         const lbl=waLabelForPhone(m.from_phone);
@@ -4291,7 +4291,7 @@ function waFallbackContacts(){
       if(m.created_at&&(!c.last_sent_at||String(m.created_at)>String(c.last_sent_at)))c.last_sent_at=m.created_at;
     }
     if(m.status==='error')c.error_count++;
-    if(String(m.status||'').indexOf('ignored')===0)c.ignored_count++;
+    if(String(m.status||'').indexOf('ignored')===0||m.status==='registered_unauthorized')c.ignored_count++;
     if(m.created_at&&(!c.last_message_at||String(m.created_at)>String(c.last_message_at)))c.last_message_at=m.created_at;
   });
   const out=Array.from(map.values());
@@ -4332,7 +4332,7 @@ function renderWhatsappBranch(){
         row.style.paddingLeft='22px';
         const ic2=document.createElement('span');ic2.className='sic';ic2.textContent='\u21b3';row.appendChild(ic2);
         const sp2=document.createElement('span');
-        const stTxt=s.status==='active'?'ativa':'encerrada';
+        const stTxt=s.status==='active'?'ativa':(s.status==='unauthorized'?'n\u00e3o autorizada':'encerrada');
         sp2.textContent=(s.title||('Sess\u00e3o '+waFmtDate(s.started_at)))+' \u00b7 '+stTxt;
         row.appendChild(sp2);
         const bd2=document.createElement('span');bd2.className='sbadge';bd2.textContent=(s.message_count||0)+' msg';row.appendChild(bd2);
@@ -4401,6 +4401,7 @@ function renderWhatsappReport(errMsg){
           +'<p class="hint" style="margin:2px 0 8px">'+(c.chat_type==='group'?'Grupo ':'')+'<code>'+esc(c.chat_id||c.phone_e164||'')+'</code>'
           +' \u00b7 \u00daltima atividade: '+esc(waFmtDate(c.last_message_at))
           +' \u00b7 \u00daltimo envio: '+esc(waFmtDate(c.last_sent_at))+'</p>'
+          +(c.allowed===false?'<p class="hint" style="margin:0 0 8px">Solicita\u00e7\u00f5es deste n\u00famero ficam registradas, mas o WhatsApp n\u00e3o responde porque ele n\u00e3o est\u00e1 autorizado.</p>':'')
           +'<div class="trep-cards">'
           +'<div class="trep-card"><b>'+Number(c.sent_count||0)+'</b><span>Envios</span></div>'
           +'<div class="trep-card"><b>'+Number(c.received_count||c.total_messages||0)+'</b><span>Recebidas</span></div>'
@@ -4416,7 +4417,7 @@ function renderWhatsappReport(errMsg){
         if(sess.length){
           h+='<div class="twrap" style="margin:0"><table class="trep-tbl"><thead><tr><th>Sess\u00e3o</th><th>Status</th><th>Trocas</th><th>In\u00edcio</th><th>\u00daltima</th><th>Fechada em</th><th></th></tr></thead><tbody>';
           sess.forEach(s=>{
-            const stBadge=s.status==='active'?'\u25cf Ativa':'\u25cb Encerrada';
+            const stBadge=s.status==='active'?'\u25cf Ativa':(s.status==='unauthorized'?'\u25cb N\u00e3o autorizada':'\u25cb Encerrada');
             h+='<tr>'
               +'<td><b>'+esc(s.title||('Sess\u00e3o '+waFmtDate(s.started_at)))+'</b></td>'
               +'<td><span class="trep-badge">'+stBadge+'</span></td>'
@@ -4451,7 +4452,7 @@ function renderWhatsappReport(errMsg){
         +'<button class="act ghost" type="button" onclick="openWhatsappReport(\''+waJsArg(waRepFilter)+'\')">Voltar ao contato</button>'
         +'<button class="act ghost" type="button" onclick="openWhatsappReport(\'\')">Todos os contatos</button>'
         +'</div></div>'
-        +'<p class="hint" style="margin:2px 0 8px">Status: '+(s.status==='active'?'Ativa':'Encerrada')
+        +'<p class="hint" style="margin:2px 0 8px">Status: '+(s.status==='active'?'Ativa':(s.status==='unauthorized'?'N\u00e3o autorizada':'Encerrada'))
         +' \u00b7 Trocas: '+Number(s.message_count||0)
         +' \u00b7 In\u00edcio: '+esc(waFmtDate(s.started_at))
         +' \u00b7 Fechada em: '+esc(waFmtDate(s.closed_at))+'</p>';
@@ -4464,7 +4465,7 @@ function renderWhatsappReport(errMsg){
       }else{
         h+='<div style="display:flex;flex-direction:column;gap:8px">';
         msgs.forEach(m=>{
-          const stMap={replied:'Respondida',session_closed:'Sess\u00e3o encerrada',error:'Erro'};
+          const stMap={replied:'Respondida',session_closed:'Sess\u00e3o encerrada',registered_unauthorized:'Registrada (n\u00e3o autorizado)',ignored_unauthorized:'Registrada (n\u00e3o autorizado)',error:'Erro'};
           const stLbl=stMap[m.status]||m.status||'';
           const who=m.chat_type==='group'&&m.sender_name?m.sender_name:(waLabelForPhone(m.from_phone)||m.from_phone||'');
           const modeTag=m.reply_mode==='audio'?'[Audio]':'[Texto]';
