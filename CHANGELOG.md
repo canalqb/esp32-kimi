@@ -2,6 +2,21 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.82] — 2026-12-25
+### Adicionado
+- **Auto-salvamento na Biblioteca e data/hora no nome da sessao (`firmware/web/agent.html`, `firmware/src/agent_html.h`, `supabase/functions/drive-sessions/index.ts`):**
+  - Respostas do agente que criam arquivos (entregas Master Rules 9.6/`doc-job`, code fences com nome de arquivo, graficos SVG, relatorios de chamados e analises de rede com IA) salvam automaticamente os arquivos em `CanalQb_AI/biblioteca/` no Google Drive, com nome sanitizado (`libArtifactName`) e sem reenviar historico nem mensagens compartilhadas (`{saveToLibrary:false}` em `openSession`/`renderSharedMsg`).
+  - Arquivos de ate 7000 bytes usam `upload_library` com `replace:true`; arquivos maiores usam `init_upload_library` (`replace:true`) + `PUT` resumable direto do navegador, contornando o limite de corpo do `/api/sessions` do ESP32. A lista local da Biblioteca e atualizada sem duplicar entradas.
+  - **Backend `drive-sessions`:** `upload_library` e `init_upload_library` aceitam `replace:true` e atualizam o arquivo existente de mesmo nome na pasta `CanalQb_AI/biblioteca/` (mesmo id no Drive) em vez de criar duplicata; novos helpers `findLibraryFileByName`, `updateLibraryFile` e `PATCH` resumable.
+  - **Prefixo data/hora nas sessoes:** toda sessao criada ou renomeada recebe `YYYY-MM-DD HH:MM - ` na frente do titulo (hora local no painel; `America/Sao_Paulo` no backend). Novos helpers `ensureSessionTitleStamp`, `sessionStampPrefix`, `sessionPrefixFromTitle`, `sessionPrefixFromFilename`, `stripSessionDatePrefix` e `sessionDisplayTitle`; `normSessionTitle` ignora o prefixo e o slug do arquivo nao inclui a data.
+  - A cada resposta, `saveTurnToSession` revisa o nome da sessao: mantem o titulo quando adequado, renomeia quando a IA propoe um titulo melhor (inclusive sobre renomeacao manual anterior) e corrige sessoes legadas sem prefixo. `sessionNamingPromptBlock()` orienta a IA a revisar o nome a cada resposta e proibir data/hora no titulo (o sistema adiciona).
+- **Firmware (`firmware/platformio.ini`):** `FW_VERSION` 0.8.82; HTML embutido reconstruido (`agent_html.h`).
+- **Documentacao:** `CHANGELOG.md`, `docs/OPERATIONS.md`, `docs/PLANO.md` (DOC05), `docs/API.md`, `referencias_solicitacoes.md` e `releases/v0.8.82/`.
+### Verificacao
+- Testes Node: `test_session_titles.js` (prefixo, revisao a cada resposta, legado, rename manual, backend) e `test_library_autosave_0_8_82.mjs` (24 verificacoes: upload pequeno/grande com `replace:true`, cache/render, filtro `autoLib`, `saveToLibrary:false`) — todos OK; `test_file_progress_0_8_80.mjs` e `test_send_file_flow_0_8_80.mjs` OK.
+- Teste live Supabase (`drive-sessions`, `upload_library` v1/v2 replace no mesmo id, `read_library`, `append` e `rename` com prefixo) — OK; deploy de `drive-sessions` em producao.
+- `python firmware/scripts/build_web.py` (HTML ASCII/JS validado); build PlatformIO `esp32s3` concluido (Flash 88,3%, RAM 33,0%); `python ferramentas/security-check.py` sem criticos; OTA `ver=0.8.82` aplicada no dispositivo, HTML live verificado e release GitHub v0.8.82 publicada (6 assets).
+
 ## [0.8.81] — 2026-12-25
 ### Adicionado
 - **Orquestrador em segundo plano de documentos Master Rules 9.6 (`supabase/functions/doc-job/index.ts`, `supabase/functions/_shared/doc_anchor.ts`, `doc_validate.ts`, `doc_llm.ts`, `supabase/migrations/0026_doc_jobs.sql`):**

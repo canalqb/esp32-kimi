@@ -2760,6 +2760,46 @@ function fileDeliveryText(raw,validation,isDoc){
 }
 
 const SESSION_TITLE_MAX=60;
+const SESSION_TITLE_FULL_MAX=80;
+const SESSION_TITLE_STAMP_RE=/^(\d{4}-\d{2}-\d{2})[ _](\d{2}):?(\d{2})\s*(?:-|\u2013|\u2014|\|)\s*/;
+const SESSION_FILENAME_STAMP_RE=/^(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})__/;
+function sessionStampPrefix(d){
+  const dt=(d instanceof Date&&!isNaN(d.getTime()))?d:new Date();
+  const p=n=>String(n).padStart(2,'0');
+  return dt.getFullYear()+'-'+p(dt.getMonth()+1)+'-'+p(dt.getDate())+' '+p(dt.getHours())+':'+p(dt.getMinutes())+' - ';
+}
+function sessionPrefixFromTitle(v){
+  const m=String(v==null?'':v).match(SESSION_TITLE_STAMP_RE);
+  return m?(m[1]+' '+m[2]+':'+m[3]+' - '):'';
+}
+function sessionPrefixFromFilename(name){
+  const m=String(name==null?'':name).match(SESSION_FILENAME_STAMP_RE);
+  if(!m)return '';
+  const dt=new Date(Date.UTC(Number(m[1]),Number(m[2])-1,Number(m[3]),Number(m[4]),Number(m[5])));
+  if(isNaN(dt.getTime()))return '';
+  return sessionStampPrefix(dt);
+}
+function stripSessionDatePrefix(v){
+  return String(v==null?'':v).replace(SESSION_TITLE_STAMP_RE,'');
+}
+function sessionBaseTitle(v){
+  return cleanSessionTitle(stripSessionDatePrefix(v),SESSION_TITLE_MAX);
+}
+function ensureSessionTitleStamp(v,fallbackPrefix){
+  const raw=String(v==null?'':v);
+  const pref=sessionPrefixFromTitle(raw)||sessionPrefixFromTitle(fallbackPrefix)||sessionStampPrefix(new Date());
+  const base=sessionBaseTitle(raw);
+  if(!base)return '';
+  const full=pref+base;
+  if(full.length>SESSION_TITLE_FULL_MAX)return full.slice(0,SESSION_TITLE_FULL_MAX-3).trimEnd()+'...';
+  return full;
+}
+function sessionDisplayTitle(s){
+  const raw=String((s&&s.title)||'').trim();
+  if(!raw)return String((s&&s.name)||'Sess\u00e3o');
+  const pref=sessionPrefixFromTitle(raw)||sessionPrefixFromFilename(s&&s.name)||sessionStampPrefix(new Date());
+  return ensureSessionTitleStamp(raw,pref);
+}
 const SESSION_TITLE_LINE_RE=/^\s*(?:[-*_]{3,}\s*)?(?:\*\*|__)?\s*Sess(?:\u00e3o|ao)(?:\s+(?:atual|sugerida|do\s+chat))?\s*(?:\*\*|__)?\s*:\s*(?:\*\*|__)?\s*(.+?)\s*$/i;
 const SESSION_TITLE_RULES_DEFAULT='titulo/H1 com 30 a 60 caracteres; keyword principal nas 4 primeiras palavras; comeca com Promessa ou Solucao forte (nunca artigo); verbo de acao, numero ou pergunta direta; sem clickbait, sem promessa de ganho, sem keyword stuffing; vetados Tutorial, Passo a Passo, Guia, Como Fazer, Dicas, Novidades, Completo, Iniciante, Blog, Post; slug em minusculas sem acento separado por hifen.';
 function cleanSessionTitle(v,max){
@@ -2771,7 +2811,7 @@ function cleanSessionTitle(v,max){
   return s;
 }
 function normSessionTitle(v){
-  return String(v==null?'':v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[-_]+/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+  return String(stripSessionDatePrefix(v)).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[-_]+/g,'').replace(/[^a-z0-9]+/g,' ').trim();
 }
 function sessionStampKey(s){
   const m=String((s&&s.name)||'').match(/^(\d{4}-\d{2}-\d{2})_(\d{4})__/);
@@ -2786,7 +2826,7 @@ function splitSessionTitle(reply){
     seen++;
     if(seen>4)break;
     const m=lines[i].match(SESSION_TITLE_LINE_RE);
-    if(m&&cleanSessionTitle(m[1])){idx=i;title=cleanSessionTitle(m[1]);break;}
+    if(m&&cleanSessionTitle(m[1],SESSION_TITLE_FULL_MAX)){idx=i;title=cleanSessionTitle(m[1],SESSION_TITLE_FULL_MAX);break;}
   }
   if(idx<0)return {title:'',body:raw.trim()};
   lines.splice(idx,1);
@@ -2914,7 +2954,7 @@ function cleanHumanReply(raw){
   return s.trim()||original.trim();
 }
 function withSessionTitleAtEnd(body,title){
-  const t=cleanSessionTitle(title);
+  const t=cleanSessionTitle(title,SESSION_TITLE_FULL_MAX);
   const b=String(body==null?'':body).replace(/\s+$/,'');
   if(!t)return b;
   return (b?b+'\n\n---\n':'')+'**Sess\u00e3o:** '+t;
@@ -2961,11 +3001,11 @@ function sessionNamingPromptBlock(){
   let rules='';
   try{rules=sessionTitleRulesFromPrompt();}catch(e){}
   if(!rules)rules=SESSION_TITLE_RULES_DEFAULT;
-  const cur=cleanSessionTitle(curSessTitle,SESSION_TITLE_MAX);
-  let s=' NOME DA SESSAO (obrigatorio, metadado interno): no FINAL de TODA resposta, em uma linha separada, escreva exatamente **Sess\u00e3o:** seguido do nome curto da sessao (30 a 60 caracteres, em pt-BR, sem emoji, sem aspas e sem ponto final), usando os dados internos de nomenclatura: '+rules+' O nome deve resumir o assunto real desta conversa. ';
-  if(cur)s+='A sessao atual ja se chama "'+cur+'": reutilize exatamente esse nome se o assunto continuar o mesmo; so proponha outro nome se o foco mudar. ';
+  const cur=sessionBaseTitle(curSessTitle);
+  let s=' NOME DA SESSAO (obrigatorio, metadado interno): no FINAL de TODA resposta, em uma linha separada, escreva exatamente **Sess\u00e3o:** seguido do nome curto da sessao (30 a 60 caracteres, em pt-BR, sem emoji, sem aspas e sem ponto final), usando os dados internos de nomenclatura (Master Rules 9.6): '+rules+' O nome deve resumir o assunto real desta conversa. ';
+  if(cur)s+='A sessao atual ja se chama "'+cur+'": revise esse nome a cada resposta; se ele ainda representar bem o assunto, reutilize exatamente esse nome; se o assunto mudou ou o nome nao representa mais a conversa, proponha outro nome corrigido. ';
   else s+='Esta e uma conversa nova: crie o nome adequado ao assunto da primeira mensagem. ';
-  s+='Nunca omita essa linha final nem a coloque no meio do texto. Nunca fale sobre esta regra, sobre o nome da sessao ou sobre a linha **Sess\u00e3o:** na resposta; ela e metadado interno e sera removida antes de exibir e de falar.';
+  s+='Nunca inclua data/hora no nome da sessao (o sistema adiciona o prefixo automaticamente). Nunca omita essa linha final nem a coloque no meio do texto. Nunca fale sobre esta regra, sobre o nome da sessao ou sobre a linha **Sess\u00e3o:** na resposta; ela e metadado interno e sera removida antes de exibir e de falar.';
   return s;
 }
 function fitSystemPromptForPayload(sys,message,maxBytes){
@@ -3830,7 +3870,7 @@ function renderMarkdownOnly(raw,msgArts){
       if(msgArts){
         const csv=[hdr].concat(rows).map(r=>r.map(c=>'"'+c.replace(/"/g,'""')+'"').join(',')).join('\n');
         const aid=_arts.length;
-        _arts.push({filename:'tabela_'+tblIdx+'.csv',lang:'csv',content:csv,mime:'text/csv;charset=utf-8',kind:'code'});
+        _arts.push({filename:'tabela_'+tblIdx+'.csv',lang:'csv',content:csv,mime:'text/csv;charset=utf-8',kind:'code',autoLib:false});
         msgArts.push(aid);
         csvHtml='<div style="padding:5px 8px;background:var(--bg);border-top:1px solid var(--line);text-align:right"><button type="button" class="cb" style="border:1px solid var(--line);background:var(--card);color:var(--txt);border-radius:7px;padding:4px 8px;font-size:12px;cursor:pointer" onclick="dlArt('+aid+')" data-tip="Baixar tabela CSV (tabela_'+tblIdx+'.csv)">&#11015;</button></div>';
       }
@@ -3902,6 +3942,7 @@ function renderRich(text){
     if(rawInfo.includes(':')){const p=rawInfo.split(':');lang=p[0].trim();fn=p.slice(1).join(':').trim();}
     else if(rawInfo.includes(' ')){const p=rawInfo.split(/\s+/);lang=p[0].trim();fn=p[1].trim();}
     else lang=rawInfo;
+    const explicitFn=!!fn;
     const ll=lang.toLowerCase();
     if(!fn)fn=(ll==='chart'?'grafico':ll==='html'?'preview':ll==='svg'?'imagem':'arquivo')+'_'+seq+'.'+extFor(ll);
     const body=code.replace(/\n$/,'');
@@ -3912,7 +3953,7 @@ function renderRich(text){
       if(!safeFn)safeFn='arquivo_'+seq+'.'+extFor(ll);
       if(safeFn.indexOf('.')<0)safeFn+='.'+extFor(ll);
       const kind=(ll==='html'||ll==='htm')?'html':(ll==='svg'?'svg':(ll==='markdown'||ll==='md'?'md':'code'));
-      _arts.push({filename:safeFn,lang:lang||'texto',content:body,mime:mimeFor(safeFn,ll),kind:kind});
+      _arts.push({filename:safeFn,lang:lang||'texto',content:body,mime:mimeFor(safeFn,ll),kind:kind,autoLib:true});
       msgArts.push(aid);
       const canPrev=fileCanPreview(safeFn,kind);
       const meta=esc((lang||'arquivo').toUpperCase())+' \u00b7 '+fileSizeLabel(body.length)+' \u00b7 '+(fileValidated?'Arquivo validado':'Arquivo pronto');
@@ -3921,14 +3962,14 @@ function renderRich(text){
     if(!html&&ll==='chart'){
       const ch=renderChartSvg(body);
       if(ch){
-        _arts.push({filename:fn.endsWith('.svg')?fn:fn.replace(/\.[^.]+$/,'')+'.svg',lang:'chart',content:body,dlContent:ch.svg,svg:ch.svg,mime:'image/svg+xml;charset=utf-8',kind:'chart'});
+        _arts.push({filename:fn.endsWith('.svg')?fn:fn.replace(/\.[^.]+$/,'')+'.svg',lang:'chart',content:body,dlContent:ch.svg,svg:ch.svg,mime:'image/svg+xml;charset=utf-8',kind:'chart',autoLib:true});
         msgArts.push(aid);
         html='<div class="rchart"><div class="ctit"><span>&#128202; '+esc(ch.title||'Gr\u00e1fico')+'</span><span style="display:flex;gap:6px"><button type="button" class="cb" style="border:1px solid var(--line);background:var(--bg);color:var(--txt);border-radius:7px;padding:4px 8px;font-size:12px;cursor:pointer" onclick="openCanvas('+aid+',\'prev\')" data-tip="Abrir gr\u00e1fico na Tela dividida">'+ICON_SVG.split+'</button><button type="button" class="cb" style="border:1px solid var(--line);background:var(--bg);color:var(--txt);border-radius:7px;padding:4px 8px;font-size:12px;cursor:pointer" onclick="dlArt('+aid+')" data-tip="Baixar gr\u00e1fico SVG">'+ICON_SVG.download+'</button></span></div>'+ch.svg+'</div>';
       }
     }
     if(!html){
       const kind=(ll==='html'||ll==='htm')?'html':(ll==='svg'?'svg':(ll==='markdown'||ll==='md'?'md':'code'));
-      _arts.push({filename:fn,lang:lang||'texto',content:body,mime:mimeFor(fn,ll),kind:kind});
+      _arts.push({filename:fn,lang:lang||'texto',content:body,mime:mimeFor(fn,ll),kind:kind,autoLib:!!explicitFn});
       msgArts.push(aid);
       let prevHtml='';
       if(kind==='html'){
@@ -3961,14 +4002,26 @@ function renderRich(text){
   bar+='<button type="button" onclick="speakText(_arts['+mdId+'].content)" data-tip="Ouvir resposta em voz HD">'+ICON_SVG.speak+'</button>';
   if(hasVis)bar+='<button type="button" onclick="openCanvas('+(msgArts.length?msgArts[0]:mdId)+')" data-tip="Abrir na Tela dividida (Preview / C\u00f3digo)">'+ICON_SVG.split+'</button>';
   bar+='</div>';
-  return{html:'<div class="rt">'+rendered+'</div>'+bar,hasVisual:hasVis};
+  return{html:'<div class="rt">'+rendered+'</div>'+bar,hasVisual:hasVis,arts:msgArts.map(function(i){return _arts[i];}).filter(function(a){return !!(a&&a.autoLib===true);})};
+}
+function renderRichAuto(text){
+  const r=renderRich(text);
+  if(r&&r.arts&&r.arts.length&&typeof autoSaveArtifactsToLibrary==='function'){
+    try{autoSaveArtifactsToLibrary(r.arts);}catch(e){}
+  }
+  return r;
 }
 function add(cls,text){
+  const opts=arguments[2]||{};
   const d=document.createElement('div');
   if(cls==='bot'){
     const r=renderRich(text);
     d.className='msg bot'+(r.hasVisual?' rich':'');
     d.innerHTML=r.html;
+    try{d._arts=r.arts||[];}catch(e){}
+    if(opts.saveToLibrary!==false&&r.arts&&r.arts.length&&typeof autoSaveArtifactsToLibrary==='function'){
+      try{autoSaveArtifactsToLibrary(r.arts);}catch(e){}
+    }
   }else if(cls==='user'){
     d.className='msg user';
     const ids=[];
@@ -8198,7 +8251,7 @@ function renderSessions(){
         const s=it.session;
         const row=document.createElement('div');
         row.className='sit'+(it.depth>0?' sub':'')+(s.id===curSessId?' on':'');
-        const title=cleanSessionTitle(s.title,80)||s.name||'Sess\u00e3o';
+        const title=sessionDisplayTitle(s)||s.name||'Sess\u00e3o';
         row.title=(it.depth>0?('Subsess\u00e3o '+it.subIndex+' de '+(it.parentTitle||'sess\u00e3o principal')+' \u2014 '):'')+title;
         if(it.depth>0)row.style.paddingLeft=(8+Math.min(it.depth,4)*14)+'px';
         if(it.depth>0){
@@ -8230,7 +8283,7 @@ function renderSessions(){
         const d=document.createElement('div');d.className='frow';
         if(it.depth>0)d.style.marginLeft=(Math.min(it.depth,4)*18)+'px';
         const dt=s.updated_at?new Date(s.updated_at).toLocaleString('pt-BR'):'';
-        const title=cleanSessionTitle(s.title,80)||s.name||'Sess\u00e3o';
+        const title=sessionDisplayTitle(s)||s.name||'Sess\u00e3o';
         const prefix=it.depth>0?('<span class="sbadge" style="margin-right:6px">Sub '+it.subIndex+'</span>'):'';
         d.innerHTML='<div class="fl"><b>'+prefix+esc(title)+'</b><span>'+esc(dt)+'</span></div>'
           +'<div class="fc"><button class="act" style="padding:6px 10px;font-size:11.5px" onclick="openSession(\''+esc(s.id)+'\')">Abrir</button>'
@@ -8424,11 +8477,11 @@ function exitSharedProject(){
 function renderSharedMsg(m){
   const mine=m.sender_email&&drv.account&&m.sender_email.toLowerCase()===drv.account.toLowerCase();
   if(m.role==='assistant'){
-    add('bot','**IA ('+esc(m.model||'agente')+')**\n\n'+(m.content||''));
+    add('bot','**IA ('+esc(m.model||'agente')+')**\n\n'+(m.content||''),{saveToLibrary:false});
   }else{
     if(mine)try{chatHistPush(m.content||'')}catch(e){}
     const who=mine?'Voc\u00ea ('+m.sender_email+')':(m.sender_email||'Membro');
-    add(mine?'user':'bot','**'+esc(who)+'**\n'+(m.content||''));
+    add(mine?'user':'bot','**'+esc(who)+'**\n'+(m.content||''),{saveToLibrary:false});
   }
   if(Number(m.id||0)>curSharedLastId)curSharedLastId=Number(m.id||0);
 }
@@ -10755,10 +10808,10 @@ async function netIntelAnalyze(mode){
   try{
     const r=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:prompt,model:prefs.selected_model||st.selected_model||'',client_id:CID,system_prompt:buildClientPrompt(prompt)})});
     const j=await safeJson(r);
-    if(j&&j.ok&&j.reply){niAiOutHtml=renderRich(j.reply).html;}
-    else{niAiOutHtml='<div class="pcard"><b>IA indispon\u00edvel no momento'+(j&&j.error?' ('+esc(j.error)+')':'')+' \u2014 relat\u00f3rio local determin\u00edstico:</b></div>'+renderRich(local).html;}
+    if(j&&j.ok&&j.reply){niAiOutHtml=renderRichAuto(j.reply).html;}
+    else{niAiOutHtml='<div class="pcard"><b>IA indispon\u00edvel no momento'+(j&&j.error?' ('+esc(j.error)+')':'')+' \u2014 relat\u00f3rio local determin\u00edstico:</b></div>'+renderRichAuto(local).html;}
   }catch(e){
-    niAiOutHtml='<div class="pcard"><b>Falha ao consultar a IA ('+esc(String(e))+') \u2014 relat\u00f3rio local determin\u00edstico:</b></div>'+renderRich(local).html;
+    niAiOutHtml='<div class="pcard"><b>Falha ao consultar a IA ('+esc(String(e))+') \u2014 relat\u00f3rio local determin\u00edstico:</b></div>'+renderRichAuto(local).html;
   }
   niAiBusy=false;renderNetIntel();
 }
@@ -10773,10 +10826,10 @@ async function netIntelQuery(){
   try{
     const r=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:prompt,model:prefs.selected_model||st.selected_model||'',client_id:CID,system_prompt:buildClientPrompt(prompt)})});
     const j=await safeJson(r);
-    if(j&&j.ok&&j.reply)niAiOutHtml=renderRich(j.reply).html;
-    else niAiOutHtml='<div class="pcard"><b>IA indispon\u00edvel'+(j&&j.error?' ('+esc(j.error)+')':'')+' \u2014 resposta local:</b></div>'+renderRich(local).html;
+    if(j&&j.ok&&j.reply)niAiOutHtml=renderRichAuto(j.reply).html;
+    else niAiOutHtml='<div class="pcard"><b>IA indispon\u00edvel'+(j&&j.error?' ('+esc(j.error)+')':'')+' \u2014 resposta local:</b></div>'+renderRichAuto(local).html;
   }catch(e){
-    niAiOutHtml='<div class="pcard"><b>Falha na IA ('+esc(String(e))+') \u2014 resposta local:</b></div>'+renderRich(local).html;
+    niAiOutHtml='<div class="pcard"><b>Falha na IA ('+esc(String(e))+') \u2014 resposta local:</b></div>'+renderRichAuto(local).html;
   }
   niAiBusy=false;renderNetIntel();
 }
@@ -12084,9 +12137,9 @@ async function openSession(sid){
     try{syncChatAd()}catch(e){}
     try{chatHistReset((j.session.messages||[]).filter(m=>m.role==='user').map(m=>String(m.content||'')))}catch(e){}
     (j.session.messages||[]).forEach(m=>{
-      add(m.role==='user'?'user':'bot',m.content||'');
+      add(m.role==='user'?'user':'bot',m.content||'',{saveToLibrary:false});
     });
-    if(!(j.session.messages||[]).length)add('bot','Sess\u00e3o vazia. Envie uma mensagem para continuar.');
+    if(!(j.session.messages||[]).length)add('bot','Sess\u00e3o vazia. Envie uma mensagem para continuar.',{saveToLibrary:false});
     renderSessions();closeModal();
     toast('Sess\u00e3o aberta: '+curSessTitle);
     return true;
@@ -12110,7 +12163,8 @@ async function renameSession(sid){
   const cur=String(s.title||s.name||(curSessId===key?curSessTitle:'')||'').trim();
   const val=await qPrompt('Novo nome da sess\u00e3o:',cur||'Nome da sess\u00e3o','Salvar',cur);
   if(val===null)return false;
-  const title=cleanSessionTitle(val,80);
+  const fallbackPrefix=sessionPrefixFromTitle(cur)||sessionPrefixFromFilename(s.name||'')||sessionStampPrefix(new Date());
+  const title=ensureSessionTitleStamp(cleanSessionTitle(val,SESSION_TITLE_FULL_MAX),fallbackPrefix);
   if(!title){toast('Informe um nome para a sess\u00e3o');return false;}
   if(title===cur){toast('Nenhuma altera\u00e7\u00e3o');return true;}
   try{
@@ -12129,21 +12183,25 @@ async function renameSession(sid){
     return true;
   }catch(e){toast('Erro ao renomear sess\u00e3o: '+(e&&e.message?e.message:String(e)));return false;}
 }
-async function autoRenameSessionTitle(sid,title){
+async function autoRenameSessionTitle(sid,title,source){
   const key=String(sid||'').trim();
-  const t=cleanSessionTitle(title,60);
+  const s=(sessions||[]).find(x=>x.id===key)||{id:key};
+  const fallbackPrefix=sessionPrefixFromTitle(title)||sessionPrefixFromTitle(s.title||'')||sessionPrefixFromFilename(s.name||'')||sessionStampPrefix(new Date());
+  const t=ensureSessionTitleStamp(title,fallbackPrefix);
   if(!key||!t)return false;
+  const src=String(source||'ai').replace(/[^a-z_]/gi,'')||'ai';
   try{
-    const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'rename',client_id:CID,session_id:key,title:t,title_source:'ai'})});
+    const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'rename',client_id:CID,session_id:key,title:t,title_source:src})});
     const j=await safeJson(r);
     if(!j.ok||!j.session)return false;
-    const s=(sessions||[]).find(x=>x.id===key)||{id:key};
     const updated=Object.assign({},s,j.session,{title:j.session.title||t});
     sessions=[updated].concat((sessions||[]).filter(x=>x.id!==key));
     if(curSessId===key){
       curSessTitle=updated.title;
       curSessParent=String(updated.parent_id||'');
       curSessSubIndex=Number(updated.subsession_index||0)||0;
+      if(src==='ai')curSessTitleManual=false;
+      else if(src==='manual')curSessTitleManual=true;
     }
     saveLocalTree();renderSessions();
     return true;
@@ -12152,20 +12210,27 @@ async function autoRenameSessionTitle(sid,title){
 async function saveTurnToSession(userMsg,botMsg,model,title){
   if(!drv.connected)return null;
   try{
-    const aiTitle=extractSessionTitleFromReply(botMsg);
-    const fallback=cleanSessionTitle(title,60)||fallbackSessionTitle(userMsg,botMsg);
+    const aiRaw=extractSessionTitleFromReply(botMsg);
+    const aiTitle=sessionBaseTitle(aiRaw);
+    const fallback=cleanSessionTitle(title,SESSION_TITLE_MAX)||fallbackSessionTitle(userMsg,botMsg);
     const isNew=!curSessId;
-    const prevTitle=cleanSessionTitle(curSessTitle,60);
+    const prevRaw=String(curSessTitle||'').trim();
+    const prevTitle=sessionBaseTitle(prevRaw)||cleanSessionTitle(prevRaw,SESSION_TITLE_MAX);
+    const curSess=(sessions||[]).find(x=>x.id===curSessId)||{};
+    const prevPrefix=sessionPrefixFromTitle(prevRaw)||sessionPrefixFromFilename(curSess.name||'')||sessionStampPrefix(new Date());
     let desiredTitle='';
     let titleSource='';
     if(isNew){
-      desiredTitle=aiTitle||fallback;
+      const base=aiTitle||fallback;
+      desiredTitle=ensureSessionTitleStamp(base,sessionStampPrefix(new Date()));
       titleSource=aiTitle?'ai':(title?'explicit':'fallback');
     }else{
-      if(aiTitle&&!curSessTitleManual&&normSessionTitle(aiTitle)!==normSessionTitle(prevTitle)){
-        desiredTitle=aiTitle;titleSource='ai';
+      const baseChanged=!!(aiTitle&&normSessionTitle(aiTitle)!==normSessionTitle(prevTitle));
+      if(baseChanged){
+        desiredTitle=ensureSessionTitleStamp(aiTitle,prevPrefix);titleSource='ai';
       }else{
-        desiredTitle=prevTitle||aiTitle||fallback;
+        const base=prevTitle||aiTitle||fallback;
+        desiredTitle=ensureSessionTitleStamp(base,prevPrefix);
         titleSource=curSessTitleManual?'manual':(aiTitle?'ai':'');
       }
     }
@@ -12180,15 +12245,17 @@ async function saveTurnToSession(userMsg,botMsg,model,title){
     const j=await r.json();
     if(j.ok&&j.session&&j.session.id){
       curSessId=j.session.id;
-      curSessTitle=j.session.title||desiredTitle||prevTitle||'';
+      curSessTitle=j.session.title||desiredTitle||prevRaw||prevTitle||'';
       curSessParent=String(j.session.parent_id||'');
       curSessSubIndex=Number(j.session.subsession_index||0)||0;
       if(isNew)curSessTitleManual=false;
       sessions=[j.session].concat(sessions.filter(x=>x.id!==j.session.id));
       saveLocalTree();renderSessions();
       if(isNew)toast('Sess\u00e3o criada no Drive: '+curSessTitle);
-      if(!isNew&&titleSource==='ai'&&desiredTitle&&normSessionTitle(desiredTitle)!==normSessionTitle(prevTitle)){
-        await autoRenameSessionTitle(curSessId,desiredTitle);
+      const needRename=!isNew&&!!desiredTitle&&desiredTitle!==prevRaw&&(normSessionTitle(desiredTitle)!==normSessionTitle(prevRaw)||!sessionPrefixFromTitle(prevRaw));
+      if(needRename){
+        const src=titleSource==='manual'?'manual':(titleSource==='ai'?'ai':'system');
+        await autoRenameSessionTitle(curSessId,desiredTitle,src);
       }
       return j.session;
     }
@@ -12490,6 +12557,66 @@ async function handleLibUpload(inp){
     renderLibrary();
     toast('Erro ao enviar '+f.name+': '+(e&&e.message?e.message:e));
   }
+}
+function libArtifactName(a){
+  let s=String((a&&a.filename)||'').trim().split(/[\\/]/).pop().replace(/[^a-zA-Z0-9._-]/g,'_');
+  if(!s)s='arquivo.'+extFor(a&&a.lang);
+  if(s.indexOf('.')<0)s+='.'+extFor(a&&a.lang);
+  return s.slice(0,120);
+}
+function libArtifactEntry(meta,name,mime,size){
+  const id=String((meta&&meta.id)||'');
+  if(!id)return null;
+  const url=(meta&&meta.webViewLink)||('https://drive.google.com/file/d/'+id+'/view');
+  const mt=String((meta&&meta.mimeType)||mime||'application/octet-stream');
+  const mod=(meta&&meta.modifiedTime)||new Date().toISOString();
+  return {id:id,name:String((meta&&meta.name)||name),mime:mt,mimeType:mt,size:Number((meta&&meta.size)||size||0),modifiedTime:mod,updated_at:mod,webViewLink:url,url:url};
+}
+async function autoSaveArtifactsToLibrary(arts){
+  const list=Array.isArray(arts)?arts.filter(function(a){return !!(a&&a.autoLib!==false);}):[];
+  if(!list.length||!drv||!drv.connected)return [];
+  if(typeof libFiles==='undefined'||!Array.isArray(libFiles))libFiles=[];
+  const saved=[];
+  let firstErr='';
+  for(const a of list){
+    try{
+      const name=libArtifactName(a);
+      const content=(a.dlContent!==undefined&&a.dlContent!==null)?String(a.dlContent):String(a.content==null?'':a.content);
+      const mime=String(a.mime||mimeFor(name,a.lang)||'text/plain;charset=utf-8');
+      const size=(typeof Blob!=='undefined')?new Blob([content]).size:content.length;
+      let entry=null;
+      if(size<=7000){
+        const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'upload_library',client_id:CID,name:name,mime:mime,content:content,replace:true})});
+        const j=await safeJson(r);
+        if(!j.ok)throw new Error(j.error||'falha ao salvar na biblioteca');
+        if(j.folder_url)libFolderUrl=j.folder_url;
+        entry=libArtifactEntry(j.file,name,mime,size);
+        if(!entry&&Array.isArray(j.files)){const f=j.files.find(function(x){return x&&x.name===name;});if(f)entry=f;}
+        if(Array.isArray(j.files)&&j.files.length)libFiles=j.files;
+      }else{
+        const origin=(typeof location!=='undefined'&&location&&location.origin)?location.origin:'';
+        const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'init_upload_library',client_id:CID,name:name,mime:mime,size:size,origin:origin,replace:true})});
+        const j=await safeJson(r);
+        if(!j.ok||!j.upload_url)throw new Error(j.error||'o Drive nao liberou a URL de upload');
+        if(j.folder_url)libFolderUrl=j.folder_url;
+        const body=(typeof Blob!=='undefined')?new Blob([content],{type:mime}):content;
+        const up=await fetch(j.upload_url,{method:'PUT',headers:{'Content-Type':mime},body:body});
+        if(!up.ok){const t=await up.text().catch(function(){return '';});throw new Error('Google Drive HTTP '+up.status+(t?' '+t.slice(0,140):''));}
+        let meta=null;try{meta=await up.json();}catch(e){}
+        entry=libArtifactEntry(meta,name,mime,size);
+      }
+      if(entry){
+        libFiles=[entry].concat((libFiles||[]).filter(function(f){return f&&f.id!==entry.id&&f.name!==entry.name;}));
+        saved.push(entry);
+      }
+    }catch(e){
+      if(!firstErr)firstErr=(e&&e.message)?e.message:String(e);
+      try{console.warn('[biblioteca] falha ao salvar arquivo do edge:',e);}catch(_){}
+    }
+  }
+  if(saved.length){try{renderLibrary();}catch(e){}}
+  if(firstErr){try{toast('Nao foi possivel salvar arquivo na biblioteca: '+firstErr);}catch(e){}}
+  return saved;
 }
 async function deleteLibFile(fid){
   if(!await qConfirm('Mover este arquivo para a lixeira do Google Drive?','Mover para lixeira',true))return;
@@ -14738,14 +14865,14 @@ function downloadTicketReport(fmt){
 function addTicketReportMessage(rep){
   const md=ticketReportMarkdown(rep);
   const d=add('bot',md);
+  const files=ticketReportFiles(rep);
   try{
     if(d&&typeof d.querySelector==='function'){
       const bar=d.querySelector('.mbar');
       if(bar&&typeof document!=='undefined'&&document.createElement){
-        const files=ticketReportFiles(rep);
         files.forEach(f=>{
           const aid=_arts.length;
-          _arts.push({filename:f.filename,lang:f.lang,content:f.content,mime:f.mime,kind:'code'});
+          _arts.push({filename:f.filename,lang:f.lang,content:f.content,mime:f.mime,kind:'code',autoLib:true});
           const b=document.createElement('button');
           b.type='button';
           b.setAttribute('data-tip','Baixar '+f.filename);
@@ -14762,6 +14889,9 @@ function addTicketReportMessage(rep){
       }
     }
   }catch(e){}
+  if(typeof autoSaveArtifactsToLibrary==='function'){
+    try{autoSaveArtifactsToLibrary(files.map(f=>Object.assign({},f,{autoLib:true})));}catch(e){}
+  }
   if(typeof syncToolbar==='function')syncToolbar();
   return d;
 }

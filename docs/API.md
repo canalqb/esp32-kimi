@@ -132,3 +132,17 @@ Acoes adicionadas em `drive-sessions` (autenticadas com o token do dispositivo):
 | `project_context` | Le o contexto do projeto (`instrucoes.md`, `readme.md`, `project.json` e `conhecimento/base44/base44_resumo.md`) por `project_id` ou `drive_folder_id`, validando que a pasta esta em `CanalQb_AI/projetos`. Retorna `{ok, project, context, instrucoes_md, resumo_md, readme_md, project_json}`; o painel injeta o contexto (limitado) no prompt do chat. |
 
 Arquivos gerados no projeto: `project.json`, `instrucoes.md`, `readme.md`, `release.md`, `conhecimento/base44_resumo.md`, `conhecimento/base44_estrutura.md`, `conhecimento/base44_entidades.json`, `conhecimento/base44_readme.md`, `conhecimento/base44_manifest.json`, `conhecimento/base44_codigo.json` e os arquivos individuais em `conhecimento/base44/<caminho>`. A `previewUrl` do Base44 e sanitizada (sem `_preview_token`).
+
+### Biblioteca e prefixo de data/hora nas sessoes (`drive-sessions`)
+
+Acoes de biblioteca em `CanalQb_AI/biblioteca/` (autenticadas com o token do dispositivo):
+
+| Acao | Descricao |
+|---|---|
+| `list_library` | Lista os arquivos da pasta `CanalQb_AI/biblioteca/`. |
+| `upload_library` | Envia arquivo pequeno (`name`, `mime`, `content`). Com `replace:true`, procura arquivo existente de mesmo nome na pasta e atualiza o mesmo id no Drive; sem correspondencia, cria. |
+| `init_upload_library` | Inicia upload resumable para arquivos grandes (`name`, `mime`, `size`, `origin?`, `replace:true`). Com `replace:true` e arquivo existente, retorna `upload_url` em modo `PATCH` para o mesmo id (`replaced:true`); o painel faz o `PUT` direto do navegador. |
+| `read_library` | Le o conteudo de um arquivo da biblioteca (`file_id`). |
+| `delete_library` | Remove um arquivo da biblioteca (`file_id`). |
+
+Sessoes: `append` (novo titulo), `rename` e `project_import_base44` garantem o prefixo `YYYY-MM-DD HH:MM - ` no titulo (fuso `America/Sao_Paulo` no backend; o prefixo enviado pelo painel e preservado). `normSessionTitle` ignora o prefixo e o nome do arquivo no Drive (`sessionFilename`) nao inclui a data.

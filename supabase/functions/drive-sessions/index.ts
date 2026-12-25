@@ -145,6 +145,40 @@ function stampNow() {
   return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}_${p(d.getUTCHours())}${p(d.getUTCMinutes())}`;
 }
 
+const SESSION_TITLE_STAMP_RE = /^(\d{4}-\d{2}-\d{2})[ _](\d{2}):?(\d{2})\s*(?:-|\u2013|\u2014|\|)\s*/;
+const SESSION_FILENAME_STAMP_RE = /^(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})__/;
+
+function sessionTitlePrefix(d: Date = new Date()) {
+  const dt = d instanceof Date && !isNaN(d.getTime()) ? d : new Date();
+  try {
+    const s = new Intl.DateTimeFormat('sv-SE', {
+      timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hour12: false,
+    }).format(dt);
+    const m = s.match(/(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+    if (m) return `${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]} - `;
+  } catch (_) { /* usa UTC abaixo */ }
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${dt.getUTCFullYear()}-${p(dt.getUTCMonth() + 1)}-${p(dt.getUTCDate())} ${p(dt.getUTCHours())}:${p(dt.getUTCMinutes())} - `;
+}
+
+function sessionPrefixFromTitle(v: unknown) {
+  const m = String(v == null ? '' : v).match(SESSION_TITLE_STAMP_RE);
+  return m ? `${m[1]} ${m[2]}:${m[3]} - ` : '';
+}
+
+function sessionPrefixFromFilename(name: unknown) {
+  const m = String(name == null ? '' : name).match(SESSION_FILENAME_STAMP_RE);
+  if (!m) return '';
+  const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5])));
+  if (isNaN(dt.getTime())) return '';
+  return sessionTitlePrefix(dt);
+}
+
+function stripSessionDatePrefix(v: unknown) {
+  return String(v == null ? '' : v).replace(SESSION_TITLE_STAMP_RE, '');
+}
+
 function cleanSessionTitle(v: unknown, max = 60) {
   let s = String(v == null ? '' : v)
     .replace(/[\r\n\t]+/g, ' ')
@@ -158,8 +192,21 @@ function cleanSessionTitle(v: unknown, max = 60) {
   return s;
 }
 
+function sessionBaseTitle(v: unknown) {
+  return cleanSessionTitle(stripSessionDatePrefix(v), 60);
+}
+
+function ensureSessionTitleStamp(v: unknown, fallbackPrefix = '') {
+  const raw = String(v == null ? '' : v);
+  const pref = sessionPrefixFromTitle(raw) || sessionPrefixFromTitle(fallbackPrefix) || sessionTitlePrefix(new Date());
+  const base = sessionBaseTitle(raw);
+  if (!base) return '';
+  const full = `${pref}${base}`;
+  return full.length > 80 ? `${full.slice(0, 77).trimEnd()}...` : full;
+}
+
 function normSessionTitle(v: unknown) {
-  return String(v == null ? '' : v)
+  return String(stripSessionDatePrefix(v))
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
@@ -174,7 +221,7 @@ function sessionStampKey(s: any) {
 }
 
 function sessionFilename(prefix: string, title: string, subIndex = 0) {
-  return `${prefix}__${slugifyTitle(title)}${subIndex > 0 ? `-sub${subIndex}` : ''}.jsonl`;
+  return `${prefix}__${slugifyTitle(stripSessionDatePrefix(title))}${subIndex > 0 ? `-sub${subIndex}` : ''}.jsonl`;
 }
 
 function findDuplicateParent(sessions: any[], title: string, excludeId = '') {
@@ -720,6 +767,34 @@ async function uploadLibraryFile(
   return await r.json();
 }
 
+async function findLibraryFileByName(access: DriveAccess, parentId: string, filename: string) {
+  const safe = String(filename || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  const q = encodeURIComponent(`'${parentId}' in parents and name = '${safe}' and trashed = false`);
+  const r = await driveFetch(access, `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,mimeType,size,modifiedTime,webViewLink)&pageSize=5&orderBy=modifiedTime%20desc`);
+  if (!r.ok) return null;
+  const j = await r.json().catch(() => null);
+  const f = j && Array.isArray(j.files) ? j.files[0] : null;
+  return f && f.id ? f : null;
+}
+
+async function updateLibraryFile(
+  access: DriveAccess,
+  fileId: string,
+  content: string,
+  mimeType = 'text/plain',
+  isBase64 = false,
+) {
+  const enc = new TextEncoder();
+  const payload = isBase64 ? b64ToBytes(content) : enc.encode(content);
+  const r = await driveFetch(access, `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(fileId)}?uploadType=media&fields=id,name,mimeType,modifiedTime,size,webViewLink`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': mimeType || 'application/octet-stream' },
+    body: payload,
+  });
+  if (!r.ok) return null;
+  return await r.json();
+}
+
 async function initResumableLibraryUpload(
   access: DriveAccess,
   parentId: string,
@@ -727,6 +802,7 @@ async function initResumableLibraryUpload(
   mimeType: string,
   size: number,
   origin: string,
+  existingId = '',
 ) {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json; charset=UTF-8',
@@ -738,10 +814,16 @@ async function initResumableLibraryUpload(
   if (origin && (origin.startsWith('https://') || origin.startsWith('http://'))) {
     headers['Origin'] = origin;
   }
-  const r = await driveFetch(access, 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,modifiedTime,size,webViewLink', {
-    method: 'POST',
+  const target = existingId
+    ? `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(existingId)}?uploadType=resumable&fields=id,name,mimeType,modifiedTime,size,webViewLink`
+    : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,modifiedTime,size,webViewLink';
+  const metaBody = existingId
+    ? { name: filename, mimeType: mimeType || 'application/octet-stream' }
+    : { name: filename, parents: [parentId], mimeType: mimeType || 'application/octet-stream' };
+  const r = await driveFetch(access, target, {
+    method: existingId ? 'PATCH' : 'POST',
     headers,
-    body: JSON.stringify({ name: filename, parents: [parentId], mimeType: mimeType || 'application/octet-stream' }),
+    body: JSON.stringify(metaBody),
   });
   if (!r.ok) {
     const errTxt = await r.text().catch(() => '');
@@ -1262,7 +1344,7 @@ async function runBase44Import(deviceId: string, cid: string, drv: DriveAccess, 
 
   const sessFolder = await ensureSubfolder(drv, st.folder_id, 'sessoes');
   if (!sessFolder) return jret({ ok: false, error: 'falha ao acessar CanalQb_AI/sessoes' }, 502);
-  const sessionTitle = cleanSessionTitle(body.session_title, 80) || 'Importação de Projeto Base44 para Sessão CanalQb';
+  const sessionTitle = ensureSessionTitleStamp(cleanSessionTitle(body.session_title, 80) || 'Importação de Projeto Base44 para Sessão CanalQb');
   const requestText = String(body.request_text || '').trim() || `Importe o projeto do Base44 "${appName}" para uma sessão dentro de Projetos.`;
   const now = new Date().toISOString();
   const existingSessions = await listSessions(drv, sessFolder);
@@ -1443,11 +1525,17 @@ Deno.serve(async (req) => {
     if (!fname) return json({ ok: false, error: 'nome do arquivo obrigatorio' }, 400);
     const libFolder = await ensureSubfolder(drv, st.folder_id, 'biblioteca');
     if (!libFolder) return json({ ok: false, error: 'falha ao acessar CanalQb_AI/biblioteca' }, 502);
-    const init = await initResumableLibraryUpload(drv, libFolder, fname, mime, size, origin);
+    let existingId = '';
+    if (body.replace === true) {
+      const existing = await findLibraryFileByName(drv, libFolder, fname);
+      if (existing?.id) existingId = String(existing.id);
+    }
+    const init = await initResumableLibraryUpload(drv, libFolder, fname, mime, size, origin, existingId);
     if (!init.ok) return json({ ok: false, error: init.error }, 502);
     return json({
       ok: true,
       upload_url: init.upload_url,
+      replaced: !!existingId,
       folder_id: libFolder,
       folder_url: `https://drive.google.com/drive/folders/${libFolder}`,
     });
@@ -1461,7 +1549,12 @@ Deno.serve(async (req) => {
     if (!fname) return json({ ok: false, error: 'nome do arquivo obrigatorio' }, 400);
     const libFolder = await ensureSubfolder(drv, st.folder_id, 'biblioteca');
     if (!libFolder) return json({ ok: false, error: 'falha ao acessar CanalQb_AI/biblioteca' }, 502);
-    const up = await uploadLibraryFile(drv, libFolder, fname, content, mime, hasB64);
+    let up: any = null;
+    if (body.replace === true) {
+      const existing = await findLibraryFileByName(drv, libFolder, fname);
+      if (existing?.id) up = await updateLibraryFile(drv, String(existing.id), content, mime, hasB64);
+    }
+    if (!up?.id) up = await uploadLibraryFile(drv, libFolder, fname, content, mime, hasB64);
     if (!up?.id) return json({ ok: false, error: 'falha ao enviar arquivo para o Drive' }, 502);
     const files = await listLibrary(drv, libFolder);
     return json({ ok: true, file: up, files, folder_url: `https://drive.google.com/drive/folders/${libFolder}` });
@@ -2308,7 +2401,7 @@ Deno.serve(async (req) => {
     }
 
     if (!sid) {
-      const title = cleanSessionTitle(body.title, 60) || makeTitle(userMsg);
+      const title = ensureSessionTitleStamp(cleanSessionTitle(body.title, 80) || makeTitle(userMsg));
       const titleSource = String(body.title_source || (body.title ? 'ai' : 'fallback')).replace(/[^a-z_]/gi, '').slice(0, 20) || 'fallback';
       const existing = await listSessions(drv, sessFolder);
       const dup = findDuplicateParent(existing, title, '');
@@ -2399,8 +2492,8 @@ Deno.serve(async (req) => {
   if (action === 'rename') {
     const sid = String(body.session_id || '').trim();
     if (!sid) return json({ ok: false, error: 'session_id obrigatorio' }, 400);
-    const newTitle = cleanSessionTitle(body.title, 80);
-    if (!newTitle) return json({ ok: false, error: 'titulo obrigatorio' }, 400);
+    const rawNewTitle = cleanSessionTitle(body.title, 80);
+    if (!rawNewTitle) return json({ ok: false, error: 'titulo obrigatorio' }, 400);
     const allowed = await sessionFileAllowed(drv, sid, sessFolder);
     if (!allowed) return json({ ok: false, error: 'sessao fora de CanalQb_AI/sessoes' }, 403);
     const prev = await readTextFile(drv, sid);
@@ -2428,6 +2521,8 @@ Deno.serve(async (req) => {
       outLines.push(line);
     }
     const titleSource = String(body.title_source || curSource || 'manual').replace(/[^a-z_]/gi, '').slice(0, 20) || 'manual';
+    const newTitle = ensureSessionTitleStamp(rawNewTitle, sessionPrefixFromTitle(oldTitle) || sessionPrefixFromFilename(allowed.name || ''));
+    if (!newTitle) return json({ ok: false, error: 'titulo obrigatorio' }, 400);
     let parentId = curParent;
     let subIndex = curSub;
     if (normSessionTitle(newTitle) !== normSessionTitle(oldTitle)) {
