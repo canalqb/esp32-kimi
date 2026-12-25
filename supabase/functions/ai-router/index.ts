@@ -614,8 +614,8 @@ Deno.serve(async (req) => {
   // (40s em tarefas longas / 30s no chat normal) para modelos que fazem pausas longas
   // entre tokens (raciocinio) nao serem abortados e cair em fallback ate esgotar o tempo.
   const totalBudgetMs = explicitLong ? 84000 : (isLong ? 62000 : 52000);
-  const ttftPrimaryMs = isLong ? 24000 : 20000;
-  const ttftFallbackMs = isLong ? 18000 : 15000;
+  const ttftPrimaryMs = isLong ? 24000 : 15000;
+  const ttftFallbackMs = isLong ? 18000 : 12000;
   const idleMs = isLong ? 40000 : 30000;
 
   const cid = String(body.client_id || 'default').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'default';

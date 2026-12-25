@@ -27,10 +27,10 @@ import {
 import { decryptUserSecret } from '../_shared/secrets.ts';
 import {
   audioExtension,
+  bytesToBase64,
   concatMp3,
   normalizeAudioMime,
   splitSpeechChunks,
-  synthesizeSpeechMp3,
   transcribeAudio,
 } from '../_shared/audio.ts';
 import {
@@ -68,11 +68,16 @@ const KEY_ENV: Record<string, string> = {
 
 const FAST_CHAIN = [
   { provider: 'gemini', model: 'gemini-2.5-flash' },
+  { provider: 'gemini', model: 'gemini-flash-lite-latest' },
   { provider: 'deepseek', model: 'deepseek-chat' },
   { provider: 'tokenrouter', model: 'deepseek/deepseek-v4.1-flash-1017-free' },
   { provider: 'nvidia_nim', model: 'moonshotai/kimi-k3.1-pro' },
   { provider: 'nvidia_nim', model: 'minimaxai/minimax-m3.1-flash' },
 ];
+
+const VISION_MODEL_RE = /(gemini|gpt-4o|gpt-4\.1|claude|vision|(^|[\/_-])vl([\/_-]|$)|omni)/i;
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const IMAGE_MIME_RE = /^image\/(png|jpeg|jpg|webp|gif|bmp)$/i;
 
 type ChatType = 'direct' | 'group';
 
@@ -98,6 +103,22 @@ function compactTimestamp(tsSec?: number): string {
   const d = tsSec && Number.isFinite(tsSec) && tsSec > 0 ? new Date(tsSec * 1000) : new Date();
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}-${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}`;
+}
+
+function normalizeImageMime(raw: unknown): string {
+  const m = String(raw || '').split(';')[0].trim().toLowerCase();
+  if (m === 'image/jpg') return 'image/jpeg';
+  if (IMAGE_MIME_RE.test(m)) return m;
+  return '';
+}
+
+function imageExtension(mime: string): string {
+  const m = normalizeImageMime(mime) || 'image/jpeg';
+  if (m === 'image/png') return 'png';
+  if (m === 'image/webp') return 'webp';
+  if (m === 'image/gif') return 'gif';
+  if (m === 'image/bmp') return 'bmp';
+  return 'jpg';
 }
 
 async function resolveOwnerDrive(deviceId: string, ownerEmail: string, preferredClientId: string) {
@@ -179,8 +200,9 @@ async function resolveGeminiKey(deviceId: string): Promise<string> {
 
 async function generateAiReply(
   device: any,
-  messages: { role: string; content: string }[],
+  messages: { role: string; content: any }[],
   preferredModel: string,
+  opts?: { hasImage?: boolean; maxTokens?: number },
 ): Promise<{ ok: boolean; content: string; model: string; error?: string }> {
   const { providers, provMap, resolveKey } = await resolveProviderKeys(device.id);
 
@@ -190,6 +212,7 @@ async function generateAiReply(
     const p = provMap.get(slug);
     if (!p || !modelId) return;
     if (p.auth_type === 'bearer' && !resolveKey(p)) return;
+    if (opts?.hasImage && !VISION_MODEL_RE.test(modelId)) return;
     const key = `${slug}:${modelId}`;
     if (seen.has(key)) return;
     seen.add(key);
@@ -206,17 +229,25 @@ async function generateAiReply(
   for (const item of FAST_CHAIN) push(item.provider, item.model);
 
   if (!candidates.length) {
-    return { ok: false, content: '', model: '', error: 'nenhum provedor de IA configurado no servidor' };
+    return {
+      ok: false,
+      content: '',
+      model: '',
+      error: opts?.hasImage
+        ? 'nenhum provedor de IA com visao configurado no servidor'
+        : 'nenhum provedor de IA configurado no servidor',
+    };
   }
 
-  const deadline = Date.now() + 26000;
+  const deadline = Date.now() + (opts?.hasImage ? 30000 : 26000);
+  const perTryMs = opts?.hasImage ? 18000 : 14000;
   let lastErr = 'falha nos provedores de IA';
 
   for (const c of candidates) {
     const left = deadline - Date.now();
     if (left < 3500) break;
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), Math.min(14000, left - 500));
+    const timer = setTimeout(() => ctrl.abort(), Math.min(perTryMs, left - 500));
     try {
       const url = `${String(c.provider.base_url).replace(/\/+$/, '')}/chat/completions`;
       const key = resolveKey(c.provider);
@@ -230,7 +261,7 @@ async function generateAiReply(
           model: c.modelId,
           messages,
           temperature: 0.4,
-          max_tokens: 1400,
+          max_tokens: opts?.maxTokens || 1400,
           stream: false,
         }),
         signal: ctrl.signal,
@@ -394,6 +425,8 @@ async function syncWhatsappSessionToDrive(
     closeInfo?: { closedBy: string; closedAt: string };
     replyMode?: 'text' | 'audio';
     audioFileId?: string;
+    mediaFileId?: string;
+    mediaType?: string;
   },
 ): Promise<string> {
   try {
@@ -443,6 +476,10 @@ async function syncWhatsappSessionToDrive(
     if (chat.chatType === 'group') {
       userEntry.sender = chat.senderName || chat.senderPhone;
       userEntry.sender_phone = chat.senderPhone;
+    }
+    if (opts?.mediaFileId) {
+      userEntry.media_file_id = opts.mediaFileId;
+      userEntry.media_type = opts.mediaType || 'image';
     }
     const assistantEntry: any = {
       role: 'assistant',
@@ -553,6 +590,93 @@ async function saveAudioToLibrary(
   }
 }
 
+/**
+ * Salva uma imagem recebida na biblioteca do Google Drive:
+ *   CanalQb_AI/biblioteca/whatsapp/<contato-...|grupo-...>/<timestamp>_<remetente>_<id>.<ext>
+ * e um .txt ao lado com metadados e legenda.
+ */
+async function saveImageToLibrary(
+  drv: any,
+  o: {
+    chatType: ChatType;
+    chatId: string;
+    groupId: string;
+    senderPhone: string;
+    senderName: string;
+    waMsgId: string;
+    bytes: Uint8Array;
+    mimeType: string;
+    caption: string;
+    tsSec?: number;
+  },
+): Promise<string> {
+  try {
+    if (!drv?.access || !drv?.conn?.root_folder_id || !o.bytes?.length) return '';
+    const bibFolder = await ensureSubfolder(drv.access, String(drv.conn.root_folder_id), 'biblioteca');
+    if (!bibFolder) return '';
+    const waFolder = await ensureSubfolder(drv.access, bibFolder, 'whatsapp');
+    if (!waFolder) return '';
+    const folderName = o.chatType === 'group'
+      ? `grupo-${sanitizeId(o.groupId || o.chatId, 60) || 'grupo'}`
+      : `contato-${sanitizeId(o.senderPhone || o.chatId, 40) || 'desconhecido'}`;
+    const subFolder = await ensureSubfolder(drv.access, waFolder, folderName);
+    if (!subFolder) return '';
+
+    const mime = normalizeImageMime(o.mimeType) || 'image/jpeg';
+    const ext = imageExtension(mime);
+    const shortId = sanitizeId(o.waMsgId, 40).slice(-12) || String(Date.now());
+    const base = sanitizeFilename(
+      `${compactTimestamp(o.tsSec)}_${sanitizeId(o.senderPhone || 'imagem', 24)}_${shortId}`,
+      100,
+    );
+    const up = await uploadDriveBinaryFile(drv.access, subFolder, `${base}.${ext}`, o.bytes, mime);
+    if (!up.ok || !up.id) return '';
+
+    const meta =
+      `Imagem recebida pelo WhatsApp\n` +
+      `Data: ${new Date().toISOString()}\n` +
+      `Tipo: ${o.chatType === 'group' ? 'grupo' : 'contato'}\n` +
+      `Chat: ${o.chatId}\n` +
+      `Remetente: ${o.senderName || o.senderPhone || 'desconhecido'} (${o.senderPhone || '-'})\n` +
+      `Mensagem WhatsApp: ${o.waMsgId}\n` +
+      `Arquivo: ${base}.${ext}\n\n` +
+      `Legenda:\n${o.caption || '(sem legenda)'}\n`;
+    await upsertDriveTextFile(drv.access, subFolder, `${base}.txt`, meta, 'text/plain');
+    return String(up.id || '');
+  } catch (_) {
+    return '';
+  }
+}
+
+/**
+ * Sintetiza MP3 chamando a Edge Function `tts` (que tem orcamento de CPU proprio
+ * e cache). Evita estourar o limite de CPU de 2s do whatsapp-webhook com lamejs.
+ */
+async function synthesizeSpeechViaTts(
+  text: string,
+  voice: string,
+): Promise<{ ok: boolean; bytes?: Uint8Array; error?: string }> {
+  const base = String(Deno.env.get('SUPABASE_URL') || '').replace(/\/+$/, '');
+  if (!base) return { ok: false, error: 'SUPABASE_URL nao configurada' };
+  try {
+    const r = await fetch(`${base}/functions/v1/tts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, voice }),
+      signal: AbortSignal.timeout(45000),
+    });
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({}));
+      return { ok: false, error: String(j?.error || `tts HTTP ${r.status}`).slice(0, 240) };
+    }
+    const buf = new Uint8Array(await r.arrayBuffer());
+    if (!buf.length) return { ok: false, error: 'tts retornou audio vazio' };
+    return { ok: true, bytes: buf };
+  } catch (e) {
+    return { ok: false, error: (e instanceof Error ? e.message : String(e)).slice(0, 240) };
+  }
+}
+
 function resolveSenderName(val: any, senderRaw: string): string {
   const contacts = Array.isArray(val?.contacts) ? val.contacts : [];
   const variants = phoneVariants(senderRaw);
@@ -610,7 +734,7 @@ function buildFirstHelpText(opts: {
   } else {
     lines.push('\u2022 Para encerrar a sess\u00e3o e come\u00e7ar do zero, envie: fechar (ou encerrar, finalizar, sair, fim, close, reset).');
   }
-  lines.push('\u2022 Voc\u00ea pode escrever ou enviar \u00e1udio; se preferir, pe\u00e7a a resposta em \u00e1udio.');
+  lines.push('\u2022 Voc\u00ea pode escrever, enviar \u00e1udio ou imagem; se preferir, pe\u00e7a a resposta em \u00e1udio.');
   lines.push('');
   lines.push('Agora vou responder a sua mensagem.');
   return lines.join('\n');
@@ -798,6 +922,17 @@ Deno.serve(async (req) => {
       const geminiKey = await resolveGeminiKey(device.id);
 
       const processChange = async () => {
+        // Limpa mensagens que ficaram presas em 'processing' (ex.: limite de CPU do Edge).
+        try {
+          const cutoffIso = new Date(Date.now() - 3 * 60 * 1000).toISOString();
+          await db
+            .from('whatsapp_messages')
+            .update({ status: 'error', error: 'processamento interrompido (limite de CPU/tempo)' })
+            .eq('device_id', device.id)
+            .eq('owner_email', ownerEmail)
+            .eq('status', 'processing')
+            .lt('created_at', cutoffIso);
+        } catch (_) {}
         let processed = 0;
         for (const m of messages) {
         const waMsgId = String(m?.id || '').trim();
@@ -838,11 +973,25 @@ Deno.serve(async (req) => {
             ? m.document
             : null);
         const isAudio = !!audioObj && !!String(audioObj?.id || '').trim();
+        const imageObj = (() => {
+          if (msgType === 'image' && m?.image?.id) return m.image;
+          if (msgType === 'sticker' && m?.sticker?.id) return m.sticker;
+          if (msgType === 'document' && m?.document?.id && String(m?.document?.mime_type || '').toLowerCase().startsWith('image/')) {
+            return m.document;
+          }
+          return null;
+        })();
+        const isImage = !!imageObj && !!String(imageObj?.id || '').trim();
         const textBody = msgType === 'text'
           ? String(m?.text?.body || '').trim()
-          : String(audioObj?.caption || '').trim();
-        const mediaId = isAudio ? String(audioObj?.id || '').trim() : '';
+          : String(audioObj?.caption || imageObj?.caption || m?.document?.caption || m?.video?.caption || '').trim();
+        const mediaId = isAudio
+          ? String(audioObj?.id || '').trim()
+          : (isImage ? String(imageObj?.id || '').trim() : '');
         const audioMime = isAudio ? String(audioObj?.mime_type || 'audio/ogg') : '';
+        const imageMimeRaw = isImage ? String(imageObj?.mime_type || 'image/jpeg') : '';
+        const mediaType = isAudio ? 'audio' : (isImage ? 'image' : '');
+        const mediaMime = isAudio ? normalizeAudioMime(audioMime) : (isImage ? normalizeImageMime(imageMimeRaw) : '');
 
         const baseRow: any = {
           device_id: device.id,
@@ -854,6 +1003,8 @@ Deno.serve(async (req) => {
           chat_id: chatId,
           sender_name: senderName,
           wa_media_id: mediaId,
+          media_type: mediaType,
+          media_mime: mediaMime,
         };
 
         // Claim atomico: a restricao unica (device_id, owner_email, wa_message_id)
@@ -862,7 +1013,7 @@ Deno.serve(async (req) => {
           .from('whatsapp_messages')
           .insert({
             ...baseRow,
-            body: (textBody || (isAudio ? '[audio]' : `[${msgType || 'midia'}]`)).slice(0, 1000),
+            body: (textBody || (isAudio ? '[audio]' : (isImage ? '[imagem]' : `[${msgType || 'midia'}]`))).slice(0, 1000),
             status: 'processing',
           })
           .select('id')
@@ -884,7 +1035,7 @@ Deno.serve(async (req) => {
 
         if (!cfg.enabled) {
           await updateRow({
-            body: (textBody || (isAudio ? '[audio]' : `[${msgType || 'midia'}]`)).slice(0, 1000),
+            body: (textBody || (isAudio ? '[audio]' : (isImage ? '[imagem]' : `[${msgType || 'midia'}]`))).slice(0, 1000),
             status: 'ignored_disabled',
           });
           continue;
@@ -928,7 +1079,47 @@ Deno.serve(async (req) => {
         }
 
         const effectiveText = isAudio ? (transcript || textBody) : textBody;
-        const bodyForLog = isAudio ? (transcript || textBody || '[audio]') : textBody;
+        const bodyForLog = isAudio
+          ? (transcript || textBody || '[audio]')
+          : (isImage ? (textBody || '[imagem]') : (textBody || `[${msgType || 'midia'}]`));
+
+        // ---- Imagem recebida: baixar e salvar na biblioteca ----
+        let imageFileId = '';
+        let imageBytes: Uint8Array | null = null;
+        let imageMime = imageMimeRaw ? normalizeImageMime(imageMimeRaw) : '';
+        let imageErr = '';
+        if (isImage) {
+          if (!accessToken) {
+            imageErr = 'Access Token da Meta nao configurado';
+          } else {
+            const dl = await downloadWhatsAppMedia(mediaId, accessToken, graphVer);
+            if (!dl.ok || !dl.bytes?.length) {
+              imageErr = dl.error || 'falha ao baixar imagem';
+            } else if (dl.bytes.length > MAX_IMAGE_BYTES) {
+              imageErr = 'imagem maior que 5 MB';
+            } else {
+              const mime = normalizeImageMime(dl.mimeType) || normalizeImageMime(imageMimeRaw);
+              if (!mime) {
+                imageErr = `formato de imagem nao suportado (${dl.mimeType || imageMimeRaw || 'desconhecido'})`;
+              } else {
+                imageBytes = dl.bytes;
+                imageMime = mime;
+                imageFileId = await saveImageToLibrary(ownerDrv, {
+                  chatType,
+                  chatId,
+                  groupId: chat.groupId,
+                  senderPhone: chat.senderPhone,
+                  senderName,
+                  waMsgId,
+                  bytes: dl.bytes,
+                  mimeType: mime,
+                  caption: textBody,
+                  tsSec: Number(m?.timestamp || 0) || undefined,
+                });
+              }
+            }
+          }
+        }
 
         // ---- Autorizacao / grupo ----
         let allowed: any = null;
@@ -948,9 +1139,12 @@ Deno.serve(async (req) => {
               body: bodyForLog.slice(0, 1000),
               audio_file_id: audioFileId,
               audio_transcript: transcript.slice(0, 4000),
+              media_file_id: imageFileId,
+              media_type: mediaType,
+              media_mime: mediaMime,
               session_id: reqSession?.id || null,
               status: 'registered_unauthorized',
-              error: audioErr.slice(0, 300),
+              error: (audioErr || imageErr).slice(0, 300),
             });
             await log(device.id, 'info', 'whatsapp solicitacao nao autorizada registrada', {
               owner: ownerEmail,
@@ -967,8 +1161,11 @@ Deno.serve(async (req) => {
               body: bodyForLog.slice(0, 1000),
               audio_file_id: audioFileId,
               audio_transcript: transcript.slice(0, 4000),
+              media_file_id: imageFileId,
+              media_type: mediaType,
+              media_mime: mediaMime,
               status: 'ignored_group_disabled',
-              error: audioErr.slice(0, 300),
+              error: (audioErr || imageErr).slice(0, 300),
             });
             continue;
           }
@@ -978,45 +1175,80 @@ Deno.serve(async (req) => {
           ? (senderName || chat.senderPhone)
           : (String(allowed?.label || '').trim() || senderName || directPhone);
 
-        if (!isAudio && msgType !== 'text') {
+        if (!isAudio && !isImage && msgType !== 'text') {
           await updateRow({
             body: `[${msgType || 'midia'}]`,
+            media_file_id: imageFileId,
+            media_type: mediaType,
+            media_mime: mediaMime,
             status: 'ignored_non_text',
           });
           continue;
         }
 
         // ---- Gatilho / mencao @ ----
+        // Imagem sem legenda: usa como pergunta a ultima mensagem de texto recente do mesmo chat
+        // (ex.: o usuario escreveu "fale sobre essa imagem" e enviou a foto em seguida).
+        let imagePromptFromPrev = '';
+        if (isImage && !textBody) {
+          try {
+            const sinceIso = new Date(Date.now() - 180 * 1000).toISOString();
+            const { data: recent } = await db
+              .from('whatsapp_messages')
+              .select('body, status, created_at')
+              .eq('device_id', device.id)
+              .eq('owner_email', ownerEmail)
+              .eq('chat_id', chatId)
+              .gte('created_at', sinceIso)
+              .in('status', ['processing', 'replied', 'error', 'ignored_no_trigger'])
+              .order('created_at', { ascending: false })
+              .limit(8);
+            for (const r of recent || []) {
+              const b = String(r?.body || '').trim();
+              if (!b || b.startsWith('[') || b.length > 500) continue;
+              if (isCloseSessionCommand(b) || isTextModeRequest(b) || isVoiceModeRequest(b)) continue;
+              imagePromptFromPrev = b;
+              break;
+            }
+          } catch (_) {}
+        }
+        const triggerText = (isImage && !textBody && imagePromptFromPrev) ? imagePromptFromPrev : effectiveText;
         let userPrompt = '';
         let wantClose = false;
         if (isGroup) {
-          const mention = matchGroupMention(effectiveText, cfg, m, botPhoneDigits);
+          const mention = matchGroupMention(triggerText, cfg, m, botPhoneDigits);
           if (!mention.mentioned) {
             await updateRow({
               body: bodyForLog.slice(0, 1000),
               audio_file_id: audioFileId,
               audio_transcript: transcript.slice(0, 4000),
+              media_file_id: imageFileId,
+              media_type: mediaType,
+              media_mime: mediaMime,
               status: 'ignored_no_mention',
-              error: audioErr.slice(0, 300),
+              error: (audioErr || imageErr).slice(0, 300),
             });
             continue;
           }
-          userPrompt = mention.cleanText || 'Ol\u00e1! Como voc\u00ea pode me ajudar?';
+          userPrompt = mention.cleanText || (isImage ? 'Analise a imagem enviada.' : 'Ol\u00e1! Como voc\u00ea pode me ajudar?');
           wantClose = isCloseSessionCommand(mention.cleanText);
         } else {
-          const trig = matchTrigger(effectiveText, requireTrigger, triggers);
-          wantClose = isCloseSessionCommand(effectiveText) || (trig.matched && isCloseSessionCommand(trig.cleanText));
-          if (!trig.matched) {
+          const trig = matchTrigger(triggerText, requireTrigger, triggers);
+          wantClose = isCloseSessionCommand(triggerText) || (trig.matched && isCloseSessionCommand(trig.cleanText));
+          if (!trig.matched && !(isImage && !requireTrigger)) {
             await updateRow({
               body: bodyForLog.slice(0, 1000),
               audio_file_id: audioFileId,
               audio_transcript: transcript.slice(0, 4000),
+              media_file_id: imageFileId,
+              media_type: mediaType,
+              media_mime: mediaMime,
               status: 'ignored_no_trigger',
-              error: audioErr.slice(0, 300),
+              error: (audioErr || imageErr).slice(0, 300),
             });
             continue;
           }
-          userPrompt = trig.cleanText || 'Ol\u00e1! Como voc\u00ea pode me ajudar?';
+          userPrompt = trig.cleanText || (isImage ? 'Analise a imagem enviada.' : 'Ol\u00e1! Como voc\u00ea pode me ajudar?');
         }
 
         // ---- Primeira conversa do telefone/grupo: envia ajuda antes de responder ----
@@ -1034,6 +1266,29 @@ Deno.serve(async (req) => {
           recipientType,
         );
 
+        // Imagem que nao pode ser processada: avisa o usuario e registra o erro.
+        if (isImage && (!imageBytes || !imageMime)) {
+          const errText = 'Desculpe, n\u00e3o consegui ler a sua imagem agora. Pode enviar novamente ou descrever o que precisa?';
+          let errSendMsg = imageErr || 'nao foi possivel baixar a imagem';
+          if (accessToken) {
+            const r = await sendWhatsAppText(phoneNumberId, accessToken, target, errText, graphVer, recipientType);
+            if (!r.ok) errSendMsg = r.error || errSendMsg;
+          }
+          await updateRow({
+            body: bodyForLog.slice(0, 1000),
+            reply: errText,
+            media_file_id: imageFileId,
+            media_type: mediaType,
+            media_mime: mediaMime,
+            model: 'system',
+            reply_mode: 'text',
+            status: 'error',
+            error: errSendMsg.slice(0, 300),
+          });
+          processed++;
+          continue;
+        }
+
         // Audio que nao pode ser ouvido: avisa o usuario e registra o erro.
         if (isAudio && !effectiveText) {
           const errText = 'Desculpe, n\u00e3o consegui ouvir o seu \u00e1udio agora. Pode enviar novamente ou escrever a mensagem?';
@@ -1048,6 +1303,9 @@ Deno.serve(async (req) => {
             body: '[audio]',
             reply: errText,
             audio_file_id: audioFileId,
+            media_file_id: imageFileId,
+            media_type: mediaType,
+            media_mime: mediaMime,
             model: 'system',
             reply_mode: 'text',
             status: 'error',
@@ -1084,6 +1342,8 @@ Deno.serve(async (req) => {
               closeInfo: { closedBy: 'user', closedAt: nowIso },
               replyMode: 'text',
               audioFileId,
+              mediaFileId: imageFileId,
+              mediaType: mediaType || undefined,
             })
             : '';
           await updateRow({
@@ -1095,6 +1355,9 @@ Deno.serve(async (req) => {
             reply_mode: 'text',
             audio_file_id: audioFileId,
             audio_transcript: transcript.slice(0, 4000),
+            media_file_id: imageFileId,
+            media_type: mediaType,
+            media_mime: mediaMime,
             status: closeSentOk ? 'session_closed' : 'error',
             error: closeSentOk ? '' : closeSendErr,
           });
@@ -1106,8 +1369,9 @@ Deno.serve(async (req) => {
         const session = await getOrCreateActiveWhatsappSession(device.id, ownerEmail, chat, variants);
 
         // Preferencia de formato (voz/texto) por sessao, mantida durante a conversa.
-        const wantsText = isTextModeRequest(effectiveText);
-        const wantsVoice = !wantsText && isVoiceModeRequest(effectiveText);
+        const requestText = effectiveText || (isImage ? imagePromptFromPrev : '');
+        const wantsText = isTextModeRequest(requestText);
+        const wantsVoice = !wantsText && isVoiceModeRequest(requestText);
         let sessionPref = String(session?.reply_mode_pref || '').trim().toLowerCase();
         if (wantsText) sessionPref = 'text';
         else if (wantsVoice) sessionPref = 'audio';
@@ -1121,7 +1385,8 @@ Deno.serve(async (req) => {
         else if (sessionPref === 'audio' || sessionPref === 'text') modePref = sessionPref;
         else if (replyModeCfg === 'audio') modePref = 'audio';
         else if (replyModeCfg === 'text') modePref = 'text';
-        const voicePromptActive = modePref === 'audio' || (modePref === '' && isAudio);
+        const imageTextOnly = isImage && !wantsVoice;
+        const voicePromptActive = !imageTextOnly && (modePref === 'audio' || (modePref === '' && isAudio));
 
         // Historico recente das ultimas 6 trocas respondidas desta sessao
         let prevRows: any[] = [];
@@ -1155,12 +1420,15 @@ Deno.serve(async (req) => {
         if (isAudio) {
           sysBase += 'O usu\u00e1rio enviou uma mensagem de \u00e1udio; a transcri\u00e7\u00e3o fiel est\u00e1 abaixo. ';
         }
+        if (isImage) {
+          sysBase += 'O usu\u00e1rio enviou uma imagem; analise-a com aten\u00e7\u00e3o e responda ao que foi pedido sobre ela. ';
+        }
         if (voicePromptActive) {
           sysBase +=
             'Responda em formato curto, natural e falado (sem markdown, listas longas, links ou emojis), ' +
             'pois a resposta ser\u00e1 convertida em \u00e1udio. ' +
             'N\u00e3o diga que enviou \u00e1udio; apenas responda naturalmente para ser falado. ';
-        } else if (modePref === 'text') {
+        } else if (modePref === 'text' || imageTextOnly) {
           sysBase += 'Responda sempre em texto. ';
         } else {
           sysBase +=
@@ -1170,7 +1438,7 @@ Deno.serve(async (req) => {
         }
         if (cfg.system_prompt) sysBase += `Instru\u00e7\u00f5es adicionais: ${cfg.system_prompt}`;
 
-        const aiMessages: { role: string; content: string }[] = [{ role: 'system', content: sysBase }];
+        const aiMessages: { role: string; content: any }[] = [{ role: 'system', content: sysBase }];
         for (const r of prevRows.slice().reverse()) {
           if (r.body) {
             const prefix = r.chat_type === 'group' && r.sender_name ? `[${r.sender_name}]: ` : '';
@@ -1178,20 +1446,44 @@ Deno.serve(async (req) => {
           }
           if (r.reply) aiMessages.push({ role: 'assistant', content: String(r.reply).slice(0, 2000) });
         }
-        const currentUserContent = isGroup
+        let currentUserContent: any = isGroup
           ? `[${personName}]: ${userPrompt}`
           : userPrompt;
+        if (isImage && imageBytes && imageMime) {
+          const textPart = isGroup ? `[${personName}]: ${userPrompt}` : userPrompt;
+          currentUserContent = [
+            { type: 'text', text: textPart },
+            { type: 'image_url', image_url: { url: `data:${imageMime};base64,${bytesToBase64(imageBytes)}` } },
+          ];
+        }
         aiMessages.push({ role: 'user', content: currentUserContent });
 
-        const ai = await generateAiReply(device, aiMessages, String(cfg.reply_model || device.default_model || ''));
+        const ai = await generateAiReply(device, aiMessages, String(cfg.reply_model || device.default_model || ''), {
+          hasImage: isImage,
+          maxTokens: isImage ? 900 : 1400,
+        });
         if (!ai.ok || !ai.content) {
+          const failText = isImage
+            ? 'Desculpe, n\u00e3o consegui analisar a imagem agora. Tente novamente em instantes.'
+            : 'Desculpe, n\u00e3o consegui gerar a resposta agora. Tente novamente em instantes.';
+          let failErr = ai.error || 'sem resposta';
+          if (accessToken) {
+            const r = await sendWhatsAppText(phoneNumberId, accessToken, target, failText, graphVer, recipientType);
+            if (!r.ok) failErr = r.error || failErr;
+          }
           await updateRow({
             body: bodyForLog.slice(0, 2000),
+            reply: failText,
+            media_file_id: imageFileId,
+            media_type: mediaType,
+            media_mime: mediaMime,
             session_id: session?.id || null,
             audio_file_id: audioFileId,
             audio_transcript: transcript.slice(0, 4000),
+            model: 'system',
+            reply_mode: 'text',
             status: 'error',
-            error: `IA: ${ai.error || 'sem resposta'}`.slice(0, 300),
+            error: `IA: ${failErr}`.slice(0, 300),
           });
           continue;
         }
@@ -1199,7 +1491,9 @@ Deno.serve(async (req) => {
         const parsed = parseAiReplyTags(ai.content);
         const replyText = parsed.text || ai.content.trim();
         let desiredMode: 'text' | 'audio' = 'text';
-        if (modePref === 'audio') {
+        if (imageTextOnly) {
+          desiredMode = 'text';
+        } else if (modePref === 'audio') {
           desiredMode = 'audio';
         } else if (modePref === 'text') {
           desiredMode = 'text';
@@ -1218,6 +1512,9 @@ Deno.serve(async (req) => {
             reply_mode: 'text',
             audio_file_id: audioFileId,
             audio_transcript: transcript.slice(0, 4000),
+            media_file_id: imageFileId,
+            media_type: mediaType,
+            media_mime: mediaMime,
             status: 'error',
             error: 'Access Token da Meta nao configurado',
           });
@@ -1242,7 +1539,7 @@ Deno.serve(async (req) => {
               while (true) {
                 const idx = nextChunk++;
                 if (idx >= chunks.length) return;
-                results[idx] = await synthesizeSpeechMp3(chunks[idx], replyVoice, geminiKey);
+                results[idx] = await synthesizeSpeechViaTts(chunks[idx], replyVoice);
               }
             };
             await Promise.all(Array.from({ length: Math.min(3, chunks.length) }, () => worker()));
@@ -1285,6 +1582,8 @@ Deno.serve(async (req) => {
           ? await syncWhatsappSessionToDrive(ownerDrv, allowed, chat, session, userPrompt, replyText, ai.model, {
             replyMode: sentMode,
             audioFileId,
+            mediaFileId: imageFileId,
+            mediaType: mediaType || undefined,
           })
           : '';
 
@@ -1297,6 +1596,9 @@ Deno.serve(async (req) => {
           reply_mode: sentMode,
           audio_file_id: audioFileId,
           audio_transcript: transcript.slice(0, 4000),
+          media_file_id: imageFileId,
+          media_type: mediaType,
+          media_mime: mediaMime,
           status: sendRes.ok ? 'replied' : 'error',
           error: sendRes.ok ? '' : String(sendRes.error || audioFallbackErr || 'falha ao enviar').slice(0, 300),
         });

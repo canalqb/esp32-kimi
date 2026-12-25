@@ -6,14 +6,19 @@
 <link rel="icon" type="image/x-icon" href="data:image/x-icon;base64,AAABAAEAEBAAAAEAIABoBAAAFgAAACgAAAAQAAAAIAAAAAEAIAAAAAAAQAQAAAAAAAAAAAAAAAAAAAAAAAD/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////8/r0//L59P/y+fP/8Pjx//L58//y+fT/8vn0//L59P/y+fT/8/r0////////////////////////////yOfP/2bGff9sx4P/csqH/77lxv+Fz5b/bsiD/2zIg/9tyIT/bciE/2TFfP/H6M3//////////////////////67duP+h2Kz/4PPk/9/y5P/v+fL/kdKf/6PZr//m9en/2e/e/9vw4P/K6dD/rt24//////////////////////+y37z/3vLj/3TKiP9mxXv/h9CX/9Pt2f+137//s+C8/3TKiP9+zZH/3/Lj/7LevP//////////////////////tuG//9bu3P9jxHr/bceB/3LJhv/O7NX/tN69/8rp0P/V7dv/7Pfu/7riw/+t3Lb//////////////////////63duP/Y7t3/q9y2/47Rnf+64sP/yejQ/7Tevv/I6M//ktOg/7jhwf/D5sv/q9u1///////////////////////H587/dcuK/8joz//P69X/w+bK/3HJhf+P053/yunR/8jpz//I6M7/gs6T/8bnzf////////////////////////////L59P/u9/D/7vfw/+/38f/x+fP/8Pjy/+738P/u9/D/7vfw//H58///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==">
 <title>Intelig&ecirc;ncia CanalQb - Agente</title>
 <style>
-:root{--bg:#f2f6fc;--card:#fff;--line:#dde5f1;--txt:#16223d;--mut:#5d6e8e;--ac:#2563eb;--ac2:#0f9d76;--side:#101c34;--side2:#1b2947;--fs:14px}
+:root{--bg:#f2f6fc;--card:#fff;--line:#dde5f1;--txt:#16223d;--mut:#5d6e8e;--ac:#2563eb;--ac2:#0f9d76;--side:#101c34;--side2:#1b2947;--fs:14px;--side-w:250px}
 :root.dark{--bg:#0f172a;--card:#1e293b;--line:#334155;--txt:#f1f5f9;--mut:#94a3b8}
 *{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:var(--fs);background:var(--bg);color:var(--txt);display:flex;overflow:hidden}
 body.rm *{transition:none!important;animation:none!important}
-.side{width:250px;flex:0 0 250px;background:var(--side);color:#e6edf9;display:flex;flex-direction:column;padding:12px 10px;gap:8px;overflow:hidden;transition:margin-left .18s;z-index:20}
-.side.hide{margin-left:-250px}
+.side{width:var(--side-w,250px);flex:0 0 var(--side-w,250px);position:relative;background:var(--side);color:#e6edf9;display:flex;flex-direction:column;padding:12px 10px;gap:8px;overflow:hidden;transition:margin-left .18s;z-index:20}
+.side.hide{margin-left:calc(var(--side-w,250px) * -1)}
+.sres{position:absolute;top:0;right:0;bottom:0;width:7px;cursor:col-resize;z-index:30;touch-action:none}
+.sres::after{content:"";position:absolute;top:0;bottom:0;right:1px;width:2px;background:transparent;transition:background .15s}
+.sres:hover::after,.sres.on::after,.sres:focus-visible::after{background:var(--ac)}
+body.resizing{cursor:col-resize;user-select:none}
+body.resizing .side{transition:none}
 .brand{display:flex;align-items:center;gap:9px;padding:2px 4px 6px;flex:0 0 auto}
 .logo{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,var(--ac),var(--ac2));display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;color:#fff;flex:0 0 34px}
 .brand b{font-size:14px;display:block;line-height:1.2}
@@ -367,7 +372,7 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
 @keyframes sp{to{transform:rotate(360deg)}}
 .sback{display:none;position:fixed;inset:0;background:rgba(12,22,40,.42);z-index:19}
 @media(max-width:820px){
- .side{position:fixed;top:0;bottom:0;left:0;margin-left:-250px;box-shadow:0 0 30px rgba(0,0,0,.35)}
+ .side{position:fixed;top:0;bottom:0;left:0;width:min(var(--side-w,250px),86vw);max-width:86vw;margin-left:calc(var(--side-w,250px) * -1);box-shadow:0 0 30px rgba(0,0,0,.35)}
  .side.open{margin-left:0}
  .sback.on{display:block}
  .cbody{flex-direction:column-reverse}
@@ -570,6 +575,7 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
     <button class="cfgbtn" id="logoutOAuthBtn" onclick="logoutGoogleOAuth()" style="display:none"><span>&#8617;</span> Sair (Google)</button>
     <div class="smeta" id="sfw">fw -</div>
   </div>
+  <div class="sres" id="sideRes" role="separator" aria-orientation="vertical" aria-label="Ajustar largura do menu" aria-valuemin="200" aria-valuemax="520" aria-valuenow="250" tabindex="0" data-tip="Arraste para ajustar a largura do menu. Duplo clique restaura."></div>
 </aside>
 
     <div class="maincol">
@@ -2089,6 +2095,79 @@ function sideToggle(){
     s.classList.toggle('hide');
   }
 }
+const SIDE_W_KEY='qb_side_w',SIDE_W_DEF=250,SIDE_W_MIN=200,SIDE_W_MAX=520;
+function sideMaxW(){
+  const vw=window.innerWidth||1200;
+  if(vw<=820)return Math.max(SIDE_W_MIN,Math.round(vw*0.86));
+  return Math.max(SIDE_W_MIN,Math.min(SIDE_W_MAX,vw-380));
+}
+function sideCurW(){
+  const v=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--side-w'));
+  return Number.isFinite(v)&&v>0?v:SIDE_W_DEF;
+}
+function sideApplyWidth(w,save){
+  const val=Math.max(SIDE_W_MIN,Math.min(sideMaxW(),Math.round(Number(w)||SIDE_W_DEF)));
+  document.documentElement.style.setProperty('--side-w',val+'px');
+  const res=$('sideRes');
+  if(res)res.setAttribute('aria-valuenow',String(val));
+  if(save){
+    try{localStorage.setItem(SIDE_W_KEY,String(val))}catch(e){}
+    if(typeof prefs==='object'&&prefs)prefs.side_w=val;
+  }
+  return val;
+}
+function sideInitResize(){
+  const res=$('sideRes'),side=$('side');
+  if(!res||!side)return;
+  let startX=0,startW=0,dragging=false;
+  const onMove=ev=>{
+    if(!dragging)return;
+    const x=ev.touches&&ev.touches[0]?ev.touches[0].clientX:ev.clientX;
+    sideApplyWidth(startW+(x-startX),false);
+    if(ev.cancelable)ev.preventDefault();
+  };
+  const end=()=>{
+    if(!dragging)return;
+    dragging=false;
+    document.body.classList.remove('resizing');
+    res.classList.remove('on');
+    window.removeEventListener('mousemove',onMove);
+    window.removeEventListener('mouseup',end);
+    window.removeEventListener('touchmove',onMove);
+    window.removeEventListener('touchend',end);
+    window.removeEventListener('touchcancel',end);
+    sideApplyWidth(sideCurW(),true);
+    try{savePrefs(true)}catch(e){}
+  };
+  const start=ev=>{
+    if(ev.button!==undefined&&ev.button!==0)return;
+    dragging=true;
+    const x=ev.touches&&ev.touches[0]?ev.touches[0].clientX:ev.clientX;
+    startX=x;startW=side.getBoundingClientRect().width||sideCurW();
+    document.body.classList.add('resizing');
+    res.classList.add('on');
+    window.addEventListener('mousemove',onMove);
+    window.addEventListener('mouseup',end);
+    window.addEventListener('touchmove',onMove,{passive:false});
+    window.addEventListener('touchend',end);
+    window.addEventListener('touchcancel',end);
+    if(ev.cancelable)ev.preventDefault();
+  };
+  res.addEventListener('mousedown',start);
+  res.addEventListener('touchstart',start,{passive:false});
+  res.addEventListener('dblclick',()=>{sideApplyWidth(SIDE_W_DEF,true);try{savePrefs(true)}catch(e){}toast('Largura do menu restaurada');});
+  res.addEventListener('keydown',ev=>{
+    if(ev.key!=='ArrowLeft'&&ev.key!=='ArrowRight')return;
+    ev.preventDefault();
+    const step=ev.shiftKey?32:16;
+    sideApplyWidth(sideCurW()+(ev.key==='ArrowRight'?step:-step),true);
+    try{savePrefs(true)}catch(e){}
+  });
+  window.addEventListener('resize',()=>{sideApplyWidth(sideCurW(),false)});
+  let saved=Number(prefs&&prefs.side_w)||0;
+  if(!saved){try{saved=Number(localStorage.getItem(SIDE_W_KEY))||0}catch(e){}}
+  sideApplyWidth(saved||SIDE_W_DEF,false);
+}
 function navOn(p){document.querySelectorAll('nav .it').forEach(b=>b.classList.toggle('on',b.getAttribute('data-p')===p))}
 function hideAllModals(){$('cfgModal').classList.remove('on');document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'))}
 function openPanel(id){
@@ -2935,8 +3014,35 @@ function initTips(){
   if($('qtip'))return;
   const tip=document.createElement('div');tip.id='qtip';tip.className='qtip';document.body.appendChild(tip);
   let timer=null;
+  const norm=s=>String(s||'').replace(/\s+/g,' ').trim();
+  const sideCand=el=>{
+    if(!el||!el.closest||!el.closest('#side'))return null;
+    return el.closest('.sit,.it,.sadd,.cfgbtn,.brand b,.brand span,.smeta,.new,.srch,.sbranch-head,.sres');
+  };
+  const sideText=el=>{
+    if(!el||!el.closest)return '';
+    const act=el.closest('.sdel,.sedit');
+    if(act)return act.classList.contains('sdel')?'Excluir':'Editar';
+    const c=sideCand(el);if(!c)return '';
+    if(c.classList.contains('sres'))return c.dataset.tip||'';
+    if(c.classList.contains('srch'))return c.getAttribute('placeholder')||'';
+    let t='';
+    if(c.classList.contains('sit')){
+      const sp=c.querySelector('span:not(.sbadge):not(.sic):not(.sdel):not(.sedit):not(.cnt):not(.chev)');
+      t=sp?norm(sp.textContent):'';
+    }
+    if(!t)t=norm(c.textContent);
+    if(!t&&c.dataset.tip)t=norm(c.dataset.tip);
+    return t.slice(0,600);
+  };
+  const tipText=el=>{
+    if(!el)return '';
+    const own=el.dataset.tip||el.getAttribute('title')||'';
+    if(own)return own;
+    return sideText(el);
+  };
   const show=el=>{
-    let txt=el.dataset.tip||el.getAttribute('title')||'';
+    let txt=tipText(el);
     if(!txt)return;
     if(el.getAttribute('title')){el.dataset.tip=txt;el.removeAttribute('title')}
     tip.textContent=txt;tip.classList.add('on');
@@ -2948,7 +3054,14 @@ function initTips(){
     tip.style.left=Math.round(left)+'px';tip.style.top=Math.round(top)+'px';
   };
   const hide=()=>{clearTimeout(timer);tip.classList.remove('on')};
-  const pick=e=>e.target&&e.target.closest?e.target.closest('[data-tip],[title]'):null;
+  const pick=e=>{
+    if(!e.target||!e.target.closest)return null;
+    const own=e.target.closest('[data-tip],[title]');
+    if(own)return own;
+    const sc=sideCand(e.target);
+    if(sc&&sideText(e.target))return sc;
+    return null;
+  };
   document.addEventListener('mouseover',e=>{const el=pick(e);if(el)show(el)});
   document.addEventListener('mouseout',e=>{if(pick(e))hide()});
   document.addEventListener('touchstart',e=>{const el=pick(e);if(!el)return;clearTimeout(timer);timer=setTimeout(()=>show(el),1000)},{passive:true});
@@ -3083,6 +3196,7 @@ function resetTheme(){
 }
 function fillPrefs(p){
   prefs=Object.assign({},prefs,p||{});
+  if(prefs.side_w)sideApplyWidth(prefs.side_w,false);
   $('pLang').value=prefs.lang||'pt-BR';
   $('pEnter').value=prefs.enter||'send';
   $('vNomeCanal').value=prefs.v_canal||'@CanalQb';
@@ -3154,6 +3268,7 @@ function collectPrefs(){
   const dfv=(dfc&&dfc.url===dfu&&dfc.version)?dfc.version:'9.6';
   const dfat=(dfc&&dfc.url===dfu&&dfc.fetched_at)?dfc.fetched_at:'';
   return{
+    side_w:Math.round(sideCurW()),
     lang:$('pLang').value,enter:$('pEnter').value,
     v_canal:$('vNomeCanal').value.trim(),v_pag:$('vNomePag').value.trim(),
     v_dom:$('vDominio').value.trim(),v_nicho:$('vNicho').value.trim(),
@@ -4065,9 +4180,10 @@ function renderWhatsapp(errMsg){
         const d=document.createElement('div');d.className='frow';
         const stMap={replied:'Respondida',session_closed:'Sess\u00e3o encerrada',registered_unauthorized:'Registrada (n\u00e3o autorizado)',ignored_unauthorized:'Registrada (n\u00e3o autorizado)',ignored_no_trigger:'Ignorada (sem gatilho)',ignored_no_mention:'Ignorada (sem @ no grupo)',ignored_group_disabled:'Ignorada (grupo desativado)',ignored_disabled:'Ignorada (desativado)',ignored_non_text:'Ignorada (n\u00e3o-texto)',error:'Erro'};
         const stLbl=stMap[m.status]||m.status||'';
-        const tag=(m.chat_type==='group'?'[Grupo] ':'')+(m.reply_mode==='audio'?'[Audio] ':'');
+        const tag=(m.chat_type==='group'?'[Grupo] ':'')+(m.reply_mode==='audio'?'[Audio] ':'')+(m.media_type==='image'?'[Imagem] ':'');
         const lbl=waLabelForPhone(m.from_phone);
-        const sub=(m.body?('Msg: '+esc(m.body)):'')+(m.error?('<br>Erro: '+esc(m.error)):(m.reply?('<br>Resp: '+esc(m.reply)):''));
+        const driveLink=m.media_file_id?'<br><a href="https://drive.google.com/file/d/'+encodeURIComponent(m.media_file_id)+'/view" target="_blank" rel="noopener noreferrer">Abrir imagem no Drive</a>':'';
+        const sub=(m.body?('Msg: '+esc(m.body)):'')+(m.error?('<br>Erro: '+esc(m.error)):(m.reply?('<br>Resp: '+esc(m.reply)):''))+driveLink;
         const ck=waChatKey(m.chat_type==='group'?'group':'direct',m.chat_type==='group'?(m.group_id||m.chat_id||m.from_phone):waDigits(m.chat_id||m.from_phone));
         const sessBtn=m.session_id?'<button class="act ghost" type="button" onclick="openWhatsappSession(\''+waJsArg(ck)+'\',\''+waJsArg(m.session_id)+'\')">Sess\u00e3o</button>':'';
         d.innerHTML='<div class="fl"><b>'+tag+esc(lbl||m.from_phone)+' &middot; '+esc(stLbl)+'</b><span>'+sub+'</span></div>'
@@ -4469,11 +4585,14 @@ function renderWhatsappReport(errMsg){
           const stLbl=stMap[m.status]||m.status||'';
           const who=m.chat_type==='group'&&m.sender_name?m.sender_name:(waLabelForPhone(m.from_phone)||m.from_phone||'');
           const modeTag=m.reply_mode==='audio'?'[Audio]':'[Texto]';
+          const mediaTag=m.media_type==='image'?'[Imagem] ':'';
+          const driveLink=m.media_file_id?'<span><a href="https://drive.google.com/file/d/'+encodeURIComponent(m.media_file_id)+'/view" target="_blank" rel="noopener noreferrer">Abrir imagem no Drive</a></span>':'';
           h+='<div class="frow" style="border:1px solid var(--line);border-radius:10px;padding:8px 10px">'
             +'<div class="fl"><b>'+esc(waFmtDate(m.created_at))+' \u00b7 '+esc(who)+' \u00b7 '+esc(stLbl)+'</b>'
-            +'<span>Msg: '+esc(m.body||'-')+'</span>'
+            +'<span>Msg: '+mediaTag+esc(m.body||'-')+'</span>'
             +(m.reply?'<span>Resp ('+modeTag+'): '+esc(m.reply)+'</span>':'')
             +(m.error?'<span style="color:#dc2626">Erro: '+esc(m.error)+'</span>':'')
+            +driveLink
             +'</div></div>';
         });
         h+='</div>';
@@ -15181,6 +15300,7 @@ syncDriveBanner(true);
 initChatAdObserver();
 initAdSense();
 initTips();
+sideInitResize();
 tickets=mergeTicketLists(loadLocalTickets(),tickets);renderTickets();
 renderSessions();renderProjects();renderNetwork();renderBluetooth();
 btInitAvailability();

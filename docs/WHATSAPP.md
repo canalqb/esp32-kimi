@@ -37,6 +37,7 @@ Cada número autorizado tem **sessões de conversa** (`esp32.whatsapp_sessions`)
 - **Sessões de conversa como subitens:** abaixo de cada telefone/grupo ficam as sessões (`↳`), com status (ativa/encerrada) e quantidade de trocas. Clicar em uma sessão abre o detalhe com as mensagens daquela sessão (`session_messages`).
 - **Relatório completo:** o botão **Relatório completo** no topo da ramificação abre o painel com todos os contatos/grupos, cards de totais (envios, recebidas, áudio, texto, erros, sessões ativas/total, última atividade) e uma tabela de sessões por contato com o botão **Ver mensagens**.
 - **Auditoria:** cada linha de **Suas últimas mensagens recebidas (auditoria)** ganhou o botão **Sessão** (quando a mensagem tem `session_id`) e cada número autorizado ganhou o botão **Relatório**. O cabeçalho de **Configurações → WhatsApp** também tem o botão **Relatório de envios**.
+- **Barra lateral redimensionável:** arraste a borda direita do menu (ou use as setas do teclado com foco na alça; duplo clique restaura 250 px) para ajustar a largura entre 200 e 520 px. A largura fica salva no navegador e no Google Drive (`prefs.side_w`), e o texto completo de qualquer item aparece ao passar o mouse.
 
 ## Ajuda automática na primeira conversa
 
@@ -44,7 +45,7 @@ Cada número autorizado tem **sessões de conversa** (`esp32.whatsapp_sessions`)
   - como iniciar a conversa (gatilho configurado no privado ou `@canalqb_esp32` no grupo);
   - que a sessão abre automaticamente e mantém o contexto;
   - como encerrar a sessão (`fechar`, `encerrar`, `finalizar`, `sair`, `fim`, `close`, `reset`; no grupo, mencionando o bot);
-  - que é possível escrever ou enviar áudio e pedir resposta em voz.
+  - que é possível escrever, enviar áudio ou imagem e pedir resposta em voz.
 - **Sem repetição:** o controle fica na tabela `esp32.whatsapp_chat_help`, com chave única `(device_id, owner_email, chat_type, chat_id)`. A segunda mensagem em diante (inclusive em novas sessões do mesmo contato/grupo) não recebe mais a ajuda.
 - **Falha no envio:** se a mensagem de ajuda não puder ser enviada, o registro é liberado para que a próxima interação tente novamente; a resposta normal segue o fluxo habitual.
 - **Migração:** `python ferramentas/sb_admin.py --file supabase/migrations/0016_whatsapp_chat_help.sql`
@@ -70,12 +71,23 @@ Em **Configurações → WhatsApp → Seus números autorizados** você pode inc
   - `CanalQb_AI/biblioteca/whatsapp/grupo-<id-do-grupo>/` (grupo)
   - Cada áudio recebe um `.txt` ao lado com data, remetente, chat e a transcrição.
 - **Resposta em áudio ou texto:** a configuração `reply_mode` define `auto` (padrão — a IA decide e marca a resposta com `[AUDIO]` ou `[TEXTO]`, preferindo áudio quando o usuário enviou áudio ou pediu voz), `text` (sempre texto) ou `audio` (sempre voz). A voz é escolhida em `reply_voice` (`Puck` — padrão, **Puck [Humana HD] - Masculina natural e animada**; também disponíveis `Aoede`, `Kore`, `Leda`, `Zephyr`, `Charon`, `Orus`, `Fenrir`).
-- **Síntese:** respostas em áudio usam o **Gemini TTS** (mesmo recurso da função `tts`) convertido para **MP3 mono 32 kbps** com `lamejs` (cerca de metade do tamanho anterior, leve para o WhatsApp e claro para voz humana) e enviadas como mensagem de áudio nativa da Cloud API (upload em `/{phone_number_id}/media` + `type: "audio"`). Se a síntese ou o envio de áudio falhar, o bot envia a mesma resposta em texto.
+- **Síntese:** respostas em áudio são divididas em blocos e cada bloco é sintetizado chamando a Edge Function `tts` (Gemini TTS com cache `tts_cache` e orçamento de CPU próprio) em paralelo (até 3 blocos); os MP3 são concatenados (`concatMp3`) e enviados como mensagem de áudio nativa da Cloud API (upload em `/{phone_number_id}/media` + `type: "audio"`). O webhook não executa mais o encoder `lamejs`, evitando o limite de 2 s de CPU do Edge que deixava respostas longas presas em `processing`. Se a síntese ou o envio de áudio falhar, o bot envia a mesma resposta em texto.
 - **Sem duplicação:** o webhook responde `200` imediatamente à Meta e processa a mensagem em segundo plano (`EdgeRuntime.waitUntil`), com *claim* atômico na restrição única `(device_id, owner_email, wa_message_id)`; retentativas simultâneas da Meta para o mesmo áudio/mensagem são ignoradas e geram uma única resposta.
 - **Registro:** `esp32.whatsapp_messages` guarda `reply_mode` (`text`/`audio`), `audio_file_id` (arquivo na biblioteca), `audio_transcript`, `wa_media_id`, `chat_type`, `group_id`, `chat_id` e `sender_name`.
 
 > Migração: `python ferramentas/sb_admin.py --file supabase/migrations/0013_whatsapp_groups_audio.sql`
 > Voz padrão Puck: `python ferramentas/sb_admin.py --file supabase/migrations/0017_whatsapp_voice_puck.sql`
+
+## Imagens recebidas
+
+- **Recebimento:** mensagens `image`, figurinhas (`sticker`) e `document` com MIME `image/*` (PNG, JPEG, WEBP, GIF, BMP; até 5 MB) são baixadas da Meta e salvas em `CanalQb_AI/biblioteca/whatsapp/contato-<telefone>/` ou `grupo-<id>/`, com um `.txt` ao lado contendo data, remetente, chat, legenda e ID da mensagem.
+- **Visão:** a imagem é enviada ao modelo de IA como `image_url` (data URL base64) junto com o texto/legenda; o webhook filtra modelos com suporte a visão (`VISION_MODEL_RE`) e usa `gemini-2.5-flash` com fallback `gemini-flash-lite-latest`.
+- **Imagem sem legenda:** se o usuário enviou uma pergunta de texto antes da foto (ex.: "fale sobre essa imagem"), o webhook usa a última mensagem de texto recente do mesmo chat (até 180 s) como pergunta; sem texto prévio, usa "Analise a imagem enviada.".
+- **Resposta:** imagens são respondidas em texto por padrão (mesmo com sessão em áudio), a menos que o usuário peça resposta em voz explicitamente. Se o download ou a análise falhar, o bot envia um aviso amigável e registra `status = 'error'`.
+- **Registro:** `esp32.whatsapp_messages` guarda `media_file_id` (arquivo no Drive), `media_type` (`image`), `media_mime` e `wa_media_id`; o histórico e o detalhe da sessão no painel exibem `[Imagem]` e o link **Abrir imagem no Drive**.
+- **Limpeza:** mensagens que ficarem presas em `processing` por mais de 3 minutos são marcadas automaticamente como `error` (`processamento interrompido (limite de CPU/tempo)`) na próxima execução do webhook.
+
+> Migração: `python ferramentas/sb_admin.py --file supabase/migrations/0019_whatsapp_media.sql`
 
 ## Prioridade para respostas por voz
 

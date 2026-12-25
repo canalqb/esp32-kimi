@@ -34,7 +34,7 @@ const STATE_PREFIX = 'enc:mcpst1:';
 const SECRET_DOMAIN = 'canalqb:mcp-secrets:v1';
 const STATE_DOMAIN = 'canalqb:mcp-oauth-state:v1';
 const PENDING_TTL_MS = 15 * 60_000;
-const CHAT_CACHE_TTL_MS = 20_000;
+const CHAT_CACHE_TTL_MS = 300_000;
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();

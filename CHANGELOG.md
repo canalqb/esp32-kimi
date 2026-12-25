@@ -2,6 +2,38 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.70] — 2026-12-25
+### Corrigido
+- **WhatsApp — imagens recebidas (`supabase/functions/whatsapp-webhook/index.ts`, `supabase/functions/whatsapp-config/index.ts`, `supabase/migrations/0019_whatsapp_media.sql` aplicada):**
+  - Novas colunas `media_file_id`, `media_type` e `media_mime` em `esp32.whatsapp_messages`; `whatsapp-config` (`recent_messages`, `report`, `session_messages`) passou a retorná-las.
+  - O webhook detecta `image`, `sticker` e `document` com MIME `image/*` (PNG, JPEG, WEBP, GIF, BMP; até 5 MB), baixa da Meta, salva em `CanalQb_AI/biblioteca/whatsapp/<contato|grupo>/` com `.txt` de metadados/legenda e envia a imagem ao modelo de visão como `image_url` (data URL base64), filtrando modelos por `VISION_MODEL_RE`.
+  - Imagem sem legenda usa como pergunta a última mensagem de texto recente do mesmo chat (até 180 s), resolvendo o caso "fale sobre essa imagem" enviado antes da foto; sem texto prévio usa "Analise a imagem enviada.".
+  - Imagens respondem em texto por padrão (mesmo com sessão em áudio), a menos que o usuário peça voz explicitamente; falha de download/análise envia aviso amigável e registra `status = 'error'`.
+  - `FAST_CHAIN` ganhou `gemini-flash-lite-latest` como fallback rápido.
+  - Mensagens presas em `processing` por mais de 3 minutos são marcadas automaticamente como `error` (`processamento interrompido (limite de CPU/tempo)`).
+- **WhatsApp — resposta em áudio sem estourar CPU (`whatsapp-webhook`, função `tts`):**
+  - Cada bloco de fala é sintetizado chamando a Edge Function `tts` (orçamento de CPU próprio e cache `tts_cache`) em paralelo (até 3 blocos); os MP3 são concatenados com `concatMp3`. O webhook não usa mais `lamejs`, eliminando `CPU Time exceeded` (limite de 2 s/requisição) que deixava respostas longas presas em `processing`.
+- **Latência (`supabase/functions/_shared/mcp.ts`, `supabase/functions/ai-router/index.ts`):**
+  - Cache da configuração MCP para o chat ampliado de 20 s para 300 s (reduz leitura do Drive no primeiro token; `invalidateMcpCache` continua ao salvar).
+  - Timeouts de TTFT do `ai-router` em conversa normal reduzidos de 20 s/15 s para 15 s/12 s (mantidos 24 s/18 s em tarefas longas).
+- **MCP Base44 (validado ao vivo):**
+  - Configuração individual por usuário em `CanalQb_AI/config/config_mcp.json` no Google Drive; execução nas Edge Functions (`mcp`/`ai-router`), com o ESP32 apenas como proxy `/api/mcp`.
+  - Servidor `base44` conectado (36 ferramentas); habilitadas 13 ferramentas somente leitura para uso automático no chat (`base44_readme`, `list_user_apps`, `get_app_status`, `get_app_preview_url`, `list_branches`, `list_entity_schemas`, `query_entities`, `list_directory`, `read_file`, `grep`, `list_api_catalog`, `describe_api`, `list_connectors`); ferramentas de escrita permanecem desabilitadas.
+  - Validado ao vivo: `list_user_apps` via `mcp` (632 ms) e via `ai-router` com chamada de ferramenta (`mcp_tools` ok, 642 ms); `base44_readme` via `mcp` (541 ms).
+- **Frontend (`firmware/web/agent.html`):**
+  - Barra lateral (`aside.side`) redimensionável: alça `#sideRes` na borda direita, arrastar mouse/toque, setas do teclado (Shift = 32 px), duplo clique restaura 250 px; largura persistida em `localStorage` (`qb_side_w`) e no Drive (`prefs.side_w`); limites 200–520 px (mobile `min(...,86vw)`).
+  - Tooltips completos (`initTips`): qualquer elemento da barra lateral mostra o texto completo ao passar o mouse, inclusive quando truncado.
+  - Histórico e detalhe de sessão do WhatsApp exibem `[Imagem]` e o link **Abrir imagem no Drive** quando `media_type = 'image'`/`media_file_id`.
+- **Documentação (`docs/WHATSAPP.md`):** seção de imagens recebidas, síntese via função `tts`, limpeza de `processing`, barra lateral redimensionável e ajuda inicial atualizada.
+- **`firmware/platformio.ini`:** `FW_VERSION` 0.8.70. **`firmware/src/agent_html.h`:** reconstruído (HTML 887.304 B, gzip 242.389 B, ASCII puro, JS validado). **`releases/v0.8.70/`:** `manifest.json`, `SHA256SUMS.txt`, `RELEASE_NOTES.md` e binários (`firmware.bin` 1.717.536 B, SHA-256 `e75bd4b59b0d88dcb6c83b8fa234b67601fcf21adb6ae8341d9256b52022cc59`).
+### Verificação
+- Teste ao vivo assinado (HMAC-SHA256) no `whatsapp-webhook`: imagem sem legenda registrada como `[imagem]` e imagem com legenda como `fale sobre essa imagem`, ambas com `status = registered_unauthorized` (telefone fora da allowlist), `media_type = image`, `media_mime` correto, `wa_media_id` preenchido e sem resposta; linha antiga em `processing` foi limpa automaticamente para `error` (`processamento interrompido (limite de CPU/tempo)`); dados de teste removidos.
+- Função `tts` ao vivo: `Puck` (100.992 B) e `Aoede` (97.728 B) retornaram MP3 distintos (`audio/mpeg`).
+- Visão via `ai-router` com `image_url` data URL (mesmo formato do webhook): HTTP 200, resposta coerente em 5,26 s com `gemini-2.5-flash`.
+- MCP Base44 via `ai-router` com `use_tools`: chamada `mcp__base44__list_user_apps` concluída com `ok:true` em 642 ms; `base44_readme` concluído em 541 ms.
+- `python ferramentas/security-check.py`: 0 crítico / 10 avisos conhecidos.
+- Firmware 0.8.70 compilado (RAM 33,0% / 108.048 B, Flash 86,1% / 1.692.564 B), publicado por OTA (`verified:true`) e verificado ao vivo (`fw=0.8.70`, HTML com os marcadores da barra lateral redimensionável e das imagens do WhatsApp).
+
 ## [0.8.69] — 2026-12-25
 ### Corrigido
 - **WhatsApp — solicitações de telefones não autorizados registradas sem resposta (`supabase/functions/whatsapp-webhook/index.ts`, `supabase/functions/whatsapp-config/index.ts`, funções `whatsapp-webhook` e `whatsapp-config` publicadas):**

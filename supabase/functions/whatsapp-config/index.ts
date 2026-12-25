@@ -235,7 +235,7 @@ async function loadState(deviceId: string, ownerEmail: string) {
       .order('created_at', { ascending: true }),
     db
       .from('whatsapp_messages')
-      .select('id, from_phone, body, reply, status, model, error, session_id, chat_type, group_id, chat_id, sender_name, reply_mode, audio_file_id, audio_transcript, created_at')
+      .select('id, from_phone, body, reply, status, model, error, session_id, chat_type, group_id, chat_id, sender_name, reply_mode, audio_file_id, audio_transcript, media_file_id, media_type, media_mime, created_at')
       .eq('device_id', deviceId)
       .eq('owner_email', ownerEmail)
       .order('created_at', { ascending: false })
@@ -269,6 +269,9 @@ async function loadState(deviceId: string, ownerEmail: string) {
       reply_mode: m.reply_mode || 'text',
       audio_file_id: m.audio_file_id || '',
       audio_transcript: String(m.audio_transcript || '').slice(0, 180),
+      media_file_id: m.media_file_id || '',
+      media_type: m.media_type || '',
+      media_mime: m.media_mime || '',
       created_at: m.created_at,
     })),
   };
@@ -917,7 +920,7 @@ Deno.serve(async (req) => {
           .limit(1000),
         db
           .from('whatsapp_messages')
-          .select('id, from_phone, body, reply, status, model, error, session_id, chat_type, group_id, chat_id, sender_name, reply_mode, audio_file_id, audio_transcript, created_at')
+          .select('id, from_phone, body, reply, status, model, error, session_id, chat_type, group_id, chat_id, sender_name, reply_mode, audio_file_id, audio_transcript, media_file_id, media_type, media_mime, created_at')
           .eq('device_id', deviceId)
           .eq('owner_email', ownerEmail)
           .order('created_at', { ascending: false })
@@ -954,6 +957,9 @@ Deno.serve(async (req) => {
           reply_mode: m.reply_mode || 'text',
           audio_file_id: m.audio_file_id || '',
           audio_transcript: String(m.audio_transcript || '').slice(0, 180),
+          media_file_id: m.media_file_id || '',
+          media_type: m.media_type || '',
+          media_mime: m.media_mime || '',
           created_at: m.created_at,
         })),
       });
@@ -974,7 +980,7 @@ Deno.serve(async (req) => {
       if (!sess) return json({ ok: false, error: 'sessao nao encontrada' }, 404);
       const { data: msgs } = await db
         .from('whatsapp_messages')
-        .select('id, from_phone, body, reply, status, model, error, session_id, chat_type, group_id, chat_id, sender_name, reply_mode, audio_file_id, audio_transcript, created_at')
+        .select('id, from_phone, body, reply, status, model, error, session_id, chat_type, group_id, chat_id, sender_name, reply_mode, audio_file_id, audio_transcript, media_file_id, media_type, media_mime, created_at')
         .eq('device_id', deviceId)
         .eq('owner_email', ownerEmail)
         .eq('session_id', id)
@@ -996,6 +1002,9 @@ Deno.serve(async (req) => {
         reply_mode: m.reply_mode || 'text',
         audio_file_id: m.audio_file_id || '',
         audio_transcript: String(m.audio_transcript || '').slice(0, 200),
+        media_file_id: m.media_file_id || '',
+        media_type: m.media_type || '',
+        media_mime: m.media_mime || '',
         created_at: m.created_at,
       }));
       return json({ ok: true, owner_email: ownerEmail, session: sess, messages });
