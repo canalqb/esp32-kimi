@@ -263,6 +263,11 @@ Para uma nova instalacao:
 - Alguns endpoints do Techub podem responder HTTP 403 quando a politica do
   usuario nao permite o recurso (ex.: contratos/faturamento); nesse caso o
   agente informa a restricao e lista as funcoes realmente liberadas.
+- Portais que nao usam HTTP Basic Auth (ex.: Netflix) podem responder HTTP 500
+  se receberem `Authorization: Basic`. O teste, o login generico e o `fetch`
+  tentam primeiro sem esse cabecalho e so repetem com Basic Auth quando o portal
+  responde 401/403; para sites com login por JavaScript, o teste confirma a
+  disponibilidade (HTTP 200) sem validar a senha.
 
 ## Solucao de problemas
 

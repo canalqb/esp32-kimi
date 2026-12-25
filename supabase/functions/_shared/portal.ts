@@ -1036,12 +1036,21 @@ export function extractHtmlForms(html: string, baseUrl: string) {
 export async function genericPortalLogin(portal: PortalConfig, password: string) {
   const started = Date.now();
   const jar: Record<string, string> = {};
-  const first = await portalSessionRequest(portal, password, {
+  let first = await portalSessionRequest(portal, password, {
     url: portal.url,
     method: 'GET',
     jar,
-    basicAuth: true,
+    basicAuth: false,
   });
+  if (first.status === 401 || first.status === 403) {
+    const retry = await portalSessionRequest(portal, password, {
+      url: portal.url,
+      method: 'GET',
+      jar,
+      basicAuth: true,
+    });
+    if (retry.status) first = retry;
+  }
   if (!first.status) {
     return { ok: false, status: 0, error: first.error || 'Sem resposta do portal', tls_error: first.tls_error, elapsed_ms: Date.now() - started };
   }
@@ -1756,6 +1765,30 @@ export async function portalExec(
 // ---------------------------------------------------------------------------
 // Acoes de alto nivel
 // ---------------------------------------------------------------------------
+// Muitos portais (ex.: Netflix) respondem HTTP 500 quando recebem um cabecalho
+// Authorization: Basic que nao esperam. Por isso tentamos primeiro sem Basic
+// Auth e so repetimos com Basic Auth quando o portal devolve 401/403.
+async function portalRequestOptionalBasicAuth(
+  portal: PortalConfig,
+  password: string,
+  opts: {
+    url?: string;
+    method?: string;
+    headers?: Record<string, string>;
+    body?: string;
+    maxBytes?: number;
+    timeoutMs?: number;
+    followRedirects?: boolean;
+  } = {},
+): Promise<PortalHttpResult> {
+  const first = await portalRequest(portal, password, { ...opts, auth: false });
+  if (first.status === 401 || first.status === 403) {
+    const retry = await portalRequest(portal, password, { ...opts, auth: true });
+    if (retry.status) return retry;
+  }
+  return first;
+}
+
 export async function portalTest(portal: PortalConfig, password: string) {
   const started = Date.now();
   if (isTechubPortal(portal)) {
@@ -1786,7 +1819,7 @@ export async function portalTest(portal: PortalConfig, password: string) {
       elapsed_ms: r.elapsed_ms || Date.now() - started,
     };
   }
-  const page = await portalRequest(portal, password, { method: 'GET', url: portal.url, maxBytes: 256 * 1024 });
+  const page = await portalRequestOptionalBasicAuth(portal, password, { method: 'GET', url: portal.url, maxBytes: 256 * 1024 });
   if (!page.status) {
     return { ok: false, status: 0, error: page.error || 'Sem resposta do portal', tls_error: page.tls_error, elapsed_ms: Date.now() - started };
   }
@@ -1886,7 +1919,7 @@ export async function portalFetch(portal: PortalConfig, password: string, path =
     }
     target = u.toString();
   }
-  const page = await portalRequest(portal, password, { method: 'GET', url: target, maxBytes: 256 * 1024 });
+  const page = await portalRequestOptionalBasicAuth(portal, password, { method: 'GET', url: target, maxBytes: 256 * 1024 });
   if (!page.status) return { ok: false, status: 0, error: page.error || 'Sem resposta do portal', tls_error: page.tls_error };
   if (page.status === 401 || page.status === 403) return { ok: false, status: page.status, error: `Credenciais invalidas (HTTP ${page.status})` };
   if (page.status >= 400) return { ok: false, status: page.status, error: `Portal respondeu HTTP ${page.status}` };
