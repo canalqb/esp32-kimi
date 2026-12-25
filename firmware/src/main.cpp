@@ -2257,6 +2257,47 @@ esp_err_t httpsVoicePostHandler(httpd_req_t* req) {
   return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
 }
 
+// Orquestrador de documentos Master Rules 9.6 (Edge Function doc-job).
+// Inicia jobs em segundo plano e consulta status/resultado em blocos, sem
+// prender o ESP32 na geracao longa (o trabalho pesado roda no Supabase).
+esp_err_t httpsDocJobPostHandler(httpd_req_t* req) {
+  int total = req->content_len;
+  if (total <= 0 || total >= 16384) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido ou muito grande (limite 16 KB)\"}");
+  }
+  char* ibuf = (char*)malloc((size_t)total + 1);
+  if (!ibuf) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"memoria insuficiente\"}");
+  int got = 0;
+  while (got < total) {
+    int ret = httpd_req_recv(req, ibuf + got, total - got);
+    if (ret == HTTPD_SOCK_ERR_TIMEOUT) continue;
+    if (ret <= 0) {
+      free(ibuf);
+      return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido\"}");
+    }
+    got += ret;
+  }
+  ibuf[got] = 0;
+  if (!deviceToken.length() && !deviceAuth(false)) {
+    free(ibuf);
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"dispositivo nao autenticado no servidor\"}");
+  }
+  String action;
+  jsonExtractString(ibuf, "action", action);
+  // start/status/cancel/result sao rapidos: o processamento roda em segundo plano no Supabase.
+  uint32_t to = (action == "result") ? 45000 : 30000;
+  String out;
+  int code = 0;
+  bool ok = sbRequest("POST", "/doc-job", String(ibuf), out, code, to, 2);
+  if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/doc-job", String(ibuf), out, code, to, 2);
+  free(ibuf);
+  if (!ok) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
+  if (code == 404 && out.indexOf("\"ok\"") < 0) {
+    return sendHttpsJson(req, "{\"ok\":false,\"code\":\"not_deployed\",\"error\":\"endpoint doc-job ainda nao publicado no servidor (HTTP 404)\"}");
+  }
+  return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
+}
+
 // ---------------------------------------------------------------------------
 // Atualizacao de firmware por HTTPS (OTA), restrita ao administrador.
 // O binario chega em streaming para a particao ota_1 (min_spiffs.csv), sem
@@ -3401,6 +3442,8 @@ void startStationWeb() {
     httpd_register_uri_handler(httpsServer, &imgpost);
     httpd_uri_t voicepost = {}; voicepost.uri = "/api/voice"; voicepost.method = HTTP_POST; voicepost.handler = httpsVoicePostHandler;
     httpd_register_uri_handler(httpsServer, &voicepost);
+    httpd_uri_t docjobpost = {}; docjobpost.uri = "/api/doc-job"; docjobpost.method = HTTP_POST; docjobpost.handler = httpsDocJobPostHandler;
+    httpd_register_uri_handler(httpsServer, &docjobpost);
     httpd_uri_t adstxt = {}; adstxt.uri = "/ads.txt"; adstxt.method = HTTP_GET; adstxt.handler = httpsAdsTxtHandler;
     httpd_register_uri_handler(httpsServer, &adstxt);
     httpd_uri_t ndisc = {}; ndisc.uri = "/api/net/discover"; ndisc.method = HTTP_POST; ndisc.handler = httpsNetDiscoverHandler;

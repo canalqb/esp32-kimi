@@ -84,6 +84,8 @@ Alteracoes feitas no codigo local, ainda nao publicadas no Supabase:
 
 Obrigatorios/atuais: `SUPABASE_SERVICE_ROLE_KEY` (automatico), `NVIDIA_API_KEY`, `GEMINI_API_KEY`, `OLLAMA_CLOUD_KEY`, `TOKENROUTER_API_KEY`, `DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY`, `DEEPINFRA_API_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `PORTAL_CREDENTIALS_KEY`.
 
+Opcionais do orquestrador de documentos (`doc-job`): `GITHUB_TOKEN` (token com permissao de conteudo no repositorio de destino), `DOC_ANCHOR_GITHUB_REPO` (`owner/repo` padrao) e `DOC_ANCHOR_WEBHOOK_URL` (HTTPS). Sem esses secrets, a ancora fica apenas no Supabase (`esp32.doc_jobs`) e nada e publicado externamente. Nenhum desses valores vai para o firmware, painel ou knowledge.
+
 Recomendados apos o deploy do endurecimento: `USER_KEYS_KEY` (32 bytes base64/aleatorios), `DEVICE_ENROLL_CODE` (codigo forte de provisionamento), `OAUTH_ALLOWED_ORIGINS` (opcional, origens extras separadas por virgula).
 
 ## Pendencias de seguranca (nao deployadas / firmware futuro)

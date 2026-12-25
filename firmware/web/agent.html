@@ -2435,6 +2435,7 @@ function docValidateFiles(files,slug,userText){
       if(official.length<2)issues.push('Fontes e Referencias com '+official.length+' dominios oficiais/autoridade (minimo 2)');
       if(dates.length<4)issues.push('Fontes e Referencias com '+dates.length+' datas de verificacao (minimo 1 por fonte)');
     }
+    if(!docHtmlLooksComplete(h))issues.push('HTML parece incompleto/truncado (sem fechamento valido, Fontes, JSON-LD ou cerca aberta)');
   }
   if(files.md){
     const md=String(files.md.content||'');
@@ -2464,6 +2465,7 @@ function docValidateFiles(files,slug,userText){
     if(!/Pesquisa/i.test(md))warnings.push('metadados sem campo de Pesquisa');
     if(/(?:\u2264|<=|m[a\u00e1]ximo de|no m[a\u00e1]ximo|limite de|at[e\u00e9])\s*\d+\s*(?:palavras|caracteres)/i.test(md))issues.push('metadados exibem contagem/limite de palavras ou caracteres');
     if(/canalqb\.com\.br\/(?:assets|thumbs?|img)\//i.test(md))issues.push('metadados contem URL inventada de asset/thumbnail do CanalQb');
+    if(!docMdLooksComplete(md))issues.push('metadados parecem incompletos/truncados');
   }
   if(files.json){
     const js=String(files.json.content||'');
@@ -2489,17 +2491,50 @@ function docValidateFiles(files,slug,userText){
     }
     if(/canalqb\.com\.br\/(?:assets|thumbs?|img)\//i.test(js))issues.push('thumbnails.json contem URL inventada de asset/thumbnail do CanalQb');
     if(/http:\/\//i.test(js))issues.push('thumbnails.json contem URL http:// (usar HTTPS)');
+    if(!docJsonLooksComplete(js))issues.push('thumbnails.json parece incompleto/truncado');
   }
   return {issues:issues,warnings:warnings,stats:stats};
+}
+function docHtmlLooksComplete(h){
+  const s=String(h||'').trim();
+  if(s.length<500||s.indexOf('```')>=0)return false;
+  if(!/Fontes e Refer[e\u00ea]ncias/i.test(s))return false;
+  if(!/"@type"\s*:\s*"BlogPosting"/.test(s)||!/"@type"\s*:\s*"FAQPage"/.test(s))return false;
+  if(!/<\/script>/i.test(s))return false;
+  if(/<[^>]*$/.test(s))return false;
+  if(!/<\/(?:section|div|article|p|ul|ol|footer|script)>$/i.test(s))return false;
+  const m=s.replace(/<script[\s\S]*?<\/script>/gi,' ').replace(/<style[\s\S]*?<\/style>/gi,' ');
+  const os=(m.match(/<section\b/gi)||[]).length,cs=(m.match(/<\/section>/gi)||[]).length;
+  if(os>0&&cs<os)return false;
+  const od=(m.match(/<div\b/gi)||[]).length,cd=(m.match(/<\/div>/gi)||[]).length;
+  if(od>0&&cd<od)return false;
+  return true;
+}
+function docMdLooksComplete(md){
+  const s=String(md||'');
+  if(s.length<300||s.indexOf('```')>=0)return false;
+  if(!/RELAT[O\u00d3]RIO DE QUALIDADE/i.test(s))return false;
+  if(!/^##\s*0\.\s*Bloco Compartilhado/mi.test(s))return false;
+  if(!/^##\s*7\.\s*Outras redes/mi.test(s))return false;
+  return true;
+}
+function docJsonLooksComplete(js){
+  const s=String(js||'');
+  if(s.indexOf('```')>=0)return false;
+  if(!/"canalqb_thumbnails"|"formato_16x9"/.test(s))return false;
+  try{
+    const o=JSON.parse(s);const r=o&&(o.canalqb_thumbnails||o);
+    return !!(r&&r.formato_16x9&&r.formato_9x16&&r.formato_1x1&&r.formato_4x5&&r.formato_191x1&&r.formato_2x3);
+  }catch(e){return false;}
 }
 function docAcceptFile(kind,f){
   if(!f||!String(f.content||'').trim())return false;
   const c=String(f.content);
-  if(kind==='html')return c.length>500;
-  if(kind==='md')return c.length>300;
+  if(kind==='html')return c.length>500&&docHtmlLooksComplete(c);
+  if(kind==='md')return c.length>300&&docMdLooksComplete(c);
   if(kind==='json'){
     if(!/"canalqb_thumbnails"|"formato_16x9"/.test(c))return false;
-    try{const o=JSON.parse(c);const r=o&&(o.canalqb_thumbnails||o);return !!(r&&(r.formato_16x9||r.formato_9x16));}catch(e){return false;}
+    return docJsonLooksComplete(c);
   }
   return false;
 }
@@ -2601,6 +2636,104 @@ async function docAutoFix(rawReply,userText,basePrompt,model,opts){
   }
   if(opts.signal&&opts.signal.aborted)throw {name:'AbortError'};
   return {files:files,slug:slug,validation:val,attempts:attempts,text:docFormatFiles(files,slug)};
+}
+function docJobPost(body,opts){
+  opts=opts||{};
+  const fetchOpt={method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)};
+  if(opts.signal)fetchOpt.signal=opts.signal;
+  return qFetch('/api/doc-job',fetchOpt).then(async function(r){
+    let j=null;
+    try{j=await safeJson(r);}catch(e){j={ok:false,error:'resposta invalida'};}
+    if(!j||typeof j!=='object')j={ok:false,error:'resposta invalida'};
+    if(r.status===404||j.code==='not_deployed'||j.code==='doc_jobs_missing'){
+      return {ok:false,unavailable:true,error:j.error||('HTTP '+r.status)};
+    }
+    if(!j.ok&&!j.error)j.error='HTTP '+r.status;
+    return j;
+  }).catch(function(e){
+    if(e&&e.name==='AbortError')throw e;
+    return {ok:false,error:String(e&&e.message?e.message:e)};
+  });
+}
+function docJobCancel(jobId){
+  if(!jobId)return Promise.resolve();
+  try{
+    return qFetch('/api/doc-job',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'cancel',client_id:CID,job_id:jobId})}).catch(function(){});
+  }catch(e){return Promise.resolve();}
+}
+async function docJobFetchResult(jobId,opts){
+  opts=opts||{};
+  let offset=0,total=0,raw='',validation=null,slug='',guard=0;
+  while(guard++<24){
+    if(opts.signal&&opts.signal.aborted)throw {name:'AbortError'};
+    const j=await docJobPost({action:'result',client_id:CID,job_id:jobId,offset:offset,limit:18000},{signal:opts.signal});
+    if(!j||!j.ok){
+      if(j&&j.unavailable)return {ok:false,unavailable:true,error:j.error||'resultado indisponivel'};
+      return {ok:false,error:(j&&j.error)||'falha ao obter resultado'};
+    }
+    raw+=String(j.chunk||'');
+    if(j.validation)validation=j.validation;
+    if(j.slug)slug=j.slug;
+    total=Number(j.total||0);
+    offset=Number(j.next_offset||raw.length);
+    if(j.done||offset>=total)break;
+  }
+  return {ok:true,raw:raw,validation:validation,slug:slug,total:total};
+}
+async function docJobRun(prompt,opts){
+  opts=opts||{};
+  const signal=opts.signal||null;
+  const taskId=opts.taskId||'';
+  const onStage=typeof opts.onStage==='function'?opts.onStage:function(){};
+  const startBody={action:'start',client_id:CID,prompt:String(prompt||''),model:opts.model||prefs.selected_model||st.selected_model||''};
+  if(opts.context)startBody.context=String(opts.context).slice(0,3800);
+  const st=await docJobPost(startBody,{signal:signal});
+  if(!st||!st.ok){
+    if(st&&st.unavailable)return {ok:false,unavailable:true,error:st.error||''};
+    return {ok:false,error:(st&&st.error)||'falha ao iniciar o orquestrador'};
+  }
+  const jobId=String(st.job_id||'');
+  if(!jobId)return {ok:false,error:'job sem id'};
+  let lastMsg='',lastProgress=-1,quietPolls=0;
+  const maxPolls=360;
+  for(let i=0;i<maxPolls;i++){
+    if((signal&&signal.aborted)||(taskId&&FileProgressManager.isCancelled(taskId))){
+      try{await docJobCancel(jobId);}catch(e){}
+      throw {name:'AbortError'};
+    }
+    await new Promise(function(r){setTimeout(r,i===0?600:1800);});
+    let s=null;
+    try{s=await docJobPost({action:'status',client_id:CID,job_id:jobId},{signal:signal});}
+    catch(e){
+      if(e&&e.name==='AbortError'){try{await docJobCancel(jobId);}catch(_){}throw e;}
+      s={ok:false,error:String(e&&e.message?e.message:e)};
+    }
+    if(!s||!s.ok){
+      if(s&&s.unavailable)return {ok:false,unavailable:true,error:s.error||''};
+      quietPolls++;
+      if(quietPolls>=6)return {ok:false,error:(s&&s.error)||'falha ao consultar o job'};
+      continue;
+    }
+    quietPolls=0;
+    const status=String(s.status||'');
+    const prog=Number(s.progress||0);
+    const msg=String(s.message||'Processando documento...');
+    if(msg!==lastMsg||prog!==lastProgress){
+      lastMsg=msg;lastProgress=prog;
+      onStage({status:status,stage:s.stage||'',progress:prog,message:msg+' ('+prog+'%)',job_id:jobId,anchor:s.anchor||null,validation:s.validation||null});
+    }
+    if(status==='done'){
+      if(taskId&&FileProgressManager.isCancelled(taskId))throw {name:'AbortError'};
+      onStage({status:'done',stage:'finalize',progress:100,message:'Baixando os 3 arquivos...',job_id:jobId});
+      const res=await docJobFetchResult(jobId,{signal:signal});
+      if(!res.ok)return {ok:false,error:res.error||'falha ao baixar o resultado'};
+      return {ok:true,raw:res.raw,validation:res.validation||s.validation||null,slug:res.slug||s.slug||'',model:s.model||startBody.model||'',job_id:jobId,anchor:s.anchor||null};
+    }
+    if(status==='error')return {ok:false,error:s.error||'falha na criacao do documento',job_id:jobId};
+    if(status==='cancelled')throw {name:'AbortError'};
+  }
+  try{await docJobCancel(jobId);}catch(e){}
+  return {ok:false,error:'tempo esgotado aguardando o orquestrador (o job pode continuar; tente novamente)',job_id:jobId};
 }
 function fileDeliveryNames(raw){
   const out=[];
@@ -16956,6 +17089,28 @@ siteCtx=trimPromptContext(siteCtx,siteMax);
 let sysPrompt=basePrompt+netCtx+projCtx+kbCtx+siteCtx+portalCtx;
 const sysBudget=19800-JSON.stringify(wireText).length-400;
 if(sysPrompt.length>sysBudget)sysPrompt=fitSystemPromptForPayload(basePrompt,wireText);
+let jobRaw='',jobValidation=null,jobModel='',jobUsed=false;
+if(postDelivery&&typeof docJobRun==='function'){
+  try{
+    const jobCtx=[projCtx,kbCtx,siteCtx,portalCtx].filter(Boolean).join('\n').slice(0,3500);
+    const jr=await docJobRun(text,{model:prefs.selected_model||st.selected_model||'',context:jobCtx,taskId:fileTaskId,signal:fileTask?FileProgressManager.signal(fileTaskId):null,onStage:function(s){if(fileTask)FileProgressManager.update(fileTaskId,s.message||'Processando documento...','processing');}});
+    if(jr&&jr.ok&&jr.raw){
+      jobRaw=jr.raw;jobValidation=jr.validation||null;jobModel=jr.model||'';jobUsed=true;
+    }else if(jr&&jr.unavailable){
+      // firmware/servidor sem doc-job: segue fluxo classico
+    }else if(jr&&jr.error){
+      throw new Error(jr.error);
+    }
+  }catch(e){
+    if(e&&(e.name==='AbortError'||FileProgressManager.isCancelled(fileTaskId))){
+      if(fileTask)FileProgressManager.cancel(fileTaskId);
+      busy=false;$('btn').disabled=false;q.focus();loadStatus();return;
+    }
+    if(fileTask)FileProgressManager.fail(fileTaskId,(e&&e.message)?e.message:String(e));
+    else add('err','Falha ao criar documento: '+e);
+    busy=false;$('btn').disabled=false;q.focus();loadStatus();return;
+  }
+}
 const payloadObj={
 message:wireText,
 model:prefs.selected_model||st.selected_model||'',
@@ -17004,21 +17159,27 @@ const renderLiveBubble=(force)=>{
   if(stickBottom&&chatEl)chatEl.scrollTop=chatEl.scrollHeight;
 };
 renderLiveBubble(true);
-progTimer=setInterval(()=>renderLiveBubble(true),500);
+if(!jobUsed)progTimer=setInterval(()=>renderLiveBubble(true),500);
 try{
-const j=await chatStreamRequest(payloadObj,stUpd=>{
-  curStage=stUpd.stage||curStage;
-  if(stUpd.model)curLiveModel=stUpd.model;
-  livePartText=stUpd.text||'';
-  renderLiveBubble(false);
-},{signal:fileTask?FileProgressManager.signal(fileTaskId):null});
+let j=null;
+if(jobUsed){
+  j={ok:true,reply:jobRaw,partial:false,model:jobModel||''};
+  if(fileTask)FileProgressManager.update(fileTaskId,'Aplicando formata\u00e7\u00e3o e valida\u00e7\u00f5es...','validating');
+}else{
+  j=await chatStreamRequest(payloadObj,stUpd=>{
+    curStage=stUpd.stage||curStage;
+    if(stUpd.model)curLiveModel=stUpd.model;
+    livePartText=stUpd.text||'';
+    renderLiveBubble(false);
+  },{signal:fileTask?FileProgressManager.signal(fileTaskId):null});
+}
 if(progTimer){clearInterval(progTimer);progTimer=null;}
 if(j.ok){
 let rawReply=j.reply||'';
-let stillPartial=!!j.partial;
-let usedModel=j.model||'';
+let stillPartial=jobUsed?false:!!j.partial;
+let usedModel=jobUsed?(jobModel||j.model||''):(j.model||'');
 // Continuacao automatica (ate 2 partes extras) em streaming ao vivo quando resposta extensa for interrompida
-if(stillPartial&&rawReply.length>=400){
+if(!jobUsed&&stillPartial&&rawReply.length>=400){
 progTimer=setInterval(()=>renderLiveBubble(true),500);
 for(let part=2;part<=3&&stillPartial;part++){
 curPart=part;prefixReply=rawReply;livePartText='';curStage='connecting';renderLiveBubble(true);
@@ -17048,9 +17209,9 @@ if(cj.model)usedModel=cj.model;
 }
 if(progTimer){clearInterval(progTimer);progTimer=null;}
 }
-let finalValidation=null;
+let finalValidation=jobUsed?(jobValidation||null):null;
 let fileDeliveryInfo=null;
-if(postDelivery){
+if(postDelivery&&!jobUsed){
   const origSplit=splitSessionTitle(rawReply||'');
   const origTitle=origSplit.title||'';
   if(fileTask)FileProgressManager.update(fileTaskId,'Aplicando formata\u00e7\u00e3o e valida\u00e7\u00f5es...','validating');
