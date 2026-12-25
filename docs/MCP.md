@@ -224,6 +224,22 @@ Com o MCP do Base44 conectado, o CanalQb importa o app para `CanalQb_AI/projetos
 - **Conteúdo gerado:** `project.json`, `instrucoes.md`, `readme.md`, `release.md` e `conhecimento/base44/` (`base44_resumo.md`, `base44_estrutura.md`, `base44_entidades.json`, `base44_readme.md`, `base44_manifest.json`, `base44_codigo.json` e os arquivos individuais). O contexto do projeto é injetado no prompt do chat quando a sessão/projeto está aberto.
 - **Segurança:** a `previewUrl` é gravada sem `_preview_token` (apenas o booleano `preview_has_token`). Se o build do app no Base44 estiver com erro, a importação ainda copia o código e registra o status no resumo.
 
+### Comandos MCP no prompt (`/`) e Ajuda de comandos
+
+Ao digitar `/` no campo de mensagem do painel, abre o menu de comandos:
+
+- `/biblioteca` aparece sempre no topo.
+- Em seguida vêm os comandos das ferramentas MCP habilitadas e automáticas (`habilitada` e `exigeAprovacao: false`) dos servidores ativos e conectados, no formato `/base44 - list_user_apps` (prefixo = id do servidor MCP).
+- Cada servidor com ferramentas tem a entrada `/base44 - Ajuda de comandos.`.
+
+Ao clicar em um comando:
+
+- O texto inserido no prompt é apenas o nome do comando (ex.: `list_user_apps`), nunca o prefixo `/base44 - `.
+- Se dois ou mais servidores MCP tiverem o mesmo nome de comando, o texto inserido inclui o servidor para desambiguar: `list_user_apps - base44` (ou `list_user_apps - base44_2`).
+- A inserção substitui o trecho `/...` digitado até o cursor e preserva o restante do prompt.
+
+A entrada **Ajuda de comandos.** nunca insere texto no prompt: ela abre o modal **Ajuda de comandos MCP**, que lista todos os comandos das ferramentas MCP agrupados por servidor (com descrição; comandos desabilitados ou que exigem aprovação aparecem em cinza e não podem ser inseridos). Ao clicar em um comando no modal, ele é inserido no prompt na posição em que o cursor estava quando o modal foi aberto. O menu carrega a configuração MCP do Drive automaticamente (cache em memória de 60 s).
+
 ---
 
 ## 7. Verificação realizada

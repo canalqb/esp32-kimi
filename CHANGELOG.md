@@ -2,6 +2,19 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.78] — 2026-12-25
+### Adicionado
+- **Menu de comandos `/` com Biblioteca e comandos MCP (`firmware/web/agent.html`, `firmware/src/agent_html.h`):**
+  - Ao digitar `/` no campo de mensagem, `/biblioteca` aparece sempre no topo e, na sequência, os comandos das ferramentas MCP habilitadas e automáticas dos servidores ativos/conectados no formato `/base44 - list_user_apps`, seguidos de `/base44 - Ajuda de comandos.` por servidor.
+  - Clicar em um comando insere apenas o nome da ferramenta no prompt (ex.: `list_user_apps`), substituindo o trecho `/...` digitado até o cursor e preservando o restante do texto.
+  - Quando dois ou mais servidores MCP têm o mesmo nome de comando, a inserção inclui o servidor para desambiguar: `list_user_apps - base44` (ou `list_user_apps - base44_2`).
+  - A entrada **Ajuda de comandos.** nunca insere texto no prompt: abre o modal **Ajuda de comandos MCP**, com todos os comandos agrupados por servidor e descrição (comandos desabilitados ou que exigem aprovação aparecem em cinza e não são clicáveis). Clicar em um comando no modal insere no prompt na posição em que o cursor estava ao abrir o modal.
+  - O menu carrega a configuração MCP do Drive automaticamente (cache em memória de 60 s) e atualiza o modal de ajuda quando o carregamento termina; filtro por servidor/comando e fechamento ao digitar espaço após um comando completo.
+- **Documentação:** `docs/MCP.md` (seção de comandos MCP no prompt e Ajuda de comandos).
+### Verificação
+- Teste unitário Node da lógica extraída do painel (`scratch/test_slash_menu_0_8_78.mjs`): 35 verificações OK (biblioteca no topo, itens `/base44 - list_user_apps` e `/base44 - Ajuda de comandos.`, filtro, inserção apenas do nome, duplicados `list_user_apps - base44`, comando único, ajuda sem inserir texto, modal inserindo na posição do cursor, carregamento assíncrono do MCP).
+- `python firmware/scripts/build_web.py` (HTML ASCII/JS validado); build PlatformIO `esp32s3` concluído; `python ferramentas/security-check.py` sem críticos; OTA `ver=0.8.78` aplicada no dispositivo e HTML live verificado.
+
 ## [0.8.77] — 2026-12-25
 ### Adicionado
 - **Importação automática de projeto Base44 para Projetos e sessão (`supabase/functions/drive-sessions/index.ts`, `supabase/functions/_shared/mcp.ts`, `supabase/functions/_shared/drive.ts`):**

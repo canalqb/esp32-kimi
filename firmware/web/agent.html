@@ -200,6 +200,9 @@ footer{padding:10px 14px 14px;border-top:1px solid var(--line);background:var(--
 .atitem{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;border:0;background:none;color:var(--txt);padding:7px 10px;border-radius:8px;font-size:12.5px;cursor:pointer;text-align:left;font-family:inherit}
 .atitem:hover{background:rgba(37,99,235,.1)}
 .atitem small{color:var(--mut);font-size:11px;font-family:ui-monospace,Consolas,monospace}
+#slashMenu{max-height:260px}
+.slashhint{padding:8px 10px;font-size:12px;color:var(--mut)}
+.atitem.off{opacity:.55;cursor:default}
 .ndot{width:7px;height:7px;border-radius:50%;background:var(--ac2);flex:0 0 7px}
 .ndot.off{background:#64748b}
 textarea#q{width:100%;padding:12px 86px 12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font-size:var(--fs);font-family:inherit;outline:none;resize:none;min-height:46px;max-height:150px;line-height:1.45}
@@ -649,6 +652,7 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
   <footer>
     <form class="form" onsubmit="send(event)">
       <div class="atmenu" id="atMenu"></div>
+      <div class="atmenu" id="slashMenu"></div>
       <div class="pattach" id="pAttach" aria-live="polite"></div>
       <div class="qwrap">
         <textarea id="q" rows="1" placeholder="Digite sua mensagem, @hostname, /biblioteca ou diga CanalQb..." maxlength="2000"></textarea>
@@ -1554,6 +1558,15 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
     </div>
   </div>
 
+  <div class="panel" id="pMcpHelp" style="max-width:780px">
+    <div class="ph"><b>Ajuda de comandos MCP</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar">&times;</button></div>
+    <div class="pb">
+      <p class="hint">Clique em um comando para inserir no prompt na posi&ccedil;&atilde;o do cursor. Comandos desabilitados aparecem em cinza e n&atilde;o podem ser inseridos.</p>
+      <input class="fi" id="mcpHelpSearch" type="search" placeholder="Buscar comando MCP..." oninput="renderMcpHelpList()" autocomplete="off">
+      <div id="mcpHelpBody" style="margin-top:10px"></div>
+    </div>
+  </div>
+
   <div class="panel" id="pChamados" style="max-width:1080px">
     <div class="ph"><b>Chamados</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar">&times;</button></div>
     <div class="pb">
@@ -1923,7 +1936,7 @@ let drvVerified=false,gateRetryPending=false;
 let gateChecking=false,gateCheckPending=0,silentOAuthBusy=false,silentOAuthTried=false,silentOAuthFrame=null,silentOAuthTimer=null;
 let driveEpoch=0,manualLoggedOut=false;
 try{manualLoggedOut=sessionStorage.getItem('qb_manual_logout')==='1';}catch(e){}
-let st={},drv={},prefs={},toks=[],provs=[],portals=[],portalLastRef='',techubTicketState=null,portalsLoadedAt=0,portalEditId='',portalsMeta={ok:false,error:'',has_key:true},waCfg=null,waNumbers=[],waLogs=[],waReport=null,waRepFilter='',waRepSession=null,waRepSessionData=null,waRepLoading=false,waRepLoadedAt=0,sessions=[],projects=[],sharedProjects=[],netData={consent:false,devices:[],client_devices:[],client_network:null,client_last_scan_at:'',client_scan_count:0,client_last_scan_new:0,bluetooth:{pin:'1234',devices:[]}},netScanning=false,curSessId=null,curSessTitle='',curSessParent='',curSessSubIndex=0,curSessTitleManual=false,curProjId=null,curProjName='',curProjCtx='',curProjCtxKey='',curSharedProjId=null,curSharedLastId=0,sharedPollTimer=null,busy=false,modelDirty=false,gateOpen=false,oauthWin=null,oauthWatch=null,tickets=[],curTicketId=null,mcpServers=[],mcpMeta={owner_email:'',drive_path:'CanalQb_AI/config/config_mcp.json',audit:[]},mcpEditId='',mcpLoadedAt=0,mcpLastAuthUrl='';
+let st={},drv={},prefs={},toks=[],provs=[],portals=[],portalLastRef='',techubTicketState=null,portalsLoadedAt=0,portalEditId='',portalsMeta={ok:false,error:'',has_key:true},waCfg=null,waNumbers=[],waLogs=[],waReport=null,waRepFilter='',waRepSession=null,waRepSessionData=null,waRepLoading=false,waRepLoadedAt=0,sessions=[],projects=[],sharedProjects=[],netData={consent:false,devices:[],client_devices:[],client_network:null,client_last_scan_at:'',client_scan_count:0,client_last_scan_new:0,bluetooth:{pin:'1234',devices:[]}},netScanning=false,curSessId=null,curSessTitle='',curSessParent='',curSessSubIndex=0,curSessTitleManual=false,curProjId=null,curProjName='',curProjCtx='',curProjCtxKey='',curSharedProjId=null,curSharedLastId=0,sharedPollTimer=null,busy=false,modelDirty=false,gateOpen=false,oauthWin=null,oauthWatch=null,tickets=[],curTicketId=null,mcpServers=[],mcpMeta={owner_email:'',drive_path:'CanalQb_AI/config/config_mcp.json',audit:[]},mcpEditId='',mcpLoadedAt=0,mcpLastAuthUrl='',slashItems=[],slashRange=null,slashLoading=false,slashMcpTriedAt=0,mcpHelpItems=[],mcpHelpRange=null,mcpHelpServerFocus='';
 let apiQueue=Promise.resolve();
 let projEditTarget=null,projEditShared=false,projEditMembers=[];
 let chatHist=[],chatHistIdx=-1,chatHistDraft='';
@@ -2498,6 +2511,7 @@ function openPanel(id){
   if(id==='pSessoes'){setDrvEl('sesSt');loadSessions();}
   if(id==='pChamados'){setDrvEl('chamadosSt');renderTickets();loadTickets();}
   if(id==='pProjetos')setDrvEl('prjSt');
+  if(id==='pMcpHelp'){renderMcpHelpList();}
   if(id==='pBiblioteca'){setDrvEl('bibSt');loadLibrary();}
   if(id==='pWhatsapp'){waRepStatus(drv&&drv.connected?'Google Drive conectado':'Google Drive n\u00e3o conectado',!!(drv&&drv.connected));if(!(drv&&drv.connected)){renderWhatsappReport('Conecte o Google Drive primeiro');}else{renderWhatsappReport();loadWhatsReport(true);}}
   $(id).classList.add('on');$('mask').classList.add('on');navOn(id);
@@ -11087,6 +11101,207 @@ function injectNetworkMentions(text){
   });
   return ' Contexto de hardwares da rede local citados com @hostname: '+JSON.stringify(safe);
 }
+function slashTokenAtCursor(q){
+  if(!q)return null;
+  const pos=(typeof q.selectionStart==='number')?q.selectionStart:q.value.length;
+  const before=q.value.slice(0,pos);
+  const m=/(^|\s)\/([^\n]*)$/.exec(before);
+  if(!m)return null;
+  const query=m[2];
+  if(query.length>70)return null;
+  const start=pos-query.length-1;
+  return {start:start,end:pos,query:query};
+}
+function mcpServerActive(s){return !!(s&&s.ativo!==false&&s.status==='conectado');}
+function mcpToolExecutable(s,t){return !!(s&&t&&mcpServerActive(s)&&t.habilitada&&t.exigeAprovacao===false);}
+function mcpExecutableList(){
+  const out=[];
+  (mcpServers||[]).forEach(function(s){
+    if(!mcpServerActive(s))return;
+    (Array.isArray(s.tools)?s.tools:[]).forEach(function(t){
+      if(mcpToolExecutable(s,t))out.push({server:s,tool:t});
+    });
+  });
+  return out;
+}
+function mcpToolDupMap(){
+  const map={};
+  mcpExecutableList().forEach(function(x){const n=String(x.tool.name||'');if(!n)return;map[n]=(map[n]||0)+1;});
+  return map;
+}
+function mcpInsertTextFor(serverId,toolName,dups){
+  const d=(dups&&dups[toolName])||0;
+  return d>1?(String(toolName)+' - '+String(serverId)):String(toolName);
+}
+function slashItemMatches(sid,tn,qn){
+  if(!qn)return true;
+  const a=(sid+' - '+tn).toLowerCase();
+  const b=(tn+' - '+sid).toLowerCase();
+  return a.indexOf(qn)>=0||b.indexOf(qn)>=0||tn.toLowerCase().indexOf(qn)>=0||sid.toLowerCase().indexOf(qn)>=0;
+}
+function slashMenuBuild(query){
+  const qn=String(query||'').trim().toLowerCase();
+  const dups=mcpToolDupMap();
+  const items=[{kind:'biblioteca',label:'/biblioteca',sub:'Biblioteca',insertText:'/biblioteca '}];
+  const servers=(mcpServers||[]).filter(mcpServerActive);
+  servers.forEach(function(s){
+    const sid=String(s.id||s.nome||'mcp');
+    const tools=(Array.isArray(s.tools)?s.tools:[]).filter(function(t){return mcpToolExecutable(s,t);});
+    tools.forEach(function(t){
+      const tn=String(t.name||'');
+      if(!tn)return;
+      if(!slashItemMatches(sid,tn,qn))return;
+      items.push({kind:'tool',serverId:sid,toolName:tn,label:'/'+sid+' - '+tn,sub:'MCP',insertText:mcpInsertTextFor(sid,tn,dups)+' '});
+    });
+    const allTools=Array.isArray(s.tools)?s.tools:[];
+    if(allTools.length){
+      const hayHelp=(sid+' - ajuda de comandos.').toLowerCase();
+      if(!qn||hayHelp.indexOf(qn)>=0||sid.toLowerCase().indexOf(qn)>=0){
+        items.push({kind:'help',serverId:sid,label:'/'+sid+' - Ajuda de comandos.',sub:'MCP',insertText:''});
+      }
+    }
+  });
+  return items;
+}
+function slashMenuFullQueryMatch(query){
+  const qn=String(query||'').trim().toLowerCase();
+  if(!qn)return false;
+  if(qn==='biblioteca')return true;
+  const servers=(mcpServers||[]).filter(mcpServerActive);
+  for(let i=0;i<servers.length;i++){
+    const s=servers[i];const sid=String(s.id||s.nome||'mcp');
+    if(qn===sid)return true;
+    const tools=(Array.isArray(s.tools)?s.tools:[]).filter(function(t){return mcpToolExecutable(s,t);});
+    for(let j=0;j<tools.length;j++){
+      if(qn===(sid+' - '+String(tools[j].name||'')).toLowerCase())return true;
+    }
+    if(qn===(sid+' - ajuda de comandos.').toLowerCase())return true;
+  }
+  return false;
+}
+function hideSlashMenu(){const m=$('slashMenu');if(m)m.classList.remove('on');}
+function afterMcpLoadForSlash(){
+  slashLoading=false;
+  try{updateSlashMenu()}catch(e){}
+  try{if($('pMcpHelp')&&$('pMcpHelp').classList.contains('on'))renderMcpHelpList();}catch(e){}
+}
+function updateSlashMenu(){
+  const q=$('q'),menu=$('slashMenu');if(!q||!menu)return;
+  const tok=slashTokenAtCursor(q);
+  if(!tok){hideSlashMenu();return;}
+  const rawQ=tok.query;
+  if(rawQ.length>70||/\n/.test(rawQ)){hideSlashMenu();return;}
+  if(/\s$/.test(rawQ)&&slashMenuFullQueryMatch(rawQ)){hideSlashMenu();return;}
+  const am=$('atMenu');if(am)am.classList.remove('on');
+  if(drv&&drv.connected&&!slashLoading&&Date.now()-(slashMcpTriedAt||0)>15000&&(!mcpLoadedAt||Date.now()-mcpLoadedAt>60000)){
+    slashMcpTriedAt=Date.now();slashLoading=true;
+    Promise.resolve(loadMcp(true)).catch(function(){}).then(function(){afterMcpLoadForSlash()});
+  }
+  const items=slashMenuBuild(rawQ);
+  const qn=String(rawQ||'').trim().toLowerCase();
+  const bibMatch=!qn||'biblioteca'.indexOf(qn)>=0;
+  if(items.length<=1&&qn&&!bibMatch&&!slashLoading){hideSlashMenu();return;}
+  slashItems=items;slashRange={start:tok.start,end:tok.end};
+  let h='';
+  items.forEach(function(it,idx){
+    const tag=it.kind==='biblioteca'?'BIB':(it.kind==='help'?'AJUDA':'MCP');
+    h+='<button type="button" class="atitem" onmousedown="event.preventDefault();pickSlashItem('+idx+')"><span>'+esc(it.label)+'</span><small>'+esc(tag)+'</small></button>';
+  });
+  if(slashLoading)h+='<div class="slashhint">Carregando comandos MCP...</div>';
+  else if(!(drv&&drv.connected))h+='<div class="slashhint">Conecte o Google Drive para listar comandos MCP.</div>';
+  else if(!(mcpServers||[]).filter(mcpServerActive).length)h+='<div class="slashhint">Nenhum servidor MCP conectado. Configure em Configuracoes > MCP.</div>';
+  menu.innerHTML=h;menu.classList.add('on');
+}
+function insertPromptText(text,start,end,trailingSpace){
+  const q=$('q');if(!q)return 0;
+  const v=q.value;
+  let s=Math.max(0,Math.min(Number(start)||0,v.length));
+  let e=Math.max(s,Math.min(Number(end)||s,v.length));
+  let ins=String(text||'');
+  if(!ins)return s;
+  const before=v.slice(0,s),after=v.slice(e);
+  if(before&&!/\s$/.test(before)&&!/^[.,;:!?)]/.test(ins))ins=' '+ins;
+  if(trailingSpace!==false&&!/\s$/.test(ins)&&!(after&&/^\s/.test(after)))ins=ins+' ';
+  if(after&&/^\s/.test(after)&&/\s$/.test(ins))ins=ins.replace(/\s+$/,'');
+  q.value=before+ins+after;
+  const pos=before.length+ins.length;
+  try{chatHistCancel()}catch(err){}
+  q.style.height='auto';q.style.height=Math.min(q.scrollHeight,140)+'px';
+  try{q.focus();q.selectionStart=q.selectionEnd=pos;}catch(err){}
+  return pos;
+}
+function pickSlashItem(idx){
+  const it=(slashItems||[])[idx];if(!it)return;
+  if(it.kind==='help'){openMcpHelp(it.serverId||'');return;}
+  const q=$('q');if(!q)return;
+  const r=slashRange||slashTokenAtCursor(q)||{start:q.selectionStart||0,end:q.selectionStart||0};
+  insertPromptText(it.insertText,r.start,r.end,true);
+  hideSlashMenu();
+}
+function openMcpHelp(serverId){
+  const q=$('q');if(!q)return;
+  const tok=slashTokenAtCursor(q);
+  let pos=(typeof q.selectionStart==='number')?q.selectionStart:q.value.length;
+  if(tok){
+    const v=q.value;q.value=v.slice(0,tok.start)+v.slice(tok.end);pos=tok.start;
+    q.style.height='auto';q.style.height=Math.min(q.scrollHeight,140)+'px';
+    try{chatHistCancel()}catch(e){}
+  }
+  mcpHelpRange={start:pos,end:pos};mcpHelpServerFocus=String(serverId||'');
+  hideSlashMenu();
+  if(drv&&drv.connected&&!slashLoading&&Date.now()-(slashMcpTriedAt||0)>15000&&(!mcpLoadedAt||Date.now()-mcpLoadedAt>60000)){
+    slashMcpTriedAt=Date.now();slashLoading=true;
+    Promise.resolve(loadMcp(true)).catch(function(){}).then(function(){afterMcpLoadForSlash()});
+  }
+  if($('mcpHelpSearch'))$('mcpHelpSearch').value='';
+  openPanel('pMcpHelp');
+  renderMcpHelpList();
+}
+function renderMcpHelpList(){
+  const box=$('mcpHelpBody');if(!box)return;
+  const qn=String(($('mcpHelpSearch')&&$('mcpHelpSearch').value)||'').trim().toLowerCase();
+  const dups=mcpToolDupMap();
+  const servers=(mcpServers||[]);
+  if(!servers.length){
+    box.innerHTML='<p class="hint">'+(slashLoading?'Carregando comandos MCP...':'Nenhum servidor MCP instalado. Conecte um servidor em Configuracoes > MCP.')+'</p>';
+    mcpHelpItems=[];return;
+  }
+  const items=[];let h='';
+  servers.forEach(function(s){
+    const sid=String(s.id||s.nome||'mcp');
+    const tools=(Array.isArray(s.tools)?s.tools:[]).filter(function(t){
+      if(!qn)return true;
+      const hay=(sid+' - '+String(t.name||'')+' '+String(t.descricao||'')).toLowerCase();
+      return hay.indexOf(qn)>=0;
+    });
+    if(!tools.length)return;
+    const active=mcpServerActive(s);
+    h+='<div style="margin:10px 0 4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b>/'+esc(sid)+'</b><span class="hint" style="margin:0">'+esc(s.nome||'')+(active?'':' - '+(s.ativo===false?'pausado':'desconectado'))+'</span></div>';
+    tools.forEach(function(t){
+      const tn=String(t.name||'');
+      const exe=active&&t.habilitada&&t.exigeAprovacao===false;
+      const desc=String(t.descricao||'').slice(0,240);
+      if(exe){
+        const idx=items.length;
+        items.push({serverId:sid,toolName:tn,insertText:mcpInsertTextFor(sid,tn,dups)+' '});
+        h+='<button type="button" class="atitem" style="align-items:flex-start;flex-direction:column;gap:2px" onclick="mcpHelpPick('+idx+')"><span><b>'+esc(tn)+'</b></span><small style="white-space:normal;text-align:left;font-family:inherit">'+esc(desc||'Sem descricao')+'</small></button>';
+      }else{
+        h+='<div class="atitem off" style="align-items:flex-start;flex-direction:column;gap:2px;cursor:default"><span><b>'+esc(tn)+'</b> <small>('+(t.habilitada?'exige aprovacao':'desabilitada')+')</small></span><small style="white-space:normal;text-align:left;font-family:inherit">'+esc(desc||'Sem descricao')+'</small></div>';
+      }
+    });
+  });
+  mcpHelpItems=items;
+  if(!h)h='<p class="hint">Nenhum comando encontrado.</p>';
+  box.innerHTML=h;
+}
+function mcpHelpPick(idx){
+  const it=(mcpHelpItems||[])[idx];if(!it)return;
+  const r=mcpHelpRange||{start:0,end:0};
+  const pos=insertPromptText(it.insertText,r.start,r.end,true);
+  mcpHelpRange=null;
+  closeModal();
+  setTimeout(function(){const q=$('q');if(q){try{q.focus();q.selectionStart=q.selectionEnd=pos;}catch(e){}}},30);
+}
 function updateAtMenu(){
   const q=$('q'),menu=$('atMenu');if(!q||!menu)return;
   const val=q.value.slice(0,q.selectionStart||q.value.length);
@@ -11098,6 +11313,7 @@ function updateAtMenu(){
   if(!list.length){menu.classList.remove('on');return}
   menu.innerHTML=list.map(d=>'<button type="button" class="atitem" onmousedown="event.preventDefault();pickAtHost(\''+esc(netSlug(d))+'\')"><span>@'+esc(netSlug(d))+'</span><small>'+esc(d.ip)+'</small></button>').join('');
   menu.classList.add('on');
+  const sm=$('slashMenu');if(sm)sm.classList.remove('on');
 }
 function pickAtHost(slug){
   const q=$('q'),menu=$('atMenu');if(!q)return;
@@ -16274,13 +16490,15 @@ else if(!sendEnter&&(e.ctrlKey||e.metaKey)){e.preventDefault();send(e)}
 }
 });
 $('q').addEventListener('paste',handlePromptPaste);
+$('q').addEventListener('click',function(){try{updateSlashMenu()}catch(e){}});
+$('q').addEventListener('focus',function(){try{updateSlashMenu()}catch(e){}});
 $('q').addEventListener('input',function(){
 if(chatHistIdx>=0){chatHistIdx=-1;chatHistDraft='';}
-this.style.height='auto';this.style.height=Math.min(this.scrollHeight,140)+'px';updateAtMenu();
+this.style.height='auto';this.style.height=Math.min(this.scrollHeight,140)+'px';updateAtMenu();updateSlashMenu();
 });
-$('q').addEventListener('blur',function(){setTimeout(()=>{const m=$('atMenu');if(m)m.classList.remove('on')},150)});
+$('q').addEventListener('blur',function(){setTimeout(()=>{const m=$('atMenu');if(m)m.classList.remove('on');const s=$('slashMenu');if(s)s.classList.remove('on')},150)});
 document.addEventListener('keydown',function(e){
-if(e.key==='Escape'){if($('mask').classList.contains('on'))closeModal();if(gateOpen)closeGate();}
+if(e.key==='Escape'){if($('mask').classList.contains('on'))closeModal();if(gateOpen)closeGate();const sm=$('slashMenu');if(sm)sm.classList.remove('on');}
 if((e.ctrlKey||e.metaKey)&&e.key===','){e.preventDefault();openCfg('geral')}
 });
 window.addEventListener('message',function(ev){
