@@ -2,6 +2,31 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.76] — 2026-12-25
+### Adicionado
+- **Motor de Inteligência Vocal (Emotional Voice Engine) sobre a voz atual (`supabase/functions/_shared/voice/`, novo):**
+  - Preserva a identidade vocal atual (Gemini TTS + voz escolhida) e adiciona interpretação emocional em 3 níveis: inteligência emocional (`emotional_engine.ts`), direção vocal (`voice_director.ts`) e execução (`voice_orchestrator.ts`, `voice_adapters.ts`, `voice_audio_processor.ts`, `voice_music_engine.ts`).
+  - 10 emoções humanas (alegria, tristeza, raiva, medo, surpresa, carinho, ironia, calma, entusiasmo, curiosidade) e 12 interpretações/técnicas (sussurro, suspense, segredo, grito, risada, choro, respiração, sarcasmo, narração, locução comercial, canto, personagem), com tags `[sussurro]`, `[pausa:800]`, `[suspense]` etc., segmentação por frase/parágrafo, pausas, continuidade emocional (`voice_emotional_state`) e contenção em textos técnicos.
+  - Canto/música em módulo separado: provedor musical configurável; sem provedor, usa `[singing]` no Gemini e sinaliza que é aproximado.
+  - Diretor vocal adapta a direção às capacidades reais de cada provedor (tags inline, instruções, SSML, parâmetros ou processamento PCM), marcando `applied` e `approximate` sem fingir recursos.
+  - Ticket HMAC-SHA256 (`voice_ticket.ts`) autoriza o `tts` a ler a configuração/tokens do usuário sem expor segredos; clonagem exige `clone_consent`.
+- **Nova Edge Function `voice-config` (`supabase/functions/voice-config/index.ts`, novo):** GET/POST autenticados com ações `catalog`, `get`, `list`, `ticket`, `settings`, `save`, `delete`/`del`, `test`; catálogo de 12 provedores/serviços com links oficiais, provedor personalizado, tokens cifrados (AES-256-GCM) e teste de voz. Configuração em `CanalQb_AI/config/config_voz.json` no Drive + espelho no banco.
+- **Migração `0022_voice_engine.sql`:** tabelas `esp32.voice_settings`, `esp32.voice_provider_configs` e coluna `esp32.whatsapp_sessions.voice_state`.
+- **Painel (`firmware/web/agent.html`, `firmware/src/agent_html.h`):** nova seção `Configurações → Inteligência Vocal` (personalidade, voz, idioma/sotaque, velocidade, tom, intensidade, estilo, efeitos, limites, provedor automático/manual, catálogo, provedor personalizado, teste de voz, análise local e status emocional no chat); fallback Web Speech segmentado por emoção.
+- **Firmware (`firmware/src/main.cpp`):** `POST /api/voice` (proxy autenticado para `voice-config`, corpo até 16 KB, timeout 90 s em `test`, retry em 401).
+### Corrigido
+- **Gemini TTS não lê mais instruções de estilo (`supabase/functions/_shared/audio.ts`, `voice_adapters.ts`):** o Gemini lê todo o texto recebido; instruções extras geravam áudio de ~50 s para uma frase. Agora o transcript vai limpo com tags inline em inglês verificadas por transcrição (`[whispering]`, `[excited]`, `[sad]`, `[angry]`, `[scared]`, `[surprised]`, `[affectionate]`, `[sarcastic]`, `[suspenseful]`, `[narrating]`, `[shouting]`, `[laughs]`, `[crying]`, `[sighs]`, `[singing]`), interpretadas e não lidas.
+- **Latência e falhas do TTS (`audio.ts`, `voice_orchestrator.ts`, `tts/index.ts`):** timeout de 15 s por chamada e prazo total de 24 s; 429 (limite por minuto) em cooldown de 60 s; removido modelo 2.5 preview que travava; falha de provedor externo cai para o Gemini sem repetir a cadeia; concorrência de segmentos limitada a 2; erros retornam JSON (400/502/500) em vez de derrubar o worker (HTTP 546 em multi-segmento).
+- **`tts` (`supabase/functions/tts/index.ts`):** aceita `voice_config`, `state`, `context`, `voice_ticket`; cache v5 com direção emocional e provedor/modelo; headers `X-Voice-*` (emoção, interpretação, intensidade, segmentos, applied, approximate, singing, provider, model, state, note) expostos via CORS.
+- **WhatsApp (`supabase/functions/whatsapp-webhook/index.ts`):** carrega configuração vocal do dono, assina ticket, envia `voice_config`/`voice_ticket`/`state` ao `tts` em OGG/Opus e persiste o estado emocional em `whatsapp_sessions.voice_state`.
+- **Firmware 0.8.76:** HTML embutido reconstruído (`agent_html.h`).
+### Verificação
+- Testes unitários Node do motor vocal (`scratch/test_voice_engine.mjs`): 47 verificações OK (emoções, diretor/capacidades, tags inline Gemini, PCM, concatenação de 3 segmentos, ticket HMAC, sanitização/merge).
+- `node --check` em `audio.ts`, `tts/index.ts`, `voice-config/index.ts`, `whatsapp-webhook/index.ts` e módulos `_shared/voice/*`; `python firmware/scripts/build_web.py` (HTML ASCII/JS validado); build PlatformIO `esp32s3` concluído.
+- Testes ao vivo em `voice-config` e `tts` (sessão temporária removida ao final): configuração, clonagem bloqueada, provedor personalizado, teste Gemini, TTS compatibilidade, suspense, alegria, técnico, sussurro, OGG/Opus, motor desligado, canto aproximado e estado emocional; fail-fast em cota.
+- Transcrição direta do Gemini 3.1 confirmou que as tags inline não são lidas e alteram a entrega (`[singing]` 6,76 s vs 2,96 s da fala normal).
+- OTA `ver=0.8.76` aplicada no dispositivo e HTML live verificado.
+
 ## [0.8.75] — 2026-12-25
 ### Corrigido
 - **Respostas humanas e diretas em texto e áudio (`supabase/functions/_shared/humanize.ts`, `supabase/functions/_shared/audio.ts`, `supabase/functions/whatsapp-webhook/index.ts`, `supabase/functions/ai-router/index.ts`, `firmware/web/agent.html`, `firmware/src/agent_html.h`):**

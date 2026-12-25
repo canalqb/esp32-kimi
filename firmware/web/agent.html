@@ -870,6 +870,139 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
           </div>
         </section>
 
+        <!-- 4A. INTELIGENCIA VOCAL (EMOTIONAL VOICE ENGINE) -->
+        <section class="csec" id="cs-vocal">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+            <h2 style="margin:0">Intelig&ecirc;ncia Vocal</h2>
+            <button class="act ghost" type="button" onclick="loadVoiceEngine()">Atualizar</button>
+          </div>
+          <p class="lead">O motor emocional interpreta cada frase e direciona a <b>mesma voz atual</b> (Gemini HD) a falar com emo&ccedil;&atilde;o, pausas, sussurros, suspense, risadas e personagens. A intelig&ecirc;ncia fica no agente, n&atilde;o no provedor: voc&ecirc; pode trocar de voz/provedor sem perder a interpreta&ccedil;&atilde;o. Configura&ccedil;&atilde;o salva em <code>CanalQb_AI/config/config_voz.json</code> no seu Google Drive.</p>
+          <div class="st" id="vcSt"><span class="dot"></span>Carregando motor vocal...</div>
+          <div class="grp" style="padding:12px">
+            <b style="font-size:13px;display:block;margin-bottom:8px">Motor emocional</b>
+            <label class="sw" style="display:flex;margin-bottom:6px"><input type="checkbox" id="vcEnabled" onchange="vcSettingChanged()"> Ativar motor de intelig&ecirc;ncia emocional</label>
+            <label class="sw" style="display:flex;margin-bottom:6px"><input type="checkbox" id="vcAuto" onchange="vcSettingChanged()"> Detectar emo&ccedil;&atilde;o e interpreta&ccedil;&atilde;o automaticamente</label>
+            <div class="frow">
+              <div class="fl"><b>Perfil de personalidade vocal</b><span>Define o estilo geral da interpreta&ccedil;&atilde;o</span></div>
+              <div class="fc"><select id="vcProfile" onchange="vcApplyProfile()"></select></div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Voz padr&atilde;o</b><span>A identidade vocal continua a mesma; o motor apenas direciona a interpreta&ccedil;&atilde;o</span></div>
+              <div class="fc"><select id="vcVoice" onchange="vcSettingChanged()"></select></div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Idioma e sotaque</b><span>Idioma principal e regionalismo opcional (ex.: caipira, nordestino, carioca)</span></div>
+              <div class="fc">
+                <select id="vcLang" onchange="vcSettingChanged()"><option value="pt-BR">Portugu&ecirc;s (Brasil)</option><option value="en">English</option><option value="es">Espa&ntilde;ol</option></select>
+                <input class="fi" id="vcAccent" style="max-width:180px" placeholder="Sotaque (opcional)" onchange="vcSettingChanged()">
+              </div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Estilo de interpreta&ccedil;&atilde;o</b><span>Natural (sutil), equilibrado ou teatral (mais expressivo)</span></div>
+              <div class="fc"><select id="vcStyle" onchange="vcSettingChanged()"><option value="natural">Natural (sutil)</option><option value="balanced">Equilibrado</option><option value="theatrical">Teatral (expressivo)</option></select></div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Intensidade emocional</b><span>0% (contida) a 100% (muito expressiva). Respostas t&eacute;cnicas s&atilde;o mantidas discretas.</span></div>
+              <div class="fc"><input type="range" id="vcIntensity" min="0" max="100" step="5" style="width:180px" oninput="$('vcIntensityVal').textContent=this.value+'%'" onchange="vcSettingChanged()"><span id="vcIntensityVal" style="min-width:42px;text-align:right">70%</span></div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Velocidade, tom e varia&ccedil;&atilde;o</b><span>Ajuste fino da voz (a emo&ccedil;&atilde;o aplica varia&ccedil;&otilde;es sobre estes valores)</span></div>
+              <div class="fc" style="flex-wrap:wrap;gap:6px">
+                <label style="font-size:11px">Velocidade <input class="fi" id="vcSpeed" type="number" min="0.7" max="1.3" step="0.05" style="width:74px" onchange="vcSettingChanged()"></label>
+                <label style="font-size:11px">Tom <input class="fi" id="vcPitch" type="number" min="-4" max="4" step="0.25" style="width:70px" onchange="vcSettingChanged()"></label>
+                <label style="font-size:11px">Varia&ccedil;&atilde;o <input class="fi" id="vcPitchVar" type="number" min="0" max="100" step="5" style="width:70px" onchange="vcSettingChanged()"></label>
+                <label style="font-size:11px">Volume <input class="fi" id="vcVolume" type="number" min="0" max="100" step="5" style="width:70px" onchange="vcSettingChanged()"></label>
+              </div>
+            </div>
+          </div>
+          <div class="grp" style="padding:12px">
+            <b style="font-size:13px;display:block;margin-bottom:8px">Efeitos e interpreta&ccedil;&otilde;es especiais</b>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:6px">
+              <label class="sw"><input type="checkbox" id="vcFxSuspense" onchange="vcSettingChanged()"> Suspense</label>
+              <label class="sw"><input type="checkbox" id="vcFxWhisper" onchange="vcSettingChanged()"> Sussurro / segredo</label>
+              <label class="sw"><input type="checkbox" id="vcFxLaugh" onchange="vcSettingChanged()"> Risada</label>
+              <label class="sw"><input type="checkbox" id="vcFxBreath" onchange="vcSettingChanged()"> Respira&ccedil;&atilde;o / suspiro</label>
+              <label class="sw"><input type="checkbox" id="vcFxShout" onchange="vcSettingChanged()"> Grito</label>
+              <label class="sw"><input type="checkbox" id="vcFxCry" onchange="vcSettingChanged()"> Choro</label>
+              <label class="sw"><input type="checkbox" id="vcFxIrony" onchange="vcSettingChanged()"> Ironia / sarcasmo</label>
+              <label class="sw"><input type="checkbox" id="vcFxChar" onchange="vcSettingChanged()"> Personagens</label>
+              <label class="sw"><input type="checkbox" id="vcFxSing" onchange="vcSettingChanged()"> Canto (aproximado sem provedor musical)</label>
+            </div>
+            <p class="hint" style="margin-top:8px">Tags opcionais no texto: <code>[sussurro]</code>, <code>[suspense]</code>, <code>[segredo]</code>, <code>[grito]</code>, <code>[risada]</code>, <code>[choro]</code>, <code>[respiracao]</code>, <code>[sarcasmo]</code>, <code>[narracao]</code>, <code>[locucao]</code>, <code>[canto]</code>, <code>[personagem]</code>, <code>[alegria]</code>, <code>[tristeza]</code>, <code>[pausa]</code> ou <code>[pausa:800]</code>.</p>
+            <div class="frow">
+              <div class="fl"><b>Limites de segmenta&ccedil;&atilde;o</b><span>Controla quantos trechos com interpreta&ccedil;&atilde;o diferente podem ser sintetizados por resposta</span></div>
+              <div class="fc" style="flex-wrap:wrap;gap:6px">
+                <label style="font-size:11px">Trechos <input class="fi" id="vcMaxSeg" type="number" min="1" max="8" style="width:64px" onchange="vcSettingChanged()"></label>
+                <label style="font-size:11px">Caracteres <input class="fi" id="vcMaxChars" type="number" min="200" max="4000" step="50" style="width:80px" onchange="vcSettingChanged()"></label>
+                <label style="font-size:11px">Pausa m&aacute;x. (ms) <input class="fi" id="vcMaxPause" type="number" min="0" max="6000" step="100" style="width:84px" onchange="vcSettingChanged()"></label>
+              </div>
+            </div>
+          </div>
+          <div class="grp" style="padding:12px">
+            <b style="font-size:13px;display:block;margin-bottom:8px">Provedor de voz</b>
+            <div class="frow">
+              <div class="fl"><b>Sele&ccedil;&atilde;o de provedor</b><span>Autom&aacute;tico preserva a voz atual (Gemini) com a camada emocional; manual usa o provedor escolhido abaixo</span></div>
+              <div class="fc">
+                <select id="vcProvMode" onchange="vcSettingChanged()"><option value="auto">Autom&aacute;tico (voz atual Gemini + motor emocional)</option><option value="manual">Manual (provedor escolhido)</option></select>
+                <select id="vcProvSel" onchange="vcSettingChanged()"></select>
+              </div>
+            </div>
+            <label class="sw" style="display:flex;margin-bottom:6px"><input type="checkbox" id="vcCloneConsent" onchange="vcSettingChanged()"> Autorizo clonagem de voz (somente com consentimento expresso do dono da voz)</label>
+            <p class="hint">Provedores sem emo&ccedil;&atilde;o nativa usam SSML/processamento como alternativa aproximada; o painel informa quando o efeito &eacute; aproximado. Nenhum servi&ccedil;o pago &eacute; usado sem voc&ecirc; habilitar e cadastrar seu token.</p>
+            <div id="vcProvList"><p class="hint">Carregando provedores...</p></div>
+          </div>
+          <div class="grp" style="padding:12px">
+            <b style="font-size:13px;display:block;margin-bottom:6px">Testar voz e interpreta&ccedil;&atilde;o</b>
+            <div class="btnrow" style="flex-wrap:wrap">
+              <button class="act ghost" type="button" onclick="vcTestVoice('normal')">Normal</button>
+              <button class="act ghost" type="button" onclick="vcTestVoice('suspense')">Suspense</button>
+              <button class="act ghost" type="button" onclick="vcTestVoice('whisper')">Sussurro</button>
+              <button class="act ghost" type="button" onclick="vcTestVoice('joy')">Alegria</button>
+              <button class="act ghost" type="button" onclick="vcTestVoice('sadness')">Tristeza</button>
+              <button class="act ghost" type="button" onclick="vcTestVoice('laugh')">Risada</button>
+              <button class="act ghost" type="button" onclick="vcTestVoice('cry')">Choro</button>
+              <button class="act ghost" type="button" onclick="vcTestVoice('shout')">Grito</button>
+              <button class="act ghost" type="button" onclick="vcTestVoice('singing')">Canto</button>
+              <button class="act ghost" type="button" onclick="stopSpeak()">Parar</button>
+            </div>
+            <p class="hint" id="vcMsg" style="margin-top:6px"></p>
+          </div>
+          <div class="grp" style="padding:12px">
+            <b style="font-size:13px;display:block;margin-bottom:6px">Provedor personalizado (avan&ccedil;ado)</b>
+            <div class="tok" style="grid-template-columns:1fr 1fr">
+              <input class="fi" id="vcCName" placeholder="Nome (ex.: Meu servidor de voz)">
+              <select class="fi" id="vcCAdapter"><option value="openai">OpenAI-compat&iacute;vel (/audio/speech)</option><option value="elevenlabs">ElevenLabs</option><option value="google_cloud">Google Cloud TTS</option><option value="music_custom">Gera&ccedil;&atilde;o musical (endpoint pr&oacute;prio)</option></select>
+            </div>
+            <div class="tok" style="grid-template-columns:1fr 1fr;margin-top:8px">
+              <input class="fi" id="vcCEndpoint" placeholder="Endpoint HTTPS">
+              <input class="fi secret" id="vcCToken" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" placeholder="Token / API Key (opcional)">
+            </div>
+            <div class="tok" style="grid-template-columns:1fr 1fr 1fr;margin-top:8px">
+              <input class="fi" id="vcCModel" placeholder="Modelo (ex.: gpt-4o-mini-tts)">
+              <input class="fi" id="vcCVoice" placeholder="Voz / voice_id (opcional)">
+              <input class="fi" id="vcCLangs" placeholder="Idiomas (ex.: pt-BR,en)">
+            </div>
+            <div class="tok" style="grid-template-columns:1fr 1fr;margin-top:8px">
+              <input class="fi" id="vcCVoices" placeholder="Vozes aceitas (separadas por v&iacute;rgula, opcional)">
+              <input class="fi" id="vcCTimeout" type="number" min="3000" max="120000" step="1000" placeholder="Timeout ms (padr&atilde;o 30000)">
+            </div>
+            <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;font-size:12px">
+              <label class="sw"><input type="checkbox" id="vcCEmotions"> Emo&ccedil;&otilde;es/instru&ccedil;&otilde;es</label>
+              <label class="sw"><input type="checkbox" id="vcCSsml"> SSML</label>
+              <label class="sw"><input type="checkbox" id="vcCSpeed" checked> Velocidade</label>
+              <label class="sw"><input type="checkbox" id="vcCPitch"> Tom</label>
+              <label class="sw"><input type="checkbox" id="vcCWhisper"> Sussurro</label>
+              <label class="sw"><input type="checkbox" id="vcCSinging"> Canto</label>
+              <label class="sw"><input type="checkbox" id="vcCClone"> Clonagem (autorizada)</label>
+            </div>
+            <div class="btnrow" style="margin-top:8px">
+              <button class="act" type="button" onclick="vcSaveCustom()">Salvar provedor personalizado</button>
+            </div>
+            <p class="hint">O token &eacute; cifrado (AES-256-GCM) no servidor antes de ser salvo no seu Drive; nunca &eacute; exibido de volta nem gravado em logs. Para canto real, configure um endpoint musical que receba JSON <code>{prompt, lyrics, style, instrumental, voice_gender, emotion, intensity, language}</code> e devolva &aacute;udio.</p>
+          </div>
+          <p class="hint">Cat&aacute;logo com links oficiais de documenta&ccedil;&atilde;o e cadastro. Planos gratuitos, cotas e cobran&ccedil;as mudam com o tempo: confirme no site do fornecedor. O motor nunca finge um recurso n&atilde;o suportado &mdash; quando o efeito &eacute; aproximado, isso &eacute; informado.</p>
+        </section>
+
         <!-- 5. PERSONALIZACAO -->
         <section class="csec" id="cs-pers">
           <h2>Personaliza&ccedil;&atilde;o</h2>
@@ -1358,6 +1491,7 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
         <button class="cmi" data-s="aparencia" onclick="showSec('aparencia')">Apar&ecirc;ncia</button>
         <button class="cmi" data-s="notif" onclick="showSec('notif')">Notifica&ccedil;&otilde;es</button>
         <button class="cmi" data-s="voz" onclick="showSec('voz')">Voz</button>
+        <button class="cmi" data-s="vocal" onclick="showSec('vocal')">Intelig&ecirc;ncia Vocal</button>
         <button class="cmi" data-s="pers" onclick="showSec('pers')">Personaliza&ccedil;&atilde;o</button>
         <button class="cmi" data-s="teclado" onclick="showSec('teclado')">Teclado</button>
         <button class="cmi" data-s="chats" onclick="showSec('chats')">Chats / Sess&otilde;es</button>
@@ -2378,12 +2512,13 @@ function closeModal(){closeSide();$('mask').classList.remove('on');hideAllModals
 function goChat(){closeModal();const q=$('q');if(q)setTimeout(()=>{try{q.focus()}catch(e){}},60)}
 function showSec(id){
   if(id==='ext'&&!drv.is_admin){toast('Acesso restrito ao administrador');id='geral';}
-  if((id==='portais'||id==='whatsapp'||id==='mcp'||id==='imagens')&&!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');id='geral';}
+  if((id==='portais'||id==='whatsapp'||id==='mcp'||id==='imagens'||id==='vocal')&&!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');id='geral';}
   document.querySelectorAll('.csec').forEach(s=>s.classList.toggle('on',s.id==='cs-'+id));
   document.querySelectorAll('.cmi').forEach(b=>b.classList.toggle('on',b.getAttribute('data-s')===id));
   $('cContent').scrollTop=0;
   if(id==='tokens')loadProvKeys();
   if(id==='imagens')loadImageEngine();
+  if(id==='vocal')loadVoiceEngine();
   if(id==='portais')loadPortals();
   if(id==='whatsapp')loadWhatsapp();
   if(id==='mcp')loadMcp();
@@ -2807,6 +2942,7 @@ async function checkGate(){
       if(drv.connected&&drv.folder){
         loadLocalTree();
         enterAgent();
+        try{setTimeout(function(){if(drv&&drv.connected)loadVoiceEngine(true);},800);}catch(e){}
       }else if(drv.connected&&!drv.folder&&!window._autoFolder){
         window._autoFolder=true;
         await saveGateFolder();
@@ -3436,6 +3572,7 @@ function fillPrefs(p){
   $('pDictLang').value=prefs.dict_lang||'pt-BR';
   $('pDictOn').checked=(prefs.dict_on!==false);
   if(prefs.voice_name&&$('pVoice'))$('pVoice').value=prefs.voice_name;
+  if(prefs.voice_cfg){try{vcApplySettingsToUi(prefs.voice_cfg);}catch(e){}}
   voiceUserTouched=false;
   loadVoices(true);
   $('pTone').value=prefs.tone||'direto';
@@ -3505,6 +3642,7 @@ function collectPrefs(){
     ads_pub:$('pAdsPub')?$('pAdsPub').value.trim():'ca-pub-3614622181047762',
     ads_slot:$('pAdsSlot')?$('pAdsSlot').value.trim():'',
     selected_model:prefs.selected_model||st.selected_model||'',
+    voice_cfg:(typeof vcCollectSettings==='function'?vcCollectSettings():null),
     tokens:toks
   };
 }
@@ -4022,6 +4160,328 @@ async function imgSaveCustom(){
   let hdrs={};if(headers){try{hdrs=JSON.parse(headers);}catch(e){imgMsg('Headers JSON invalido.',false);return;}}
   const j=await imgPost({action:'save',provider:'custom',name:name,token:tok,endpoint:ep,model:model,method:method,headers:hdrs,payload:payload,enabled:true},'Fornecedor personalizado salvo.');
   if(j.ok)$('imgCToken').value='';
+}
+// ---------------------------------------------------------------------------
+// Inteligencia Vocal (Emotional Voice Engine) - config por usuario no Drive
+// Config: CanalQb_AI/config/config_voz.json (tokens cifrados no servidor)
+// ---------------------------------------------------------------------------
+let voiceEngineState={loaded:false,catalog:[],profiles:[],settings:null,providers:{},ticket:'',drive_file:'CanalQb_AI/config/config_voz.json',drive_connected:false};
+let voiceEmotionalState=null,vcSaveTimer=null;
+function vcMsg(txt,ok){const e=$('vcMsg');if(!e)return;e.textContent=txt||'';e.style.color=ok?'#0b6b52':'#dc2626';}
+function vcIsCustom(id){return String(id||'').indexOf('custom_')===0;}
+function vcCatDef(id){return (voiceEngineState.catalog||[]).find(function(p){return p.id===id;})||null;}
+function vcVoiceOptions(){return HD_VOICES.map(function(v){return {value:v.id.slice(3),label:v.label.replace(' [Humana HD]','')};});}
+function vcFillSelect(el,items,val){if(!el)return;el.innerHTML=items.map(function(it){return '<option value="'+esc(it.value)+'"'+(it.value===val?' selected':'')+'>'+esc(it.label)+'</option>';}).join('');if(val&&Array.from(el.options).some(function(o){return o.value===val;}))el.value=val;}
+function vcApplySettingsToUi(s){
+  if(!s)return;
+  const set=(id,v)=>{const e=$(id);if(e)e.value=v;};
+  const chk=(id,v)=>{const e=$(id);if(e)e.checked=!!v;};
+  chk('vcEnabled',s.enabled!==false);chk('vcAuto',s.auto!==false);
+  const vsel=$('vcVoice');if(vsel)vcFillSelect(vsel,vcVoiceOptions(),s.voice||'Aoede');
+  const psel=$('vcProfile');
+  if(psel){
+    let profs=(voiceEngineState.profiles&&voiceEngineState.profiles.length)?voiceEngineState.profiles:[{id:'natural',name:'Assistente natural'},{id:'cinematic_narrator',name:'Narrador cinematografico'},{id:'professional_announcer',name:'Locutor profissional'},{id:'actor',name:'Ator interpretativo'},{id:'musical_artist',name:'Artista musical'}];
+    const custom=(s.custom_profiles||[]);
+    if(custom.length)profs=profs.concat(custom);
+    vcFillSelect(psel,profs.map(function(p){return {value:p.id,label:p.name};}),s.profile||'natural');
+  }
+  set('vcLang',s.language||'pt-BR');set('vcAccent',s.accent||'');set('vcStyle',s.style||'balanced');
+  set('vcIntensity',s.intensity!==undefined?s.intensity:70);const iv=$('vcIntensityVal');if(iv)iv.textContent=(s.intensity!==undefined?s.intensity:70)+'%';
+  set('vcSpeed',s.speed!==undefined?s.speed:1);set('vcPitch',s.pitch!==undefined?s.pitch:0);set('vcPitchVar',s.pitch_variation!==undefined?s.pitch_variation:35);set('vcVolume',s.volume!==undefined?s.volume:100);
+  set('vcProvMode',s.provider_mode||'auto');
+  const fx=s.effects||{};chk('vcFxSuspense',fx.suspense!==false);chk('vcFxWhisper',fx.whisper!==false);chk('vcFxLaugh',fx.laugh!==false);chk('vcFxBreath',fx.breathing!==false);chk('vcFxShout',fx.shout!==false);chk('vcFxCry',fx.crying!==false);chk('vcFxIrony',fx.irony!==false);chk('vcFxChar',fx.characters!==false);chk('vcFxSing',fx.singing!==false);
+  const lim=s.limits||{};set('vcMaxSeg',lim.max_segments!==undefined?lim.max_segments:4);set('vcMaxChars',lim.max_chars!==undefined?lim.max_chars:1200);set('vcMaxPause',lim.max_pause_ms!==undefined?lim.max_pause_ms:2500);
+  chk('vcCloneConsent',s.clone_consent===true);
+  const pv=$('pVoice');if(pv&&s.voice&&Array.from(pv.options).some(function(o){return o.value==='hd:'+s.voice;})){pv.value='hd:'+s.voice;voiceUserTouched=true;}
+  try{if(s.voice&&$('pVoice'))prefs.voice_name='hd:'+s.voice;}catch(e){}
+}
+function vcCollectSettings(){
+  if(!$('vcEnabled'))return null;
+  const num=function(id,def){const e=$(id);if(!e)return def;const v=parseFloat(e.value);return isFinite(v)?v:def;};
+  const chk=function(id){const e=$(id);return !!(e&&e.checked);};
+  return {
+    enabled:chk('vcEnabled'),auto:chk('vcAuto'),
+    profile:$('vcProfile')?$('vcProfile').value:'natural',
+    voice:$('vcVoice')?$('vcVoice').value:'Aoede',
+    language:$('vcLang')?$('vcLang').value:'pt-BR',
+    accent:$('vcAccent')?$('vcAccent').value.trim():'',
+    style:$('vcStyle')?$('vcStyle').value:'balanced',
+    intensity:Math.round(num('vcIntensity',70)),
+    speed:num('vcSpeed',1),pitch:num('vcPitch',0),
+    pitch_variation:Math.round(num('vcPitchVar',35)),volume:Math.round(num('vcVolume',100)),
+    provider_mode:$('vcProvMode')?$('vcProvMode').value:'auto',
+    provider:$('vcProvSel')?$('vcProvSel').value:'gemini',
+    clone_consent:chk('vcCloneConsent'),
+    effects:{suspense:chk('vcFxSuspense'),whisper:chk('vcFxWhisper'),laugh:chk('vcFxLaugh'),breathing:chk('vcFxBreath'),shout:chk('vcFxShout'),crying:chk('vcFxCry'),irony:chk('vcFxIrony'),characters:chk('vcFxChar'),singing:chk('vcFxSing')},
+    limits:{max_segments:Math.round(num('vcMaxSeg',4)),max_chars:Math.round(num('vcMaxChars',1200)),max_pause_ms:Math.round(num('vcMaxPause',2500))}
+  };
+}
+function vcCurrentConfig(){try{const s=vcCollectSettings();if(s)return s;}catch(e){}try{if(prefs&&prefs.voice_cfg)return prefs.voice_cfg;}catch(e){}return null;}
+function vcSignature(cfg){
+  if(!cfg)return '';
+  try{return JSON.stringify({e:cfg.enabled!==false,a:cfg.auto!==false,p:cfg.profile||'',i:cfg.intensity||0,s:cfg.style||'',sp:cfg.speed||1,pi:cfg.pitch||0,v:cfg.volume||100,pm:cfg.provider_mode||'',pv:cfg.provider||'',l:cfg.language||'',ac:cfg.accent||'',fx:cfg.effects||{}});}catch(e){return '';}
+}
+function vcProviderHtml(p,cfg){
+  const c=cfg||{};const isCust=!p||!!p.custom;const id=isCust?String((p&&p.id)||c.id||''):String(p.id||'');
+  const def=isCust?{id:id,name:c.name||id.replace(/^custom_/,''),adapter:c.adapter||'openai',category:c.category||'tts_conventional',needsToken:true,freeTier:'Fornecedor personalizado configurado por voce.',docsUrl:'',custom:true,voices:c.voices||[],models:c.model?[c.model]:[]}:p;
+  const isInfo=def.adapter==='none';
+  const on=!!c.enabled;
+  const hasTok=!!c.has_token;
+  const tokSt=isInfo?'informativo (nao sintetiza voz)':(def.id==='gemini'?'usa a chave do servidor':(def.needsToken?(hasTok?('token salvo: '+esc(c.token_hint||'ok')):'sem token configurado'):'nao exige token'));
+  const docs=def.docsUrl?'<a href="'+esc(def.docsUrl)+'" target="_blank" rel="noopener noreferrer">Documentacao</a>':'';
+  const signup=def.signupUrl?'<a href="'+esc(def.signupUrl)+'" target="_blank" rel="noopener noreferrer">Obter token</a>':'';
+  let h='<div class="imgprov'+(on?' on':'')+'" id="vcp_'+esc(id)+'">';
+  h+='<div class="ih"><b>'+esc(def.name||id)+'</b><span class="imgbadge '+(on?'on':'off')+'">'+(isInfo?'Informativo':(on?'Habilitado':'Desabilitado'))+'</span></div>';
+  h+='<div class="idesc">'+esc(def.freeTier||'')+(docs||signup?'<br>'+docs+(docs&&signup?' &middot; ':'')+signup:'')+'</div>';
+  h+='<div class="idesc">Status: '+tokSt+(c.last_test_status?' &middot; Ultimo teste: '+esc(c.last_test_status):'')+'</div>';
+  if(isInfo)return h+'</div>';
+  const models=def.models||[];
+  let modelHtml='';
+  if(models.length>1){modelHtml='<select class="fi" id="vcModel_'+esc(id)+'">'+models.map(function(m){return '<option value="'+esc(m)+'"'+(m===(c.model||def.defaultModel)?' selected':'')+'>'+esc(m)+'</option>';}).join('')+'</select>';}
+  else{modelHtml='<input class="fi" id="vcModel_'+esc(id)+'" placeholder="Modelo" value="'+esc(c.model||def.defaultModel||'')+'">';}
+  const voices=def.voices||[];
+  let voiceHtml='';
+  if(voices.length>1){voiceHtml='<select class="fi" id="vcVoiceP_'+esc(id)+'"><option value="">Voz padrao do provedor</option>'+voices.map(function(v){return '<option value="'+esc(v)+'"'+(v===c.voice?' selected':'')+'>'+esc(v)+'</option>';}).join('')+'</select>';}
+  else{voiceHtml='<input class="fi" id="vcVoiceP_'+esc(id)+'" placeholder="Voz / voice_id (opcional)" value="'+esc(c.voice||'')+'">';}
+  if(def.id==='gemini'){
+    h+='<div class="irow">'+modelHtml+voiceHtml+'<button class="act" type="button" onclick="vcSaveProvider(\''+esc(id)+'\')">Salvar</button></div>';
+  }else if(isCust){
+    h+='<div class="irow"><input class="fi" id="vcEndpoint_'+esc(id)+'" placeholder="Endpoint HTTPS" value="'+esc(c.endpoint||'')+'">'+modelHtml+'</div>';
+    h+='<div class="irow">'+voiceHtml+'<input class="fi secret" id="vcTok_'+esc(id)+'" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" placeholder="'+(hasTok?'Novo token (opcional)':'Token / API Key')+'"><button class="act" type="button" onclick="vcSaveProvider(\''+esc(id)+'\')">Salvar</button></div>';
+  }else{
+    h+='<div class="irow">'+modelHtml+voiceHtml+'</div>';
+    h+='<div class="irow"><input class="fi secret" id="vcTok_'+esc(id)+'" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" placeholder="'+(hasTok?'Cole um novo token para substituir':'Cole o token / API key')+'"><button class="act" type="button" onclick="vcSaveProvider(\''+esc(id)+'\')">Salvar</button></div>';
+  }
+  h+='<div class="irow">';
+  h+='<button class="act ghost" type="button" onclick="vcToggleProvider(\''+esc(id)+'\','+(on?'false':'true')+')">'+(on?'Desabilitar':'Habilitar')+'</button>';
+  h+='<button class="act ghost" type="button" onclick="vcTestProvider(\''+esc(id)+'\')">Testar voz</button>';
+  if(def.id!=='gemini'&&(hasTok||isCust||c.endpoint))h+='<button class="act ghost danger" type="button" onclick="vcDeleteProvider(\''+esc(id)+'\')">Remover</button>';
+  h+='</div></div>';
+  return h;
+}
+function vcRenderProviderList(){
+  const st=voiceEngineState;const cat=st.catalog||[];const provs=st.providers||{};
+  const cats=[['tts_emotional','Vozes emocionais'],['tts_conventional','Vozes convencionais'],['tts_cloning','Clonagem autorizada'],['music','Geracao musical e canto'],['audio_processing','Processamento de audio'],['stt','Reconhecimento de fala (STT)']];
+  let html='';
+  const customIds=Object.keys(provs).filter(vcIsCustom);
+  cats.forEach(function(pair){
+    const cid=pair[0],label=pair[1];
+    let items=cat.filter(function(p){return p.category===cid&&p.id!=='custom';});
+    if(cid==='tts_conventional'||cid==='tts_emotional'||cid==='music'){
+      customIds.forEach(function(id){const cp=provs[id];const ccat=cp.category||(cp.adapter==='music_custom'?'music':'tts_conventional');if(ccat===cid)items.push({id:id,name:cp.name||id,adapter:cp.adapter,category:ccat,needsToken:true,freeTier:'Fornecedor personalizado configurado por voce.',docsUrl:'',custom:true,voices:cp.voices||[],models:cp.model?[cp.model]:[]});});
+    }
+    if(!items.length)return;
+    html+='<div style="margin:10px 0 4px"><b style="font-size:12px;text-transform:uppercase;letter-spacing:.04em;opacity:.75">'+esc(label)+'</b></div>';
+    items.forEach(function(p){html+=vcProviderHtml(p,provs[p.id]);});
+  });
+  const el=$('vcProvList');if(el)el.innerHTML=html||'<p class="hint">Sem provedores no catalogo.</p>';
+}
+function renderVoiceEngine(){
+  const st=voiceEngineState;const s=st.settings;
+  if(s)vcApplySettingsToUi(s);
+  const psel=$('vcProvSel');
+  if(psel){
+    const opts=[];const cat=st.catalog||[];const provs=st.providers||{};
+    cat.forEach(function(p){if(['gemini','openai','elevenlabs','google_cloud'].indexOf(p.adapter)>=0)opts.push({value:p.id,label:p.name});});
+    Object.keys(provs).filter(vcIsCustom).forEach(function(id){const cp=provs[id];if(['openai','elevenlabs','google_cloud'].indexOf(cp.adapter)>=0)opts.push({value:id,label:cp.name||id});});
+    vcFillSelect(psel,opts,(s&&s.provider)||'gemini');
+  }
+  vcRenderProviderList();
+  const stEl=$('vcSt');
+  if(stEl){
+    const on=!s||s.enabled!==false;
+    const prof=(st.profiles||[]).find(function(p){return p.id===((s&&s.profile)||'natural');});
+    stEl.className='st'+(on?' ok':'');
+    stEl.innerHTML='<span class="dot"></span>'+esc(on?('Motor vocal ativo'+(prof?' - '+prof.name:'')+' - intensidade '+((s&&s.intensity)||70)+'%'):'Motor vocal desligado (fala natural)')+(st.ticket?' | pronto para TTS':' | sem ticket');
+  }
+}
+async function loadVoiceEngine(silent){
+  if(!(drv&&drv.connected)){if(!silent)vcMsg('Conecte o Google Drive para configurar a inteligencia vocal.',false);return;}
+  try{
+    const r=await qFetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'get',client_id:CID})});
+    const j=await safeJson(r);
+    if(!j.ok){if(!silent)vcMsg('Erro: '+(j.error||'falha ao carregar'),false);return;}
+    voiceEngineState={loaded:true,catalog:j.catalog||[],profiles:j.profiles||[],settings:j.settings||{},providers:j.providers||{},ticket:j.ticket||'',drive_file:j.drive_file||'CanalQb_AI/config/config_voz.json',drive_connected:!!j.drive_connected};
+    renderVoiceEngine();
+    if(!silent)vcMsg('Configuracao vocal carregada do seu Google Drive.',true);
+  }catch(e){if(!silent)vcMsg('Falha ao consultar /api/voice: '+e,false);}
+}
+async function vcPost(payload,okMsg){
+  try{
+    const r=await qFetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({client_id:CID},payload))});
+    const j=await safeJson(r);
+    if(j.ok){
+      if(j.catalog)voiceEngineState.catalog=j.catalog;
+      if(j.profiles)voiceEngineState.profiles=j.profiles;
+      if(j.ticket)voiceEngineState.ticket=j.ticket;
+      const cfg=j.config||j;
+      if(cfg.settings)voiceEngineState.settings=cfg.settings;
+      if(cfg.providers)voiceEngineState.providers=cfg.providers;
+      if(cfg.drive_connected!==undefined)voiceEngineState.drive_connected=cfg.drive_connected;
+      voiceEngineState.loaded=true;
+      renderVoiceEngine();
+      if(okMsg!==false)vcMsg(okMsg||'Salvo no seu Google Drive.',true);
+      try{prefs.voice_cfg=vcCollectSettings();saveLocalPrefs(prefs);}catch(e){}
+    }else vcMsg('Erro: '+(j.error||'falha'),false);
+    return j;
+  }catch(e){vcMsg('Falha: '+e,false);return {ok:false,error:String(e)};}
+}
+function vcSettingChanged(){
+  if(vcSaveTimer){clearTimeout(vcSaveTimer);vcSaveTimer=null;}
+  vcMsg('Salvando configuracao vocal...',true);
+  vcSaveTimer=setTimeout(function(){
+    vcSaveTimer=null;
+    const s=vcCollectSettings();if(!s)return;
+    try{if($('vcVoice')){const pv=$('pVoice');if(pv&&Array.from(pv.options).some(function(o){return o.value==='hd:'+s.voice;})){pv.value='hd:'+s.voice;voiceUserTouched=true;}}}catch(e){}
+    vcPost({action:'settings',settings:s},'Configuracao vocal salva.').then(function(j){
+      if(j&&j.ok){try{prefs.voice_cfg=vcCollectSettings();savePrefs(true);}catch(e){}}
+    });
+  },450);
+}
+function vcApplyProfile(){
+  const id=$('vcProfile')?$('vcProfile').value:'natural';
+  const profs=(voiceEngineState.profiles||[]).concat((voiceEngineState.settings&&voiceEngineState.settings.custom_profiles)||[]);
+  const p=profs.find(function(x){return x.id===id;});
+  if(p&&p.settings){
+    const s=p.settings;
+    if(s.intensity!==undefined){$('vcIntensity').value=s.intensity;if($('vcIntensityVal'))$('vcIntensityVal').textContent=s.intensity+'%';}
+    if(s.style)$('vcStyle').value=s.style;
+    if(s.speed!==undefined)$('vcSpeed').value=s.speed;
+    if(s.pitch!==undefined)$('vcPitch').value=s.pitch;
+    if(s.pitch_variation!==undefined)$('vcPitchVar').value=s.pitch_variation;
+    if(s.effects){const fx=s.effects;const map={suspense:'vcFxSuspense',whisper:'vcFxWhisper',laugh:'vcFxLaugh',breathing:'vcFxBreath',shout:'vcFxShout',crying:'vcFxCry',irony:'vcFxIrony',characters:'vcFxChar',singing:'vcFxSing'};Object.keys(map).forEach(function(k){if(typeof fx[k]==='boolean'&&$(map[k]))$(map[k]).checked=fx[k];});}
+  }
+  vcSettingChanged();
+}
+async function vcSaveProvider(id){
+  const tokEl=$('vcTok_'+id),modelEl=$('vcModel_'+id),voiceEl=$('vcVoiceP_'+id),epEl=$('vcEndpoint_'+id);
+  const payload={action:'save',provider:id,enabled:true};
+  if(tokEl&&tokEl.value.trim())payload.token=tokEl.value.trim();
+  if(modelEl&&modelEl.value.trim())payload.model=modelEl.value.trim();
+  if(voiceEl)payload.voice=voiceEl.value.trim();
+  if(epEl)payload.endpoint=epEl.value.trim();
+  const j=await vcPost(payload,'Provedor salvo no seu Google Drive.');
+  if(j.ok&&tokEl)tokEl.value='';
+}
+async function vcToggleProvider(id,enabled){await vcPost({action:'save',provider:id,enabled:enabled},enabled?'Provedor habilitado.':'Provedor desabilitado.');}
+async function vcTestProvider(id){
+  vcMsg('Testando voz do provedor...',true);
+  const j=await vcPost({action:'test',provider:id},false);
+  if(j.ok)vcMsg(j.message||'Teste de voz concluido.',true);else vcMsg('Teste falhou: '+(j.error||'falha'),false);
+  await loadVoiceEngine(true);
+}
+async function vcDeleteProvider(id){
+  if(!await qConfirm('Remover a configuracao e o token salvo deste provedor?','Remover',true))return;
+  await vcPost({action:'delete',provider:id},'Provedor removido.');
+}
+async function vcSaveCustom(){
+  const name=$('vcCName').value.trim(),adapter=$('vcCAdapter').value,ep=$('vcCEndpoint').value.trim(),tok=$('vcCToken').value.trim();
+  if(!name||!ep){vcMsg('Informe nome e endpoint HTTPS do provedor personalizado.',false);return;}
+  if(!/^https:\/\//i.test(ep)){vcMsg('O endpoint do provedor personalizado deve usar https://',false);return;}
+  const clone=!!($('vcCClone')&&$('vcCClone').checked);
+  const payload={action:'save',provider:'custom',name:name,adapter:adapter,category:adapter==='music_custom'?'music':(adapter==='elevenlabs'?'tts_emotional':'tts_conventional'),endpoint:ep,model:$('vcCModel').value.trim(),voice:$('vcCVoice').value.trim(),languages:$('vcCLangs').value.trim(),voices:$('vcCVoices').value.trim(),timeout_ms:parseInt($('vcCTimeout').value||'30000',10)||30000,clone_consent:clone,enabled:true,capabilities:{emotions:!!$('vcCEmotions').checked,ssml:!!$('vcCSsml').checked,speed:!!$('vcCSpeed').checked,pitch:!!$('vcCPitch').checked,whisper:!!$('vcCWhisper').checked,singing:!!$('vcCSinging').checked,cloning:clone}};
+  if(tok)payload.token=tok;
+  const j=await vcPost(payload,'Provedor personalizado salvo.');
+  if(j.ok){$('vcCToken').value='';$('vcCName').value='';$('vcCEndpoint').value='';}
+}
+function vcTestVoice(kind){
+  const texts={
+    normal:'Ol\u00e1! Esta \u00e9 a minha voz normal, natural e conversacional.',
+    suspense:'Voc\u00ea n\u00e3o vai acreditar no que aconteceu ontem \u00e0 noite... [pausa] quando ouvi um barulho estranho... [sussurro] Tinha algu\u00e9m atr\u00e1s de mim!',
+    whisper:'[sussurro] Psst... vem c\u00e1, preciso te contar um segredo. [sussurro] Ningu\u00e9m pode ouvir.',
+    joy:'Parab\u00e9ns! Voc\u00ea conseguiu! Que not\u00edcia maravilhosa!',
+    sadness:'Eu sinto muito... \u00e9 dif\u00edcil dizer adeus. [pausa] Vou sentir saudades.',
+    laugh:'Hahaha! Voc\u00ea n\u00e3o vai acreditar nessa piada... [risada] foi muito engra\u00e7ado!',
+    cry:'[choro] N\u00e3o era para terminar assim... [pausa] eu n\u00e3o queria chorar.',
+    shout:'[grito] Pare! Cuidado a\u00ed!',
+    singing:'[canto] Parab\u00e9ns para voc\u00ea, nesta data querida, muita felicidade, muitos anos de vida!'
+  };
+  const t=texts[kind]||texts.normal;
+  vcMsg('Gerando teste de voz ('+kind+')...',true);
+  speakText(t,{forceHd:true});
+}
+function vcLocalAnalyze(raw){
+  let s=String(raw||'');
+  const cfg=vcCurrentConfig()||{};
+  const enabled=cfg.enabled!==false;
+  const style=cfg.style||'balanced';
+  const intensity=typeof cfg.intensity==='number'?cfg.intensity:70;
+  const segs=[];
+  let active={delivery:'natural',emotion:'neutral'};
+  const parts=s.split(/(\[[^\]]{2,40}\])/);
+  let buf='';
+  const flush=function(){
+    if(!buf.trim())return;
+    const clean=buf.replace(/\s+/g,' ').trim();
+    const sents=clean.match(/[^.!?]+[.!?]*/g)||[clean];
+    sents.forEach(function(x){const t=x.trim();if(t)segs.push({text:t,delivery:active.delivery,emotion:active.emotion});});
+    buf='';
+  };
+  parts.forEach(function(p){
+    const m=/^\[\s*([^\]]+?)\s*\]$/.exec(p||'');
+    if(m){
+      flush();
+      const tag=m[1].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+      if(tag==='sussurro'||tag==='segredo')active={delivery:'whisper',emotion:'calm'};
+      else if(tag==='sussurro dramatico')active={delivery:'dramatic_whisper',emotion:'fear'};
+      else if(tag==='suspense')active={delivery:'suspense',emotion:'fear'};
+      else if(tag==='grito')active={delivery:'shout',emotion:'anger'};
+      else if(tag==='risada')active={delivery:'laugh',emotion:'joy'};
+      else if(tag==='choro')active={delivery:'crying',emotion:'sadness'};
+      else if(tag==='respiracao'||tag==='suspiro')active={delivery:'breathing',emotion:'calm'};
+      else if(tag==='sarcasmo'||tag==='ironia')active={delivery:'sarcastic',emotion:'irony'};
+      else if(tag==='canto'||tag==='cantar'||tag==='musica')active={delivery:'singing',emotion:'joy'};
+      else if(tag==='alegria'||tag==='feliz')active={delivery:'natural',emotion:'joy'};
+      else if(tag==='tristeza'||tag==='triste')active={delivery:'natural',emotion:'sadness'};
+      else if(tag==='raiva')active={delivery:'natural',emotion:'anger'};
+      else if(tag==='medo')active={delivery:'natural',emotion:'fear'};
+      else if(tag==='calma')active={delivery:'natural',emotion:'calm'};
+      else if(tag==='pausa'){if(segs.length)segs[segs.length-1].pauseMs=Math.max(segs[segs.length-1].pauseMs||0,600);}
+      return;
+    }
+    buf+=p;
+  });
+  flush();
+  if(!segs.length)return [];
+  const techHits=(s.match(/\b(instalar|configurar|comando|terminal|erro|api|servidor|log|firmware|codigo|funcao|script|json|sql|http|https)\b/gi)||[]).length;
+  const tech=techHits>=2;
+  const out=[];
+  for(let i=0;i<segs.length&&i<6;i++){
+    const seg=segs[i];
+    let d=seg.delivery,e=seg.emotion;
+    if(!enabled){d='natural';e='neutral';}
+    if(tech&&d==='natural'&&e==='neutral')e='calm';
+    let rateMul=1,pitchAdd=0,vol=1,pause=160;
+    if(e==='joy'){rateMul=1.06;pitchAdd=0.15;}
+    else if(e==='enthusiasm'){rateMul=1.12;pitchAdd=0.22;}
+    else if(e==='sadness'){rateMul=0.88;pitchAdd=-0.18;vol=0.85;pause=420;}
+    else if(e==='anger'){rateMul=1.08;pitchAdd=0.08;}
+    else if(e==='fear'){rateMul=0.95;pitchAdd=0.12;vol=0.82;pause=300;}
+    else if(e==='affection'){rateMul=0.92;pitchAdd=0.06;vol=0.88;}
+    else if(e==='irony'){rateMul=0.98;pitchAdd=-0.06;vol=0.92;}
+    else if(e==='curiosity'){pitchAdd=0.1;vol=0.94;}
+    else if(e==='calm'){vol=0.94;}
+    if(d==='suspense'){rateMul*=0.86;pitchAdd-=0.06;vol*=0.88;pause=520;}
+    else if(d==='whisper'||d==='secret'){rateMul*=0.9;pitchAdd+=0.04;vol*=0.5;pause=280;}
+    else if(d==='dramatic_whisper'){rateMul*=0.82;pitchAdd+=0.03;vol*=0.45;pause=650;}
+    else if(d==='shout'){rateMul*=1.05;pitchAdd+=0.2;vol=Math.min(1,vol*1.1);pause=260;}
+    else if(d==='laugh'){rateMul*=1.04;pitchAdd+=0.14;pause=260;}
+    else if(d==='crying'){rateMul*=0.82;pitchAdd-=0.08;vol*=0.8;pause=480;}
+    else if(d==='breathing'){rateMul*=0.94;vol*=0.92;pause=360;}
+    else if(d==='sarcastic'){rateMul*=0.98;pitchAdd-=0.04;pause=240;}
+    else if(d==='narration'){rateMul*=0.96;pause=240;}
+    else if(d==='commercial'){rateMul*=1.06;pitchAdd+=0.08;pause=200;}
+    else if(d==='singing'){rateMul*=0.95;pitchAdd+=0.05;pause=300;}
+    else if(d==='character'){pitchAdd+=0.12;pause=220;}
+    if(!enabled){rateMul=1;pitchAdd=0;vol=1;pause=160;}
+    const k=style==='natural'?0.5:style==='theatrical'?1.15:0.85;
+    const intF=0.4+0.6*(intensity/100);
+    rateMul=1+(rateMul-1)*k*intF;
+    pitchAdd=pitchAdd*k*intF;
+    vol=1-(1-vol)*k*intF;
+    out.push({text:seg.text,rateMul:rateMul,pitchAdd:pitchAdd,vol:Math.max(0.25,Math.min(1,vol)),pauseMs:seg.pauseMs||pause});
+  }
+  return out;
 }
 // ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
@@ -5759,7 +6219,7 @@ const HD_VOICES=[
   {id:'hd:Orus',label:'Orus [Humana HD] - Masculina madura e firme'},
   {id:'hd:Fenrir',label:'Fenrir [Humana HD] - Masculina energ\u00e9tica'}
 ];
-let curAudio=null,curAudioUrl=null,ttsAbort=null,ttsTapTimer=null,ttsResumeTimer=null,ttsBlockTimer=null,audioUnlocked=false,ttsTapEl=null,ttsSpeakToken=0;
+let curAudio=null,curAudioUrl=null,ttsAbort=null,ttsTapTimer=null,ttsResumeTimer=null,ttsBlockTimer=null,ttsPauseTimer=null,audioUnlocked=false,ttsTapEl=null,ttsSpeakToken=0;
 let ttsState={mode:'unknown',provider:'',voice:'',error:'',at:0};
 let voiceUserTouched=false,_voiceWarned='';
 const ttsBlobCache=new Map();
@@ -5819,6 +6279,11 @@ function renderVoiceStatus(){
   if(ttsState.mode==='hd'){
     cls='st ok';
     msg=isHd?('Voz Humana HD'+(prov==='translate'?' (modo alternativo do servidor)':' (Gemini Neural)')+': ativa'):'Voz local do aparelho: ativa';
+    if(ttsState.emotion||ttsState.delivery){
+      const el=ttsState.emotionLabel||ttsState.emotion||'';
+      const dl=ttsState.deliveryLabel||ttsState.delivery||'';
+      msg+=' | '+(el||'Natural')+(dl&&dl!=='Natural'?' / '+dl:'')+(ttsState.approximate?' (aprox.)':'');
+    }
   }else if(ttsState.mode==='local'){
     cls='st ok';
     msg='Voz local do aparelho: ativa';
@@ -6091,6 +6556,7 @@ function stopSpeak(){
   if(ttsAbort){try{ttsAbort.abort()}catch(e){}ttsAbort=null;}
   if(ttsResumeTimer){clearInterval(ttsResumeTimer);ttsResumeTimer=null;}
   if(ttsBlockTimer){clearTimeout(ttsBlockTimer);ttsBlockTimer=null;}
+  if(ttsPauseTimer){clearTimeout(ttsPauseTimer);ttsPauseTimer=null;}
   if(curAudio){try{curAudio.onended=null;curAudio.onerror=null;curAudio.pause();curAudio.removeAttribute('src');curAudio.load();}catch(e){}}
   if(curAudioUrl){try{URL.revokeObjectURL(curAudioUrl)}catch(e){}curAudioUrl=null;}
   if('speechSynthesis'in window)try{speechSynthesis.cancel()}catch(e){}
@@ -6144,8 +6610,10 @@ async function speakBrowserFallback(clean,opts){
   if(token!==ttsSpeakToken)return {ok:false,error:'cancelado'};
   const preferred=opts.voiceName||($('pVoice')?$('pVoice').value:'');
   let voice=pickBestVoice(preferred);
-  const chunks=splitSpeechChunks(clean.slice(0,3000),220);
-  if(!chunks.length)return {ok:false,error:'texto vazio'};
+  let segs=[];
+  try{segs=vcLocalAnalyze(clean.slice(0,3000));}catch(e){segs=[];}
+  if(!segs.length){segs=splitSpeechChunks(clean.slice(0,3000),220).map(function(t){return {text:t,rateMul:1,pitchAdd:0,vol:1,pauseMs:120};});}
+  if(!segs.length)return {ok:false,error:'texto vazio'};
   try{speechSynthesis.cancel();}catch(e){}
   let idx=0,started=false,finished=false;
   return await new Promise(resolve=>{
@@ -6153,6 +6621,7 @@ async function speakBrowserFallback(clean,opts){
       if(finished)return;finished=true;
       if(ttsResumeTimer){clearInterval(ttsResumeTimer);ttsResumeTimer=null;}
       if(ttsBlockTimer){clearTimeout(ttsBlockTimer);ttsBlockTimer=null;}
+      if(ttsPauseTimer){clearTimeout(ttsPauseTimer);ttsPauseTimer=null;}
       resolve({ok,error:error||''});
     };
     ttsResumeTimer=setInterval(()=>{
@@ -6164,25 +6633,33 @@ async function speakBrowserFallback(clean,opts){
     },6000);
     function nextChunk(){
       if(token!==ttsSpeakToken){done(false,'cancelado');return;}
-      if(idx>=chunks.length){
+      if(idx>=segs.length){
         done(true,'');
         if(wakeActive&&!recOn)startWakeLoop();
         return;
       }
-      speakPiece(chunks[idx++],true);
+      speakPiece(segs[idx++],true);
     }
-    function speakPiece(piece,useVoice){
+    function speakPiece(seg,useVoice){
+      const piece=seg.text||'';
       const u=new SpeechSynthesisUtterance(piece);
       u.lang=(useVoice&&voice&&voice.lang)||lang||'pt-BR';
-      u.rate=rate;u.pitch=pitch;
+      u.rate=Math.max(0.5,Math.min(2,rate*(seg.rateMul||1)));
+      u.pitch=Math.max(0,Math.min(2,pitch+(seg.pitchAdd||0)));
+      u.volume=Math.max(0.1,Math.min(1,seg.vol||1));
       if(useVoice&&voice)u.voice=voice;
       u.onstart=()=>{started=true;if(ttsBlockTimer){clearTimeout(ttsBlockTimer);ttsBlockTimer=null;}};
-      u.onend=()=>{nextChunk();};
+      u.onend=()=>{
+        if(token!==ttsSpeakToken){done(false,'cancelado');return;}
+        const p=Math.max(0,Math.min(1500,seg.pauseMs||0));
+        if(p>=120){ttsPauseTimer=setTimeout(()=>{ttsPauseTimer=null;if(token===ttsSpeakToken)nextChunk();},p);}
+        else nextChunk();
+      };
       u.onerror=(ev)=>{
         const code=(ev&&ev.error)||'';
         if(token!==ttsSpeakToken){done(false,'cancelado');return;}
         if((code==='voice-unavailable'||code==='language-unavailable')&&useVoice){
-          voice=null;speakPiece(piece,false);return;
+          voice=null;speakPiece(seg,false);return;
         }
         if(code==='not-allowed'||code==='audio-busy'){done(false,'not-allowed');return;}
         if(code==='canceled'||code==='interrupted'){done(false,'cancelado');return;}
@@ -6194,10 +6671,10 @@ async function speakBrowserFallback(clean,opts){
     nextChunk();
   });
 }
-function ttsCachePut(key,blob,provider){
+function ttsCachePut(key,blob,provider,meta){
   try{
     if(ttsBlobCache.has(key))ttsBlobCache.delete(key);
-    ttsBlobCache.set(key,{blob:blob,provider:provider||''});
+    ttsBlobCache.set(key,{blob:blob,provider:provider||'',meta:meta||null});
     while(ttsBlobCache.size>TTS_CACHE_MAX){
       const first=ttsBlobCache.keys().next().value;
       ttsBlobCache.delete(first);
@@ -6215,13 +6692,15 @@ function playAudioBlob(blob,rate){
   try{a.currentTime=0;}catch(e){}
   return a.play();
 }
-async function speakText(txt){
+async function speakText(txt,opts){
+  opts=opts||{};
   const clean=cleanForSpeech(txt);if(!clean)return;
   stopSpeak();
   const token=ttsSpeakToken;
   if(wakeObj&&wakeActive){try{wakeObj.stop()}catch(e){}}
   const selEl=$('pVoice');
-  const selVal=(selEl?selEl.value:'')||'hd:Aoede';
+  const vcfg=vcCurrentConfig();
+  const selVal=opts.forceHd?('hd:'+((vcfg&&vcfg.voice)||'Aoede')):((selEl?selEl.value:'')||'hd:Aoede');
   const rate=parseFloat(($('pVoiceRate')?$('pVoiceRate').value:'1')||'1')||1;
   if(!selVal.startsWith('hd:')){
     const res=await speakBrowserFallback(clean,{voiceName:selVal});
@@ -6239,6 +6718,11 @@ async function speakText(txt){
   }
   const voice=selVal.slice(3)||'Aoede';
   const textOut=clean.slice(0,1100);
+  const ttsBodyBase={voice:voice};
+  if(vcfg)ttsBodyBase.voice_config=vcfg;
+  if(voiceEmotionalState)ttsBodyBase.state=voiceEmotionalState;
+  if(voiceEngineState&&voiceEngineState.ticket)ttsBodyBase.voice_ticket=voiceEngineState.ticket;
+  const vcSig=vcSignature(vcfg);
   const chunks=splitSpeechStream(textOut,160,420);
   if(!chunks.length)return;
   const ac=new AbortController();
@@ -6247,13 +6731,14 @@ async function speakText(txt){
   let provider='';
   let anyPlayed=false;
   const fetchChunk=async function(text){
-    const key=voice+'|'+text;
+    const key=voice+'|'+text+'|'+vcSig;
     const cached=ttsBlobCache.get(key)||null;
-    if(cached&&cached.blob)return {blob:cached.blob,provider:cached.provider||'',fromCache:true};
+    if(cached&&cached.blob)return {blob:cached.blob,provider:cached.provider||'',meta:cached.meta||null,fromCache:true};
+    const reqBody=Object.assign({text:text},ttsBodyBase);
     const r=await fetch(TTS_URL,{
       method:'POST',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({text:text,voice:voice}),
+      body:JSON.stringify(reqBody),
       signal:sig
     });
     if(!r.ok){
@@ -6269,8 +6754,11 @@ async function speakText(txt){
     const blob=await r.blob();
     if(sig.aborted)throw Object.assign(new Error('cancelado'),{name:'AbortError'});
     const prov=(r.headers.get('x-tts-provider')||'').toLowerCase();
-    ttsCachePut(key,blob,prov);
-    return {blob:blob,provider:prov,fromCache:false};
+    const decH=function(n){const v=r.headers.get(n)||'';if(!v)return '';try{return decodeURIComponent(v);}catch(e){return v;}};
+    const meta={emotion:(r.headers.get('x-voice-emotion')||'').toLowerCase(),emotionLabel:decH('x-voice-emotion-label'),delivery:(r.headers.get('x-voice-delivery')||'').toLowerCase(),deliveryLabel:decH('x-voice-delivery-label'),intensity:parseInt(r.headers.get('x-voice-intensity')||'0',10)||0,segments:parseInt(r.headers.get('x-voice-segments')||'0',10)||0,applied:(r.headers.get('x-voice-applied')||'').toLowerCase(),approximate:(r.headers.get('x-voice-approximate')||'')==='1',singing:(r.headers.get('x-voice-singing')||'').toLowerCase(),note:decH('x-voice-note'),state:decH('x-voice-state')};
+    if(meta.state){try{const p=meta.state.split('|');if(p.length>=3){voiceEmotionalState={current_emotion:p[0]||'neutral',current_delivery:p[1]||'natural',emotion_intensity:parseInt(p[2]||'0',10)||0,conversation_context:p[3]||'conversation',voice_personality:p[4]||'natural'};}}catch(e){}}
+    ttsCachePut(key,blob,prov,meta);
+    return {blob:blob,provider:prov,meta:meta,fromCache:false};
   };
   const playChunk=function(blob){
     return new Promise(function(resolve,reject){
@@ -6299,12 +6787,14 @@ async function speakText(txt){
       if(token!==ttsSpeakToken||sig.aborted)return;
       if(!item||!item.blob)throw new Error('sem audio');
       if(item.provider)provider=item.provider;
+      if(item.meta){const mt0=item.meta;if(mt0.emotion||mt0.delivery){toast('Voz ('+voice+'): '+(mt0.emotionLabel||mt0.emotion||'natural')+(mt0.deliveryLabel?' / '+mt0.deliveryLabel:'')+(mt0.approximate?' (aproximado)':''));}}
       if(idx+1<chunks.length){
         nextPromise=fetchChunk(chunks[idx+1]).catch(function(e){return {error:e};});
       }
       if(!anyPlayed){
         anyPlayed=true;
-        ttsState={mode:'hd',provider:provider||'gemini',voice:voice,error:'',at:Date.now()};renderVoiceStatus();
+        const mt=item.meta||{};
+        ttsState={mode:'hd',provider:provider||'gemini',voice:voice,emotion:mt.emotion||'',emotionLabel:mt.emotionLabel||'',delivery:mt.delivery||'',deliveryLabel:mt.deliveryLabel||'',applied:mt.applied||'',approximate:!!mt.approximate,singing:mt.singing||'',note:mt.note||'',error:'',at:Date.now()};renderVoiceStatus();
       }
       await playChunk(item.blob);
       if(token!==ttsSpeakToken||sig.aborted)return;
@@ -15676,6 +16166,7 @@ drv=cachedDrv;drvVerified=false;
 loadLocalTree();
 applyAdminUi();
 syncDriveBanner(false);
+setTimeout(function(){try{if(drv&&drv.connected)loadVoiceEngine(true);}catch(e){}},1500);
 }else{
 syncDriveBanner(true);
 }

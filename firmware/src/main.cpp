@@ -2212,6 +2212,48 @@ esp_err_t httpsImagesPostHandler(httpd_req_t* req) {
   return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
 }
 
+// Motor de Inteligencia Vocal (Edge Function voice-config): configuracao,
+// provedores, testes de voz e ticket assinado para o TTS. Tokens ficam cifrados
+// no Drive do usuario; o ESP32 so repassa o JSON (nunca guarda tokens).
+esp_err_t httpsVoicePostHandler(httpd_req_t* req) {
+  int total = req->content_len;
+  if (total <= 0 || total >= 16384) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido ou muito grande (limite 16 KB)\"}");
+  }
+  char* ibuf = (char*)malloc((size_t)total + 1);
+  if (!ibuf) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"memoria insuficiente\"}");
+  int got = 0;
+  while (got < total) {
+    int ret = httpd_req_recv(req, ibuf + got, total - got);
+    if (ret == HTTPD_SOCK_ERR_TIMEOUT) continue;
+    if (ret <= 0) {
+      free(ibuf);
+      return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido\"}");
+    }
+    got += ret;
+  }
+  ibuf[got] = 0;
+  if (!deviceToken.length() && !deviceAuth(false)) {
+    free(ibuf);
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"dispositivo nao autenticado no servidor\"}");
+  }
+  String action;
+  jsonExtractString(ibuf, "action", action);
+  bool slow = (action == "test");
+  String out;
+  int code = 0;
+  bool ok = sbRequest("POST", "/voice-config", String(ibuf), out, code, slow ? 90000 : 65000, slow ? 1 : 2);
+  if (ok && code == 401 && deviceAuth(true)) {
+    ok = sbRequest("POST", "/voice-config", String(ibuf), out, code, slow ? 90000 : 65000, slow ? 1 : 2);
+  }
+  free(ibuf);
+  if (!ok) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
+  if (code == 404 && out.indexOf("\"ok\"") < 0) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"endpoint voice-config ainda nao publicado no servidor (HTTP 404)\"}");
+  }
+  return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
+}
+
 // ---------------------------------------------------------------------------
 // Atualizacao de firmware por HTTPS (OTA), restrita ao administrador.
 // O binario chega em streaming para a particao ota_1 (min_spiffs.csv), sem
@@ -3354,6 +3396,8 @@ void startStationWeb() {
     httpd_register_uri_handler(httpsServer, &mcppost);
     httpd_uri_t imgpost = {}; imgpost.uri = "/api/images"; imgpost.method = HTTP_POST; imgpost.handler = httpsImagesPostHandler;
     httpd_register_uri_handler(httpsServer, &imgpost);
+    httpd_uri_t voicepost = {}; voicepost.uri = "/api/voice"; voicepost.method = HTTP_POST; voicepost.handler = httpsVoicePostHandler;
+    httpd_register_uri_handler(httpsServer, &voicepost);
     httpd_uri_t adstxt = {}; adstxt.uri = "/ads.txt"; adstxt.method = HTTP_GET; adstxt.handler = httpsAdsTxtHandler;
     httpd_register_uri_handler(httpsServer, &adstxt);
     httpd_uri_t ndisc = {}; ndisc.uri = "/api/net/discover"; ndisc.method = HTTP_POST; ndisc.handler = httpsNetDiscoverHandler;

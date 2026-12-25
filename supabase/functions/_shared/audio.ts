@@ -276,13 +276,17 @@ const GEMINI_TTS_MODELS = [
   'gemini-3.8-flash-lite-tts',
   'gemini-3.8-flash-tts',
   'gemini-3.1-flash-tts-preview',
-  'gemini-2.5-flash-preview-tts',
 ];
-const MODEL_COOLDOWN_MS = 10 * 60 * 1000;
+// 429 do Gemini costuma ser limite por minuto (RPM); 60s evita bloquear por
+// 10 minutos apos um pico de requisicoes.
+const MODEL_COOLDOWN_MS = 60 * 1000;
+const MODEL_TIMEOUT_COOLDOWN_MS = 2 * 60 * 1000;
+const GEMINI_TTS_DEADLINE_MS = 24000;
+const GEMINI_TTS_CALL_TIMEOUT_MS = 15000;
 const modelCooldownUntil: Record<string, number> = {};
 
 /** Extrai PCM 16-bit mono e taxa de amostragem de um WAV (Gemini 3.x retorna audio/wav). */
-function parseWavPcm(bytes: Uint8Array): { pcm: Uint8Array; rate: number } | null {
+export function parseWavPcm(bytes: Uint8Array): { pcm: Uint8Array; rate: number } | null {
   if (bytes.length < 44) return null;
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const tag = (o: number) => String.fromCharCode(bytes[o], bytes[o + 1], bytes[o + 2], bytes[o + 3]);
@@ -396,18 +400,27 @@ function decodeGeminiAudio(
   return { ok: false, error: 'falha ao codificar PCM em MP3' };
 }
 
+function buildGeminiPrompt(spoken: string, _style = ''): string {
+  // Modelos Gemini TTS leem TODO o texto recebido como fala. Por isso nunca
+  // enviamos instrucoes de estilo como texto extra (elas seriam lidas em voz
+  // alta, gerando audio longo e lento). A direcao emocional e aplicada por
+  // tags inline no proprio transcript (ver voice_adapters.ts) e/ou por
+  // processamento PCM no orquestrador. Aqui vai apenas o texto a falar.
+  return String(spoken || '').trim();
+}
+
 async function callGeminiTts(
   model: string,
   spoken: string,
   voiceName: string,
   apiKey: string,
   kbps: number,
-): Promise<{ ok: boolean; bytes?: Uint8Array; error?: string; quota?: boolean }> {
+  style = '',
+  timeoutMs = GEMINI_TTS_CALL_TIMEOUT_MS,
+): Promise<{ ok: boolean; bytes?: Uint8Array; error?: string; quota?: boolean; timeout?: boolean }> {
   const url =
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const prompt =
-    'Leia o texto a seguir no idioma em que ele esta escrito, com voz humana, natural, expressiva e conversacional, ' +
-    `sem ler simbolos nem comentarios extras:\n\n${spoken}`;
+  const prompt = buildGeminiPrompt(spoken, style);
   try {
     const r = await fetch(url, {
       method: 'POST',
@@ -419,7 +432,7 @@ async function callGeminiTts(
           speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } },
         },
       }),
-      signal: AbortSignal.timeout(30000),
+      signal: AbortSignal.timeout(Math.max(3000, timeoutMs)),
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) {
@@ -437,7 +450,9 @@ async function callGeminiTts(
     if (!dec.ok || !dec.bytes?.length) return { ok: false, error: dec.error || 'falha ao decodificar audio' };
     return { ok: true, bytes: dec.bytes };
   } catch (e) {
-    return { ok: false, error: (e instanceof Error ? e.message : String(e)).slice(0, 240) };
+    const msg = (e instanceof Error ? e.message : String(e)).slice(0, 240);
+    const timeout = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError' || /aborted|timeout/i.test(msg));
+    return { ok: false, error: msg, timeout };
   }
 }
 
@@ -468,12 +483,12 @@ async function callGeminiTtsPcm(
   spoken: string,
   voiceName: string,
   apiKey: string,
-): Promise<{ ok: boolean; pcm?: Uint8Array; rate?: number; error?: string; quota?: boolean }> {
+  style = '',
+  timeoutMs = GEMINI_TTS_CALL_TIMEOUT_MS,
+): Promise<{ ok: boolean; pcm?: Uint8Array; rate?: number; error?: string; quota?: boolean; timeout?: boolean }> {
   const url =
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const prompt =
-    'Leia o texto a seguir no idioma em que ele esta escrito, com voz humana, natural, expressiva e conversacional, ' +
-    `sem ler simbolos nem comentarios extras:\n\n${spoken}`;
+  const prompt = buildGeminiPrompt(spoken, style);
   try {
     const r = await fetch(url, {
       method: 'POST',
@@ -485,7 +500,7 @@ async function callGeminiTtsPcm(
           speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } },
         },
       }),
-      signal: AbortSignal.timeout(30000),
+      signal: AbortSignal.timeout(Math.max(3000, timeoutMs)),
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) {
@@ -503,7 +518,9 @@ async function callGeminiTtsPcm(
     if (!dec.ok || !dec.pcm?.length) return { ok: false, error: dec.error || 'falha ao decodificar PCM' };
     return { ok: true, pcm: dec.pcm, rate: dec.rate || 24000 };
   } catch (e) {
-    return { ok: false, error: (e instanceof Error ? e.message : String(e)).slice(0, 240) };
+    const msg = (e instanceof Error ? e.message : String(e)).slice(0, 240);
+    const timeout = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError' || /aborted|timeout/i.test(msg));
+    return { ok: false, error: msg, timeout };
   }
 }
 
@@ -512,6 +529,7 @@ export async function synthesizeSpeechPcm(
   text: string,
   voice: string,
   apiKey: string,
+  style = '',
 ): Promise<{ ok: boolean; pcm?: Uint8Array; rate?: number; error?: string; provider?: string; model?: string }> {
   const spoken = stripForSpeech(text, 1200);
   if (!spoken) return { ok: false, error: 'texto vazio para sintese' };
@@ -521,10 +539,20 @@ export async function synthesizeSpeechPcm(
   const errors: string[] = [];
   const now = Date.now();
   const ordered = GEMINI_TTS_MODELS.filter((m) => (modelCooldownUntil[m] || 0) <= now);
+  if (!ordered.length) {
+    return { ok: false, error: 'Gemini TTS temporariamente sem cota (aguarde alguns minutos)' };
+  }
+  const deadline = Date.now() + GEMINI_TTS_DEADLINE_MS;
   for (const model of ordered) {
-    const r = await callGeminiTtsPcm(model, spoken, voiceName, apiKey);
+    const remaining = deadline - Date.now();
+    if (remaining < 3000) {
+      errors.push('tempo limite total atingido');
+      break;
+    }
+    const r = await callGeminiTtsPcm(model, spoken, voiceName, apiKey, style, Math.min(GEMINI_TTS_CALL_TIMEOUT_MS, remaining));
     if (r.ok && r.pcm?.length) return { ok: true, pcm: r.pcm, rate: r.rate || 24000, provider: 'gemini', model };
     errors.push(`${model}: ${r.error || 'falha'}`);
+    if (r.timeout) modelCooldownUntil[model] = Date.now() + MODEL_TIMEOUT_COOLDOWN_MS;
     if (/HTTP 404|not found|not supported/i.test(String(r.error || ''))) {
       modelCooldownUntil[model] = Date.now() + 24 * 3600 * 1000;
     }
@@ -532,7 +560,7 @@ export async function synthesizeSpeechPcm(
   return { ok: false, error: (errors.join(' | ') || 'Gemini TTS indisponivel').slice(0, 320) };
 }
 
-function resamplePcm16Mono(pcm: Uint8Array, fromRate: number, toRate: number): Uint8Array {
+export function resamplePcm16Mono(pcm: Uint8Array, fromRate: number, toRate: number): Uint8Array {
   if (fromRate === toRate || fromRate <= 0 || toRate <= 0) return pcm;
   const inN = Math.floor(pcm.length / 2);
   if (inN <= 1) return pcm;
@@ -576,6 +604,7 @@ export async function synthesizeSpeechMp3(
   voice: string,
   apiKey: string,
   kbps = 32,
+  style = '',
 ): Promise<{ ok: boolean; bytes?: Uint8Array; error?: string; provider?: string; model?: string }> {
   const spoken = stripForSpeech(text, 1200);
   if (!spoken) return { ok: false, error: 'texto vazio para sintese' };
@@ -585,10 +614,17 @@ export async function synthesizeSpeechMp3(
   const errors: string[] = [];
   const now = Date.now();
   const ordered = GEMINI_TTS_MODELS.filter((m) => (modelCooldownUntil[m] || 0) <= now);
+  const deadline = Date.now() + GEMINI_TTS_DEADLINE_MS;
   for (const model of ordered) {
-    const r = await callGeminiTts(model, spoken, voiceName, apiKey, kbps);
+    const remaining = deadline - Date.now();
+    if (remaining < 3000) {
+      errors.push('tempo limite total atingido');
+      break;
+    }
+    const r = await callGeminiTts(model, spoken, voiceName, apiKey, kbps, style, Math.min(GEMINI_TTS_CALL_TIMEOUT_MS, remaining));
     if (r.ok && r.bytes?.length) return { ok: true, bytes: r.bytes, provider: 'gemini', model };
     errors.push(`${model}: ${r.error || 'falha'}`);
+    if (r.timeout) modelCooldownUntil[model] = Date.now() + MODEL_TIMEOUT_COOLDOWN_MS;
     if (/HTTP 404|not found|not supported/i.test(String(r.error || ''))) {
       modelCooldownUntil[model] = Date.now() + 24 * 3600 * 1000;
     }

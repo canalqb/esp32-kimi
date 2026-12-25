@@ -33,6 +33,9 @@ import {
   transcribeAudio,
 } from '../_shared/audio.ts';
 import { cleanHumanReply } from '../_shared/humanize.ts';
+import { parseCompactState } from '../_shared/voice/emotional_engine.ts';
+import { loadVoiceConfig } from '../_shared/voice/voice_orchestrator.ts';
+import { signVoiceTicket } from '../_shared/voice/voice_ticket.ts';
 import {
   cleanGraphVersion,
   cleanGroupMention,
@@ -747,14 +750,22 @@ async function saveImageToLibrary(
 async function synthesizeVoiceNoteViaTts(
   chunks: string[],
   voice: string,
-): Promise<{ ok: boolean; bytes?: Uint8Array; error?: string }> {
+  opts?: { voice_config?: any; voice_ticket?: string; state?: any },
+): Promise<{ ok: boolean; bytes?: Uint8Array; error?: string; state?: any }> {
   const base = String(Deno.env.get('SUPABASE_URL') || '').replace(/\/+$/, '');
   if (!base) return { ok: false, error: 'SUPABASE_URL nao configurada' };
   try {
     const r = await fetch(`${base}/functions/v1/tts`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chunks, voice, format: 'ogg' }),
+      body: JSON.stringify({
+        chunks,
+        voice,
+        format: 'ogg',
+        ...(opts?.voice_config ? { voice_config: opts.voice_config } : {}),
+        ...(opts?.voice_ticket ? { voice_ticket: opts.voice_ticket } : {}),
+        ...(opts?.state ? { state: opts.state } : {}),
+      }),
       signal: AbortSignal.timeout(90000),
     });
     if (!r.ok) {
@@ -766,7 +777,15 @@ async function synthesizeVoiceNoteViaTts(
     if (!(buf[0] === 0x4f && buf[1] === 0x67 && buf[2] === 0x67 && buf[3] === 0x53)) {
       return { ok: false, error: 'tts nao retornou OGG/Opus' };
     }
-    return { ok: true, bytes: buf };
+    let state: any = undefined;
+    try {
+      const rawState = r.headers.get('x-voice-state') || '';
+      if (rawState) {
+        const parsed = parseCompactState(decodeURIComponent(rawState));
+        if (parsed) state = parsed;
+      }
+    } catch (_) { /* estado emocional e opcional */ }
+    return { ok: true, bytes: buf, state };
   } catch (e) {
     return { ok: false, error: (e instanceof Error ? e.message : String(e)).slice(0, 240) };
   }
@@ -1722,9 +1741,29 @@ Deno.serve(async (req) => {
           let audioBytes: Uint8Array | null = null;
           let audioSent = false;
           if (chunks.length) {
-            const r = await synthesizeVoiceNoteViaTts(chunks, replyVoice);
+            // Motor de Inteligencia Vocal: carrega a configuracao do dono (Drive/banco),
+            // assina um ticket curto e mantem a continuidade emocional da sessao.
+            const voiceCid = String((ownerDrv as any)?.clientId || cfg.drive_client_id || 'default');
+            let voiceCfgForRun: any = null;
+            let voiceTicket = '';
+            try {
+              const vc = await loadVoiceConfig(device.id, voiceCid);
+              voiceCfgForRun = vc.config;
+              voiceTicket = await signVoiceTicket({ deviceId: device.id, clientId: voiceCid });
+            } catch (_) { /* segue com a voz padrao Gemini */ }
+            const prevVoiceState = (session as any)?.voice_state || null;
+            const r = await synthesizeVoiceNoteViaTts(chunks, replyVoice, {
+              voice_config: voiceCfgForRun,
+              voice_ticket: voiceTicket,
+              state: prevVoiceState,
+            });
             if (r.ok && r.bytes?.length) {
               audioBytes = r.bytes;
+              if (r.state && session?.id) {
+                try {
+                  await db.from('whatsapp_sessions').update({ voice_state: r.state }).eq('id', session.id);
+                } catch (_) { /* continuidade emocional e opcional */ }
+              }
             } else {
               audioFallbackErr = r.error || 'falha ao sintetizar audio';
             }

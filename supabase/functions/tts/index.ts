@@ -1,19 +1,24 @@
-// tts: sintetiza voz humana neural (HD) usando Google Gemini TTS, com cache no Supabase.
-// POST { text, voice?, chunks?, format? } -> audio/mpeg (padrao) ou audio/ogg (Opus, voz WhatsApp)
+// tts: sintetiza voz humana (HD) com o Motor de Inteligencia Vocal.
+// POST {
+//   text?, chunks?, voice?, format? ('mp3'|'ogg'),
+//   voice_config?, state?, context?, voice_ticket?
+// } -> audio/mpeg (padrao) ou audio/ogg (Opus, voz WhatsApp)
+//
+// Por padrao preserva a identidade vocal atual (Gemini TTS + voz escolhida) e
+// aplica direcao emocional/interpretacao por frase. Provedores configurados pelo
+// usuario (Configuracoes > Inteligencia Vocal) sao usados quando habilitados.
 import { cors, db, json, sha256Hex } from '../_shared/util.ts';
-import { bytesToBase64, concatPcmParts, synthesizeSpeechMp3, synthesizeSpeechPcm } from '../_shared/audio.ts';
-import { encodePcmToOggOpus } from '../_shared/ogg_opus.ts';
-
-const ALLOWED_VOICES = new Set([
-  'Aoede',   // Feminina suave e natural
-  'Kore',    // Feminina clara e firme
-  'Leda',    // Feminina jovem e expressiva
-  'Zephyr',  // Feminina leve e simpatica
-  'Puck',    // Masculina natural e animada
-  'Charon',  // Masculina informativa e calma
-  'Orus',    // Masculina madura e firme
-  'Fenrir',  // Masculina energetica
-]);
+import { bytesToBase64 } from '../_shared/audio.ts';
+import { compactState } from '../_shared/voice/emotional_engine.ts';
+import {
+  describeDirection,
+  resolveCapabilities,
+  resolveDelivery,
+} from '../_shared/voice/voice_director.ts';
+import {
+  prepareVoiceRun,
+  synthesizePreparedVoiceRun,
+} from '../_shared/voice/voice_orchestrator.ts';
 
 function base64ToBytes(b64: string): Uint8Array {
   const clean = String(b64 || '').replace(/\s+/g, '');
@@ -39,33 +44,73 @@ function clampChunks(raw: string[], maxTotal: number): string[] {
   return out;
 }
 
+function encHeader(v: string): string {
+  return encodeURIComponent(String(v || '')).slice(0, 320);
+}
+
 function audioResponse(
   bytes: Uint8Array,
   mime: string,
-  voice: string,
-  provider: string,
-  cacheHit: boolean,
-  model = '',
+  opts: {
+    voice: string;
+    provider: string;
+    model: string;
+    cacheHit: boolean;
+    direction?: any;
+    resolved?: any;
+    segments?: number;
+    singingMode?: string;
+    stateLine?: string;
+    note?: string;
+  },
 ): Response {
+  const dir = opts.direction || {};
+  const res = opts.resolved || {};
   return new Response(bytes, {
     status: 200,
     headers: {
       ...cors,
+      'Access-Control-Expose-Headers':
+        'X-TTS-Voice, X-TTS-Provider, X-TTS-Model, X-TTS-Cache, X-Voice-Emotion, X-Voice-Emotion-Label, X-Voice-Delivery, X-Voice-Delivery-Label, X-Voice-Intensity, X-Voice-Segments, X-Voice-Applied, X-Voice-Approximate, X-Voice-Singing, X-Voice-Provider, X-Voice-Model, X-Voice-State, X-Voice-Note',
       'Content-Type': mime || 'audio/mpeg',
       'Cache-Control': 'no-store',
-      'X-TTS-Voice': voice,
-      'X-TTS-Provider': provider,
-      'X-TTS-Model': model || provider,
-      'X-TTS-Cache': cacheHit ? 'hit' : 'miss',
+      'X-TTS-Voice': opts.voice,
+      'X-TTS-Provider': opts.provider,
+      'X-TTS-Model': opts.model || opts.provider,
+      'X-TTS-Cache': opts.cacheHit ? 'hit' : 'miss',
+      'X-Voice-Emotion': String(dir.emotion || 'neutral'),
+      'X-Voice-Emotion-Label': encHeader(String(dir.emotion_label || '')),
+      'X-Voice-Delivery': String(dir.delivery || 'natural'),
+      'X-Voice-Delivery-Label': encHeader(String(dir.delivery_label || '')),
+      'X-Voice-Intensity': String(dir.intensity ?? dir.emotion_intensity ?? 0),
+      'X-Voice-Segments': String(opts.segments ?? 0),
+      'X-Voice-Applied': String(res.applied || dir.applied || 'native'),
+      'X-Voice-Approximate': res.approximate || dir.approximate ? '1' : '0',
+      'X-Voice-Singing': String(opts.singingMode || ''),
+      'X-Voice-Provider': String(opts.provider || 'gemini'),
+      'X-Voice-Model': String(opts.model || opts.provider || 'gemini'),
+      'X-Voice-State': encHeader(String(opts.stateLine || '')),
+      'X-Voice-Note': encHeader(String(opts.note || res.note || '')),
     },
   });
 }
 
 Deno.serve(async (req) => {
+  try {
+    return await handleRequest(req);
+  } catch (e) {
+    return json(
+      { ok: false, error: `erro interno no motor vocal: ${(e instanceof Error ? e.message : String(e)).slice(0, 240)}` },
+      500,
+    );
+  }
+});
+
+async function handleRequest(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return json({ ok: false, error: 'use POST' }, 405);
 
-  let body: Record<string, unknown> = {};
+  let body: Record<string, any> = {};
   try {
     body = await req.json();
   } catch (_) {
@@ -79,16 +124,37 @@ Deno.serve(async (req) => {
   const rawText = String(body.text || '').trim();
   const joined = rawChunks.length ? rawChunks.join(' ') : rawText;
   if (!joined) return json({ ok: false, error: 'text e obrigatorio' }, 400);
-  const text = joined.slice(0, 1200);
   const chunks = rawChunks.length ? clampChunks(rawChunks, 1200) : [];
+  const text = (chunks.length ? chunks.join(' ') : joined).slice(0, 1200);
 
-  const reqVoice = String(body.voice || 'Aoede').trim();
-  const voiceName = ALLOWED_VOICES.has(reqVoice) ? reqVoice : 'Aoede';
-  // v2 (MP3): ignora cache antigo do fallback generico do Google Tradutor.
-  // v3 (OGG): separa o cache de voz Opus do cache MP3.
-  const cacheKey = await sha256Hex(format === 'ogg' ? `v3|ogg|${voiceName}|${text}` : `v2|${voiceName}|${text}`);
+  const apiKey = Deno.env.get('GEMINI_API_KEY') || '';
 
-  // 1) Cache: evita gastar a cota gratuita do Gemini TTS com textos repetidos.
+  // 1) Prepara a direcao emocional (sem sintetizar) para calcular a chave de cache.
+  const prep = await prepareVoiceRun({
+    text,
+    voice: body.voice,
+    voice_config: body.voice_config,
+    state: body.state,
+    context: body.context,
+    voice_ticket: body.voice_ticket,
+    geminiKey: apiKey,
+  });
+  if (!prep.ok) return json({ ok: false, error: prep.error }, 400);
+  const run = prep.run;
+  const caps = resolveCapabilities(run.providerDef, run.providerCfg);
+  const resolved = resolveDelivery(run.analysis.direction, run.config, caps);
+  const dirDesc = describeDirection(run.analysis.direction, resolved);
+  const stateLine = compactState(run.analysis.state);
+  const providerId = run.providerDef.id;
+  const modelId = run.providerCfg.model || run.providerDef.defaultModel;
+
+  // v5: inclui direcao emocional (emocao/interpretacao/estilo/efeitos) e provedor/modelo.
+  // v5 evita reutilizar audios antigos gerados com instrucoes lidas em voz alta.
+  const cacheKey = await sha256Hex(
+    `v5|${format}|${run.voice}|${providerId}|${modelId}|${run.signature}|${run.analysis.cleanedText}`,
+  );
+
+  // 2) Cache: evita gastar cota com textos/direcoes repetidos.
   try {
     const { data: row } = await db
       .from('tts_cache')
@@ -102,91 +168,46 @@ Deno.serve(async (req) => {
           .update({ last_used_at: new Date().toISOString() })
           .eq('cache_key', cacheKey)
           .then(() => {}, () => {});
-        return audioResponse(
-          bytes,
-          row.mime || (format === 'ogg' ? 'audio/ogg' : 'audio/mpeg'),
-          voiceName,
-          row.provider || 'cache',
-          true,
-          row.provider || 'cache',
-        );
+        return audioResponse(bytes, row.mime || (format === 'ogg' ? 'audio/ogg' : 'audio/mpeg'), {
+          voice: run.voice,
+          provider: row.provider || providerId,
+          model: modelId,
+          cacheHit: true,
+          direction: dirDesc,
+          resolved,
+          segments: run.analysis.segments.length,
+          singingMode: run.analysis.direction.delivery === 'singing' && resolved.applied === 'prompt' ? 'prompt' : '',
+          stateLine,
+          note: resolved.note || '',
+        });
       }
     }
-  } catch (_) {
-    /* cache e opcional: segue para sintese */
+  } catch (_) { /* cache e opcional: segue para sintese */ }
+
+  // 3) Sintese com o motor vocal (segmentos, provedor, fallback, pos-processamento).
+  let res;
+  try {
+    res = await synthesizePreparedVoiceRun(run, { format, geminiKey: apiKey, kbps: format === 'mp3' ? 64 : 24 });
+  } catch (e) {
+    return json(
+      { ok: false, error: `falha na sintese: ${(e instanceof Error ? e.message : String(e)).slice(0, 240)}`, fallback: true },
+      502,
+    );
+  }
+  if (!res.ok || !res.bytes?.length) {
+    return json({ ok: false, error: res.error || 'falha ao sintetizar audio', fallback: true }, 502);
   }
 
-  const apiKey = Deno.env.get('GEMINI_API_KEY') || '';
-  let bytes: Uint8Array | null = null;
-  let provider = 'gemini';
-  let model = 'gemini';
-  let mime = 'audio/mpeg';
-
-  if (format === 'ogg') {
-    // 2a) Sintese em PCM e codificacao OGG/Opus (voz nativa do WhatsApp).
-    try {
-      if (chunks.length > 1) {
-        const results: Array<{ ok: boolean; pcm?: Uint8Array; rate?: number; error?: string; provider?: string; model?: string }> =
-          new Array(chunks.length);
-        let nextChunk = 0;
-        const worker = async () => {
-          while (true) {
-            const idx = nextChunk++;
-            if (idx >= chunks.length) return;
-            results[idx] = await synthesizeSpeechPcm(chunks[idx], voiceName, apiKey);
-          }
-        };
-        await Promise.all(Array.from({ length: Math.min(3, chunks.length) }, () => worker()));
-        const bad = results.find((r) => !r || !r.ok || !r.pcm?.length);
-        if (bad) {
-          return json({ ok: false, error: bad?.error || 'falha ao sintetizar audio', fallback: true }, 502);
-        }
-        const merged = concatPcmParts(results.map((r) => ({ pcm: r.pcm as Uint8Array, rate: r.rate || 24000 })));
-        bytes = await encodePcmToOggOpus(merged.pcm, merged.rate, { bitrate: 24000 });
-        provider = results[0].provider || 'gemini';
-        model = results[0].model || provider;
-      } else {
-        const tts = await synthesizeSpeechPcm(chunks[0] || text, voiceName, apiKey);
-        if (!tts.ok || !tts.pcm?.length) {
-          return json({ ok: false, error: tts.error || 'falha ao sintetizar audio', fallback: true }, 502);
-        }
-        bytes = await encodePcmToOggOpus(tts.pcm, tts.rate || 24000, { bitrate: 24000 });
-        provider = tts.provider || 'gemini';
-        model = tts.model || provider;
-      }
-      mime = 'audio/ogg';
-    } catch (e) {
-      return json(
-        { ok: false, error: `falha ao gerar OGG/Opus: ${(e instanceof Error ? e.message : String(e)).slice(0, 200)}`, fallback: true },
-        502,
-      );
-    }
-  } else {
-    // 2b) Sintese MP3 (chat/padrao).
-    const tts = await synthesizeSpeechMp3(text, voiceName, apiKey, 64);
-    if (!tts.ok || !tts.bytes?.length) {
-      return json({ ok: false, error: tts.error || 'falha ao sintetizar audio', fallback: true }, 502);
-    }
-    bytes = tts.bytes;
-    provider = tts.provider || 'gemini';
-    model = tts.model || provider;
-    mime = 'audio/mpeg';
-  }
-
-  if (!bytes || !bytes.length) {
-    return json({ ok: false, error: 'falha ao sintetizar audio', fallback: true }, 502);
-  }
-
-  // 3) Grava no cache (best-effort) e limpa registros antigos de vez em quando.
+  // 4) Grava no cache (best-effort) e limpa registros antigos de vez em quando.
   try {
     await db.from('tts_cache').upsert(
       {
         cache_key: cacheKey,
-        voice: voiceName,
-        provider,
-        mime,
-        audio_b64: bytesToBase64(bytes),
-        chars: text.length,
+        voice: run.voice,
+        provider: res.provider || providerId,
+        mime: res.mime || (format === 'ogg' ? 'audio/ogg' : 'audio/mpeg'),
+        audio_b64: bytesToBase64(res.bytes),
+        chars: run.analysis.cleanedText.length,
         last_used_at: new Date().toISOString(),
       },
       { onConflict: 'cache_key' },
@@ -195,9 +216,24 @@ Deno.serve(async (req) => {
       const cutoff = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
       db.from('tts_cache').delete().lt('created_at', cutoff).then(() => {}, () => {});
     }
-  } catch (_) {
-    /* falha de cache nao impede a resposta */
-  }
+  } catch (_) { /* falha de cache nao impede a resposta */ }
 
-  return audioResponse(bytes, mime, voiceName, provider, false, model);
-});
+  const finalDir = describeDirection(res.direction, {
+    delivery: res.direction.delivery,
+    applied: res.applied,
+    approximate: res.approximate,
+    note: res.note,
+  });
+  return audioResponse(res.bytes, res.mime || (format === 'ogg' ? 'audio/ogg' : 'audio/mpeg'), {
+    voice: run.voice,
+    provider: res.provider,
+    model: res.model,
+    cacheHit: false,
+    direction: finalDir,
+    resolved: { applied: res.applied, approximate: res.approximate, note: res.note },
+    segments: res.segments.length,
+    singingMode: res.singing_mode || '',
+    stateLine: compactState(res.state),
+    note: res.note || '',
+  });
+}
