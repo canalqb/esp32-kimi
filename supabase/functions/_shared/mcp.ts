@@ -664,7 +664,7 @@ export function base44RedirectWarning(serverUrl: string, redirectUrl: string): s
     const isBase44 = host === 'app.base44.com' || host.endsWith('.base44.com');
     const isLocal = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(String(redirectUrl || ''));
     if (isBase44 && !isLocal) {
-      return 'O Base44 so aceita OAuth com redirect_uri em localhost (http://127.0.0.1:8787/oauth/callback); ele recusa https://esp32.canalqb.com.br/... com "Redirect URI not allowed for this client". Use o relay local automatico do CanalQb; se o retorno falhar, conclua colando a URL em "Concluir OAuth pelo ESP32" (botao "Abrir pelo ESP32") ou use um Personal Access Token do Base44 (Autenticacao = Bearer token).';
+      return 'O Base44 so aceita OAuth com redirect_uri em localhost/127.0.0.1 (o aparelho com o navegador, nao o ESP32) para ferramentas de terceiros; ele recusa https://esp32.canalqb.com.br/... com "Redirect URI not allowed for this client". No PC com o relay local (http://127.0.0.1:8787/oauth/callback) a conclusao e automatica; no celular/outro aparelho, copie a URL da pagina de erro (127.0.0.1) e conclua em "Concluir OAuth pelo ESP32" (botao "Colar e abrir pelo ESP32").';
     }
   } catch (_) { /* ignora */ }
   return '';

@@ -2,6 +2,20 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.68] — 2026-12-25
+### Corrigido
+- **OAuth do Base44 em celular/outro aparelho (`firmware/web/agent.html`, `supabase/functions/_shared/mcp.ts`, funcao `mcp` publicada):**
+  - Confirmado ao vivo que o servidor OAuth do Base44 (`app.base44.com`) so aceita `redirect_uri` em `localhost`/`127.0.0.1` para ferramentas de terceiros (qualquer porta) e recusa HTTPS com `Redirect URI not allowed for this client`; o fluxo de device code (`/oauth/device/code`) e restrito ao cliente do CLI Base44 (`invalid_client` para clientes DCR/CIMD); o Personal Access Token e da Apps API, nao do MCP. O `127.0.0.1` e sempre o aparelho com o navegador, nao o ESP32.
+  - Novos botoes **Colar e abrir pelo ESP32** (`mcpPasteCallback(true)`) e **Colar e concluir** (`mcpPasteCallback(false)`) no grupo "Concluir OAuth pelo ESP32": leem a URL da pagina de erro (`127.0.0.1/oauth/callback?...`) pela area de transferencia e concluem a autorizacao pelo ESP32/Supabase sem depender do relay local.
+  - Novo botao **Abrir autorizacao em nova aba** (`mcpOpenLastAuth`, `#mcpAuthOpenBtn`): quando o navegador bloqueia a janela de autorizacao e o relay local nao responde, a pagina nao navega mais para `127.0.0.1` (evitando perder o formulario no celular); guarda a ultima URL de autorizacao (`mcpLastAuthUrl`) e permite abri-la com um toque.
+  - Textos de ajuda e avisos (`base44RedirectWarning`, `renderMcp`, `mcpHandleOAuthResult`) corrigidos: explicam que `127.0.0.1` e o aparelho que acessa, que o relay local so funciona no PC onde roda, e indicam a conclusao manual pelo ESP32; removida a sugestao de Personal Access Token para o MCP e adicionada a orientacao de App MCP com acesso Publico (sem login).
+- **`firmware/platformio.ini`:** `FW_VERSION` 0.8.68. **`firmware/src/agent_html.h`:** reconstruido (HTML 881.233 B, gzip 240.520 B, ASCII puro, JS validado).
+### Verificacao
+- `python firmware/scripts/build_web.py`: HTML 881.233 B, gzip 240.520 B, ASCII puro, JS validado.
+- Teste Node dos helpers `mcpParseCallbackUrl`/`mcpEsp32CallbackUrl` com URL de retorno Base44 (`127.0.0.1:8787/oauth/callback?code=...&state=...&iss=...`): parametros preservados e URL do ESP32 montada.
+- `python ferramentas/security-check.py`: 0 critico / 10 avisos conhecidos.
+- Firmware 0.8.68 compilado, publicado por OTA (`verified:true`) e verificado ao vivo (`fw=0.8.68`, `backend=ready`, HTML com os novos botoes e marcadores).
+
 ## [0.8.67] — 2026-12-24
 ### Corrigido
 - **OAuth do Base44 e callback pelo ESP32 (`firmware/web/agent.html`, `supabase/functions/_shared/mcp.ts`, funcao `mcp` publicada):**
