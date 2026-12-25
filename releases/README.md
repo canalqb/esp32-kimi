@@ -15,7 +15,9 @@ python ferramentas/publicar-github-release.py --all
 ```
 
 O script cria a tag no commit que introduziu a versao, cria a release (se ainda
-nao existir) e envia os anexos que faltarem, sem duplicar assets.
+nao existir) e envia os anexos que faltarem, sem duplicar assets. O workflow
+`.github/workflows/release.yml` tambem publica automaticamente ao enviar uma tag
+`v*` (ou manualmente em Actions > Release).
 
 ## Indice de releases
 
