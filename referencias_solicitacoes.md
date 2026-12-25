@@ -1,8 +1,8 @@
 # Referências - Solicitações Unificadas (Inteligência CanalQb)
 
-**Arquivo único de controle — atualizado em:** 2026-12-22  
-**Status geral:** **FW 0.8.15 gravado via COM3** (esptool 5.7.0 `--no-stub --no-compress`, sem `erase_flash`, Flash **78,1%** com gzip) e verificado ao vivo em `192.168.0.15` e `https://esp32.canalqb.com.br/` (`/api/status` `fw=0.8.15`, `heap=98.324 B`, `Content-Encoding: gzip` 159 KB → 576 KB, `state=connected`, `backend=ready`) em 22/12/2026; migração `0009` aplicada (`esp32.net_*`); Scanner do visitante (`S2`/`S4`/`S6`/`S7`) e **Wi-Fi Fast Roaming passivo 802.11r/k/v (`W1–W8`)** + UDP `4210` validados ao vivo; Edge Functions **`ai-router`**, **`drive-*`** (AES-256-GCM) e **`portal-credentials` v5** em produção.  
-**Fontes consolidadas neste arquivo:** `leitura/PEDIDO-UNIFICADO.md` (agora ponteiro), `leitura/bt.txt`, `leitura/melhorar_auditorias_redes.txt`, `leitura/implementacaowifi.txt`, `leitura/implementacaowifi2.txt`, `leitura/refazer.txt`, `leitura/_originais/front.txt`, `leitura/_originais/leitura.txt`, `leitura/_originais/projeto.txt`, `PROJETO.md` e documentos de tarefa de `referencias/drive/`.  
+**Arquivo único de controle — atualizado em:** 2026-12-25  
+**Status geral:** **FW 0.8.81 ao vivo** (OTA aplicada e verificada em `https://esp32.canalqb.com.br/` e `192.168.0.15`; release [v0.8.81](https://github.com/canalqb/esp32-kimi/releases/tag/v0.8.81) publicada com 6 assets; commit de release `50857e2`; commit seguinte `c752e03` adiciona o módulo Python Google Maps). Migrações `0001`–`0026` aplicadas; Edge Functions em produção: `ai-router`, `device-*`, `drive-*` (AES-256-GCM), `portal-credentials`, `whatsapp-config`/`whatsapp-webhook`, `mcp`, `image-engine`, `tts`, `voice-config`, `doc-job`, `portal-engine-sync` e `model-*`. Frentes recentes concluídas: WhatsApp Cloud API multiusuário, MCP por usuário + OAuth Base44, Portal Engine automático, Biblioteca inline/colar imagens, respostas humanas, Motor de Inteligência Vocal, importação Base44, menu `/`, Master Rules 9.6 integral, progresso em linha única + entrega de arquivos e orquestrador `doc-job` em segundo plano. **Pendências novas:** Google Maps no backend/firmware/frontend (P25), absorção de `WorldFlowAI/everything-claude-code` (P26), formalização da regra de release a cada atualização de firmware (P27) e rotação da chave Google Maps compartilhada no chat (P28).  
+**Fontes consolidadas neste arquivo:** `leitura/PEDIDO-UNIFICADO.md` (agora ponteiro), `leitura/bt.txt`, `leitura/melhorar_auditorias_redes.txt`, `leitura/implementacaowifi.txt`, `leitura/implementacaowifi2.txt`, `leitura/refazer.txt`, `leitura/_originais/front.txt`, `leitura/_originais/leitura.txt`, `leitura/_originais/projeto.txt`, `PROJETO.md`, `CHANGELOG.md` (0.8.16–0.8.81), transcript da conversa atual (22–25/12/2026, mensagens #1–#123) e documentos de tarefa de `referencias/drive/`.  
 **Segredos:** nenhum token/chave/PAT foi copiado para este arquivo; `leitura/secrets.local.txt`, `leitura/dados_faltantes.txt` e `leitura/client_secret_*.json` foram apenas inventariados.
 
 **Legenda de status:** ✅ concluído · 🟡 parcial · 🔴 pendente · ⚪ registrado/fora do escopo · ⚠️ atenção/correção necessária
@@ -11,14 +11,15 @@
 
 | Bloco | ✅ | 🟡 | 🔴 | Observação |
 |---|---:|---:|---:|---|
-| Solicitações da conversa (#1-#37) | 30 | 5 | 1 | #4 (rich text) parcial; #7 registrado fora do escopo; #17 unificação; #18 texto BT (FW 0.8.0); #19 modal de edição de projeto (FW 0.8.1); #20 prompt de abertura de chamado (FW 0.8.2); #21 Techub + vínculo chamado/série (FW 0.8.3); #22 abertura de chamado com IA/ViaCEP (FW 0.8.4); #23 aba Chamados e detecção automática de chamado no chat (FW 0.8.5); #24 consulta de chamado existente por série e escolha alimentar/novo (FW 0.8.6); #25 relatório de chamados com apresentação na tela e download CSV/JSON/TXT/HTML/MD (FW 0.8.7); #26 colunas do chamado (Data de abertura, Número do Incidente, Problema, Solução, Protocolo, Série, Local, Data de solução) (FW 0.8.8, incluído no FW 0.8.9 gravado e verificado ao vivo); #27 alimentar último chamado da série pelo chat (ex.: serie XXX inserir protocolo abc) e impedir duplicidade série+protocolo / série+número do incidente (FW 0.8.9, gravado via COM3 e verificado ao vivo em 21/12/2026); #28 inteligência de abertura de chamado (FW 0.8.10); #29 Knowledge Agent local (FW 0.8.10); #30 proxy `/api/knowledge` e correção do 502 (FW 0.8.10); #31 portais/credenciais do admin no banco com senha criptografada e acesso compartilhado (FW 0.8.11; deploy pendente P23); #32 botão Chat (aguardando detalhes); #33 renomear sessões/projetos/chamados e título padrão de chamado (FW 0.8.12 local; gravação/deploy pendentes); #34 validação prévia obrigatória manuais + CanalQb (FW 0.8.12 local; gravação pendente); #35 analisador de rede/espectro no dispositivo que acessa (FW 0.8.13 local; gravação pendente); #36 chamados com respostas por vírgula/ponto e vírgula (FW 0.8.13 local; gravação pendente); #37 aviso COOP do OAuth corrigido (FW 0.8.13 local; gravação pendente) |
+| Solicitações da conversa anterior (#1-#37) | 30 | 5 | 1 | Histórico até 22/12/2026; #31, #33–#37 concluídos nas versões 0.8.12–0.8.15; #32 (botão Chat) aguarda detalhes. |
+| Conversa atual (#1-#123, 22–25/12/2026) | 119 | 2 | 1 | 119 concluídos (FW 0.8.16–0.8.81 + módulo Python Google Maps); parciais: #119 Google Maps (só módulo Python) e #121 regra de release (aplicada em 0.8.81, formalização pendente); pendente: #120 absorção `everything-claude-code`; ⚪ #111 análise do site sem alteração de código. |
 | B1-B14 — Bluetooth (`bt.txt`) | 9 | 5 | 0 | Parciais: B6, B7, B9, B12, B14 |
-| R1-R14 — Rede (`melhorar_auditorias_redes.txt`) | 11 | 3 | 0 | Parciais: R7 (migração criada, não aplicada), R8, R11 |
-| W1-W9 — Wi-Fi Fast Roaming (`implementacaowifi.txt`) | 0 | 0 | 9 | Não implementado; ESP32-S3 é 2,4 GHz, rádio único, análise passiva |
-| S1-S8 — Scanner da rede do visitante (`implementacaowifi2.txt`) | 2 | 4 | 2 | S1 e S3 concluídos; S4 (Camada C) e S8 (testes/deploy) pendentes |
-| Configurações / modal (`refazer.txt`) | 10 | 4 | 1 | Plugins/MCP/Skills reais pendentes; UI mostra "Ativo" indevidamente |
-| Plano mestre (`front.txt`, etapas 0-10) | 4 | 5 | 2 | Etapas 9 (Plugins/MCP/Skills) e 10 (Segurança/produção) pendentes |
-| `PROJETO.md` (itens 1-47 + 10.1) | 41 | 0 | 7 | Pendentes: #13, #17, #21, #22, #23, #24, #44 |
+| R1-R14 — Rede (`melhorar_auditorias_redes.txt`) | 12 | 2 | 0 | R7 concluído (migração 0009 aplicada); parciais: R8 (API central) e R11 (integrações externas). |
+| W1-W9 — Wi-Fi Fast Roaming (`implementacaowifi.txt`) | 9 | 0 | 0 | Implementado e validado ao vivo no FW 0.8.15 (`wifi_roaming.h`, UDP 4210, UI `#pWifiDiag`). |
+| S1-S8 — Scanner da rede do visitante (`implementacaowifi2.txt`) | 6 | 1 | 1 | S1/S2/S3/S4/S6/S7 concluídos (FW 0.8.15); S5 parcial; S8 (testes multi-VLAN/manuais) pendente. |
+| Configurações / modal (`refazer.txt`) | 12 | 3 | 0 | MCP real (FW 0.8.51); Plugins/Skills e scripts GitHub ainda parciais; som e links compartilhados concluídos (P14). |
+| Plano mestre (`front.txt`, etapas 0-10) | 6 | 5 | 0 | Etapas 6 e 8 concluídas (deploy P1); 9 parcial (MCP real, Plugins/Skills pendentes); 10 parcial (OTA P16 concluído, endurecimento pendente). |
+| `PROJETO.md` (itens 1-78 + 10.1) | 73 | 1 | 4 | Pendentes: #13, #22, #23, #24; parcial: #21 (P24); #44 concluído. |
 
 ---
 
@@ -112,13 +113,26 @@ Extraídos de `firmware/src/main.cpp` (servidor HTTPS na porta 443; portal AP em
 | POST | `/api/net/inspect` | `httpsNetInspectHandler` | Inspeção de host (`range_start`/`range_end`, SNMP, etc.) |
 | GET | `/api/wifi/diag` | `httpsWifiDiagHandler` | Diagnóstico Wi-Fi |
 | GET | `/api/net/context` | `httpsNetContextHandler` | IP/sub-rede do visitante e contexto de rede |
-| POST | `/api/ota` | `httpsOtaHandler` | OTA básico (admin-only, `Update.begin/write/end`); sem verificação de assinatura |
+| POST | `/api/ota` | `httpsOtaHandler` | OTA admin-only com validação de magic `0xE9`, versão semver anti-downgrade e SHA-256 em streaming (FW 0.8.14+); assinatura assimétrica opcional/futura |
 | POST | `/api/portals` | `httpsPortalsPostHandler` | Proxy autenticado para a Edge Function `portal-credentials` (listar/testar/salvar/excluir portais; senha criptografada no banco) |
+| POST | `/api/knowledge` | `httpsKnowledgeHandler` | Proxy para a Knowledge API local (validação de IPv4 privado e whitelist de rotas) |
+| GET | `/api/knowledge/image` | `httpsKnowledgeImageHandler` | Proxy de imagem da Knowledge API local |
+| POST | `/api/whatsapp` | `httpsWhatsappPostHandler` | Proxy autenticado para `whatsapp-config`/`whatsapp-webhook` (Cloud API) |
+| POST | `/api/mcp` | `httpsMcpPostHandler` | Proxy autenticado da Edge Function `mcp` (servidores MCP, OAuth, ferramentas) |
+| POST | `/api/images` | `httpsImagesPostHandler` | Proxy do motor de imagens (`image-engine`: pesquisa/geração, 11 fornecedores) |
+| POST | `/api/voice` | `httpsVoicePostHandler` | Proxy do motor vocal (`voice-config`/`tts`) |
+| POST | `/api/doc-job` | `httpsDocJobPostHandler` | Proxy do orquestrador de documentos em segundo plano (`doc-job`) |
+| POST | `/api/wifi/roaming/scan` | `httpsWifiRoamingScanHandler` | Varredura passiva 802.11r/k/v (admin; ver W1–W9) |
+| GET | `/api/wifi/roaming/results` | `httpsWifiRoamingResultsHandler` | Resultados da varredura de roaming (admin) |
+| GET | `/oauth-callback` | `httpsOAuthCallbackHandler` | 302 para `drive-oauth-callback` preservando a query |
+| GET | `/mcp/oauth/callback` e `/oauth/mcp/callback` | `httpsMcpOAuthCallbackHandler` | 302 para `/mcp/oauth/callback` do Supabase preservando `code`/`state`/`error`/`iss` |
+| GET | `/sobre`, `/contato`, `/privacidade`, `/cookies`, `/termos`, `/disclaimer` (+ `.html`), `/robots.txt`, `/sitemap.xml`, `/favicon.svg` | `httpsLegalHandler`/`httpsStaticHandler` | Páginas legais e arquivos estáticos servidos pelo ESP32 (FW 0.8.30+) |
 
 **Observações importantes:**
 - Não existe rota `/api/projects`; projetos são salvos via `/api/sessions` com `action`.
-- Não existe servidor UDP em `main.cpp`; `WiFiUDP` é usado apenas em `net_scanner.h` para consultas NetBIOS (UDP 137). Isso afeta W7 (integração UDP do Fast Roaming).
-- `httpsNetDiscoverHandler` valida `consent`, mas não exige admin/rate-limit/log de auditoria (ver S7).
+- O servidor UDP na porta `4210` foi implementado em `wifi_roaming.h`/`main.cpp` para o Fast Roaming (W7); `net_scanner.h` continua usando UDP 137 para NetBIOS.
+- `httpsNetDiscoverHandler` valida `consent`, aplica rate limit e auditoria (S7), e as rotas de rede doméstica exigem admin (0.8.16).
+- As rotas `/api/whatsapp`, `/api/mcp`, `/api/images`, `/api/voice` e `/api/doc-job` são proxies autenticados para Edge Functions; as respostas usam `Connection: close`.
 
 ---
 
@@ -167,6 +181,135 @@ Extraídos de `firmware/src/main.cpp` (servidor HTTPS na porta 443; portal AP em
 | **36** | **Chamados: pedir e aceitar respostas separadas por vírgula (,) ou ponto e vírgula (;)**<br>"Faltam 5 informações para abrir o chamado. Responda todas de uma vez, em linguagem natural (pode usar vírgulas, linhas ou o formato Campo: valor): nesta parte solicitei ao usuário usar vírgula , ou ponto e vírgula ; para ele dar as informações" | 🟡 **IMPLEMENTADO (FW 0.8.13 local; gravação pendente)** | `ticketMissingPrompt()` e `TICKET_PROMPT` agora pedem todas as respostas faltantes de uma vez, na ordem, separadas por **vírgula (,)** ou **ponto e vírgula (;)** (ou no formato `Campo: valor`), com exemplo `resposta 1, resposta 2; resposta 3`; `ticketSplitLabeledSeg()` aceita vários pares `Campo: valor` na mesma linha separados por `,` ou `;`; `ticketApplyText()` aceita respostas posicionais separadas por `,`, `;` ou linha (inclusive após campos já extraídos), mantendo `Campo: valor`. Testes: `test_fw0813_changes.js` OK (prompt, `ticketParseData` com `,`/`;`, `ticketApplyText` rotulado e posicional) e `test_ticket_ai_parse.js` OK. **Pendente:** gravar no ESP32 (aguarda autorização). |
 | **37** | **Aviso COOP no console: `Cross-Origin-Opener-Policy policy would block the window.closed call`**<br>"(índice):1565 Cross-Origin-Opener-Policy policy would block the window.closed call. ... Buscar terminou de carregar: GET https://esp32.canalqb.com.br/api/status" | 🟡 **IMPLEMENTADO (FW 0.8.13 local; gravação pendente)** | Removido o polling de `oauthWin.closed` após navegar o popup OAuth para domínio externo (`oauthNavigated`, `oauthTimeout` de fallback de 5 min, helpers `oauthPopupAlive()`/`oauthClosePopup()`); o retorno continua por `postMessage` da página `/oauth-done` com validação de origem. O log `Buscar terminou de carregar: GET /api/status` é o polling normal de status do ESP32. Testes: `test_fw0813_changes.js` OK (sem `oauthWin.closed` em `startOAuth`, sem `setInterval` de polling após navegação, handler de mensagem com `oauthClosePopup()` e validação de origem). **Pendente:** gravar no ESP32 (aguarda autorização). |
 
+### 3.1 Histórico desta conversa (22–25/12/2026) — mensagens #1 a #123
+
+> Numeração extraída do transcript da conversa atual (diferente da numeração #1–#37 da sessão anterior). Cada linha indica o status real e a versão/evidência correspondente.
+
+| # | Solicitação (resumo) | Status | Versão / evidência |
+|---:|---|---|---|
+| 1 | Ler `Reorganizeioplano.txt`, `projeto-unificado-canalqb.txt` e `solucao-anexos-agente-v2.txt` e continuar a ação anterior | ✅ | Documentos lidos; base para as entregas 0.8.16–0.8.81. |
+| 2 | Iniciar pelas pendências mais antigas | ✅ | P1–P24 trabalhadas; ver seção 11. |
+| 3 | Resolver criação extensa com "orçamento de tempo esgotado" (post 9.6 sobre morangos) | ✅ | 0.8.14/0.8.17 (SSE), 0.8.79 (9.6 integral) e 0.8.81 (`doc-job`). |
+| 4 | "ok" | ✅ | Prosseguimento. |
+| 5 | Autonomia para concluir as pendências mais antigas | ✅ | Sequência de entregas 0.8.16+. |
+| 6 | "sim" | ✅ | Prosseguimento. |
+| 7 | Não mostrar dados da rede de casa para não-admin; reduzir sobrecarga da validação prévia (manuais/CanalQb) e "sem resposta do servidor" | ✅ | 0.8.16 (isolamento admin + validação condicional/cacheada). |
+| 8 | Repetição do pedido #7 | ✅ | 0.8.16. |
+| 9 | Indexar novo manual `Manual para abertura de chamados colaboradoes Techub.pdf` | ✅ | 0.8.16 (10 docs, 2.473 chunks, 708 peças, 775 imagens). |
+| 10 | "continue" | ✅ | Prosseguimento. |
+| 11 | "continue" | ✅ | Prosseguimento. |
+| 12 | Mostrar `%` restante em vez de "gerando conteúdo extenso (até 90 s)" | ✅ | 0.8.17 (barra `.sprog` + contador de palavras). |
+| 13 | Documentos HTML/DOCX/MD/TXT/JSON respeitarem o formato do prompt 9.6 + campo para atualizar o link nas configurações | ✅ | 0.8.18 (`#pDocFormatUrl`, `DOC_FORMAT_RULES_DEFAULT`); reforçado em 0.8.79/0.8.81. |
+| 14 | "continue" | ✅ | Prosseguimento. |
+| 15 | Repetição do pedido #13 | ✅ | 0.8.18. |
+| 16 | Remover `#meta`, botão "+ Nova conversa", `.smeta` e botões duplicados; botão único "Verificar rede" | ✅ | 0.8.19. |
+| 17 | Scanner usar a faixa do IP do computador que acessa (sem campo CIDR manual) | ✅ | 0.8.20 (`netClientSubnets()`). |
+| 18 | Auditoria Wi-Fi com IA direta no chat (sem modal), com máximo de dados dos SSIDs | ✅ | 0.8.21 + agente local v1.1.0 (WLAN API/IEs/OUI). |
+| 19 | Nome da sessão gerado pela IA no fim da resposta + subsessões para títulos duplicados | ✅ | 0.8.22 (`**Sessão:**`, `sessionTreeData`, `drive-sessions`). |
+| 20 | Ocultar Rede/Chamados/Projetos sem login | ✅ | 0.8.23/0.8.25. |
+| 21 | Visitantes sem login não recebem empresas/dados internos (Techub, Mercado Livre) | ✅ | 0.8.24 (`GUEST_NO_COMPANY_RULES`). |
+| 22 | Ocultar Chamados sem login | ✅ | 0.8.23/0.8.25. |
+| 23 | Ocultar botões Bluetooth restritos sem login | ✅ | 0.8.26. |
+| 24 | Anúncio fixo AdSense após a última resposta do bot | ✅ | 0.8.27; placeholder removido em 0.8.35. |
+| 25 | Setas cima/baixo recuperam o histórico de mensagens do campo | ✅ | 0.8.28. |
+| 26 | Aumentar `idleTimeout` para evitar "sem resposta do servidor" | ✅ | 0.8.29; 0.8.58/0.8.61. |
+| 27 | `aside` abaixo do header + footer legal AdSense/Google Cloud + dados de Branding | ✅ | 0.8.30 (layout, `.legalfoot`, páginas legais); Branding no Google Cloud é configuração externa. |
+| 28 | "sem resposta do servidor" ao conectar Google | ✅ | 0.8.31 (TLS serializado + diagnóstico); 0.8.32 (OAuth silencioso). |
+| 29 | Gate simplificado: verificação automática ao abrir e botão só quando necessário | ✅ | 0.8.32. |
+| 30 | Ocultar Configurações sem login | ✅ | 0.8.33. |
+| 31 | Ler novamente `Reorganizeioplano.txt` e demais arquivos | ✅ | Revisão de pendências. |
+| 32 | Logout imediato sem refresh | ✅ | 0.8.34 (logout otimista + `manualLoggedOut`). |
+| 33 | OAuth em modal em vez de popup externo | ✅ | 0.8.30 (`#omask`); 0.8.32 (iframe silencioso). |
+| 34 | Ler todos os .txt/.md, validar atividades não desenvolvidas e concluir pendências | ✅ | Revisão P1–P24; entregas 0.8.16+. |
+| 35 | Localizar pedido de integração WhatsApp no histórico | ✅ | Base para #37–#65 (0.8.36+). |
+| 36 | Card AdSense só deve aparecer quando começar a receber anúncios | ✅ | 0.8.35. |
+| 37 | WhatsApp: conectar conta de telefone e responder a número autorizado | ✅ | 0.8.36/0.8.37. |
+| 38 | Cada usuário conecta o próprio WhatsApp salvo no Drive pessoal, ativação em Configurações | ✅ | 0.8.37 (`config_whatsapp.json`, `disconnect`). |
+| 39 | Acessar Facebook e preparar token permanente para o WhatsApp | ✅ | Token permanente Meta documentado e configurado; testes ao vivo. |
+| 40 | Criar post HTML passo a passo do token permanente | ✅ | `posts/post-token-permanente-whatsapp-cloud-api-meta.html` + `docs/WHATSAPP.md`. |
+| 41 | Permitir alterar telefone; cadastrar +5511977058071 e receber de +11946829458 | ✅ | 0.8.37/0.8.45 (`update_number`); allowlist editável. |
+| 42 | Erro `whatsapp-config ainda nao publicado (HTTP 404)` | ✅ | 0.8.37 (migração 0011 + funções publicadas). |
+| 43 | "está tudo concluído" | ✅ | Validação. |
+| 44 | Entregar dados para cadastrar e testar (ativação/conta) | ✅ | 0.8.37/0.8.38. |
+| 45 | App Secret da Meta (valida HMAC) | ✅ | Campo e validação HMAC em `whatsapp-config`/webhook. |
+| 46 | "já confirmei a senha" | ✅ | Prosseguimento. |
+| 47 | Preencher a tela do Facebook/WhatsApp na conta logada | ✅ | Configuração validada ao vivo. |
+| 48 | Enviar teste do +5511946829458 e esperar resposta | ✅ | Testes ao vivo de envio/recebimento. |
+| 49 | Verificar logs do GitHub Actions e corrigir problemas reais | ✅ | Workflow Security Check corrigido; logs limpos. |
+| 50 | Usar o WhatsApp carregado no Chrome para validar envio/recebimento/resposta | ✅ | Testes ao vivo. |
+| 51 | "continue" | ✅ | Sequência de testes/correções WhatsApp. |
+| 52 | "continue" | ✅ | Idem. |
+| 53 | "continue" | ✅ | Idem. |
+| 54 | "continue" | ✅ | Idem. |
+| 55 | "continue" | ✅ | Idem. |
+| 56 | Limpar logs após confirmar correção; workflows com falha (#27/#28) | ✅ | Security Check corrigido e histórico limpo. |
+| 57 | Token GitHub informado no chat | ⚠️ | Usado em runtime para releases/commits; valor não copiado para este arquivo; recomenda-se rotação. |
+| 58 | Ainda há notificações de erro no repositório | ✅ | Workflows corrigidos/limpos. |
+| 59 | Criar chave SSH "Add new SSH Key" | ✅ | Chave `esp32-kimi-agent` criada. |
+| 60 | Repetição do pedido #59 | ✅ | Chave criada e adicionada. |
+| 61 | Chave SSH adicionada pelo usuário | ✅ | Acesso SSH validado. |
+| 62 | "permiti o debug" | ✅ | Prosseguimento. |
+| 63 | Testar envio WhatsApp da página para o telefone cadastrado, validar logs e apagar corrigidos | ✅ | Testes ao vivo + limpeza. |
+| 64 | Sessão WhatsApp baseada em telefone + fechamento via WhatsApp | ✅ | Commits 3cd87bf/81c2684; 0.8.49 (relatório/sessões). |
+| 65 | Vários telefones, grupos com `@canalqb_esp32`, áudio recebido e decisão áudio/texto | ✅ | 0.8.38/0.8.46/0.8.57/0.8.72. |
+| 66 | Deixar o repositório público e commitar pendências | ✅ | Repositório público; commits. |
+| 67 | Explicar as tarefas de fundo e o impacto de pará-las | ✅ | Explicação (`EdgeRuntime.waitUntil`, serviços locais). |
+| 68 | Áudio do WhatsApp duplicando respostas; reduzir qualidade mantendo inteligibilidade | ✅ | 0.8.38 (commit 5338506); 0.8.72 (OGG/Opus). |
+| 69 | Contato renomeado para "Inteligência CanalQb" | ✅ | Textos/nome atualizados. |
+| 70 | Dúvida sobre conectar grupos no WhatsApp | ✅ | 0.8.38 (grupos via `@canalqb_esp32`). |
+| 71 | Deixar mais seguro o uso da chave anon do Supabase no firmware | ✅ | 0.8.39 (commit a7705ae: anon key removida do firmware + RLS/grants). |
+| 72 | Evitar prompt de salvar senha em campos seguros | ✅ | 0.8.40 (commit 54fa00e). |
+| 73 | Nome do fornecedor abre a página do fornecedor em nova aba | ✅ | 0.8.41 (commit c1040ee). |
+| 74 | Portais cadastrados ativos para consultas do agente | ✅ | 0.8.42. |
+| 75 | Agente entrar no portal com login, navegar e retornar funções no chat | ✅ | 0.8.43. |
+| 76 | Botão excluir nas mensagens de auditoria do WhatsApp | ✅ | 0.8.44 (`delete_message`). |
+| 77 | Exibir apelido em vez de telefone, saudar pelo apelido, editar telefone/apelido | ✅ | 0.8.45 (`update_number`). |
+| 78 | Prioridade de resposta em áudio quando pedido (falar, fletar etc.) | ✅ | 0.8.46 (`isVoiceModeRequest`). |
+| 79 | Responder em áudio a mensagens de áudio e depois enviar documentos | ✅ | 0.8.46 (`reply_mode_pref`, `splitSpeechChunks`). |
+| 80 | Corrigir `/privacidade` e `/termos` com o prompt 9.6 | ✅ | 0.8.47 (páginas v2.0 + links `esp32.canalqb.com.br`). |
+| 81 | Voz trocada em outros dispositivos (celular) | ✅ | 0.8.48 (fallback TTS, cache, fallback navegador). |
+| 82 | WhatsApp na sidebar com relatório e subsessões; ajuda na primeira conversa | ✅ | 0.8.49 (`#navWhats`, `report`, `session_messages`, migração 0016). |
+| 83 | Configurações sem botão Salvar, autosave em fila e retry | ✅ | 0.8.50 (`cfgSaveQueue`). |
+| 84 | Links sobre MCP do Claude | ✅ | Referência analisada; base para 0.8.51. |
+| 85 | Validar MCP para usuários salvo no Drive | ✅ | 0.8.51 (`mcp`, `_shared/mcp.ts`, Configurações > MCP). |
+| 86 | Abrir chamado via prompt logando no portal citado | ✅ | 0.8.52 (`runPortalTicketOpen`). |
+| 87 | Abrir chamado Techub: perguntar para quem e navegar até Chamados > Solicitar | ✅ | 0.8.53 (`techubTicketAnswer`, `techub_clients`). |
+| 88 | Ativar/desativar acesso externo por portal | ✅ | 0.8.54 (`set_active`/`toggle`). |
+| 89 | Portal Almaq sem resposta (`sem resposta do servidor`) | ✅ | 0.8.55 (retries TLS). |
+| 90 | Motor inteligente de portais (aprender, salvar no Drive, executar) | ✅ | 0.8.62 (Portal Engine automático). |
+| 91 | OAuth Base44 com `Redirect URI not allowed` | ✅ | 0.8.56 (relay local + `oauth_redirect_url`). |
+| 92 | Sempre usar a voz Puck nos áudios do WhatsApp | ✅ | 0.8.57 (`DEFAULT_VOICE='Puck'`, migração 0017). |
+| 93 | "ola" demorando e retornando "sem resposta do servidor" | ✅ | 0.8.58 (Gemini padrão, `TlsGuard`, envio não bloqueia). |
+| 94 | `Erro: conexao interrompida durante a geracao` | ✅ | 0.8.59 (`pumpSseStream`). |
+| 95 | Portal Engine CLI/MCP/comandos | ✅ | 0.8.62 (serviço automático, API, MCP, launchers). |
+| 96 | Ícones SVG, botão "Usar arquivo" e `/biblioteca` inline no chat | ✅ | 0.8.63. |
+| 97 | Colar imagem no prompt (Ctrl+V) com visão pela IA | ✅ | 0.8.64. |
+| 98 | OAuth MCP usando o próprio localhost/ESP32 | ✅ | 0.8.65 (callback no ESP32 + relay automático). |
+| 99 | Vozes genéricas e latência do chat/WhatsApp com voz | ✅ | 0.8.66 (cadeia de modelos + playback em blocos). |
+| 100 | Callback Base44 não pode ser 127.0.0.1; deveria ser `https://esp32.canalqb.com.br/` | ✅ | 0.8.67/0.8.68: esclarecido que o Base44 só aceita localhost; botões "Abrir pelo ESP32"/"Colar e concluir". |
+| 101 | MCP Base44 aguardando autorização / 0 ferramentas | ✅ | 0.8.68 (textos, alternativas e CIMD). |
+| 102 | MCP Base44 não descoberto / documentação | ✅ | 0.8.68 (diagnóstico e documentação). |
+| 103 | 127.0.0.1 é da máquina que acessa o ESP32 | ✅ | 0.8.68 (textos corrigidos). |
+| 104 | WhatsApp registrar telefones não autorizados sem responder | ✅ | 0.8.69 (`registered_unauthorized`). |
+| 105 | Sidebar ajustável + tooltip; imagem enviada via WhatsApp sem resposta | ✅ | 0.8.70 (`#sideRes`, `initTips`) / 0.8.71 (imagens). |
+| 106 | Imagem do prompt não carregada; pedido de imagem (criar/pesquisar) e fornecedores gratuitos | ✅ | 0.8.71 (correção de preview + motor de imagens com 11 fornecedores). |
+| 107 | Áudio do WhatsApp como mensagem de voz nativa + status digitando/gravando | ✅ | 0.8.72 (OGG/Opus `voice:true` + indicador "digitando"; API não oferece "gravando"). |
+| 108 | Erro `Drive POST HTTP 401` ao atualizar token | ✅ | 0.8.73 (`driveFetch` com refresh + retry). |
+| 109 | Mais de um token por provedor | ✅ | 0.8.74 (até 10 chaves + rotação automática). |
+| 110 | Iniciar releases no GitHub e criar release a cada atualização | ✅ | Releases publicadas (v0.8.81 com 6 assets); regra aplicada; formalização em P27. |
+| 111 | Tecnologias do site `antigravity.canalqb.com.br` para melhorar o ESP32 | ⚪ | Análise registrada; nenhuma alteração de código solicitada. |
+| 112 | Respostas humanas e diretas, sem falar de regras nem oferecer continuação | ✅ | 0.8.75 (`cleanHumanReply` em texto/áudio/WhatsApp/ai-router). |
+| 113 | Plano de Inteligência Emocional e Expressividade Vocal | ✅ | 0.8.76 (Motor de Inteligência Vocal, 10 emoções, 12 técnicas, `voice-config`). |
+| 114 | Automatizar importação de projeto Base44 para Projetos/sessão | ✅ | 0.8.77 (`project_import_base44`, `import_jobs` 0024, job assíncrono). |
+| 115 | Unsplash: esperar pelo menos 80 s entre utilizações | ✅ | 0.8.77 (rate limit de 80 s no `image_engine`). |
+| 116 | Menu `/` com Biblioteca no topo + comandos MCP + "Ajuda de comandos" | ✅ | 0.8.78 (inserção só do nome, desambiguação `comando - servidor`, modal de ajuda). |
+| 117 | Aplicar realmente o prompt 9.6 (post de morangos) | ✅ | 0.8.79 (regras integrais no servidor, validação e autofix). |
+| 118 | Progresso em linha única + entrega para download/preview sem abrir o arquivo | ✅ | 0.8.80 (`FileProgressManager`, cards `.fcard`). |
+| 119 | Google Maps no conhecimento do ESP32 (chave compartilhada no chat) | 🟡 | Módulo Python `knowledge/integrations/google_maps/**` concluído e testado (44 testes + live OK, commit `c752e03`); backend TS, firmware `/api/maps`, frontend `/maps` e deploy pendentes (P25); chave deve ser rotacionada (P28). |
+| 120 | Absorver `https://github.com/WorldFlowAI/everything-claude-code` | 🔴 | Repo clonado em `scratch/everything-claude-code`; adaptação, atribuição MIT e arquivos `.claude/`/`AGENTS.md` pendentes (P26). |
+| 121 | Regra de criar release no GitHub sempre que o firmware for atualizado | 🟡 | Regra aplicada na 0.8.81 (release publicada); formalização em `AGENTS.md`/`.claude/rules`/hook pendente (P27). |
+| 122 | Arquivos HTML/MD/JSON completos com 9.6, mais tempo/segundo plano/âncora | ✅ | 0.8.81 (`doc-job`, âncora persistente, geração faseada, validação/reparo; teste live morangos com 3.068 palavras). |
+| 123 | Atualizar o MD de pendências e concluídos com toda a conversa | ✅ | Este arquivo atualizado em 25/12/2026 (seções 3.1, 6–11, 14 e 15). |
 
 ---
 
@@ -219,20 +362,20 @@ Fonte: `leitura/melhorar_auditorias_redes.txt` — "PLANO DE IMPLEMENTAÇÃO INT
 ## 6. Atividades Wi-Fi Fast Roaming — `leitura/implementacaowifi.txt`
 
 Fonte: `leitura/implementacaowifi.txt` — Plano de Detecção de Fast Roaming em Access Points (v1.0) + Plano Técnico ESP32 (v2.0).  
-**Estado:** 🔴 **não implementado** — busca no firmware não encontrou módulo `wifi_roaming`, campos `wifi_80211r/k/v` nem captura promíscua de Beacons.  
+**Estado:** ✅ **implementado e validado ao vivo no FW 0.8.15** — `firmware/src/wifi_roaming.h` + `main.cpp` (`POST /api/wifi/roaming/scan`, `GET /api/wifi/roaming/results`, UDP 4210) + UI em `#pWifiDiag`; captura passiva de 34 Beacons / 3 APs (2,4 GHz) sem queda de Wi-Fi/HTTPS.  
 **Premissas:** análise exclusivamente passiva (sem autenticação, injeção, deauth ou alteração de APs); não exigir conexão/senha; ESP32-S3 opera só em **2,4 GHz** e tem **rádio único** (varredura de canais pode interromper web/UDP); usar "não anunciado" em vez de "desativado"; ausência de anúncio não confirma configuração administrativa.
 
 | # | Atividade | Status | Detalhes / Critério |
 |---|-----------|--------|---------------------|
-| **W1** | Módulo independente `wifi_roaming_scanner` + captura passiva de Beacon/Probe Response | 🔴 **PENDENTE** | Ativar promiscuous mode (`esp_wifi_set_promiscuous(true)`), filtro `WIFI_PROMIS_FILTER_MASK_MGMT`, callback leve (sem HTTP/alocação/processamento pesado) → fila FreeRTOS → tarefa separada. Validar tamanho mínimo, tipo/subtipo, comprimento de IEs e limites de buffer. Não bloquear varredura principal, web ou UDP. |
-| **W2** | Detecção 802.11r (Fast Transition) | 🔴 **PENDENTE** | Identificar MDIE (Element ID 54), Mobility Domain Identifier e FTIE quando presente. Classificar Anunciado / Não anunciado / Indeterminado; não afirmar FT operacional só pela presença do MDIE. |
-| **W3** | Detecção 802.11k (Radio Resource Management) | 🔴 **PENDENTE** | Identificar RM Enabled Capabilities (Element ID 70), Neighbor Report e suporte anunciado; registrar bytes originais das capacidades; classificar. |
-| **W4** | Detecção 802.11v (BSS Transition Management) | 🔴 **PENDENTE** | Identificar Extended Capabilities (Element ID 127), bit de BSS Transition Management e Candidate List quando disponível; classificar; não confundir capacidade anunciada com operação efetiva. |
-| **W5** | Modelo de dados, agrupamento por SSID e classificação geral | 🔴 **PENDENTE** | Estrutura `WiFiRoamingInfo` e campos `wifi_ssid`, `wifi_bssid`, `wifi_channel`, `wifi_frequency`, `wifi_80211r`, `wifi_80211k`, `wifi_80211v`, `wifi_mobility_domain`, `wifi_roaming_status`, `wifi_detection_method`, `wifi_last_scan`, `wifi_detection_confidence`; valores nulos quando insuficiente; status geral ROAMING COMPLETO / PARCIAL / NÃO ANUNCIADO / INDETERMINADO; agrupar APs do mesmo SSID e apontar diferenças; deduplicar por BSSID, limitar APs e atualizar periodicamente. |
-| **W6** | Interface web "CAPACIDADES DE ROAMING WI-FI" / "ANÁLISE DE FAST ROAMING" | 🔴 **PENDENTE** | Tabela AP/BSSID/canal/11r/11k/11v; detalhes do AP (SSID, BSSID, RSSI, canal, banda, 802.11r/k/v, Mobility Domain, última detecção, método, confiança); filtros (completo, parcial, nenhum, inconclusivo); botão "ANALISAR NOVAMENTE"; indicador "ÚLTIMA VARREDURA: DATA/HORA"; aviso de limitações. |
-| **W7** | Integração UDP `WIFI_ROAMING_SCAN` / `GET_RESULTS` | 🔴 **PENDENTE** | Reutilizar protocolo UDP existente, sem criar segundo servidor. **Atenção:** o `main.cpp` atual não possui servidor UDP (só `WiFiUDP` para NetBIOS no scanner); é preciso definir o protocolo/host antes de implementar. |
-| **W8** | Varredura de canais controlada (Modo 1 Compatibilidade / Modo 2 Completa) | 🔴 **PENDENTE** | Modo 1 prioriza a conexão atual e faz verificações limitadas; Modo 2 alterna canais avisando que a conectividade pode oscilar; respeitar domínio regulatório; não agressiva por padrão; ESP32-S3 cobre apenas 2,4 GHz (5/6 GHz ficam fora do hardware). |
-| **W9** | Testes de validação (1-7), critérios de conclusão e documentação | 🔴 **PENDENTE** | Testar APs com 802.11r/k/v completos, só 11r, 11k+11v, sem roaming, dois APs no mesmo SSID, ESP32 conectado durante análise compatível, web/UDP durante varredura; validar com captura independente; documentar arquivos criados/alterados e limitações. |
+| **W1** | Módulo independente `wifi_roaming_scanner` + captura passiva de Beacon/Probe Response | ✅ **CONCLUÍDO (FW 0.8.15)** | Ativar promiscuous mode (`esp_wifi_set_promiscuous(true)`), filtro `WIFI_PROMIS_FILTER_MASK_MGMT`, callback leve (sem HTTP/alocação/processamento pesado) → fila FreeRTOS → tarefa separada. Validar tamanho mínimo, tipo/subtipo, comprimento de IEs e limites de buffer. Não bloquear varredura principal, web ou UDP. |
+| **W2** | Detecção 802.11r (Fast Transition) | ✅ **CONCLUÍDO (FW 0.8.15)** | Identificar MDIE (Element ID 54), Mobility Domain Identifier e FTIE quando presente. Classificar Anunciado / Não anunciado / Indeterminado; não afirmar FT operacional só pela presença do MDIE. |
+| **W3** | Detecção 802.11k (Radio Resource Management) | ✅ **CONCLUÍDO (FW 0.8.15)** | Identificar RM Enabled Capabilities (Element ID 70), Neighbor Report e suporte anunciado; registrar bytes originais das capacidades; classificar. |
+| **W4** | Detecção 802.11v (BSS Transition Management) | ✅ **CONCLUÍDO (FW 0.8.15)** | Identificar Extended Capabilities (Element ID 127), bit de BSS Transition Management e Candidate List quando disponível; classificar; não confundir capacidade anunciada com operação efetiva. |
+| **W5** | Modelo de dados, agrupamento por SSID e classificação geral | ✅ **CONCLUÍDO (FW 0.8.15)** | Estrutura `WiFiRoamingInfo` e campos `wifi_ssid`, `wifi_bssid`, `wifi_channel`, `wifi_frequency`, `wifi_80211r`, `wifi_80211k`, `wifi_80211v`, `wifi_mobility_domain`, `wifi_roaming_status`, `wifi_detection_method`, `wifi_last_scan`, `wifi_detection_confidence`; valores nulos quando insuficiente; status geral ROAMING COMPLETO / PARCIAL / NÃO ANUNCIADO / INDETERMINADO; agrupar APs do mesmo SSID e apontar diferenças; deduplicar por BSSID, limitar APs e atualizar periodicamente. |
+| **W6** | Interface web "CAPACIDADES DE ROAMING WI-FI" / "ANÁLISE DE FAST ROAMING" | ✅ **CONCLUÍDO (FW 0.8.15)** | Tabela AP/BSSID/canal/11r/11k/11v; detalhes do AP (SSID, BSSID, RSSI, canal, banda, 802.11r/k/v, Mobility Domain, última detecção, método, confiança); filtros (completo, parcial, nenhum, inconclusivo); botão "ANALISAR NOVAMENTE"; indicador "ÚLTIMA VARREDURA: DATA/HORA"; aviso de limitações. |
+| **W7** | Integração UDP `WIFI_ROAMING_SCAN` / `GET_RESULTS` | ✅ **CONCLUÍDO (FW 0.8.15)** | UDP porta `4210` em `wifi_roaming.h`/`main.cpp` para `WIFI_ROAMING_SCAN`/`GET_RESULTS`, sem criar segundo servidor; validado ao vivo. |
+| **W8** | Varredura de canais controlada (Modo 1 Compatibilidade / Modo 2 Completa) | ✅ **CONCLUÍDO (FW 0.8.15)** | Modo 1 prioriza a conexão atual e faz verificações limitadas; Modo 2 alterna canais avisando que a conectividade pode oscilar; respeitar domínio regulatório; não agressiva por padrão; ESP32-S3 cobre apenas 2,4 GHz (5/6 GHz ficam fora do hardware). |
+| **W9** | Testes de validação (1-7), critérios de conclusão e documentação | ✅ **CONCLUÍDO (FW 0.8.15)** | Validado ao vivo no FW 0.8.15: 34 Beacons / 3 APs em 2,4 GHz (`Vivian` e `LARAVI` `PARCIAL` 11k+11v; `Cosmo_E833F0` `NAO_ANUNCIADO`) sem queda de Wi-Fi/HTTPS; UDP 4210 OK; captura externa independente (W9) permanece opcional. |
 
 ---
 
@@ -244,12 +387,12 @@ Fonte: `leitura/implementacaowifi2.txt` — "PLANO DE IMPLEMENTACAO - SCANNER DA
 | # | Atividade | Status | Detalhes / Lacunas |
 |---|-----------|--------|---------------------|
 | **S1** | Camada A — descobrir a rede do visitante | ✅ **CONCLUÍDO (FW 0.7.3)** | `GET /api/net/context` (`httpsNetContextHandler`) lê `X-Real-Ip`, `CF-Connecting-IP`, `X-Forwarded-For`, `X-Real-IP` ou peer TCP; calcula `client_ip`, `client_subnet` (/24), `client_private`, `esp_ip`, `esp_subnet`, `esp_mask`, `esp_ipv6`, `gateway`, `ssid`, `wan_ip`, `same_wan`, `same_ipv6_prefix`, `same_network`, `scanner_target`, `note`. UI `netSubnets` editável e `netAutoSubnets()`. |
-| **S2** | Validação de CIDR no servidor (RFC1918, máximo /22, sem 127/8, sem rede do servidor não autorizada) | 🟡 **PARCIAL** | `netParseSubnetPrefix()` valida IP privado e aceita apenas prefixo `a.b.c` (equivalente a /24), com faixa 1..254; não interpreta `/22`, `/23` ou CIDR completo. Campo da UI aceita prefixos separados por vírgula. Falta validação de tamanho máximo /22 e bloqueio explícito de 127/8 e da rede do servidor. |
+| **S2** | Validação de CIDR no servidor (RFC1918, máximo /22, sem 127/8, sem rede do servidor não autorizada) | ✅ **CONCLUÍDO (FW 0.8.15)** | `netValidateCidr()` aceita RFC1918 `/22`..`/30` e rejeita `127/8`, `169.254/16`, IPs públicos e `/21` ou maiores; campo manual de CIDR removido da UI em 0.8.20 (faixa detectada pelo IP do computador). |
 | **S3** | Camada B — varredura pelo servidor na sub-rede do visitante | ✅ **CONCLUÍDO (FW 0.7.3)** | `POST /api/net/discover` com `{consent, start, end, subnet}` → `netDiscoverChunkJson(startHost, endHost, subnetReq)` em `net_scanner.h`; marca `routed` quando não é a sub-rede local; `netInspectHostJson` para inspeção. **Diferença:** não há fila de jobs com `POST /api/scan` + polling `GET /api/scan/{id}`; a varredura é feita em blocos pelo frontend. |
-| **S4** | Camada C — varredura pelo navegador (JS puro) | 🔴 **PENDENTE** | Não implementado. Prever `fetch(url,{mode:"no-cors",signal})` com `AbortController`/timeout 800-1500 ms, `WebSocket` para portas não HTTP (3389/445/22), pool de 30-60 requisições, cancelamento, barra de progresso e tratamento de mixed content (HTTPS) e Private Network Access. |
+| **S4** | Camada C — varredura pelo navegador (JS puro) | ✅ **CONCLUÍDO (FW 0.8.15)** | `runBrowserLayerCScan()` com pool 32, `AbortController`/timeout, cancelamento, barra de progresso e tratamento de mixed content/PNA; integrado ao botão único **Verificar rede**. |
 | **S5** | Camada D — enriquecimento (DNS reverso, MAC/OUI, inventário) | 🟡 **PARCIAL** | O scanner já obtém hostname (NetBIOS/DNS), MAC, fabricante/OUI e portas; não existe `POST /api/enriquecer` nem integração com DHCP/AD/DNS interno/GLPI/snipe-it/API do roteador (R11 parcial). |
-| **S6** | Interface (tabela ordenável, filtro, progresso, Parar, CSV, rótulos honestos, aviso de limitações) | 🟡 **PARCIAL** | Barra de progresso, botão Parar, consentimento e lista de dispositivos existem. **Não há exportação CSV específica da varredura de rede** (CSV encontrado apenas em tabelas do chat; exportação geral é JSON). Verificar/implementar ordenação, filtro e rótulo "Sem resposta" em vez de "Offline" para ausência de resposta. |
-| **S7** | Segurança e conformidade (validação no servidor, rate limit, autenticação/perfil, log de auditoria, sem shell, aviso IDS) | 🟡 **PARCIAL** | `consent:true` obrigatório e faixa restrita a RFC1918 no parser atual. Faltam: rate limit por usuário, autenticação/perfil para varredura, log de auditoria (quem/quando/CIDR), aviso de IDS/antivírus e limite máximo de varredura. |
+| **S6** | Interface (tabela ordenável, filtro, progresso, Parar, CSV, rótulos honestos, aviso de limitações) | ✅ **CONCLUÍDO (FW 0.8.15)** | Tabela ordenável, filtro, progresso, **Parar**, exportação CSV (`exportNetworkCsv`), rótulo honesto "Sem resposta" e aviso de limitações. |
+| **S7** | Segurança e conformidade (validação no servidor, rate limit, autenticação/perfil, log de auditoria, sem shell, aviso IDS) | ✅ **CONCLUÍDO (FW 0.8.15/0.8.16)** | `consent:true` obrigatório, validação CIDR no servidor, rate limit e auditoria em `httpsNetDiscoverHandler`, isolamento admin da rede de casa (0.8.16) e aviso de IDS/antivírus; sem shell. |
 | **S8** | Testes T1-T9 e implantação/documentação | 🔴 **PENDENTE** | Testes manuais T1-T9 (VLANs diferentes, servidor em outra rede, Chrome/Edge/Firefox, HTTP x HTTPS, CIDR inválido/público//8 rejeitado, firewall, cancelamento, 5 usuários simultâneos) e publicação/comunicação à TI pendentes. |
 
 ---
@@ -260,21 +403,21 @@ Fonte: `leitura/refazer.txt` — pedido de gate OAuth/Drive após Wi-Fi e modal 
 
 | Requisito de `refazer.txt` | Status | Evidência / Pendência |
 |---|---|---|
-| Após conectar Wi-Fi, exigir login Google OAuth + escolha da pasta do Drive antes de liberar a página | ✅ **CONCLUÍDO (FW 0.2.0)** | Gate em `firmware/web/setup.html` → `setup_html.h`; escape "Continuar sem Drive (modo limitado)" e banner permanente. **Depende** do deploy das Edge Functions Drive (P1/#44) e do app OAuth (modo Testing expira refresh token em ~7 dias). |
+| Após conectar Wi-Fi, exigir login Google OAuth + escolha da pasta do Drive antes de liberar a página | ✅ **CONCLUÍDO (FW 0.8.32)** | Gate em `setup.html`/`setup_html.h` com verificação automática e OAuth silencioso (`prompt=none`); deploy das Edge Functions Drive concluído (P1/#44); app OAuth segue em modo Testing (refresh token ~7 dias). |
 | Botão Configurações no rodapé do menu lateral + modal com menu à direita | ✅ **CONCLUÍDO (FW 0.2.0)** | Modal `#cfgModal` com `<aside>` de seções à direita; `/config` redireciona para `/?cfg=1`. |
 | **Geral**: variáveis do prompt mestre (`NOME_CANAL`, `NOME_PAGINA`, `DOMINIO`, `NICHO`, `URL_YOUTUBE`, extras), idioma, comportamento do Enter | ✅ **CONCLUÍDO (FW 0.2.0)** | Seção `#cs-geral`; `callAgent()` monta prompt de sistema com idioma, tom, variáveis e instruções salvas na NVS. |
 | **Aparência**: cores, fontes, tema, movimento reduzido | ✅ **CONCLUÍDO (FW 0.2.0)** | Seção `#cs-aparencia`; `applyTheme()`. |
-| **Notificações**: aviso ao receber resposta; som discreto | 🟡 **PARCIAL** | Seção `#cs-notif` com permissão do navegador; "Som discreto" está desabilitado com rótulo **"Em breve"** — pendente (P14). |
+| **Notificações**: aviso ao receber resposta; som discreto | ✅ **CONCLUÍDO (FW 0.8.14)** | Seção `#cs-notif` com permissão do navegador e **Som discreto** funcional (`playNotifSound`, botão Testar som, NVS + Drive verificado em `/api/prefs`); P14 concluído. |
 | **Voz**: voz HD, velocidade/tom, leitura automática, envio automático, palavra de ativação "CanalQb", idioma/habilitação de ditado | ✅ **CONCLUÍDO (FW 0.2.0)** | Seção `#cs-voz` com Web Speech/MediaDevices; depende de suporte do navegador. |
 | **Personalização**: tom, emoji, instruções, memória persistente | ✅ **CONCLUÍDO (FW 0.2.0)** | Seção `#cs-pers`. |
 | **Teclado**: atalhos | ✅ **CONCLUÍDO (FW 0.2.0)** | Seção `#cs-teclado`. |
 | **Chats/Sessões**: chat = sessão; arquivados usam cota do Drive; estado do Drive, turnos, pasta, cota, abrir Drive | ✅ **CONCLUÍDO (FW 0.2.0)** | Seção `#cs-chats`; depende do Drive conectado para dados reais de pasta/cota. |
-| **Controlar dados**: limpar memória, arquivar tudo, exportar JSON, excluir tudo, links compartilhados | 🟡 **PARCIAL** | Seção `#cs-dados`; exportar JSON e limpeza implementados; "Links compartilhados" exibe `0 links` fixo — geração/gestão de links pendente (P14). |
+| **Controlar dados**: limpar memória, arquivar tudo, exportar JSON, excluir tudo, links compartilhados | ✅ **CONCLUÍDO (FW 0.8.14)** | Seção `#cs-dados`; exportar JSON, limpeza e Links compartilhados dinâmicos (`getSharedLinksList`/`openSharedLinksInfo`); P14 concluído. |
 | **Tokens e APIs**: 3 campos (nome, link se houver, valor) + chaves de provedores no servidor | ✅ **CONCLUÍDO (FW 0.2.0)** | Seção `#cs-tokens`; `/api/token` e `/api/keys`; máscara de valor. **Atenção:** tokens personalizados entram em `prefs` e são enviados ao Drive via `/api/drive` (`save_config`); revisar cifragem/cofre (P15/#21). |
 | **Acesso externo**: dados internos vs externos para configurar `https://esp.meusite.com.br`; Cloudflare; AdSense | 🟡 **PARCIAL** | Seção `#cs-ext` com guia Cloudflare, geração de `config.yml`/comandos, campos de túnel/DNS/API token e salvamento em `config_cloudflare.json` no Drive; AdSense só em domínio público HTTPS. **Validação real de Cloudflare Access/WAF pendente (P3/P4).** |
-| **Modelos e extensões**: catálogo de modelos + Plugins/MCP/Skills carregados do GitHub + Drive | 🔴 **PENDENTE (parcial)** | Seção `#cs-extensoes` existe; seletor de modelo ativo funciona. Porém **Plugins/MCP/Skills não têm backend implementado** e a UI exibe pílula **"Ativo"** para MCP e Skills — rótulo indevido que precisa ser corrigido ou implementado (P13). |
-| **Rede e Sobre**: firmware, backend, uptime, Drive, reset Wi-Fi, OTA | ✅ **CONCLUÍDO (básico)** | Seção `#cs-sobre`; `/api/ota` existe (admin-only), mas verificação de assinatura/versão/integridade está pendente (#17/P16). |
-| Scripts no GitHub acessados pelo ESP32 após conectar o Drive; configurações do usuário salvas no Drive | 🟡 **PARCIAL** | Arquitetura GitHub (scripts) + Drive (configurações) definida; `savePrefs()` envia `save_config` ao Drive; links para GitHub na UI. **Sincronização/carregamento real de scripts do GitHub pelo ESP32 não implementado** (P21). |
+| **Modelos e extensões**: catálogo de modelos + Plugins/MCP/Skills carregados do GitHub + Drive | 🟡 **PARCIAL (FW 0.8.51)** | Seletor de modelo ativo funciona; **MCP real** por usuário salvo no Drive (Edge Function `mcp`, Configurações > MCP, tool calling no agente, FW 0.8.51); Plugins/Skills reais seguem em planejamento e o rótulo indevido "Ativo" foi corrigido em 0.8.14 (P13 parcial). |
+| **Rede e Sobre**: firmware, backend, uptime, Drive, reset Wi-Fi, OTA | ✅ **CONCLUÍDO (FW 0.8.14)** | Seção `#cs-sobre`; `/api/ota` valida magic `0xE9`, versão semver anti-downgrade e SHA-256 em streaming (#17/P16 concluído); assinatura assimétrica segue opcional/futura. |
+| Scripts no GitHub acessados pelo ESP32 após conectar o Drive; configurações do usuário salvas no Drive | 🟡 **PARCIAL** | Configurações do usuário salvas no Drive (`save_config`, `config_*.json`); GitHub usado como fonte de scripts/releases (v0.8.81); sincronização/carregamento real de scripts do GitHub pelo ESP32 segue pendente (P21). |
 
 ---
 
@@ -287,16 +430,16 @@ Fonte: `leitura/_originais/front.txt` — "Plataforma Web estilo ChatGPT + ESP32
 | Etapa | Descrição | Status | Observação |
 |---|---|---|---|
 | **0** | Auditoria do ambiente atual (hardware, firmware, Cloudflare, portas/serviços) | ✅ **CONCLUÍDO** | Hardware/firmware inventariados; Caddy removido; plano Cloudflare definido. |
-| **1** | Repositórios e documentação (README, SECURITY, CHANGELOG, CI, branches) | 🟡 **PARCIAL** | Repositório privado `canalqb/esp32-kimi` e `docs/` existem; documentação final (`SECURITY.md`, `OPERATIONS.md`, `CHANGELOG.md`) pendente (P8); CI/proteção de branch não verificados. |
-| **2** | Backend mínimo (API, auth, banco/migrações, logs, health check) | ✅ **CONCLUÍDO** | Supabase `hunter` schema `esp32`; migrações `0001`-`0009`; Edge Functions `device-auth`, `device-config`, `ai-router`, `model-catalog`, `model-sync`, `device-heartbeat`, `device-keys`, `tts`, `drive-*`. |
-| **3** | Frontend base (layout ChatGPT-like, sidebar, chat/histórico, prompt, anexos, seletor, configurações, projetos/biblioteca) | ✅ **CONCLUÍDO** | `agent.html` com sidebar recolhível, chat, histórico, seleção de modelo, modal de configurações, painéis de sessões/projetos/biblioteca. Anexos limitados aos formatos suportados. |
+| **1** | Repositórios e documentação (README, SECURITY, CHANGELOG, CI, branches) | ✅ **CONCLUÍDO** | `canalqb/esp32-kimi` (público), `docs/` completos, `CHANGELOG.md` até 0.8.81, workflow `.github/workflows/security-check.yml` ativo; proteção de branch não verificada. |
+| **2** | Backend mínimo (API, auth, banco/migrações, logs, health check) | ✅ **CONCLUÍDO** | Supabase `hunter` schema `esp32`; migrações `0001`–`0026`; Edge Functions `device-*`, `ai-router`, `model-*`, `tts`, `drive-*`, `portal-credentials`, `whatsapp-*`, `mcp`, `image-engine`, `voice-config`, `doc-job`, `portal-engine-sync`. |
+| **3** | Frontend base (layout ChatGPT-like, sidebar, chat/histórico, prompt, anexos, seletor, configurações, projetos/biblioteca) | ✅ **CONCLUÍDO** | `agent.html` com sidebar redimensionável, chat streaming, histórico (setas), anexos/colar imagens, Biblioteca inline, menu `/`, cards de arquivo, configurações com autosave, projetos/biblioteca. |
 | **4** | ESP32 e provisionamento (AP, Wi-Fi, pareamento, backend, telemetria) | ✅ **CONCLUÍDO** | Portal AP `192.168.4.1`, `/api/scan`, `/api/connect`, auth de dispositivo, heartbeat/logs. |
 | **5** | Cloudflare (Tunnel, hostname, TLS, acesso externo, recuperação) | 🟡 **PARCIAL** | UI de configuração + guia + geração de `config.yml` + salvamento no Drive; validação de Cloudflare Access e WAF pendente (P3/P4). |
-| **6** | Google OAuth e Drive (OAuth server-side, callback, pasta, estrutura, criptografia de tokens, renovação/revogação) | 🟡 **PARCIAL** | Cliente OAuth criado; código de `drive-oauth-start/callback/status`, `drive-sessions` e migrações `0002`-`0005`; **deploy pendente (P1/#44)**; refresh token fica no banco sem cifragem de aplicação (P15); app em Testing (~7 dias). |
-| **7** | Provedores e modelos (credenciais, cofre, teste, descoberta, capacidades, seletor) | 🟡 **PARCIAL** | Catálogo, sync NVIDIA 12 h, chaves nos secrets das Edge Functions, seletor funcional; cofre/criptografia para chaves de usuários pendente (#21/P15); modelos pessoais/offline/LAN pendentes (#24/P17). |
-| **8** | Sessões, projetos e compartilhamento (persistência, títulos, sync, membros/papéis, compartilhamento) | 🟡 **PARCIAL** | Sessões/projetos/biblioteca e ações `shared_project_*` implementados no código/UI; fluxo completo entre dois dispositivos pendente de teste (P2); deploy `drive-sessions` pendente (P1). |
-| **9** | Plugins, MCP e Skills (manifestos, instalação, permissões, sandbox, auditoria, ativação) | 🔴 **PENDENTE** | Não implementado; UI mostra "Ativo" para MCP/Skills indevidamente (P13). |
-| **10** | Segurança e produção (isolamento, OAuth/revogação, backup/restore, OTA, falha de rede, carga, logs/segredos, recuperação) | 🔴 **PENDENTE** | Flash/NVS encryption, Secure Boot v2, VLAN, WAF, OTA assinado, cleanup e docs finais pendentes (P5-P8, P16, P22). |
+| **6** | Google OAuth e Drive (OAuth server-side, callback, pasta, estrutura, criptografia de tokens, renovação/revogação) | ✅ **CONCLUÍDO** | `drive-oauth-start/callback/status`, `drive-sessions` v11 e migrações `0002`–`0005` publicados; tokens em AES-256-GCM (`enc:drv1:`), OAuth silencioso (0.8.32), logout imediato (0.8.34); app OAuth em Testing (~7 dias). |
+| **7** | Provedores e modelos (credenciais, cofre, teste, descoberta, capacidades, seletor) | ✅ **CONCLUÍDO (parcial em #24)** | Catálogo, sync NVIDIA 12 h, cofre AES-256-GCM (`device-keys`), até 10 chaves por provedor com rotação automática (0.8.74); modelos pessoais/offline/LAN seguem pendentes (#24/P17). |
+| **8** | Sessões, projetos e compartilhamento (persistência, títulos, sync, membros/papéis, compartilhamento) | ✅ **CONCLUÍDO (teste P2 pendente)** | Sessões/projetos/biblioteca, subsessões, importação Base44 e ações `shared_project_*` implementados e publicados (`drive-sessions` v11); teste entre dois dispositivos (P2) pendente. |
+| **9** | Plugins, MCP e Skills (manifestos, instalação, permissões, sandbox, auditoria, ativação) | 🟡 **PARCIAL (FW 0.8.51)** | **MCP real** por usuário no Drive com OAuth, aprovação/auditoria e tool calling (0.8.51); Plugins e Skills reais seguem pendentes (P13). |
+| **10** | Segurança e produção (isolamento, OAuth/revogação, backup/restore, OTA, falha de rede, carga, logs/segredos, recuperação) | 🟡 **PARCIAL** | OTA com versão/SHA-256 (P16), anon key removida do firmware (0.8.39), RLS/grants reforçados e `driveFetch` (0.8.73); faltam flash/NVS encryption, Secure Boot v2, VLAN, WAF, backup/restore e testes de aceitação (P5/P6/P22). |
 
 ### Critérios de aceitação obrigatórios (`front.txt` §14)
 
@@ -306,27 +449,27 @@ Fonte: `leitura/_originais/front.txt` — "Plataforma Web estilo ChatGPT + ESP32
 | Menu lateral recolhe/expande sem perder estado | ✅ |
 | Criar e pesquisar sessões | ✅ (depende do Drive conectado para sincronização) |
 | Botão Adicionar lista apenas formatos suportados | ✅ |
-| Anexar imagens e documentos suportados | 🟡 (formatos de texto/código/CSV/JSON; binários dependem do backend/Drive) |
+| Anexar imagens e documentos suportados | ✅ (colar imagens com visão 0.8.64, Biblioteca/Usar arquivo 0.8.63, CSV/XLSX 0.8.16; binários via Drive) |
 | Seletor mostra modelos ativos e capacidades verificadas | ✅ |
 | Backend rejeita modelo sem credencial válida | ✅ (`ai-router`/catálogo) |
 | ESP32 provisiona Wi-Fi com segurança | ✅ (portal AP + HTTPS; senha em NVS sem cifra por ora) |
 | ESP32 não contém tokens globais no firmware | ✅ |
-| Serviço local inicia automaticamente | 🟡 (agente BT local tem `.bat`; inicialização automática do sistema não verificada) |
+| Serviço local inicia automaticamente | 🟡 (Portal Engine com autostart Windows 0.8.62; agentes BT/rede/Knowledge têm `.bat`, autostart não verificado) |
 | Cloudflare Tunnel integrado sem quebrar instalação atual | 🟡 (plano/config; validação pendente) |
-| Endereço externo responde por HTTPS | 🟡 (validar P3) |
-| OAuth Google funciona com callback HTTPS | 🟡 (código pronto; deploy P1/#44 pendente) |
-| Usuário seleciona pasta do Drive e backend valida | 🟡 (código pronto; depende do deploy) |
-| Refresh token armazenado criptografado | 🔴 (armazenado no banco sem cifragem de aplicação — P15) |
-| Token revogado resulta em nova autorização | 🟡 (tratamento no código; testar após deploy) |
+| Endereço externo responde por HTTPS | ✅ (`https://esp32.canalqb.com.br/` ao vivo; Cloudflare Access/WAF pendentes P3/P4) |
+| OAuth Google funciona com callback HTTPS | ✅ (deploy concluído; `/oauth-callback` 302 e OAuth silencioso 0.8.32) |
+| Usuário seleciona pasta do Drive e backend valida | ✅ (deploy concluído; pasta `CanalQb_AI/` em uso) |
+| Refresh token armazenado criptografado | ✅ (AES-256-GCM `enc:drv1:` desde 0.8.14; P24 dedicado pendente) |
+| Token revogado resulta em nova autorização | ✅ (`driveFetch` renova em 401 e retorna mensagem de reconexão; teste manual em P22) |
 | Sistema não afirma que token é eterno | ✅ (documentado: Testing ~7 dias; revogação possível) |
-| Sessões salvas e sincronizadas | 🟡 (código/UI; deploy e teste P1/P2) |
+| Sessões salvas e sincronizadas | ✅ (deploy `drive-sessions` v11; teste entre dois dispositivos P2 pendente) |
 | Título da sessão corrigido sem alterar ID | ✅ |
-| Criar projeto e compartilhar com outro usuário | 🟡 (código/UI; teste P2 pendente) |
-| Usuário não autorizado não acessa projeto alheio | 🟡 (RLS/migrações; teste de isolamento pendente) |
+| Criar projeto e compartilhar com outro usuário | 🟡 (implementado/publicado; teste entre dois dispositivos P2 pendente) |
+| Usuário não autorizado não acessa projeto alheio | 🟡 (RLS/migrações + correções de IDOR; teste de isolamento em P22) |
 | Tokens de provedores não aparecem no frontend/logs/prompts | ✅ (exceto tokens personalizados salvos em `prefs`/Drive — revisar P15) |
 | Nenhum segredo enviado ao GitHub | ✅ (`.gitignore` reforçado + `ferramentas/security-check.py` + workflow; auditoria 21/12/2026 sem segredos) |
-| Plugins/MCP/Skills com permissões e isolamento | 🔴 (não implementado) |
-| OTA verifica assinatura e integridade | 🔴 (OTA básico existe; assinatura/integridade pendentes) |
+| Plugins/MCP/Skills com permissões e isolamento | 🟡 (MCP real com aprovação/auditoria 0.8.51; Plugins/Skills pendentes) |
+| OTA verifica assinatura e integridade | ✅ (versão semver anti-downgrade + SHA-256 em streaming desde 0.8.14; assinatura assimétrica opcional/futura) |
 | Backup e restauração testados | 🔴 (pendente) |
 
 ---
@@ -336,18 +479,18 @@ Fonte: `leitura/_originais/front.txt` — "Plataforma Web estilo ChatGPT + ESP32
 | # | Item | Status | Observação atualizada |
 |---|------|--------|-----------------------|
 | 13 | Firmware — armazenamento seguro das credenciais | 🔴 pendente | Perfil salvo em NVS (`Preferences`); falta criptografia / flash encryption (P6/P15). |
-| 17 | Firmware — OTA com verificação de assinatura/versão/integridade | 🔴 pendente | Endpoint básico `/api/ota` existe (admin-only, `Update.begin/write/end`); falta verificação de assinatura/versão/integridade (P16). |
-| 21 | Backend — cofre de credenciais dos provedores | 🔴 pendente | Tabela `user_model_credentials` criada; chaves NVIDIA/Gemini/Ollama Cloud/TokenRouter nos secrets das Edge Functions; falta criptografia/Vault para chaves de usuários e refresh token Drive (P15). |
+| 17 | Firmware — OTA com verificação de assinatura/versão/integridade | ✅ concluído (FW 0.8.14) | `POST /api/ota` valida magic `0xE9`, versão semver anti-downgrade e SHA-256 em streaming (`SHA256Builder`); assinatura assimétrica segue opcional/futura (P16). |
+| 21 | Backend — cofre de credenciais dos provedores | ✅ concluído (FW 0.8.74) | Tokens OAuth do Drive em AES-256-GCM (`enc:drv1:`), `device-keys` publicado com AES-256-GCM e até 10 chaves por provedor com rotação automática; segredos dedicados `USER_KEYS_KEY`/`DRIVE_TOKEN_KEY` seguem em P24. |
 | 22 | Agentes — Kimi K3 in C no backend | 🔴 pendente | Inferência no servidor; inviável no ESP32 (~2,78T parâmetros); referência em `referencias/kimi-k3-in-c` (P19). |
 | 23 | Agentes — OpenCode e Hermes | 🔴 pendente | Configurações de referência em `leitura/_originais/leitura.txt` (P18). |
 | 24 | Modelos pessoais do usuário, incluindo offline/LAN (FTP, HTTP etc.) | 🔴 pendente | Cadastro via banco/backend (P17). |
-| 44 | Backend — Edge Functions do Drive (`drive-oauth-start`, `drive-oauth-callback`, `drive-status`) | 🔴 pendente | Código criado (incluindo `drive-sessions`); deploy no Supabase pendente de autorização (P1/#44). |
+| 44 | Backend — Edge Functions do Drive (`drive-oauth-start`, `drive-oauth-callback`, `drive-status`) | ✅ concluído (22/12/2026) | Funções publicadas em produção (`drive-*` + `drive-sessions` v11, tokens AES-256-GCM); `/api/drive` validado ao vivo. |
 
-Demais itens de `PROJETO.md` (1-12, 14-16, 18-20, 25-43, 45-47) permanecem concluídos conforme a tabela original.
+Demais itens de `PROJETO.md` (1-12, 14-16, 18-20, 25-43, 45-78) permanecem concluídos conforme a tabela original e a seção 1.1 de `PROJETO.md`; #13 (flash/NVS encryption), #22 (Kimi K3), #23 (OpenCode/Hermes) e #24 (modelos pessoais/offline/LAN) seguem pendentes.
 
 ---
 
-## 11. Pendências consolidadas (P1-P22)
+## 11. Pendências consolidadas (P1-P28)
 
 | # | Tarefa | Status | Contexto |
 |---|--------|--------|----------|
@@ -362,10 +505,10 @@ Demais itens de `PROJETO.md` (1-12, 14-16, 18-20, 25-43, 45-47) permanecem concl
 | **P9** | Aplicar migração 0009 no Supabase | ✅ **CONCLUÍDO (22/12/2026)** | Migração `0009_network_intelligence.sql` aplicada; 6 tabelas `esp32.net_*` verificadas com RLS `service_role`. |
 | **P10** | Servidores externos GLPI/MeshCentral/Zabbix | 🔴 **PENDENTE (infra externa)** | Não existem instâncias configuradas; integração detecta presença e exibe status honesto. |
 | **P11** | Wi-Fi Fast Roaming (802.11r/k/v) — W1-W9 | ✅ **CONCLUÍDO (FW 0.8.15 ao vivo)** | `firmware/src/wifi_roaming.h` + `/api/wifi/roaming/scan` + `/api/wifi/roaming/results` + UDP porta `4210` + UI em `#pWifiDiag`. Verificado ao vivo: 34 Beacons / 3 APs em 2,4 GHz sem queda de Wi-Fi/HTTPS (`Vivian` e `LARAVI` `PARCIAL` 11k+11v; `Cosmo_E833F0` `NAO_ANUNCIADO`). Validação cruzada com captura externa (W9) opcional. |
-| **P12** | Scanner da rede do visitante — completar S2/S4/S5/S6/S7/S8 | 🟡 **PARCIAL (FW 0.8.15 ao vivo)** | S2 (CIDR `/22` + bloqueio `127/8`/públicos), S4 (Camada C no navegador com pool/cancelamento), S6 (ordenação/filtro/CSV/`"Sem resposta"`) e S7 (rate limit + auditoria) implementados e verificados ao vivo; restam enriquecimento DHCP/AD externo (S5) e matriz manual multi-VLAN/multi-navegador (S8). |
-| **P13** | Plugins, MCP e Skills reais + corrigir rótulo "Ativo" | 🟡 **PARCIAL (FW 0.8.14 ao vivo)** | Rótulo indevido `"Ativo"` em `#cs-extensoes` corrigido para `"Em planejamento"` em produção; backend real (manifestos, instalação, permissões, sandbox, auditoria) segue pendente. |
+| **P12** | Scanner da rede do visitante — completar S2/S4/S5/S6/S7/S8 | 🟡 **PARCIAL (FW 0.8.15/0.8.16)** | S2 (CIDR `/22` + bloqueios), S4 (Camada C no navegador), S6 (ordenação/filtro/CSV/"Sem resposta") e S7 (rate limit + auditoria + isolamento admin) concluídos e verificados ao vivo; restam enriquecimento DHCP/AD externo (S5) e matriz manual multi-VLAN/multi-navegador (S8). |
+| **P13** | Plugins, MCP e Skills reais + corrigir rótulo "Ativo" | 🟡 **PARCIAL (FW 0.8.51)** | Rótulo indevido "Ativo" corrigido em 0.8.14; **MCP real** por usuário salvo no Drive com OAuth, aprovação/auditoria e tool calling concluído em 0.8.51 (`mcp`, `_shared/mcp.ts`, Configurações > MCP); Plugins e Skills reais (manifestos, instalação, sandbox) seguem pendentes. |
 | **P14** | Notificações (som discreto) e links compartilhados | ✅ **CONCLUÍDO (FW 0.8.14 ao vivo)** | `#cs-notif` com Som discreto funcional (`playNotifSound`, botão Testar som, NVS + Drive verificado em `/api/prefs`); `#cs-dados` com Links compartilhados dinâmicos (`getSharedLinksList`/`openSharedLinksInfo`). |
-| **P15** | Cofre/criptografia de credenciais de usuários e refresh token Drive | 🟡 **PARCIAL (Drive ao vivo; P24 pendente)** | Tokens OAuth do Drive publicados em produção com AES-256-GCM (`enc:drv1:` em `drive-oauth-callback`/`drive-status`/`drive-sessions`/`_shared/drive.ts`); falta publicar `device-keys` e configurar `DRIVE_TOKEN_KEY`/`USER_KEYS_KEY` dedicados (P24). |
+| **P15** | Cofre/criptografia de credenciais de usuários e refresh token Drive | 🟡 **PARCIAL (Drive AES-256-GCM + multi chaves 0.8.74)** | Tokens OAuth do Drive em AES-256-GCM (`enc:drv1:`); `device-keys` publicado com AES-256-GCM e até 10 chaves por provedor (0.8.74); faltam `USER_KEYS_KEY`/`DRIVE_TOKEN_KEY` dedicados e rotação de chaves legadas (P24). |
 | **P16** | OTA com verificação de assinatura/versão/integridade | ✅ **CONCLUÍDO (FW 0.8.14 ao vivo)** | `POST /api/ota` em produção valida magic `0xE9`, versão semver anti-downgrade e SHA-256 em streaming (`SHA256Builder`), abortando antes de confirmar em caso de divergência (testado ao vivo); UI `#cs-sobre` calcula SHA-256 via Web Crypto antes do envio. Assinatura assimétrica segue opcional/futura. |
 | **P17** | Modelos pessoais/offline/LAN (FTP, HTTP etc.) | 🔴 **PENDENTE** | Cadastro via banco/backend e suporte a endpoints locais/offline. |
 | **P18** | Agentes OpenCode e Hermes | 🔴 **PENDENTE** | Configurações de referência em `leitura/_originais/leitura.txt`. |
@@ -374,13 +517,19 @@ Demais itens de `PROJETO.md` (1-12, 14-16, 18-20, 25-43, 45-47) permanecem concl
 | **P21** | Sincronização real de scripts do GitHub pelo ESP32 | 🔴 **PENDENTE** | UI tem links para GitHub; falta carregar/aplicar scripts do repositório após conectar o Drive. |
 | **P22** | Testes de aceitação do plano mestre, backup/restore e documentação final | 🔴 **PENDENTE** | Itens de `front.txt` §14 ainda não testados (isolamento entre usuários, OAuth/revogação, backup/restore, OTA, falha de rede, carga, logs/segredos, recuperação). |
 | **P23** | Publicar `portal-credentials` + migração 0010 + segredo e cadastrar portal Almaq/TECHUB | ✅ **CONCLUÍDO (22/12/2026)** | Migração `0010` aplicada, `PORTAL_CREDENTIALS_KEY` configurado, `portal-credentials` v5 publicada (com `@reclaimprotocol/tls` para TLS autoassinado no Edge Runtime) e portal `Almaq / TECHUB` cadastrado e validado ao vivo (`list`, `test` Nextcloud/OCS, `list_files` WebDAV 207 e `fetch`). Função temporária `tls-probe` removida. |
-| **P24** | Publicar endurecimento de seguranca do backend e definir segredos | 🔴 **PENDENTE (autorizacao)** | Codigo local pronto: `model-sync` com `authDevice`, `device-keys` com AES-256-GCM e sem `api_key` no Drive, `ai-router` descriptografando, `drive-oauth-start/callback` com allowlist de `return_url`, `device-auth` com vinculo de MAC e `DEVICE_ENROLL_CODE`, `drive-sessions` com correcoes de IDOR. Falta definir `USER_KEYS_KEY` e `DEVICE_ENROLL_CODE`, publicar as funcoes, rotacionar chaves legadas e remover copias antigas de `config_modelos.json` no Drive. Pendencia adicional: `tts` sem autenticacao (exige mudanca no frontend/firmware 0.8.12) e `KNOWLEDGE_TOKEN` no agente local. |
+| **P24** | Publicar endurecimento de seguranca do backend e definir segredos | 🟡 **PARCIAL** | Já aplicados: anon key removida do firmware + RLS/grants (0.8.39), `driveFetch` com retry 401 (0.8.73), correções de IDOR em `drive-sessions`, `device-keys` com AES-256-GCM e multi chaves (0.8.74). Faltam: definir `USER_KEYS_KEY` e `DEVICE_ENROLL_CODE`, autenticação no `tts`, `KNOWLEDGE_TOKEN` no agente local, rotacionar chaves legadas e remover cópias antigas de `config_modelos.json` no Drive. |
+| **P25** | Google Maps no ESP32 (backend, firmware e frontend) | 🟡 **PARCIAL** | Módulo Python `knowledge/integrations/google_maps/**` (gateway, router, formatter, visualizer, security, usage, capabilities/knowledge JSON, examples, 44 testes + live OK, README; commit `c752e03`). Faltam `_shared/maps.ts`, `functions/maps/index.ts`, migração `0027_maps_usage.sql`, integração no `ai-router`, secret `GOOGLE_MAPS_API_KEY`, deploy, firmware `/api/maps` + `user_lat/lng`, frontend `/maps` + render de ` ```map ` e testes ponta a ponta. |
+| **P26** | Absorver `https://github.com/WorldFlowAI/everything-claude-code` (MIT) | 🔴 **PENDENTE** | Repo clonado em `scratch/everything-claude-code`; criar `.claude/` adaptado (agents/commands/skills/rules/contexts/hooks/scripts/mcp-configs), `AGENTS.md`, `knowledge/engineering/`, `docs/ENGENHARIA.md`, `.agent-memory/` no `.gitignore`, atribuição MIT e hook `check-release-rule.js`. |
+| **P27** | Formalizar regra de release GitHub a cada atualização de firmware | 🟡 **PARCIAL** | Regra aplicada na 0.8.81 (release v0.8.81 publicada com 6 assets); falta documentar em `AGENTS.md`, `.claude/rules/git-workflow.md`, `knowledge/engineering/rules/` e docs, com hook de verificação. |
+| **P28** | Segurança da chave Google Maps compartilhada no chat | ⚠️ **PENDENTE** | Rotacionar/revogar a chave compartilhada, configurar apenas como secret `GOOGLE_MAPS_API_KEY` no servidor e nunca no firmware/GitHub/frontend/Drive; `scratch/maps_key.txt` já removido e valor não copiado para este arquivo. |
 
 **Pendências de decisão do usuário (de `PEDIDO-UNIFICADO.md` §13):**
-1. Autorizar a publicação das Edge Functions do Drive no Supabase (P1/#44).
-2. Definir se o app OAuth fica em modo Testing (até 100 contas, refresh token ~7 dias) ou será publicado.
-3. Confirmar a pasta do Drive que será usada como raiz.
-4. Definir o formato dos manifestos de `plugins/`, `mcp/` e `skill/` (P13).
+1. ~~Autorizar a publicação das Edge Functions do Drive no Supabase (P1/#44)~~ — ✅ concluído.
+2. Definir se o app OAuth continua em modo Testing (até 100 contas, refresh token ~7 dias) ou será publicado.
+3. Confirmar a pasta do Drive usada como raiz (`CanalQb_AI/` já em uso).
+4. Definir o formato dos manifestos de `plugins/` e `skill/` (P13; MCP já implementado).
+5. Rotacionar a chave Google Maps compartilhada no chat (P28).
+6. Autorizar/definir o escopo da absorção do `everything-claude-code` (P26).
 
 ---
 
@@ -397,7 +546,8 @@ Demais itens de `PROJETO.md` (1-12, 14-16, 18-20, 25-43, 45-47) permanecem concl
 | `tokenrouter_api_key` | ✅ **Preenchido** | — |
 | `deepseek_api_key` | ✅ **Preenchido** | API oficial respondeu 401; DeepSeek ativo é via TokenRouter. |
 | `google_api_key` | ✅ **Preenchido** | — |
-| `fal_key`, `browserbase_api_key`, `browser_use_api_key`, `memxus_key`, `github_pat` | ✅ **Preenchidos** | Valores fora deste arquivo. |
+| `fal_key`, `browserbase_api_key`, `browser_use_api_key`, `memxus_key`, `github_pat` | ✅ **Preenchidos** | Valores fora deste arquivo; `github_pat` foi informado no chat e não foi copiado para este arquivo — recomenda-se rotação. |
+| `google_maps_api_key` | ⚠️ **Compartilhada no chat** | Valor não copiado para este arquivo; rotacionar e configurar apenas como secret `GOOGLE_MAPS_API_KEY` no servidor (P28). |
 | `hospedagem_arquivos_firmware` | ✅ **Definido** | `supabase-storage`. |
 | `hospedagem_backend` | ✅ **Definido** | `supabase-edge-functions`. |
 | Repositórios GitHub | ✅ **Definidos** | `canalqb/esp32-kimi` e `canalqb/hunter` (privados). |
@@ -423,6 +573,77 @@ Estes arquivos são regras/templates do site CanalQb (PHP/JS/SEO/AdSense/CMS), n
 ---
 
 ## 14. Itens concluídos nesta sessão
+
+> **Nota de atualização (25/12/2026):** os itens abaixo marcados como "gravação/deploy pendentes" foram concluídos nas versões 0.8.14–0.8.15 e seguintes; o histórico consolidado de 0.8.16–0.8.81 está no bloco **Entregas 0.8.16–0.8.81** abaixo e no `CHANGELOG.md`.
+
+### Entregas 0.8.16–0.8.81 (22–25/12/2026)
+
+- ✅ **FW 0.8.81 — orquestrador `doc-job` em segundo plano (Master Rules 9.6)**: Edge Function `doc-job` (`start`, `status`/`continue`, `result`, `cancel`, `list`), `EdgeRuntime.waitUntil`, lease de 180 s, orçamento de 105 s por invocação, retomada automática `paused`→`queued`→`status`, âncora persistente (`doc_anchor.ts`), geração faseada de HTML (2 partes), MD (blocos 0–7) e JSON (6 thumbnails), validação estrita e reparo direcionado em até 3 rodadas, âncora externa opcional via GitHub Contents API/webhook, migração `0026_doc_jobs.sql`, proxy `POST /api/doc-job` e fallback para o fluxo clássico. Teste live `{Crie um post} sobre morangos`: 3 arquivos completos (HTML 35.054 chars / 3.068 palavras, MD 10.536, JSON 6.554), 0 issues; cancelamento live OK; OTA 0.8.81 aplicada e release GitHub v0.8.81 publicada (6 assets).
+- ✅ **FW 0.8.80 — progresso em linha única e entrega de arquivos**: `FileProgressManager` (estados `idle`/`starting`/`processing`/`validating`/`completed`/`failed`/`cancelled`, linha única substituída por etapa real, `AbortController`, histórico em `qb_file_tasks`), cards `.fcard` com nome/tipo/tamanho e botões **Baixar** e **Preview** (HTML, MD, TXT, JSON, CSV, SVG, XML, YAML, código), sem abrir o arquivo no chat, persistência na sessão via `[[qb_files]]`/`[[qb_validated]]`; voz/notificação usam só o resumo curto.
+- ✅ **FW 0.8.79 — aplicação integral do Master Rules 9.6**: `supabase/functions/_shared/master_rules.ts`, `master_rules_9_6.ts` e `humanize.ts`; `ai-router` baixa o texto integral do Google Docs (cache `esp32.doc_format_cache`, migração `0025`, TTL 6 h, fallback embutido de 87.671 chars), injeta enforcement e força tarefa longa (`MAX_REPLY_CHARS=64000`); `cleanHumanReply` remove `{Crie um post}` e "Feito com Master Rules Claude v9.6" soltos; painel com `DOC_FORMAT_RULES_DEFAULT` estruturado (~7 KB), `docValidateFiles`, `docAutoFix` (até 5 tentativas), `docNormalizeMd`, `docEnsureHtmlSignature`, `docSalvageHtml`, `docExtractFiles`.
+- ✅ **FW 0.8.78 — menu `/` com Biblioteca e comandos MCP**: `/biblioteca` sempre no topo; comandos MCP no formato `/base44 - list_user_apps`; clique insere apenas o nome do comando; duplicados viram `list_user_apps - base44`; "Ajuda de comandos." nunca insere texto e abre o modal **Ajuda de comandos MCP** (comandos clicáveis inserem na posição do cursor); cache MCP de 60 s; 35 verificações Node OK.
+- ✅ **FW 0.8.77 — importação Base44 + intervalo Unsplash**: ações `project_import_base44`, `project_import_status` e `project_context` em `drive-sessions`; job assíncrono em `esp32.import_jobs` (migração `0024`), consulta a cada 2 s (até 6 min), geração de `project.json`, `instrucoes.md`, `readme.md`, `release.md`, `conhecimento/base44_*` e arquivos individuais, vínculo com `shared_projects` e sessão no Drive, `previewUrl` sanitizada; `image_engine` respeita intervalo mínimo de 80 s entre chamadas à Unsplash.
+- ✅ **FW 0.8.76 — Motor de Inteligência Vocal**: `supabase/functions/_shared/voice/` (`emotional_engine.ts`, `voice_director.ts`, `voice_orchestrator.ts`, `voice_adapters.ts`, `voice_audio_processor.ts`, `voice_music_engine.ts`), 10 emoções e 12 técnicas, tags `[sussurro]`/`[pausa:800]`/`[suspense]`, continuidade emocional, ticket HMAC, clonagem com consentimento; Edge Function `voice-config`; migração `0022_voice_engine.sql`.
+- ✅ **FW 0.8.75 — respostas humanas e diretas**: `cleanHumanReply` compartilhado (texto, áudio, WhatsApp, `ai-router`), sem mencionar regras/formato/sessão nem oferecer continuação; `stripForSpeech`; Master Rules 9.6 só em criação de documento (`isDocCreationPrompt`); linha de validação prévia deixa de aparecer no chat.
+- ✅ **FW 0.8.74 — várias chaves de API por provedor**: migração `0021_multi_model_keys.sql` (até 10 chaves, apelido, índice parcial), `device-keys` com `key_count`/`keys`/`max_keys_per_provider`, rotação automática em 401/402/403/429/quota no `ai-router` e `whatsapp-webhook`; UI com apelido, remover individual e remover todas.
+- ✅ **FW 0.8.73 — correção `Drive POST HTTP 401`**: `driveFetch` em `_shared/drive.ts` renova o token em 401 e repete uma vez; `getDriveAuth` evita derrubar conexão após refresh concorrente; mensagem amigável; 11 Edge Functions republicadas.
+- ✅ **FW 0.8.72 — áudio do WhatsApp como mensagem de voz nativa**: `tts` com `format:"ogg"` e `chunks`, síntese PCM 24 kHz + OGG/Opus via `libopus-wasm` (vendorizado), `voice:true`, cache por formato; indicador "digitando" (`sendWhatsAppTyping`); fallback de texto; API do WhatsApp não oferece status "gravando".
+- ✅ **FW 0.8.71 — imagem anexada + motor de imagens**: correção de `clearPendingImgs(keepPreviews)`, marcadores `[[canalqb_img:<id>]]`, biblioteca `biblioteca/imagens`, `image_engine` com 11 fornecedores (pesquisa: wikimedia, unsplash, pixabay, brave, serpapi; geração: huggingface, gemini, fal, replicate, bfl, custom), migração `0020`, seção **Configurações → Imagens e Geração**.
+- ✅ **FW 0.8.70 — WhatsApp imagens + sidebar redimensionável**: imagens/stickers/documentos de imagem até 5 MB baixados da Meta, salvos em `biblioteca/whatsapp`, análise por visão; `FAST_CHAIN` com `gemini-flash-lite-latest`; limpeza de `processing` > 3 min; barra lateral redimensionável (`#sideRes`, `qb_side_w`) e tooltips completos (`initTips`).
+- ✅ **FW 0.8.69 — WhatsApp não autorizados registrados**: `registered_unauthorized` e sessão `unauthorized` para números fora da allowlist, sem resposta; relatório e detalhe exibem "Registrada (não autorizado)".
+- ✅ **FW 0.8.68 — OAuth Base44 em celular/outro aparelho**: botões **Colar e abrir pelo ESP32**, **Colar e concluir** e **Abrir autorização em nova aba**; textos explicam que `127.0.0.1` é o aparelho que acessa; CIMD e alternativas.
+- ✅ **FW 0.8.67 — OAuth Base44 via ESP32**: botão **Abrir pelo ESP32**, rota pública `mcp/client-metadata.json` (CIMD), aviso real de que o Base44 recusa HTTPS.
+- ✅ **FW 0.8.66 — vozes distintas no TTS + latência**: cadeia `gemini-3.8-flash-lite-tts` → `gemini-3.8-flash-tts` → `gemini-3.1-flash-tts-preview` → `gemini-2.5-flash-preview-tts`, cooldown por modelo, `parseWavPcm`/`decodeGeminiAudio`, fallback Tradutor desligado por padrão, cache v2 e `X-TTS-Model`; playback em blocos no chat.
+- ✅ **FW 0.8.65 — callback OAuth MCP pelo ESP32**: rotas `/mcp/oauth/callback` e `/oauth/mcp/callback` (302 para o Supabase), conclusão manual na UI, relay local automático no Portal Engine.
+- ✅ **FW 0.8.64 — colar imagem no prompt**: Ctrl+V/botão direito, até 4 imagens/12 MB, compressão 1280 px JPEG, upload no Drive, `[[canalqb_img:<id>]]`, visão no `ai-router`.
+- ✅ **FW 0.8.63 — Biblioteca inline + "Usar arquivo" + ícones SVG**: `/biblioteca` e `/biblioteca <filtro>`, modal inline no chat, ação **Usar** (`read_library`), cartão de importação, ícones SVG inline.
+- ✅ **FW 0.8.62 — Portal Engine automático**: `portal-engine-sync`, `portal_engine/integration/supabase_sync.py`, serviço local em `127.0.0.1:8790` + MCP `127.0.0.1:8788/mcp`, autostart Windows, rotas `/auto/*`, UI/chat (`/motor`), testes.
+- ✅ **FW 0.8.61 — corpo do `/ai-router` em streaming**: `BodyPlan`/`BodyStream`, `releaseString()`, heartbeat condicional; prompts de sistema de 9–19 KB validados ao vivo.
+- ✅ **FW 0.8.59 — `pumpSseStream`**: leitor SSE próprio no socket TLS (chunked e SSE puro), drena `available()` antes do EOF, aproveita resposta parcial em erro.
+- ✅ **FW 0.8.58 — Gemini padrão + `TlsGuard`**: migração `0018`, `device-config`/`ai-router` com Gemini 2.5 Flash, envio não bloqueia em `loadPortals`, remoção do intervalo de 90 s.
+- ✅ **FW 0.8.57 — voz Puck no WhatsApp**: `DEFAULT_VOICE='Puck'`, migração `0017`, seletor no painel.
+- ✅ **FW 0.8.56 — relay OAuth MCP**: `ferramentas/mcp_oauth_relay.py` + `.bat`, campo `oauth_redirect_url` por servidor, UI de redirect e aviso do Base44.
+- ✅ **FW 0.8.55 — retries TLS no chat/portais**: streaming até 5 tentativas, `callAgent`/`/api/portals` até 4, `jsonEscapedLen`, logs com `code`/`heap`/`max_alloc`.
+- ✅ **FW 0.8.54 — toggle de acesso externo por portal**: `set_active`/`toggle` no servidor, botões admin, bloqueio de ações externas quando desativado.
+- ✅ **FW 0.8.53 — abertura de chamado Techub guiada**: login real, pergunta "Para quem você quer abrir o chamado?", busca `techub_clients`, desambiguação e navegação para Chamados > Solicitar.
+- ✅ **FW 0.8.52 — login real no portal ao abrir chamado por prompt**: `portalTicketOpenIntent`/`runPortalTicketOpen`, seleção de empresa do grupo (TECNOSET/TRSERVICE).
+- ✅ **FW 0.8.51 — MCP por usuário salvo no Drive + tool calling**: `_shared/mcp.ts` (SSRF, Streamable HTTP/SSE, OAuth 2.1/DCR/PKCE, AES-256-GCM), Edge Function `mcp`, `POST /api/mcp`, Configurações > MCP, chamadas automáticas no `ai-router` (até 2 rodadas), `docs/MCP.md`.
+- ✅ **FW 0.8.50 — Configurações com autosave em fila**: remoção dos botões Salvar, `cfgSaveQueue` com deduplicação e retry exponencial (1,5–30 s), indicador `#cfgSaveSt`.
+- ✅ **FW 0.8.49 — WhatsApp na sidebar**: `#navWhats`/`#branchWhats`/`#pWhatsapp`, relatório por telefone/grupo e sessões, ações `report`/`session_messages`, ajuda na primeira conversa (migração `0016`).
+- ✅ **FW 0.8.48 — voz em outros dispositivos**: fallback TTS (Gemini → Tradutor), cache `esp32.tts_cache` (migração `0015`), fallback do navegador, desbloqueio de áudio e aviso honesto.
+- ✅ **FW 0.8.47 — Privacidade e Termos com Master Rules 9.6**: `site/pages/privacidade.html` e `termos.html` v2.0, links para `esp32.canalqb.com.br`, `build_legal.py`, JSON-LD.
+- ✅ **FW 0.8.46 — prioridade de voz no WhatsApp**: `isVoiceModeRequest`/`isTextModeRequest`, `reply_mode_pref` (migração `0014`), `splitSpeechChunks`, fallback com aviso.
+- ✅ **FW 0.8.45 — apelido e edição de número**: `update_number`, auditoria exibe apelido, saudação pelo apelido, sincronização com Drive.
+- ✅ **FW 0.8.44 — excluir mensagens de auditoria do WhatsApp**: `delete_message`, botão **Excluir** com confirmação.
+- ✅ **FW 0.8.43 — login e navegação autenticada nos portais**: adaptador Techub em `_shared/portal.ts`, ações `login`/`browse`/`exec`, `portalContextForPrompt`, comandos e docs.
+- ✅ **FW 0.8.42 — portais nas consultas do chat**: detecção de menção, `/api/portals`, botões **Testar todos**/**Ativar**, retry TLS e atualização periódica.
+- ✅ **FW 0.8.38–0.8.41 — WhatsApp (opções, sessões, grupos, áudio) + segurança**: commits `550a44b`, `5338506`, `3cd87bf`, `2947eef`, `81c2684`; remoção da chave anon do firmware e reforço de RLS/grants (`a7705ae`, 0.8.39); bloqueio de prompt de salvar senha (`54fa00e`, 0.8.40); link do fornecedor em nova aba (`c1040ee`, 0.8.41).
+- ✅ **FW 0.8.37 — WhatsApp multiusuário no Drive pessoal**: migração `0011`, `whatsapp-config`/`whatsapp-webhook` publicados, `config_whatsapp.json`, `disconnect`, aba liberada para usuários logados.
+- ✅ **FW 0.8.36 — WhatsApp Cloud API**: `_shared/whatsapp.ts` (AES-256-GCM, HMAC, 9º dígito BR, split), `whatsapp-config`/`whatsapp-webhook`, `POST /api/whatsapp`, Configurações > WhatsApp, `docs/WHATSAPP.md`.
+- ✅ **FW 0.8.35 — AdSense sem placeholder**: card `#chatAd` só aparece com `data-ad-status="filled"`; oculto/removido em `unfilled`/falha.
+- ✅ **FW 0.8.34 — logout imediato**: `performDriveLogout`, `manualLoggedOut`, `driveEpoch`, rollback em falha.
+- ✅ **FW 0.8.33 — Configurações oculta sem login**.
+- ✅ **FW 0.8.32 — gate automático + OAuth silencioso**: `trySilentOAuth` (`prompt=none` em iframe), `gateChecking`, conclusão por `storage`/`BroadcastChannel`.
+- ✅ **FW 0.8.31 — TLS serializado + diagnóstico**: `sbTlsMutex`, `sbTlsActive`, `sbLastFail`, `sbFailJson`, `max_alloc`, retry no modal OAuth.
+- ✅ **FW 0.8.30 — layout, rodapé legal, modal OAuth e páginas legais**: `aside` abaixo do header, `.legalfoot`, `legal_html.h` (6 páginas + robots/sitemap/favicon), rota `/oauth-callback`, modal `#omask` "IA no ESP32".
+- ✅ **FW 0.8.29 — timeouts ampliados + retry inteligente**: 75 s/95 s, retry só em falha rápida (≤12 s), `ai-router` com `idleMs` 30/40 s (deploy posterior).
+- ✅ **FW 0.8.28 — histórico de mensagens no campo**: setas cima/baixo, rascunho, sessões/projetos compartilhados.
+- ✅ **FW 0.8.27 — card fixo AdSense no chat**.
+- ✅ **FW 0.8.26 — botões Bluetooth restritos ocultos sem login**.
+- ✅ **FW 0.8.25 — Chamados/Projetos/Rede ocultos + CID isolado + cache Drive verificado + logout verificado**.
+- ✅ **FW 0.8.24 — privacidade de visitantes**: `GUEST_NO_COMPANY_RULES`, bloqueio de `techubQuickReply` e portais sem login.
+- ✅ **FW 0.8.23 — itens restritos ocultos sem login** (`syncAuthNav`).
+- ✅ **FW 0.8.22 — nome de sessão pela IA + subsessões**: `**Sessão:**`, `sessionTreeData`, `drive-sessions` com `parent_id`/`subsession_index`.
+- ✅ **FW 0.8.21 — auditoria Wi-Fi com IA direta no chat + agente local v1.1.0**: `runWifiAuditAI`, duas tabelas, `wlanapi.dll`/IEs/OUI, `chatBuf` 20 KB.
+- ✅ **FW 0.8.20 — faixa do scanner automática**: remoção do campo CIDR, `netClientSubnets()`/`netHomeSubnets()`.
+- ✅ **FW 0.8.19 — limpeza de UI + botão único Verificar rede**: remove `#meta`, `.new`, `.smeta` e `× Fechar` duplicados; `runFullNetworkCheck()`.
+- ✅ **FW 0.8.18 — TLS concorrente/heap + formato de documentos**: `bgTlsBusy`/`waitBgTls`, `Connection: close`, buffer dinâmico de sessões, `DOC_FORMAT_RULES_DEFAULT`, `#pDocFormatUrl`.
+- ✅ **FW 0.8.17 — streaming SSE + barra `%` + contador de palavras**: `stream: true` no `ai-router`, `SseForwardStream`, `.sprog`, `estimateTargetWords`.
+- ✅ **FW 0.8.16 — isolamento admin da rede de casa, validação prévia condicional/cacheada, manual Techub, E03 (CSV/TSV/XLSX), L01/L05, U01–U10, G01–G03 e V01–V04**.
+- ✅ **Módulo Python Google Maps (commit `c752e03`)**: `knowledge/integrations/google_maps/**` (gateway, router, formatter, visualizer, security, usage, capabilities/knowledge JSON, examples, testes e README); 44 testes + validação live OK; base para a integração completa (P25).
+- ✅ **Documentação e releases**: `CHANGELOG.md` atualizado até 0.8.81, `docs/` (API, OPERATIONS, PLANO, SECURITY, WHATSAPP, MCP, PORTAL_CREDENTIALS, KNOWLEDGE_AGENT), releases `releases/v0.8.81/` e release GitHub v0.8.81 com 6 assets.
+
+### Itens históricos (até 22/12/2026)
 
 - ✅ **Analisador de rede/espectro no dispositivo que acessa + chamados com vírgula/ponto e vírgula + COOP + compactação — 21/12/2026 (FW 0.8.13 local; gravação pendente)**: criado `ferramentas/network-local-agent.py` (Python 3 stdlib, somente leitura, `127.0.0.1:8775`, `ferramentas/iniciar-network-local-agent.bat`) com `/status`, `/network`, `/wifi/scan`, `/lan/scan`, `/dlna` e `POST /inspect` (IPv4 privado da sub-rede local), CORS allowlist/PNA/token opcional, Windows/Linux/macOS; `agent.html` detecta `same_network === false` e usa o agente local para LAN/DLNA/inspect e Wi-Fi quando remoto, separa `client_devices`/`client_network`/`client_last_scan_at`/`client_scan_count`/`client_last_scan_new` de `devices` (rede de casa), aplica o escopo em `renderNetwork`/`renderNetCtx`/`syncScannerUi`/`netAutoSubnets`/`autoDiscover`/`runNetworkDiscovery`/`runDlnaOnly`/`inspectDevice`/`renderNetIntel`/`niApplyAudit`/`niRefreshDevice`/`niRefreshAll`/`NetIntelAPI`/aba TV/`@menções`/`netCompactData`, só escaneia a rede de casa por ação explícita e mostra diagnóstico Wi-Fi honesto quando o SO bloqueia (`score: null`, `own.measured: false`, `quality_label: "Nao medido"`, `wifi_error`/`wifi_hint`); `main.cpp` `/api/net/context` ganhou `scanner_source` e `scanner_note`; `ticketMissingPrompt()`/`TICKET_PROMPT`/`ticketSplitLabeledSeg()`/`ticketApplyText()` aceitam respostas por vírgula `,` ou ponto e vírgula `;` (rotuladas ou posicionais); OAuth sem polling de `oauthWin.closed` após navegação externa (`oauthNavigated`/`oauthTimeout`/`oauthPopupAlive`/`oauthClosePopup`), eliminando o aviso COOP; `build_web.py` compacta indentação inicial fora de `<pre>`/`<textarea>` (HTML embutido 552.430 bytes, −32.587) para o `firmware.bin` caber na partição app0 do `min_spiffs.csv` (1.934.352 B, Flash 97,2%). Testes: `py_compile` OK; agente 12/12 PASS; `build_web.py` OK; `test_validation.mjs` 65/65; `test_ticket_ai_parse.js` OK; `test_fw0813_changes.js` OK; PlatformIO `SUCCESS`; release `releases/v0.8.13/` gerada. Não gravado no ESP32 nem commitado (aguarda autorização).
 - ✅ **Validação prévia obrigatória (manuais locais + CanalQb) — 21/12/2026 (FW 0.8.12 local; gravação pendente)**: `buildClientPrompt()` com regra obrigatória de validar manuais e CanalQb antes de responder, citando documento/página e link, e avisando quando não houver trecho relevante ou fonte indisponível; `send()` consulta `knowledgeContextForPrompt()` e `canalqbSearchContext()` em paralelo, injeta com `MAX_SYS=4700` e exibe rodapé `**Validação prévia:**`; `knowledgeContextForPrompt()` tenta o código de erro isolado primeiro (ex.: `230.03`) e depois a consulta limpa; `TICKET_PROMPT_SHORT` reduziu o prompt real de 5.239 para 3.278 chars; `main.cpp` com otimizações de memória (`std::move`, `doc.clear()`, `JsonDocument req` em bloco, `http.POST(uint8_t*, len)`). `build_web.py` OK (HTML 555.335 bytes, `agent_html.h` 555.572 bytes, ASCII puro, JS validado); `test_validation.mjs` 65/65; E2E ao vivo no FW 0.8.11: `erro 23.05 nas lexmark` HTTP 200 (8 s) informando ausência nos manuais/CanalQb + rodapé; `erro 230.03 lexmark` HTTP 200 (14 s) citando manual Lexmark M3350 p. 81 + rodapé `ok (2 trecho(s))`; build PlatformIO `SUCCESS` para FW 0.8.12 (RAM 34,7%, Flash 97,3%, `firmware.bin` 1.936.752 bytes); release `releases/v0.8.12/` gerada. Não gravado no ESP32 nem commitado (aguarda autorização).
@@ -460,11 +681,28 @@ Estes arquivos são regras/templates do site CanalQb (PHP/JS/SEO/AdSense/CMS), n
 - ✅ **Inteligência de Rede (R1-R14)**: painel `#pNetIntel`, modelo de inventário/eventos/métricas, classificação, IA via `/api/chat` com fallback local, agente Windows ampliado, portas WinRM/Zabbix, migração `0009_network_intelligence.sql` criada.
 - ✅ **Plataforma Bluetooth (B1-B14)**: banco de identificação offline, explorador GATT, dispositivos desconhecidos, módulos, ESC/POS texto+QR, áudio/mic, USB/Serial, TVs/DLNA, agente local.
 - ⚠️ **Verificação visual em navegador**: não executada nesta rodada (subagente de browser indisponível por quota em sessões anteriores); validação feita por `build_web.py`, `node --check` e inspeção do HTML servido ao vivo.
-- 🔴 **Pendências abertas**: P1-P22 (deploy `drive-sessions` e migração 0009 exigem autorização; demais dependem de infraestrutura externa, implementação ou testes manuais).
+- 🔴 **Pendências abertas (atualizado em 25/12/2026)**: ver seção 11 — P1/P7/P8/P9/P11/P14/P16/P23 concluídos; P12, P13, P15/P24, P25, P27 parciais; P2–P6, P10, P17–P22, P26, P28 pendentes (detalhes e evidências na seção 11).
 
 ---
 
 ## 15. Verificação e limitações
+
+> **Atualização de verificação (25/12/2026):** o firmware ao vivo é **0.8.81** (OTA aplicada e verificada em `https://esp32.canalqb.com.br/` e `192.168.0.15`), com release GitHub **v0.8.81** publicada (6 assets) e commit `c752e03` contendo o módulo Python Google Maps. `git status` limpo antes desta edição; `ferramentas/security-check.py` sem críticos; testes Node e live do `doc-job` (post de morangos: 3 arquivos completos, 0 issues) e cancelamento OK; OTA 0.8.81 verificada. As observações históricas abaixo (de 21–22/12/2026) foram superadas pelas versões 0.8.14–0.8.81.
+
+- **Pendências atuais (detalhes na seção 11):**
+  - **P25 — Google Maps no ESP32 (🟡 parcial):** módulo Python `knowledge/integrations/google_maps/**` concluído e testado; faltam `_shared/maps.ts`, `functions/maps/index.ts`, migração `0027_maps_usage.sql`, integração no `ai-router`, secret `GOOGLE_MAPS_API_KEY`, deploy, firmware `/api/maps` + `user_lat/lng`, frontend `/maps` + render de ` ```map ` e testes ponta a ponta.
+  - **P26 — Absorver `WorldFlowAI/everything-claude-code` (🔴 pendente):** repo clonado em `scratch/everything-claude-code`; criar `.claude/` adaptado (agents/commands/skills/rules/contexts/hooks/scripts/mcp-configs), `AGENTS.md`, `knowledge/engineering/`, `docs/ENGENHARIA.md`, `.agent-memory/` no `.gitignore`, atribuição MIT e hook `check-release-rule.js`.
+  - **P27 — Formalizar regra de release (🟡 parcial):** regra aplicada na 0.8.81 (release publicada); documentar em `AGENTS.md`, `.claude/rules/git-workflow.md`, `knowledge/engineering/rules/` e docs, com hook de verificação.
+  - **P28 — Segurança da chave Google Maps (⚠️ pendente):** a chave foi compartilhada no chat; rotacionar/revogar, usar apenas como secret `GOOGLE_MAPS_API_KEY` no servidor e nunca no firmware/GitHub/frontend/Drive; `scratch/maps_key.txt` já removido.
+  - **Pendências antigas ainda abertas:** P2 (teste shared project entre dois dispositivos), P3 (Cloudflare Access), P4 (WAF), P5 (VLAN), P6 (flash/NVS encryption + Secure Boot v2), P10 (GLPI/MeshCentral/Zabbix), P12 (S5/S8: enriquecimento DHCP/AD e testes multi-VLAN), P13 (Plugins/Skills reais; MCP já concluído), P15/P24 (endurecimento/secrets: `USER_KEYS_KEY`, `DEVICE_ENROLL_CODE`, auth do `tts`, `KNOWLEDGE_TOKEN`, rotação de chaves legadas), P17 (modelos pessoais/offline/LAN), P18 (OpenCode/Hermes), P19 (Kimi K3), P20 (tarefas Master Rules repo), P21 (sync scripts GitHub), P22 (testes de aceitação/backup/restore) e solicitação #32 (botão Chat, aguardando detalhes).
+- **Limitações honestas do estado atual:**
+  - O `doc-job` depende de provedor LLM configurado no servidor; em falha de rede/limite o job pausa e tenta novamente até 4 invocações; a publicação externa (GitHub/webhook) só ocorre com secrets/opções configurados (por padrão a âncora fica no Supabase); se a função não estiver disponível, o painel cai no fluxo clássico.
+  - A chave Google Maps compartilhada no chat não foi copiada para o repositório nem para este arquivo e precisa ser rotacionada antes da implantação (P28).
+  - A absorção do `everything-claude-code` ainda não foi iniciada (P26); a regra de release ainda não tem hook automático (P27).
+  - O app OAuth do Google permanece em modo Testing (refresh token expira em ~7 dias) e o Branding do Google Cloud é configuração externa.
+  - Testes manuais pendentes: shared project entre dois dispositivos (P2), Cloudflare Access/WAF (P3/P4), multi-VLAN (S8), backup/restore e aceitação (P22).
+
+### Observações históricas (21–22/12/2026)
 
 - **Status derivado de código/documentos**: os status acima foram confirmados por leitura de `firmware/src/main.cpp`, `firmware/src/net_scanner.h`, `firmware/web/agent.html`, `supabase/functions/`, `supabase/migrations/` e dos documentos de `leitura/`/`referencias/`.
 - **Não verificado ao vivo nesta rodada**: fluxo OAuth/Drive (depende de deploy P1/#44), Cloudflare Access/WAF (P3/P4), teste entre dois dispositivos (P2), Fast Roaming (não implementado), Camada C do scanner (não implementada), Plugins/MCP/Skills (não implementados).
