@@ -381,22 +381,28 @@ export async function sendWhatsAppText(
   return { ok: true, status: 200, messageId: lastId };
 }
 
-/** Envia uma mensagem de audio (MP3) via upload de midia na Cloud API. */
+/** Envia uma mensagem de voz (OGG/Opus, voice: true) ou audio via upload de midia na Cloud API.
+ *  Para o WhatsApp renderizar como gravacao de voz (PTT), o arquivo precisa ser OGG com codec Opus
+ *  e o payload deve incluir audio.voice = true. */
 export async function sendWhatsAppAudio(
   phoneNumberId: string,
   accessToken: string,
   to: string,
-  mp3Bytes: Uint8Array,
+  audioBytes: Uint8Array,
+  mimeType = 'audio/ogg',
   graphVersion = 'v21.0',
   recipientType: 'individual' | 'group' = 'individual',
 ): Promise<{ ok: boolean; status: number; messageId?: string; error?: string }> {
-  if (!mp3Bytes || !mp3Bytes.length) return { ok: false, status: 400, error: 'audio vazio' };
+  if (!audioBytes || !audioBytes.length) return { ok: false, status: 400, error: 'audio vazio' };
   const ver = cleanGraphVersion(graphVersion);
+  const isMp3 = /mpeg|mp3/i.test(String(mimeType || ''));
+  const mime = isMp3 ? 'audio/mpeg' : 'audio/ogg';
+  const filename = isMp3 ? 'resposta.mp3' : 'voz.ogg';
   try {
     const form = new FormData();
     form.append('messaging_product', 'whatsapp');
-    form.append('type', 'audio/mpeg');
-    form.append('file', new Blob([mp3Bytes], { type: 'audio/mpeg' }), 'resposta.mp3');
+    form.append('type', mime);
+    form.append('file', new Blob([audioBytes], { type: mime }), filename);
     const up = await fetch(`https://graph.facebook.com/${ver}/${encodeURIComponent(phoneNumberId)}/media`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -407,6 +413,8 @@ export async function sendWhatsAppAudio(
       const msg = upJson?.error?.message || `Meta media upload HTTP ${up.status}`;
       return { ok: false, status: up.status, error: String(msg).slice(0, 300) };
     }
+    const audioPayload: Record<string, unknown> = { id: upJson.id };
+    if (!isMp3) audioPayload.voice = true;
     const r = await fetch(`https://graph.facebook.com/${ver}/${encodeURIComponent(phoneNumberId)}/messages`, {
       method: 'POST',
       headers: {
@@ -418,7 +426,7 @@ export async function sendWhatsAppAudio(
         recipient_type: recipientType,
         to,
         type: 'audio',
-        audio: { id: upJson.id },
+        audio: audioPayload,
       }),
     });
     const j = await r.json().catch(() => ({}));
@@ -427,6 +435,43 @@ export async function sendWhatsAppAudio(
       return { ok: false, status: r.status, error: String(msg).slice(0, 300) };
     }
     return { ok: true, status: 200, messageId: String(j?.messages?.[0]?.id || '') };
+  } catch (e) {
+    return { ok: false, status: 502, error: (e instanceof Error ? e.message : String(e)).slice(0, 300) };
+  }
+}
+
+/** Mostra "digitando..." para o usuario e marca a mensagem recebida como lida.
+ *  A Cloud API so suporta typing_indicator.type = "text" (nao existe "gravando audio").
+ *  O indicador some quando a resposta e enviada ou apos 25 s. */
+export async function sendWhatsAppTyping(
+  phoneNumberId: string,
+  accessToken: string,
+  messageId: string,
+  graphVersion = 'v21.0',
+): Promise<{ ok: boolean; status: number; error?: string }> {
+  const mid = String(messageId || '').trim();
+  if (!mid) return { ok: false, status: 400, error: 'message_id obrigatorio' };
+  const ver = cleanGraphVersion(graphVersion);
+  try {
+    const r = await fetch(`https://graph.facebook.com/${ver}/${encodeURIComponent(phoneNumberId)}/messages`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        status: 'read',
+        message_id: mid,
+        typing_indicator: { type: 'text' },
+      }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const msg = j?.error?.message || `Meta Graph API HTTP ${r.status}`;
+      return { ok: false, status: r.status, error: String(msg).slice(0, 300) };
+    }
+    return { ok: true, status: 200 };
   } catch (e) {
     return { ok: false, status: 502, error: (e instanceof Error ? e.message : String(e)).slice(0, 300) };
   }

@@ -2,6 +2,23 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.72] — 2026-12-25
+### Corrigido
+- **WhatsApp — áudio como mensagem de voz nativa (PTT) (`supabase/functions/_shared/ogg_opus.ts`, `supabase/functions/tts/index.ts`, `supabase/functions/whatsapp-webhook/index.ts`, `supabase/functions/_shared/whatsapp.ts`):**
+  - Causa raiz: o bot enviava MP3 (`audio/mpeg`) sem `voice: true`; o WhatsApp trata esse formato como **arquivo/anexo de áudio**, não como gravação de voz.
+  - A Edge Function `tts` ganhou `format: "ogg"` e `chunks`: sintetiza os blocos em paralelo (até 3) via Gemini TTS em PCM 24 kHz (`synthesizeSpeechPcm`/`concatPcmParts` em `_shared/audio.ts`), concatena o PCM e codifica **OGG/Opus mono** (VoIP, 24 kbps, VBR, 20 ms) com `libopus-wasm@0.5.2` (MIT, vendorizado em `_shared/vendor/libopus/` com patch para Edge/Deno) e muxer Ogg próprio (CRC-32, `OpusHead`/`OpusTags`, pre-skip 312, BOS/EOS, granule). Cache `tts_cache` com chaves separadas por formato (`v3|ogg|...` / `v2|...`). MP3 permanece padrão para o chat/ESP32.
+  - `sendWhatsAppAudio` faz upload como `audio/ogg` (`voz.ogg`) e envia `type: "audio"` com `audio: { id, voice: true }`; o WhatsApp exibe o ícone de microfone/onda sonora e o player de gravação nativo (arquivos ≤ 512 KB — respostas típicas geram OGGs de 14–57 KB).
+  - O webhook trocou `concatMp3`/`synthesizeSpeechViaTts` por `synthesizeVoiceNoteViaTts` (valida magic `OggS`) e envia um único OGG/Opus; em falha, mantém o fallback de texto.
+### Adicionado
+- **WhatsApp — indicador de digitando (`_shared/whatsapp.ts`, `whatsapp-webhook/index.ts`):** `sendWhatsAppTyping` envia `status: "read"` com o `message_id` real da mensagem recebida e `typing_indicator: { type: "text" }`, mostrando **"digitando..."** no aparelho do usuário e marcando a mensagem como lida. Chamado antes do processamento da IA e novamente antes da síntese de voz. A Cloud API do WhatsApp **não** oferece o tipo "gravando áudio"; apenas `type: "text"`. O indicador some ao enviar a resposta ou após 25 s.
+- **Documentação:** `docs/WHATSAPP.md` (síntese OGG/Opus + `voice:true`, indicador de digitando e limitação da API) e `docs/API.md` (parâmetros `chunks`/`format` do `tts`).
+### Verificação
+- `tts` ao vivo: `format:"ogg"` texto simples (HTTP 200, `audio/ogg`, 13.914 B, 4,92 s) e 2 blocos (HTTP 200, 56.563 B, 19,46 s); MP3 regressão (HTTP 200, `audio/mpeg`, 28.608 B). Validação local dos OGGs: CRC válido, `OpusHead`/`OpusTags`, pre-skip 312, 24 kHz, decodificação com `libopus-wasm` (246 e 973 pacotes).
+- Envio real via webhook assinado (HMAC) para número autorizado: `whatsapp_messages` com `status: 'replied'`, `reply_mode: 'audio'`, `error: ''`; Meta aceitou upload OGG e envio `voice:true`.
+- Teste real no WhatsApp Web: a resposta chegou como **mensagem de voz nativa** (balão PTT com ícone de voz e player de gravação, `ptt: true`), não como anexo. O indicador de digitando foi chamado com o `wamid` real sem novo log `whatsapp typing falhou` (o `#131009` anterior ocorreu apenas com `wamid` fictício); a exibição visual de "digitando..." não foi capturada em tela porque a resposta chegou em poucos segundos.
+- `python ferramentas/security-check.py`: resultado registrado no commit da release.
+- Correção exclusivamente de backend (Edge Functions `tts` e `whatsapp-webhook` + `_shared`); nenhuma alteração de firmware ou HTML embutido.
+
 ## [0.8.71] — 2026-12-25
 ### Corrigido
 - **Imagem anexada no prompt (`firmware/web/agent.html`):**

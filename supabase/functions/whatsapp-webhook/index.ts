@@ -12,7 +12,7 @@
 //     @<numero do bot>, para qualquer participante do grupo; mensagens diretas continuam
 //     exigindo numero autorizado.
 //   - Audios recebidos sao salvos em CanalQb_AI/biblioteca/whatsapp/<contato|grupo>/,
-//     transcritos com Gemini e respondidos em texto ou audio (Gemini TTS -> MP3).
+//     transcritos com Gemini e respondidos em texto ou voz (OGG/Opus, mensagem de voz nativa).
 //   - Idempotencia por (device_id, owner_email, wa_message_id).
 
 import { cors, db, json, log } from '../_shared/util.ts';
@@ -28,7 +28,6 @@ import { decryptUserSecret } from '../_shared/secrets.ts';
 import {
   audioExtension,
   bytesToBase64,
-  concatMp3,
   normalizeAudioMime,
   splitSpeechChunks,
   transcribeAudio,
@@ -54,6 +53,7 @@ import {
   sendWhatsAppAudio,
   sendWhatsAppImage,
   sendWhatsAppText,
+  sendWhatsAppTyping,
   verifyMetaSignature,
 } from '../_shared/whatsapp.ts';
 import {
@@ -656,11 +656,13 @@ async function saveImageToLibrary(
 }
 
 /**
- * Sintetiza MP3 chamando a Edge Function `tts` (que tem orcamento de CPU proprio
- * e cache). Evita estourar o limite de CPU de 2s do whatsapp-webhook com lamejs.
+ * Sintetiza uma mensagem de voz nativa (OGG/Opus) chamando a Edge Function `tts`
+ * (que tem orcamento de CPU proprio, cache e o encoder libopus-wasm).
+ * Evita estourar o limite de CPU do whatsapp-webhook e garante o formato exigido
+ * pelo WhatsApp para renderizar como gravacao de voz (voice: true).
  */
-async function synthesizeSpeechViaTts(
-  text: string,
+async function synthesizeVoiceNoteViaTts(
+  chunks: string[],
   voice: string,
 ): Promise<{ ok: boolean; bytes?: Uint8Array; error?: string }> {
   const base = String(Deno.env.get('SUPABASE_URL') || '').replace(/\/+$/, '');
@@ -669,8 +671,8 @@ async function synthesizeSpeechViaTts(
     const r = await fetch(`${base}/functions/v1/tts`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, voice }),
-      signal: AbortSignal.timeout(45000),
+      body: JSON.stringify({ chunks, voice, format: 'ogg' }),
+      signal: AbortSignal.timeout(90000),
     });
     if (!r.ok) {
       const j = await r.json().catch(() => ({}));
@@ -678,6 +680,9 @@ async function synthesizeSpeechViaTts(
     }
     const buf = new Uint8Array(await r.arrayBuffer());
     if (!buf.length) return { ok: false, error: 'tts retornou audio vazio' };
+    if (!(buf[0] === 0x4f && buf[1] === 0x67 && buf[2] === 0x67 && buf[3] === 0x53)) {
+      return { ok: false, error: 'tts nao retornou OGG/Opus' };
+    }
     return { ok: true, bytes: buf };
   } catch (e) {
     return { ok: false, error: (e instanceof Error ? e.message : String(e)).slice(0, 240) };
@@ -1039,6 +1044,17 @@ Deno.serve(async (req) => {
         const updateRow = async (patch: Record<string, any>) => {
           await db.from('whatsapp_messages').update(patch).eq('id', rowId);
         };
+        const showTyping = async () => {
+          if (!accessToken) return;
+          try {
+            const tr = await sendWhatsAppTyping(phoneNumberId, accessToken, waMsgId, graphVer);
+            if (!tr.ok) {
+              await log(device.id, 'warn', 'whatsapp typing falhou', {
+                error: String(tr.error || `HTTP ${tr.status}`).slice(0, 160),
+              });
+            }
+          } catch (_) { /* indicador e opcional */ }
+        };
 
         if (!cfg.enabled) {
           await updateRow({
@@ -1395,6 +1411,10 @@ Deno.serve(async (req) => {
         const imageTextOnly = isImage && !wantsVoice;
         const voicePromptActive = !imageTextOnly && (modePref === 'audio' || (modePref === '' && isAudio));
 
+        // Mostra "digitando..." para o usuario (marca a mensagem como lida).
+        // A Cloud API so aceita typing_indicator.type = "text"; nao existe "gravando audio".
+        await showTyping();
+
         // ---- Motor de imagens: pesquisa na internet ou geracao por IA ----
         // Usa somente os fornecedores/tokens configurados pelo dono no Google Drive.
         if (!isImage && effectiveText && accessToken) {
@@ -1603,32 +1623,23 @@ Deno.serve(async (req) => {
         let audioFallbackErr = '';
 
         if (desiredMode === 'audio') {
-          // Divide em blocos menores e sintetiza em paralelo (ate 3 por vez),
-          // junta os MP3 e envia um unico audio: reduz bastante a espera em
-          // respostas longas mantendo a voz escolhida.
+          // Reenvia o indicador de digitacao para mante-lo visivel durante a sintese da voz.
+          await showTyping();
+          // Divide em blocos menores; o `tts` sintetiza em paralelo e devolve um unico OGG/Opus
+          // (formato exigido pelo WhatsApp para mensagem de voz nativa com voice: true).
           const chunks = splitSpeechChunks(replyText, 420);
           let audioBytes: Uint8Array | null = null;
           let audioSent = false;
           if (chunks.length) {
-            const results: Array<{ ok: boolean; bytes?: Uint8Array; error?: string }> = new Array(chunks.length);
-            let nextChunk = 0;
-            const worker = async () => {
-              while (true) {
-                const idx = nextChunk++;
-                if (idx >= chunks.length) return;
-                results[idx] = await synthesizeSpeechViaTts(chunks[idx], replyVoice);
-              }
-            };
-            await Promise.all(Array.from({ length: Math.min(3, chunks.length) }, () => worker()));
-            const bad = results.find((r) => !r || !r.ok || !r.bytes?.length);
-            if (bad) {
-              audioFallbackErr = bad.error || 'falha ao sintetizar audio';
+            const r = await synthesizeVoiceNoteViaTts(chunks, replyVoice);
+            if (r.ok && r.bytes?.length) {
+              audioBytes = r.bytes;
             } else {
-              audioBytes = concatMp3(results.map((r) => r.bytes as Uint8Array));
+              audioFallbackErr = r.error || 'falha ao sintetizar audio';
             }
           }
           if (audioBytes && audioBytes.length) {
-            const ares = await sendWhatsAppAudio(phoneNumberId, accessToken, target, audioBytes, graphVer, recipientType);
+            const ares = await sendWhatsAppAudio(phoneNumberId, accessToken, target, audioBytes, 'audio/ogg', graphVer, recipientType);
             if (ares.ok) {
               sendRes = ares;
               sentMode = 'audio';

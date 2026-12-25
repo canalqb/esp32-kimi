@@ -440,6 +440,133 @@ async function callGeminiTts(
   }
 }
 
+/** Decodifica a resposta do Gemini TTS em PCM 16-bit mono (WAV ou L16), sem converter para MP3. */
+function decodeGeminiPcm(
+  b64: string,
+  mimeRaw: string,
+): { ok: boolean; pcm?: Uint8Array; rate?: number; error?: string } {
+  const mime = String(mimeRaw || '').toLowerCase();
+  const raw = base64ToBytes(b64);
+  if (!raw.length) return { ok: false, error: 'audio vazio' };
+  const isRiff = raw.length >= 12 && raw[0] === 0x52 && raw[1] === 0x49 && raw[2] === 0x46 && raw[3] === 0x46;
+  if (isRiff || mime.includes('wav')) {
+    const wav = parseWavPcm(raw);
+    if (wav) return { ok: true, pcm: wav.pcm, rate: wav.rate };
+    return { ok: false, error: 'WAV invalido' };
+  }
+  if (mime.includes('mpeg') || mime.includes('mp3')) {
+    return { ok: false, error: 'Gemini retornou MP3 (sem PCM para OGG)' };
+  }
+  const rateMatch = mime.match(/rate=(\d+)/i);
+  const rate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
+  return { ok: true, pcm: raw, rate };
+}
+
+async function callGeminiTtsPcm(
+  model: string,
+  spoken: string,
+  voiceName: string,
+  apiKey: string,
+): Promise<{ ok: boolean; pcm?: Uint8Array; rate?: number; error?: string; quota?: boolean }> {
+  const url =
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const prompt =
+    'Leia o texto a seguir no idioma em que ele esta escrito, com voz humana, natural, expressiva e conversacional, ' +
+    `sem ler simbolos nem comentarios extras:\n\n${spoken}`;
+  try {
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          responseModalities: ['AUDIO'],
+          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } },
+        },
+      }),
+      signal: AbortSignal.timeout(30000),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const msg = String(j?.error?.message || `Gemini TTS HTTP ${r.status}`);
+      const quota = r.status === 429 || /RESOURCE_EXHAUSTED|quota/i.test(msg);
+      if (quota) modelCooldownUntil[model] = Date.now() + MODEL_COOLDOWN_MS;
+      return { ok: false, error: msg.slice(0, 240), quota };
+    }
+    const parts = j?.candidates?.[0]?.content?.parts || [];
+    const part = parts.find((p: any) => p?.inlineData?.data || p?.inline_data?.data);
+    const data = part?.inlineData?.data || part?.inline_data?.data || '';
+    const mime = String(part?.inlineData?.mimeType || part?.inline_data?.mime_type || 'audio/l16;rate=24000');
+    if (!data) return { ok: false, error: 'Gemini TTS nao retornou audio' };
+    const dec = decodeGeminiPcm(data, mime);
+    if (!dec.ok || !dec.pcm?.length) return { ok: false, error: dec.error || 'falha ao decodificar PCM' };
+    return { ok: true, pcm: dec.pcm, rate: dec.rate || 24000 };
+  } catch (e) {
+    return { ok: false, error: (e instanceof Error ? e.message : String(e)).slice(0, 240) };
+  }
+}
+
+/** Sintetiza voz humana em PCM 16-bit mono (usado para gerar OGG/Opus de voz no WhatsApp). */
+export async function synthesizeSpeechPcm(
+  text: string,
+  voice: string,
+  apiKey: string,
+): Promise<{ ok: boolean; pcm?: Uint8Array; rate?: number; error?: string; provider?: string; model?: string }> {
+  const spoken = stripForSpeech(text, 1200);
+  if (!spoken) return { ok: false, error: 'texto vazio para sintese' };
+  const voiceName = ALLOWED_VOICES.has(String(voice || '')) ? String(voice) : 'Aoede';
+  if (!apiKey) return { ok: false, error: 'GEMINI_API_KEY nao configurada' };
+
+  const errors: string[] = [];
+  const now = Date.now();
+  const ordered = GEMINI_TTS_MODELS.filter((m) => (modelCooldownUntil[m] || 0) <= now);
+  for (const model of ordered) {
+    const r = await callGeminiTtsPcm(model, spoken, voiceName, apiKey);
+    if (r.ok && r.pcm?.length) return { ok: true, pcm: r.pcm, rate: r.rate || 24000, provider: 'gemini', model };
+    errors.push(`${model}: ${r.error || 'falha'}`);
+    if (/HTTP 404|not found|not supported/i.test(String(r.error || ''))) {
+      modelCooldownUntil[model] = Date.now() + 24 * 3600 * 1000;
+    }
+  }
+  return { ok: false, error: (errors.join(' | ') || 'Gemini TTS indisponivel').slice(0, 320) };
+}
+
+function resamplePcm16Mono(pcm: Uint8Array, fromRate: number, toRate: number): Uint8Array {
+  if (fromRate === toRate || fromRate <= 0 || toRate <= 0) return pcm;
+  const inN = Math.floor(pcm.length / 2);
+  if (inN <= 1) return pcm;
+  const outN = Math.max(1, Math.round(inN * toRate / fromRate));
+  const src = new Int16Array(inN);
+  const dv = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength);
+  for (let i = 0; i < inN; i++) src[i] = dv.getInt16(i * 2, true);
+  const dst = new Int16Array(outN);
+  const ratio = (inN - 1) / Math.max(1, outN - 1);
+  for (let i = 0; i < outN; i++) {
+    const pos = i * ratio;
+    const i0 = Math.floor(pos);
+    const i1 = Math.min(inN - 1, i0 + 1);
+    const frac = pos - i0;
+    dst[i] = Math.max(-32768, Math.min(32767, Math.round(src[i0] * (1 - frac) + src[i1] * frac)));
+  }
+  return new Uint8Array(dst.buffer);
+}
+
+/** Concatena blocos de PCM 16-bit mono, reamostrando se as taxas forem diferentes. */
+export function concatPcmParts(parts: Array<{ pcm: Uint8Array; rate: number }>): { pcm: Uint8Array; rate: number } {
+  const valid = parts.filter((p) => p && p.pcm && p.pcm.length);
+  if (!valid.length) return { pcm: new Uint8Array(0), rate: 24000 };
+  const rate = valid[0].rate || 24000;
+  const norm = valid.map((p) => (p.rate && p.rate !== rate) ? resamplePcm16Mono(p.pcm, p.rate, rate) : p.pcm);
+  const total = norm.reduce((acc, p) => acc + p.length, 0);
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const p of norm) {
+    out.set(p, off);
+    off += p.length;
+  }
+  return { pcm: out, rate };
+}
+
 /** Sintetiza voz humana em MP3 usando Gemini TTS (modelos 3.x com fallback entre modelos).
  *  O TTS alternativo do Google Tradutor so e usado se TTS_ALLOW_TRANSLATE_FALLBACK=1,
  *  pois ele tem uma unica voz generica para todos os nomes de voz. */
