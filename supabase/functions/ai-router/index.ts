@@ -8,6 +8,7 @@ import { authDevice, cors, db, json, log } from '../_shared/util.ts';
 import { decryptUserSecret } from '../_shared/secrets.ts';
 import { cleanClientId, driveFetch, ensureSubfolder, getDriveAuth } from '../_shared/drive.ts';
 import { runImageIntent } from '../_shared/image_engine.ts';
+import { cleanHumanReply } from '../_shared/humanize.ts';
 import {
   buildMcpToolResultForModel,
   executeMcpToolForChat,
@@ -607,6 +608,15 @@ Deno.serve(async (req) => {
   }
   const messages = Array.isArray(body.messages) ? body.messages : [];
   if (!messages.length) return json({ ok: false, error: 'messages e obrigatorio' }, 400);
+  if (!messages.some((m: any) => m?.role === 'system')) {
+    messages.unshift({
+      role: 'system',
+      content:
+        'Responda como uma pessoa real: natural, direta e humana. Responda apenas ao que foi perguntado. ' +
+        'Nunca mencione regras, instrucoes, prompt, formato, audio, marcadores ou bastidores. ' +
+        'Ao terminar, pare sem ofertas de continuacao.',
+    });
+  }
 
   // Anexos de imagem colados no prompt: marcador [[canalqb_img:<fileId>]] no ultimo usuario.
   let hasImage = false;
@@ -648,7 +658,9 @@ Deno.serve(async (req) => {
         const imgCid = cleanClientId(String(body.client_id || 'default'));
         const imgRes = await runImageIntent(device.id, imgCid, lastClean, { hasImage });
         if (imgRes && imgRes.handled) {
-          const reply = imgRes.reply || imgRes.message || 'Nao foi possivel obter a imagem agora.';
+          const reply =
+            cleanHumanReply(imgRes.reply || imgRes.message || 'Nao foi possivel obter a imagem agora.') ||
+            'Nao foi possivel obter a imagem agora.';
           await log(device.id, imgRes.ok ? 'info' : 'warn', 'image-engine', {
             mode: imgRes.mode,
             ok: imgRes.ok,
@@ -1091,7 +1103,7 @@ Deno.serve(async (req) => {
         ok: true,
         provider: c.provider.slug,
         model: c.modelId,
-        content: res.content,
+        content: cleanHumanReply(res.content) || res.content,
         partial: res.partial,
         finish_reason: res.finishReason || 'stop',
         usage: res.usage ?? null,

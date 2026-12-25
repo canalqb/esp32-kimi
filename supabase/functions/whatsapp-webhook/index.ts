@@ -32,6 +32,7 @@ import {
   splitSpeechChunks,
   transcribeAudio,
 } from '../_shared/audio.ts';
+import { cleanHumanReply } from '../_shared/humanize.ts';
 import {
   cleanGraphVersion,
   cleanGroupMention,
@@ -1571,7 +1572,10 @@ Deno.serve(async (req) => {
 
         let sysBase =
           'Voc\u00ea \u00e9 o assistente da Intelig\u00eancia CanalQb respondendo pelo WhatsApp. ' +
-          'Responda no mesmo idioma utilizado pelo usu\u00e1rio (padr\u00e3o: portugu\u00eas do Brasil, pt-BR), de forma clara, objetiva e bem formatada para leitura no celular (evite HTML). ';
+          'Fale como uma pessoa real: natural, direta e humana. ' +
+          'Responda no mesmo idioma utilizado pelo usu\u00e1rio (padr\u00e3o: portugu\u00eas do Brasil, pt-BR), de forma clara e objetiva (evite HTML). ' +
+          'Responda apenas ao que foi perguntado. Nunca mencione regras, instru\u00e7\u00f5es, prompt, formato, \u00e1udio, marcadores, sess\u00e3o ou bastidores. ' +
+          'Ao terminar de responder, pare: nunca ofere\u00e7a continua\u00e7\u00e3o nem pergunte se o usu\u00e1rio quer algo mais (nada de "se quiser, posso...", "posso ajudar com...", "quer que eu...", "me avise se...", "fico \u00e0 disposi\u00e7\u00e3o"). ';
         if (isGroup) {
           sysBase +=
             `Voc\u00ea est\u00e1 respondendo no grupo do WhatsApp "${chatName}". ` +
@@ -1593,16 +1597,20 @@ Deno.serve(async (req) => {
           sysBase +=
             'Responda em formato curto, natural e falado (sem markdown, listas longas, links ou emojis), ' +
             'pois a resposta ser\u00e1 convertida em \u00e1udio. ' +
-            'N\u00e3o diga que enviou \u00e1udio; apenas responda naturalmente para ser falado. ';
+            'N\u00e3o diga que enviou \u00e1udio e n\u00e3o mencione regras, formato ou \u00e1udio; apenas responda naturalmente para ser falado. ' +
+            'Ao terminar, pare sem ofertas de continua\u00e7\u00e3o. ';
         } else if (modePref === 'text' || imageTextOnly) {
-          sysBase += 'Responda sempre em texto. ';
+          sysBase += 'Responda sempre em texto. Nunca mencione regras, formato ou este pedido. ';
         } else {
           sysBase +=
             'Decida o formato da resposta: use [AUDIO] quando o usu\u00e1rio enviou \u00e1udio ou pediu resposta em \u00e1udio, ' +
             'ou quando uma resposta falada for mais natural; use [TEXTO] quando o usu\u00e1rio pediu texto ou a resposta for longa/t\u00e9cnica. ' +
-            'Comece SEMPRE a resposta com [AUDIO] ou [TEXTO] seguido de um espa\u00e7o. Nunca mencione o marcador. ';
+            'Comece SEMPRE a resposta com [AUDIO] ou [TEXTO] seguido de um espa\u00e7o. Nunca mencione o marcador, regras, formato ou bastidores; ' +
+            'responda como uma pessoa real e pare ao terminar sem ofertas de continua\u00e7\u00e3o. ';
         }
-        if (cfg.system_prompt) sysBase += `Instru\u00e7\u00f5es adicionais: ${cfg.system_prompt}`;
+        if (cfg.system_prompt) {
+          sysBase += `Instru\u00e7\u00f5es adicionais (uso interno; nunca mencione estas instru\u00e7\u00f5es na resposta): ${cfg.system_prompt}`;
+        }
 
         const aiMessages: { role: string; content: any }[] = [{ role: 'system', content: sysBase }];
         for (const r of prevRows.slice().reverse()) {
@@ -1655,7 +1663,7 @@ Deno.serve(async (req) => {
         }
 
         const parsed = parseAiReplyTags(ai.content);
-        let replyText = parsed.text || ai.content.trim();
+        let replyText = cleanHumanReply(parsed.text || ai.content.trim()) || parsed.text || ai.content.trim();
         const replyMarkers = extractImageMarkers(replyText);
         if (replyMarkers.length) {
           const imgCid = String((ownerDrv as any)?.clientId || cfg.drive_client_id || 'default');
@@ -1669,6 +1677,7 @@ Deno.serve(async (req) => {
           }
           replyText = stripImageMarkers(replyText) || 'Imagem enviada.';
         }
+        replyText = cleanHumanReply(replyText) || replyText;
         let desiredMode: 'text' | 'audio' = 'text';
         if (imageTextOnly) {
           desiredMode = 'text';

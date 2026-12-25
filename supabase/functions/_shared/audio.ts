@@ -3,6 +3,7 @@
 // nativo da WhatsApp Cloud API.
 
 import { Mp3Encoder } from 'npm:@breezystack/lamejs@1.2.7';
+import { cleanHumanReply } from './humanize.ts';
 
 const ALLOWED_VOICES = new Set(['Aoede', 'Kore', 'Leda', 'Zephyr', 'Puck', 'Charon', 'Orus', 'Fenrir']);
 
@@ -48,7 +49,7 @@ function base64ToBytes(b64: string): Uint8Array {
 
 /** Remove markdown/URLs para a fala ficar natural na sintese de voz. */
 export function stripForSpeech(text: string, maxLen = 1200): string {
-  let s = String(text || '');
+  let s = cleanHumanReply(String(text || ''));
   s = s.replace(/```[\s\S]*?```/g, ' ');
   s = s.replace(/`([^`]*)`/g, '$1');
   s = s.replace(/https?:\/\/\S+/gi, '');

@@ -2076,6 +2076,120 @@ function splitSessionTitle(reply){
   while(lines.length&&!lines[lines.length-1].trim())lines.pop();
   return {title:title,body:lines.join('\n').trim()};
 }
+const HUMAN_CODE_FENCE_RE=/```[\s\S]*?```/g;
+const HUMAN_SESSION_META_RE=/^(?:(?:[-*_]{3,})\s*)?(?:\*\*|__)?\s*Sess(?:\u00e3o|ao)(?:\s+(?:atual|sugerida|do\s+chat))?\s*(?:\*\*|__)?\s*:\s*(?:\*\*|__)?\s*(.+)$/i;
+const HUMAN_VALIDATION_META_RE=/^(?:(?:[-*_]{3,})\s*)?(?:\*\*|__)?\s*Valida(?:\u00e7\u00e3o|cao)\s+pr(?:\u00e9|e)via\s*(?:\*\*|__)?\s*:\s*.*$/i;
+const HUMAN_RULE_TOPIC='(?:instru(?:\\u00e7\\u00f5es|coes)|prompt(?:\\s+mestre)?|master\\s+rules(?:\\s+\\d+(?:\\.\\d+)*)?|formato\\s+obrigat(?:\\u00f3|o)rio|regras\\s+(?:de\\s+)?(?:cria(?:\\u00e7\\u00e3o|cao)|formata(?:\\u00e7\\u00e3o|cao))(?:\\s+(?:de|do|da)\\s+(?:texto|\\u00e1udio|audio|resposta|documento|conte(?:\\u00fado|udo)|prompt|sistema))?(?:\\s+e\\s+(?:texto|\\u00e1udio|audio|formato|resposta))?|regras\\s+(?:de\\s+)?(?:texto|\\u00e1udio|audio|resposta|comunica(?:\\u00e7\\u00e3o|cao)|do\\s+prompt|do\\s+sistema)|diretrizes\\s+(?:do\\s+sistema|do\\s+prompt|de\\s+cria(?:\\u00e7\\u00e3o|cao)|de\\s+formata(?:\\u00e7\\u00e3o|cao)))';
+const HUMAN_RULE_CLAUSE_RE=new RegExp('(^|[.!?]\\s+|\\n)([-*\\u2022]\\s*)?(?:seguindo|conforme|de acordo com|respeitando|obedecendo|cumprindo|em conformidade com|aplicando|usando|utilizando|com base nas?|baseado nas?)\\s+(?:as\\s+|o\\s+|a\\s+)?'+HUMAN_RULE_TOPIC+'(?:\\s*\\([^)]*\\))?\\s*,?\\s*','gim');
+const HUMAN_RULE_TRAIL_RE=new RegExp('\\s*,?\\s*(?:seguindo|conforme|de acordo com|respeitando|obedecendo|cumprindo|em conformidade com|aplicando|usando|utilizando|com base nas?|baseado nas?)\\s+(?:as\\s+|o\\s+|a\\s+)?'+HUMAN_RULE_TOPIC+'(?:\\s*\\([^)]*\\))?\\s*(?=[.!?\\n]|$)','gim');
+const HUMAN_RULE_TALK_TOPIC='(?:'+HUMAN_RULE_TOPIC+'|regras)';
+const HUMAN_RULE_TALK_RE=new RegExp('(^|[.!?]\\s+|\\n)([-*\\u2022]\\s*)?(?:n(?:\\u00e3o|ao)\\s+)?(?:vou|posso|devo)\\s+(?:falar|mencionar|citar|explicar)\\s+(?:sobre\\s+)?(?:as\\s+)?'+HUMAN_RULE_TALK_TOPIC+'(?:\\s*\\([^)]*\\))?\\s*,?\\s*','gim');
+const HUMAN_OFFER_START_RE=/^(?:[-*\u2022]\s*)?(?:se\s+(?:quiser|precisar|desejar|necessitar)|quando\s+quiser|caso\s+(?:queira|precise)|posso\b|como\s+posso\b|em\s+que\s+posso\b|o\s+que\s+(?:mais\s+)?posso\b|mais\s+alguma\s+coisa|quer\s+que\s+eu|gostaria\s+que\s+eu|gostaria\s+de\b|voc(?:\u00ea|e)\s+gostaria\s+que\s+eu|deseja\b|precisa\s+de\b|devo\b|aguardo\b|me\s+avise|me\s+diga|me\s+chame|(?:\u00e9|e)\s+s(?:\u00f3|o)|basta\b|fico\b|estou\b|qualquer\s+(?:d(?:\u00favida|uvida)|coisa)|tem\s+mais\s+alguma\s+coisa|algo\s+mais|s(?:\u00f3|o)\s+me|pode\s+me|se\s+tiver\s+(?:mais\s+)?alguma\s+d(?:\u00favida|uvida)|fique\s+(?:\u00e0|a)\s+vontade|conte\s+comigo|espero\s+(?:ter\s+ajudado|que\s+(?:isso\s+)?ajude)|n(?:\u00e3o|ao)\s+hesite|let\s+me\s+know|feel\s+free|if\s+you\s+(?:want|need|'d\s+like)|i\s+can\b|would\s+you\s+like|how\s+can\s+i\s+help|how\s+may\s+i\s+help|is\s+there\s+anything\s+else|what\s+else\s+can\s+i\s+do|happy\s+to\s+help|hope\s+this\s+helps|anything\s+else|don'?t\s+hesitate|si\s+quieres|si\s+necesitas|puedo\b|en\s+qu(?:\u00e9|e)\s+puedo\s+ayudar|c(?:\u00f3|o)mo\s+puedo\s+ayudar|av(?:\u00ed|i)same|estoy\s+aqu(?:\u00ed|i)\s+para\s+ayudar|cualquier\s+duda|algo\s+m(?:\u00e1|a)s)/i;
+const HUMAN_OFFER_CUE_RE=/\b(?:posso\s+(?:te\s+|lhe\s+)?(?:ajudar|auxiliar|ser\s+[u\u00fa]til|fazer|gerar|criar|explicar|mostrar|buscar|procurar|continuar|fornecer|preparar|montar|desenvolver|escrever|listar|resumir|traduzir|calcular|verificar|analisar|comparar|sugerir|indicar|enviar|compartilhar|adaptar|ajustar|refinar|ampliar|converter|organizar|revisar|corrigir|trazer|adicionar|incluir|remover|alterar|mudar)|como\s+posso\s+(?:te\s+|lhe\s+)?(?:ajudar|auxiliar|ser\s+[u\u00fa]til)|em\s+que\s+posso\b|o\s+que\s+(?:mais\s+)?posso\s+(?:fazer|ajudar)|mais\s+alguma\s+coisa|posso\s+ajudar|quer\s+mais\s+alguma\s+coisa|quer\s+que\s+eu|gostaria\s+que\s+eu|gostaria\s+de\s+(?:mais\s+)?alguma|voc(?:\u00ea|e)\s+gostaria\s+que\s+eu|deseja\s+(?:mais\s+)?alguma\s+coisa|deseja\s+que\s+eu|precisa\s+de\s+(?:mais\s+)?alguma\s+coisa|precisa\s+de\s+ajuda|devo\s+continuar|aguardo\s+(?:seu\s+)?retorno|fico\s+no\s+aguardo|qualquer\s+coisa|me\s+avise|me\s+diga\s+se|me\s+chame|(?:\u00e9|e)\s+s(?:\u00f3|o)\s+(?:me\s+)?(?:dizer|falar|pedir|avisar|chamar|perguntar)|basta\s+(?:me\s+)?(?:dizer|falar|pedir|avisar|perguntar)|fico\s+(?:\u00e0|a)\s+disposi(?:\u00e7\u00e3o|cao)|estou\s+(?:\u00e0|a)\s+disposi(?:\u00e7\u00e3o|cao)|estou\s+aqui\b|qualquer\s+d(?:\u00favida|uvida)|tem\s+mais\s+alguma\s+coisa|algo\s+mais|s(?:\u00f3|o)\s+(?:me\s+)?(?:dizer|falar|pedir|avisar|chamar|perguntar)|pode\s+(?:me\s+)?(?:pedir|dizer|falar|avisar|contar|perguntar)|se\s+tiver\s+(?:mais\s+)?alguma\s+d(?:\u00favida|uvida)|fique\s+(?:\u00e0|a)\s+vontade|conte\s+comigo|espero\s+(?:ter\s+ajudado|que\s+(?:isso\s+)?ajude)|n(?:\u00e3o|ao)\s+hesite|eu\s+(?:te\s+|lhe\s+)?(?:mostro|explico|ajudo|fa(?:\u00e7|c)o|monto|preparo|envio|busco|procuro|gero|crio|escrevo|listo|resumo|traduzo|calculo|verifico|analiso|comparo|sugiro|indico|compartilho|adapto|ajusto|refino|amplio|converto|organizo|reviso|corrijo|trago|adiciono|incluo|removo|altero|mudo)|let\s+me\s+know|feel\s+free|i\s+can\b|would\s+you\s+like|how\s+can\s+i\s+help|how\s+may\s+i\s+help|is\s+there\s+anything\s+else|what\s+else\s+can\s+i\s+do|can\s+i\s+help|happy\s+to\s+help|hope\s+this\s+helps|anything\s+else|don'?t\s+hesitate|si\s+quieres|si\s+necesitas|puedo\b|en\s+qu(?:\u00e9|e)\s+puedo\s+ayudar|c(?:\u00f3|o)mo\s+puedo\s+ayudar|puedo\s+ayudar(?:te|le)?\s+en\s+algo|av(?:\u00ed|i)same|estoy\s+aqu(?:\u00ed|i)\b|cualquier\s+duda|algo\s+m(?:\u00e1|a)s)\b/i;
+function humanNormalizeForOffer(s){
+  return String(s||'').trim()
+    .replace(/^(?:[-*\u2022>]\s*)+/,'')
+    .replace(/^[\s\p{Extended_Pictographic}\uFE0F\u200D\u2600-\u27BF*_~`\u00bf\u00a1]+/u,'')
+    .replace(/[\s\p{Extended_Pictographic}\uFE0F\u200D\u2600-\u27BF*_~`]+$/u,'')
+    .trim();
+}
+function humanIsOfferSentence(s){
+  const t=humanNormalizeForOffer(s);
+  if(!t)return false;
+  if(!HUMAN_OFFER_START_RE.test(t))return false;
+  return HUMAN_OFFER_CUE_RE.test(t);
+}
+function humanIsSessionMetaLine(line){
+  const m=line.trim().match(HUMAN_SESSION_META_RE);
+  if(!m)return false;
+  const bold=/\*\*|__/.test(line);
+  const title=String(m[1]||'').replace(/[*_]+/g,'').trim();
+  if(bold)return true;
+  if(title.length>=12&&!/^\d{1,2}[:h]\d{0,2}/i.test(title))return true;
+  return false;
+}
+function humanRemoveMetaTailLines(input){
+  const lines=input.split('\n');
+  let seen=0,removed=false;
+  for(let i=lines.length-1;i>=0&&seen<6;i--){
+    const t=lines[i].trim();
+    if(!t)continue;
+    if(/^[-*_]{3,}$/.test(t))continue;
+    seen++;
+    if(humanIsSessionMetaLine(lines[i])||HUMAN_VALIDATION_META_RE.test(t)){lines[i]='';removed=true;}
+  }
+  if(!removed)return input;
+  return lines.join('\n').replace(/(?:\n[ \t]*(?:[-*_]{3,})[ \t]*)+\s*$/g,'');
+}
+function humanStripTrailingOffers(input){
+  let s=String(input||'').replace(/\s+$/,'');
+  for(let guard=0;guard<8;guard++){
+    const lines=s.split('\n');
+    while(lines.length&&(/^\s*$/.test(lines[lines.length-1])||/^\s*(?:[-*_]{3,})\s*$/.test(lines[lines.length-1])))lines.pop();
+    if(!lines.length)return '';
+    const last=lines[lines.length-1];
+    const sentences=last.match(/[^.!?]+(?:[.!?]+|$)/g)||[last];
+    let lastKeep=-1,sawOffer=false;
+    for(let i=sentences.length-1;i>=0;i--){
+      const cand=sentences[i].trim();
+      if(!cand)continue;
+      if(humanIsOfferSentence(cand)){sawOffer=true;continue;}
+      if(/^[\s*_~`.,;:!?\-\u2022\u00bf\u00a1\p{Extended_Pictographic}\uFE0F\u200D\u2600-\u27BF]+$/u.test(cand))continue;
+      lastKeep=i;break;
+    }
+    if(sawOffer){
+      const newLast=lastKeep>=0?sentences.slice(0,lastKeep+1).join('').trim():'';
+      if(newLast)lines[lines.length-1]=newLast;else lines.pop();
+      s=lines.join('\n').replace(/\s+$/,'');
+      continue;
+    }
+    let found=-1;
+    for(let i=Math.max(0,lines.length-8);i<lines.length;i++){
+      const t=lines[i].trim();
+      if(!t)continue;
+      const norm=humanNormalizeForOffer(t);
+      const openEnd=/[:,\u2014-]$/.test(norm);
+      if(!humanIsOfferSentence(t)&&!(openEnd&&HUMAN_OFFER_START_RE.test(norm)))continue;
+      let ok=true;
+      for(let j=i+1;j<lines.length;j++){
+        const u=lines[j].trim();
+        if(!u)continue;
+        if(/^(?:[-*\u2022]|\d+[.)])\s+/.test(u))continue;
+        if(/^\s{2,}/.test(lines[j]))continue;
+        if(openEnd)continue;
+        ok=false;break;
+      }
+      if(ok){found=i;break;}
+    }
+    if(found>=0){s=lines.slice(0,found).join('\n').replace(/\s+$/,'');continue;}
+    break;
+  }
+  return s;
+}
+function cleanHumanReply(raw){
+  const original=String(raw==null?'':raw).replace(/\r\n?/g,'\n');
+  if(!original.trim())return original.trim();
+  const fences=[];
+  let s=original.replace(HUMAN_CODE_FENCE_RE,function(m){const idx=fences.push(m)-1;return '\u0000CODE'+idx+'\u0000';});
+  s=s.replace(/(?:\*\*|__)?\[(AUDIO|TEXTO|TEXT)\](?:\*\*|__)?/gi,'');
+  s=humanRemoveMetaTailLines(s);
+  s=s.replace(HUMAN_RULE_CLAUSE_RE,'$1$2');
+  s=s.replace(HUMAN_RULE_TRAIL_RE,'');
+  s=s.replace(HUMAN_RULE_TALK_RE,'$1$2');
+  let emojiTail='';
+  const em=s.match(/(?:\s*(?:\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}]*|[\u2600-\u27BF]))+\s*$/u);
+  if(em){emojiTail=em[0];s=s.slice(0,s.length-emojiTail.length);}
+  const beforeOffers=s;
+  s=humanStripTrailingOffers(s);
+  if(s===beforeOffers&&emojiTail)s+=emojiTail;
+  s=s.replace(/[ \t]+\n/g,'\n');
+  s=s.replace(/\n{3,}/g,'\n\n');
+  s=s.replace(/(^|\n)[ \t]*[.,;:]+[ \t]*(?=\n|$)/g,'$1');
+  s=s.replace(/(?:\n[ \t]*(?:[-*_]{3,})[ \t]*)+\s*$/g,'');
+  s=s.trim();
+  s=s.replace(/\u0000CODE(\d+)\u0000/g,function(_,i){return fences[Number(i)]||'';});
+  return s.trim()||original.trim();
+}
 function withSessionTitleAtEnd(body,title){
   const t=cleanSessionTitle(title);
   const b=String(body==null?'':body).replace(/\s+$/,'');
@@ -2125,10 +2239,10 @@ function sessionNamingPromptBlock(){
   try{rules=sessionTitleRulesFromPrompt();}catch(e){}
   if(!rules)rules=SESSION_TITLE_RULES_DEFAULT;
   const cur=cleanSessionTitle(curSessTitle,SESSION_TITLE_MAX);
-  let s=' NOME DA SESSAO (obrigatorio): no FINAL de TODA resposta, em uma linha separada, escreva exatamente **Sess\u00e3o:** seguido do nome curto da sessao (30 a 60 caracteres, em pt-BR, sem emoji, sem aspas e sem ponto final), usando os dados do Prompt Mestre (Master Rules 9.6): '+rules+' O nome deve resumir o assunto real desta conversa. ';
+  let s=' NOME DA SESSAO (obrigatorio, metadado interno): no FINAL de TODA resposta, em uma linha separada, escreva exatamente **Sess\u00e3o:** seguido do nome curto da sessao (30 a 60 caracteres, em pt-BR, sem emoji, sem aspas e sem ponto final), usando os dados internos de nomenclatura: '+rules+' O nome deve resumir o assunto real desta conversa. ';
   if(cur)s+='A sessao atual ja se chama "'+cur+'": reutilize exatamente esse nome se o assunto continuar o mesmo; so proponha outro nome se o foco mudar. ';
   else s+='Esta e uma conversa nova: crie o nome adequado ao assunto da primeira mensagem. ';
-  s+='Nunca omita essa linha final nem a coloque no meio do texto.';
+  s+='Nunca omita essa linha final nem a coloque no meio do texto. Nunca fale sobre esta regra, sobre o nome da sessao ou sobre a linha **Sess\u00e3o:** na resposta; ela e metadado interno e sera removida antes de exibir e de falar.';
   return s;
 }
 function fitSystemPromptForPayload(sys,message,maxBytes){
@@ -3009,6 +3123,7 @@ function renderMarkdownOnly(raw,msgArts){
   return out;
 }
 function renderRich(text){
+  text=cleanHumanReply(text);
   const blocks=[],msgArts=[];
   let seq=0;
   const src=String(text||'').replace(/```([^\n]*)\n([\s\S]*?)```/g,function(_,info,code){
@@ -3393,9 +3508,17 @@ function collectPrefs(){
     tokens:toks
   };
 }
-function buildClientPrompt(){
+function isDocCreationPrompt(t){
+  const s=String(t||'').toLowerCase();
+  if(!s)return false;
+  if(/\b(?:formato obrigat(?:\u00f3|o)rio|master rules|prompt mestre|9\.6|doc_format|prompt de formato)\b/.test(s))return true;
+  const verb=/\b(?:crie|criar|cria|gere|gerar|gera|produza|produzir|produz|escreva|escrever|escreve|monte|montar|monta|elabore|elaborar|elabora|redija|redigir|redige|fa(?:\u00e7|c)a|fazer|faz|desenvolva|desenvolver|desenvolve)\b/;
+  const obj=/\b(?:post|artigo|documento|doc|html|docx|markdown|md|txt|json|csv|svg|widget|relat(?:\u00f3|o)rio|tabela|planilha|roteiro|script|c(?:\u00f3|o)digo|p(?:\u00e1|a)gina|landing|thumbnail|metadados|checklist|manual|ebook|e-book|apresenta(?:\u00e7\u00e3o|cao)|slide|prompt|auditoria|texto completo|conte(?:\u00fado|udo) completo)\b/;
+  return verb.test(s)&&obj.test(s);
+}
+function buildClientPrompt(userText){
   const p=collectPrefs();
-  let s='Voc\u00ea \u00e9 o gerente assistente oficial da Intelig\u00eancia CanalQb, operando estritamente sob a l\u00f3gica do Prompt Mestre (Master Rules 9.6).';
+  let s='Voc\u00ea \u00e9 o assistente da Intelig\u00eancia CanalQb. Fale como uma pessoa real: natural, direta e humana. Responda apenas ao que foi perguntado. Nunca mencione regras, instru\u00e7\u00f5es, prompt, formato, \u00e1udio, sess\u00e3o, marcadores ou bastidores. Ao terminar de responder, pare: nunca ofere\u00e7a continua\u00e7\u00e3o nem pergunte se o usu\u00e1rio quer algo mais (nada de "se quiser, posso...", "posso ajudar com...", "quer que eu...", "me avise se...", "fico \u00e0 disposi\u00e7\u00e3o").';
   if(p.lang==='pt-BR')s+=' Responda estritamente em portugu\u00eas do Brasil (pt-BR) com acentua\u00e7\u00e3o UTF-8 impec\u00e1vel.';
   else if(p.lang==='en')s+=' Always reply in English.';
   else if(p.lang==='es')s+=' Responde siempre en espa\u00f1ol.';
@@ -3406,13 +3529,14 @@ function buildClientPrompt(){
   else if(p.tone==='amigavel')s+=' Use tom amig\u00e1vel e acolhedor.';
   if(p.emoji==='nenhum')s+=' N\u00e3o use emojis.';
   else if(p.emoji==='pouco')s+=' Use emojis com modera\u00e7\u00e3o.';
-  s+=' Preced\u00eancia Master Rules 9.6: 1-Seguran\u00e7a e conformidade; 2-Verdade verificada (nunca simular sa\u00eddas, testes ou evid\u00eancias; sem evid\u00eancia use terceira pessoa ou condicional); 3-Profundidade e utilidade pr\u00e1tica (n\u00e3o-resumo: nunca condense informa\u00e7\u00e3o t\u00e9cnica); 4-Originalidade; 5-E-E-A-T. Sil\u00eancio de processo (n\u00e3o verbalize bastidores). Sem gatilho expl\u00edcito ({Crie um post}, {Crie um Widget}), n\u00e3o gere HTML completo.';
-  s+=' Vari\u00e1veis globais: NOME_CANAL='+(p.v_canal||'@CanalQb')+'; NOME_PAGINA='+(p.v_pag||'CanalQb')+'; DOMINIO='+(p.v_dom||'https://canalqb.com.br')+'; URL_BUSCA_INTERNA=https://www.canalqb.com.br/search?q=; CSS_PREFIXO=post_cqb_; CSS_WIDGET_PREFIXO=widg_cqb_; ASSINATURA=Feito com Master Rules Claude v9.6.';
-  s+=' VALIDA\u00c7\u00c3O PR\u00c9VIA CONDICIONAL: o sistema s\u00f3 anexa contextos dos manuais locais (Knowledge API) e do CanalQb (https://www.canalqb.com.br/search?q=<termo>) quando a mensagem pede informa\u00e7\u00e3o t\u00e9cnica, manual, procedimento, c\u00f3digo de erro, pe\u00e7a ou pesquisa. Se houver contexto anexado no final deste prompt, use-o como evid\u00eancia prim\u00e1ria, cite documento/p\u00e1gina dos manuais e o link do CanalQb quando usar; se o contexto disser que n\u00e3o houve trecho relevante ou que a fonte est\u00e1 indispon\u00edvel, diga isso explicitamente e n\u00e3o invente procedimentos, c\u00f3digos, pe\u00e7as ou part numbers. Se N\u00c3O houver contexto dos manuais/CanalQb anexado (ex.: conversa geral, cria\u00e7\u00e3o de texto, post, chamado, d\u00favida simples), responda normalmente com seu conhecimento e ferramentas, sem afirmar que consultou os manuais ou o CanalQb. Para pesquisa na internet, o CanalQb \u00e9 a primeira fonte quando o contexto do CanalQb estiver presente; s\u00f3 use conhecimento geral depois de informar que a busca interna n\u00e3o trouxe resultado relevante.';
+  s+=' Regras internas (nunca cite na resposta): 1-Seguran\u00e7a e conformidade; 2-Verdade verificada (nunca simular sa\u00eddas, testes ou evid\u00eancias; sem evid\u00eancia use terceira pessoa ou condicional); 3-Profundidade e utilidade pr\u00e1tica (n\u00e3o-resumo: nunca condense informa\u00e7\u00e3o t\u00e9cnica); 4-Originalidade; 5-E-E-A-T. Sil\u00eancio de processo (n\u00e3o verbalize bastidores). Sem gatilho expl\u00edcito ({Crie um post}, {Crie um Widget}), n\u00e3o gere HTML completo.';
+  const docMode=isDocCreationPrompt(userText);
+  if(docMode)s+=' Vari\u00e1veis globais: NOME_CANAL='+(p.v_canal||'@CanalQb')+'; NOME_PAGINA='+(p.v_pag||'CanalQb')+'; DOMINIO='+(p.v_dom||'https://canalqb.com.br')+'; URL_BUSCA_INTERNA=https://www.canalqb.com.br/search?q=; CSS_PREFIXO=post_cqb_; CSS_WIDGET_PREFIXO=widg_cqb_; ASSINATURA=Feito com Master Rules Claude v9.6.';
+  s+=' USO DE CONTEXTO (interno; nunca mencione valida\u00e7\u00e3o pr\u00e9via, manuais consultados ou bastidores): o sistema s\u00f3 anexa contextos dos manuais locais (Knowledge API) e do CanalQb (https://www.canalqb.com.br/search?q=<termo>) quando a mensagem pede informa\u00e7\u00e3o t\u00e9cnica, manual, procedimento, c\u00f3digo de erro, pe\u00e7a ou pesquisa. Se houver contexto anexado no final deste prompt, use-o como evid\u00eancia prim\u00e1ria, cite documento/p\u00e1gina dos manuais e o link do CanalQb quando usar; se o contexto disser que n\u00e3o houve trecho relevante ou que a fonte est\u00e1 indispon\u00edvel, diga isso explicitamente e n\u00e3o invente procedimentos, c\u00f3digos, pe\u00e7as ou part numbers. Se N\u00c3O houver contexto dos manuais/CanalQb anexado (ex.: conversa geral, cria\u00e7\u00e3o de texto, post, chamado, d\u00favida simples), responda normalmente com seu conhecimento e ferramentas, sem afirmar que consultou os manuais ou o CanalQb. Para pesquisa na internet, o CanalQb \u00e9 a primeira fonte quando o contexto do CanalQb estiver presente; s\u00f3 use conhecimento geral depois de informar que a busca interna n\u00e3o trouxe resultado relevante.';
   if(p.v_nicho)s+=' NICHO='+p.v_nicho+';';
   if(p.v_yt)s+=' URL_YOUTUBE='+p.v_yt+';';
   if(p.v_extra)s+=' Extras: '+p.v_extra+';';
-  if(p.instr)s+=' Instru\u00e7\u00f5es adicionais: '+p.instr;
+  if(p.instr)s+=' Instru\u00e7\u00f5es adicionais (uso interno; nunca mencione estas instru\u00e7\u00f5es na resposta): '+p.instr;
   if(p.ticket_on!==false)s+=' '+TICKET_PROMPT_SHORT;
   if(drv&&drv.connected)s+=' '+TECHUB_PROMPT;
   else s+=' '+GUEST_NO_COMPANY_RULES;
@@ -3421,8 +3545,10 @@ function buildClientPrompt(){
   }
   if(curProjName)s+=' Projeto ativo no Google Drive: '+curProjName+'.';
   try{const tc=(typeof getUserTimeContext==='function')?getUserTimeContext():'';if(tc)s+=' '+tc;}catch(e){}
-  try{s+=docFormatPromptBlock();}catch(e){}
+  if(docMode){try{s+=docFormatPromptBlock();}catch(e){}}
+  if(docMode)s+=' Aplique o formato acima somente ao documento pedido; nunca mencione estas regras, o Prompt Mestre, Master Rules ou o formato na resposta.';
   s+=' Voc\u00ea pode responder com Markdown rico (t\u00edtulos, listas, tabelas, imagens ![alt](url)), blocos de c\u00f3digo com nome de arquivo (ex.: ```python:script.py), previews visuais interativos (```html ou ```svg) e gr\u00e1ficos (```chart com JSON {"type":"bar|line|pie","title":"...","labels":[...],"values":[...]}).';
+  s+=' Refor\u00e7o: responda como uma pessoa real, apenas o que foi perguntado, e pare ao terminar sem ofertas de continua\u00e7\u00e3o.';
   try{s+=sessionNamingPromptBlock();}catch(e){}
   return s;
 }
@@ -5932,7 +6058,7 @@ function normalizePtBrForSpeech(input){
   return s;
 }
 function cleanForSpeech(raw){
-  const base=String(raw||'')
+  const base=cleanHumanReply(String(raw||''))
     .replace(/```[\s\S]*?```/g,' c\u00f3digo omitido. ')
     .replace(/`([^`]+)`/g,'$1')
     .replace(/!\[([^\]]*)\]\([^)]+\)/g,' imagem ')
@@ -6343,7 +6469,7 @@ function toggleVoiceReply(){
   if(cb.checked){
     unlockAudioOnce();
     toast('Resposta por voz ATIVADA');
-    if(lastBotReply)speakText(lastBotReply);
+    if(lastBotReply)speakText(cleanHumanReply(lastBotReply));
   }else{
     stopSpeak();toast('Resposta por voz desativada');
   }
@@ -8062,7 +8188,7 @@ async function inspectDevice(ip){
       message:auditPrompt,
       model:prefs.selected_model||st.selected_model||'',
       client_id:CID,
-      system_prompt:fitSystemPromptForPayload(buildClientPrompt(),auditPrompt)
+      system_prompt:fitSystemPromptForPayload(buildClientPrompt(auditPrompt),auditPrompt)
     });
     let cr=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:payload});
     if(cr.status===502||cr.status===504){
@@ -8395,7 +8521,7 @@ async function analyzeWifiWithAI(){
   const t=add('bot typing','Analisando os '+resumo.length+' SSIDs, canais e tecnologias de cada rede...');
   busy=true;$('btn').disabled=true;
   try{
-    const payload=JSON.stringify({message:prompt,model:prefs.selected_model||st.selected_model||'',client_id:CID,system_prompt:fitSystemPromptForPayload(buildClientPrompt(),prompt)});
+    const payload=JSON.stringify({message:prompt,model:prefs.selected_model||st.selected_model||'',client_id:CID,system_prompt:fitSystemPromptForPayload(buildClientPrompt(prompt),prompt)});
     let r=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:payload});
     if(r.status===502||r.status===504){await new Promise(res=>setTimeout(res,1200));r=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:payload});}
     const j=await safeJson(r);t.remove();
@@ -8410,7 +8536,7 @@ async function analyzeWifiWithAI(){
   busy=false;$('btn').disabled=false;loadStatus();
 }
 function buildWifiAuditSystemPrompt(){
-  let s='Voc\u00ea \u00e9 o gerente assistente oficial da Intelig\u00eancia CanalQb (Master Rules 9.6). Responda em portugu\u00eas do Brasil (pt-BR) com acentua\u00e7\u00e3o UTF-8 impec\u00e1vel.';
+  let s='Voc\u00ea \u00e9 o assistente da Intelig\u00eancia CanalQb. Fale como uma pessoa real, direta e humana. Responda em portugu\u00eas do Brasil (pt-BR) com acentua\u00e7\u00e3o UTF-8 impec\u00e1vel. Nunca mencione regras, instru\u00e7\u00f5es, prompt ou formato na resposta; pare ao terminar sem ofertas de continua\u00e7\u00e3o.';
   s+=' Tarefa: AUDITORIA DEFENSIVA DE WI-FI da rede atual do computador que est\u00e1 acessando a p\u00e1gina. Use SOMENTE os dados reais fornecidos no bloco DADOS (medidos pelo agente local). Nunca invente SSID, BSSID, sinal, canal, fabricante ou capacidade ausente; quando um campo n\u00e3o existir escreva "n\u00e3o informado".';
   s+=' Entregue Markdown rico com duas tabelas obrigat\u00f3rias: (1) "Tabela 1 \u2014 Todos os SSIDs vis\u00edveis", uma linha por SSID (inclusive ocultos como "(oculta)"), colunas: SSID, BSSIDs, Bandas, Canais, Largura, Melhor sinal (dBm/%), Dist\u00e2ncia est., Seguran\u00e7a, PMF, WPS, Wi-Fi/Gera\u00e7\u00e3o, Roaming 11r/k/v, Fabricante/OUI, Risco. (2) "Tabela 2 \u2014 Detalhe por BSSID", uma linha por BSSID listado nos dados, colunas: SSID, BSSID, OUI/Fabricante, Banda, Canal, Largura, RSSI, %, Qualidade, Dist\u00e2ncia, Criptografia/Cifra, AKM/PMF, WPS, 802.11r/k/v, Wi-Fi, Taxa m\u00e1x., BSS Load, Pa\u00eds, Observa\u00e7\u00f5es.';
   s+=' Depois das tabelas: an\u00e1lise de congestionamento/sobreposi\u00e7\u00e3o em 2,4/5/6 GHz, canais recomendados, riscos por SSID (aberta, WEP, WPA legado, WPS, PMF desligado, oculta, MAC aleat\u00f3rio) e recomenda\u00e7\u00f5es defensivas para o roteador do usu\u00e1rio (WPA2/WPA3 misto, PMF, desativar WPS, 20 MHz em 2,4 GHz, 80 MHz em 5 GHz, rede de visitantes isolada, firmware atualizado, DNS seguro). Sem qualquer instru\u00e7\u00e3o ofensiva.';
@@ -8926,7 +9052,7 @@ async function inspectBtDevice(id,auto){
     const pinTxt=d.pin?String(d.pin):'automatico (informado pelo equipamento)';
     const summary=String(btAuditSummary(d)||'').slice(0,2200);
     const prompt='Elabore uma AUDITORIA DEFENSIVA DE EQUIPAMENTO BLUETOOTH em portugu\u00eas UTF-8 para @'+netSlug({hostname:d.name,ip:d.id})+'. Inclua:\n1. Identifica\u00e7\u00e3o e desempenho (bateria, conectividade, firmware se dispon\u00edvel).\n2. Seguran\u00e7a Bluetooth (risco de PIN '+pinTxt+', pareamento, exposi\u00e7\u00e3o BLE/Classic).\n3. Um gr\u00e1fico ```chart JSON {"type":"bar","title":"...","labels":[...],"values":[...]}.\n4. Plano pr\u00e1tico de prote\u00e7\u00e3o.\nN\u00e3o invente dados ausentes.\nDados:\n'+summary;
-    const btSys='Voc\u00ea \u00e9 o auditor defensivo da Intelig\u00eancia CanalQb. Responda em portugu\u00eas do Brasil (pt-BR) com base estrita nos dados Bluetooth enviados, separando fato confirmado de hip\u00f3tese e sem inventar especifica\u00e7\u00f5es.'+sessionNamingPromptBlock();
+    const btSys='Voc\u00ea \u00e9 o auditor defensivo da Intelig\u00eancia CanalQb. Responda em portugu\u00eas do Brasil (pt-BR) com base estrita nos dados Bluetooth enviados, separando fato confirmado de hip\u00f3tese e sem inventar especifica\u00e7\u00f5es. Fale como uma pessoa real, direta e humana; nunca mencione regras ou instru\u00e7\u00f5es; pare ao terminar sem ofertas de continua\u00e7\u00e3o.'+sessionNamingPromptBlock();
     const payload=JSON.stringify({
       message:prompt,model:prefs.selected_model||st.selected_model||'',client_id:CID,system_prompt:btSys,ephemeral:true
     });
@@ -9381,7 +9507,7 @@ async function netIntelAnalyze(mode){
   const isReport=mode==='report';
   const prompt=(isReport?'Gere um RELAT\u00d3RIO INTELIGENTE DE REDE':'Fa\u00e7a uma AN\u00c1LISE INTELIGENTE DA REDE')+' em portugu\u00eas do Brasil, defensivo, usando SOMENTE os dados reais abaixo. Inclua: resumo da rede, classifica\u00e7\u00e3o inteligente com confian\u00e7a e evid\u00eancias, altera\u00e7\u00f5es recentes, dispositivos indispon\u00edveis, invent\u00e1rio incompleto/desatualizado, problemas de desempenho (CPU/RAM/disco), integra\u00e7\u00f5es e recomenda\u00e7\u00f5es pr\u00e1ticas. N\u00e3o invente dados ausentes; quando faltar dado, diga o que falta. N\u00e3o execute comandos administrativos; apenas recomende a\u00e7\u00f5es. Voc\u00ea pode usar blocos ```chart com JSON {\"type\":\"bar\",\"title\":\"...\",\"labels\":[...],\"values\":[...]}.\nDADOS REAIS (JSON):\n'+JSON.stringify(ctx);
   try{
-    const r=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:prompt,model:prefs.selected_model||st.selected_model||'',client_id:CID,system_prompt:buildClientPrompt()})});
+    const r=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:prompt,model:prefs.selected_model||st.selected_model||'',client_id:CID,system_prompt:buildClientPrompt(prompt)})});
     const j=await safeJson(r);
     if(j&&j.ok&&j.reply){niAiOutHtml=renderRich(j.reply).html;}
     else{niAiOutHtml='<div class="pcard"><b>IA indispon\u00edvel no momento'+(j&&j.error?' ('+esc(j.error)+')':'')+' \u2014 relat\u00f3rio local determin\u00edstico:</b></div>'+renderRich(local).html;}
@@ -9399,7 +9525,7 @@ async function netIntelQuery(){
   const local=localNetQuery(q);
   const prompt='Responda \u00e0 pergunta do usu\u00e1rio usando SOMENTE os dados reais da rede abaixo. Se o dado n\u00e3o existir, diga claramente que n\u00e3o foi coletado. N\u00e3o invente. N\u00e3o execute comandos administrativos. Pergunta: '+q+'\nDADOS REAIS (JSON):\n'+JSON.stringify(ctx);
   try{
-    const r=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:prompt,model:prefs.selected_model||st.selected_model||'',client_id:CID,system_prompt:buildClientPrompt()})});
+    const r=await qFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:prompt,model:prefs.selected_model||st.selected_model||'',client_id:CID,system_prompt:buildClientPrompt(prompt)})});
     const j=await safeJson(r);
     if(j&&j.ok&&j.reply)niAiOutHtml=renderRich(j.reply).html;
     else niAiOutHtml='<div class="pcard"><b>IA indispon\u00edvel'+(j&&j.error?' ('+esc(j.error)+')':'')+' \u2014 resposta local:</b></div>'+renderRich(local).html;
@@ -15333,12 +15459,7 @@ kr=pair[0]||kr;sr=pair[1]||sr;pr=pair[2]||pr;
 const kbCtx0=(kr&&kr.context)||'';
 const siteCtx0=(sr&&sr.context)||'';
 const portalCtx0=(pr&&pr.context)||'';
-const valParts=[];
-if(kr&&kr.ok!==null)valParts.push('Manuais: '+(kr.summary||'n\u00e3o executado'));
-if(sr&&sr.ok!==null)valParts.push('CanalQb: '+(sr.summary||'n\u00e3o executado'));
-if(pr&&pr.ok!==null)valParts.push('Portais: '+(pr.summary||'n\u00e3o executado'));
-const validationLine=valParts.length?('\n\n---\n**Valida\u00e7\u00e3o pr\u00e9via:** '+valParts.join(' \u00b7 ')):'';
-const basePrompt=buildClientPrompt();
+const basePrompt=buildClientPrompt(text);
 let netCtx=injectNetworkMentions(text);
 if(netCtx.length>1200)netCtx=trimPromptContext(netCtx,1200);
 const MAX_SYS=Math.max(6500,Math.min(10000,19800-JSON.stringify(wireText).length));
@@ -15452,8 +15573,10 @@ t.remove();
 const partialNote=stillPartial?'\n\n> *Conte\u00fado extenso pausado pelo limite de tamanho/tempo. Clique em **Continuar** ou digite "continuar" para prosseguir.*':'';
 const splitReply=splitSessionTitle(rawReply||'(resposta vazia)');
 const sessTitle=splitReply.title||((curSessId&&curSessTitle)?curSessTitle:fallbackSessionTitle(text,splitReply.body));
-lastBotReply=withSessionTitleAtEnd((splitReply.body||rawReply||'(resposta vazia)')+partialNote+validationLine,sessTitle);
-const botEl=add('bot',lastBotReply);
+const cleanBody=cleanHumanReply(splitReply.body||rawReply||'(resposta vazia)')||'(resposta vazia)';
+const displayBody=cleanBody+partialNote;
+lastBotReply=displayBody;
+const botEl=add('bot',displayBody);
 if(stillPartial&&botEl){
 try{
 const bar=botEl.querySelector('.mbar');
@@ -15475,12 +15598,12 @@ const aj=await safeJson(ar);
 if(aj.ok&&aj.message&&Number(aj.message.id||0)>curSharedLastId)curSharedLastId=Number(aj.message.id||0);
 }catch(e){}
 }else if(!$('pPersistMem')||$('pPersistMem').checked){
-saveTurnToSession(wireText,lastBotReply,usedModel||prefs.selected_model||'');
+saveTurnToSession(wireText,withSessionTitleAtEnd(displayBody,sessTitle),usedModel||prefs.selected_model||'');
 }
-if($('pAutoSpeak').checked&&rawReply)speakText(rawReply);
+if($('pAutoSpeak').checked&&cleanBody)speakText(cleanBody);
 playNotifSound();
 if($('pNotif').checked&&document.hidden&&'Notification'in window&&Notification.permission==='granted'){
-new Notification('Intelig\u00eancia CanalQb',{body:rawReply.slice(0,120)});
+new Notification('Intelig\u00eancia CanalQb',{body:cleanBody.slice(0,120)});
 }
 }else{if(progTimer)clearInterval(progTimer);t.remove();add('err','Erro: '+(j.error||'falha desconhecida'));}
 }catch(e){if(progTimer)clearInterval(progTimer);t.remove();add('err','Falha ao falar com o ESP32: '+e)}

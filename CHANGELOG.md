@@ -2,6 +2,23 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.75] — 2026-12-25
+### Corrigido
+- **Respostas humanas e diretas em texto e áudio (`supabase/functions/_shared/humanize.ts`, `supabase/functions/_shared/audio.ts`, `supabase/functions/whatsapp-webhook/index.ts`, `supabase/functions/ai-router/index.ts`, `firmware/web/agent.html`, `firmware/src/agent_html.h`):**
+  - O assistente agora fala como uma pessoa real: responde apenas o que foi perguntado e para ao terminar, sem mencionar regras de criação, formato, prompt, sessão, marcadores `[AUDIO]`/`[TEXTO]` ou bastidores, e sem oferecer continuação ("se quiser posso...", "como posso ajudar você hoje?", "deseja que eu continue?", "precisa de mais alguma coisa?", "fico no aguardo", etc.).
+  - Novo `cleanHumanReply` (compartilhado entre Edge Functions e JS do painel): remove marcadores `[AUDIO]`/`[TEXTO]`/`[TEXT]`, linhas finais `**Sessão:**` e `**Validação prévia:**`, cláusulas sobre regras/formato e ofertas finais em pt-BR/EN/ES, preservando blocos de código e perguntas legítimas do conteúdo.
+  - `stripForSpeech` aplica `cleanHumanReply` antes do TTS: o áudio não lê regras, título de sessão, validação prévia nem ofertas.
+  - Chat web/ESP32: prompt do cliente reescrito (pessoa real, direta, sem ofertas); Master Rules 9.6 e `DOC_FORMAT_RULES` aplicados somente em criação de documento (`isDocCreationPrompt`); `renderRich`, botão Ouvir, fala automática, histórico e notificação usam a resposta limpa; a linha de validação prévia deixa de aparecer no chat (a sessão continua salva no Drive).
+  - WhatsApp: prompts de texto, voz e automático reescritos; resposta de texto e de voz passa por `cleanHumanReply`; `system_prompt` do usuário é tratado como instrução interna.
+  - `ai-router`: usa prompt humano padrão quando o cliente não envia `system`; respostas sem streaming e do motor de imagens passam por `cleanHumanReply`.
+- **Firmware 0.8.75:** HTML embutido reconstruído (`agent_html.h`).
+### Verificação
+- Testes unitários de `humanize.ts` e do bloco JS do `agent.html` (pt-BR/EN/ES, código preservado, perguntas legítimas preservadas): OK.
+- `node --check` em `audio.ts`, `ai-router/index.ts` e `whatsapp-webhook/index.ts`; `python firmware/scripts/build_web.py` (HTML ASCII/JS validado).
+- Deploy das Edge Functions `whatsapp-webhook`, `ai-router` e `tts`.
+- Teste ao vivo controlado no `ai-router` (sessão temporária removida ao final): resposta simples, prompt induzindo oferta, prompt induzindo regras com Master Rules no system e streaming: sem vazamento de ofertas/regras.
+- HTML servido em `https://esp32.canalqb.com.br/` contém `cleanHumanReply`, `isDocCreationPrompt` e o prompt humano; OTA `ver=0.8.75` aplicada no dispositivo.
+
 ## [0.8.74] — 2026-12-25
 ### Adicionado
 - **Várias chaves de API por provedor (até 10) (`supabase/migrations/0021_multi_model_keys.sql`, `supabase/functions/device-keys/index.ts`, `firmware/web/agent.html`, `firmware/src/agent_html.h`):**
