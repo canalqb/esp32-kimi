@@ -89,6 +89,16 @@ Em **Configurações → WhatsApp → Seus números autorizados** você pode inc
 
 > Migração: `python ferramentas/sb_admin.py --file supabase/migrations/0019_whatsapp_media.sql`
 
+## Pesquisa e geração de imagens
+
+- **Pedido de imagem:** mensagens como "procure uma imagem de um papagaio" ou "crie uma imagem de..." são detectadas pelo mesmo motor de imagens do chat (`_shared/image_engine.ts`) antes de chamar o modelo de IA.
+- **Pesquisa:** usa os provedores de pesquisa habilitados pelo usuário (Wikimedia Commons gratuito por padrão; Unsplash, Pixabay, Brave e SerpAPI com token) e envia a imagem encontrada com legenda (título, fonte e licença).
+- **Geração:** usa os provedores de geração configurados pelo usuário (Hugging Face, Gemini, fal.ai, Replicate, Black Forest Labs ou personalizado). Sem provedor configurado/ativo, o bot responde explicando como configurar em **Configurações → Imagens e Geração**.
+- **Marcadores no texto:** se a resposta normal da IA contiver `[[canalqb_img:<id>]]`, o webhook envia as imagens do Drive via Cloud API e remove os marcadores do texto.
+- **Envio:** `sendWhatsAppImage` faz upload em `/{phone_number_id}/media` e envia `type: "image"` com legenda (JPEG/PNG/WEBP).
+
+> Guia completo: [docs/IMAGENS.md](IMAGENS.md)
+
 ## Prioridade para respostas por voz
 
 - **Pedido explícito de voz:** quando o usuário pede para falar, conversar, responder em áudio, ouvir a resposta, falar em vez de escrever, usar a voz etc. (inclusive variações como "fletar"), o `whatsapp-webhook` força a resposta em **áudio**, mesmo que a configuração `reply_mode` esteja em `auto` ou `text`.

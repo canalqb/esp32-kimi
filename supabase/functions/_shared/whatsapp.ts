@@ -432,6 +432,67 @@ export async function sendWhatsAppAudio(
   }
 }
 
+/** Envia uma imagem (JPEG/PNG/WEBP) via upload de midia na Cloud API, com legenda opcional. */
+export async function sendWhatsAppImage(
+  phoneNumberId: string,
+  accessToken: string,
+  to: string,
+  imageBytes: Uint8Array,
+  mimeType = 'image/jpeg',
+  caption = '',
+  graphVersion = 'v21.0',
+  recipientType: 'individual' | 'group' = 'individual',
+): Promise<{ ok: boolean; status: number; messageId?: string; error?: string }> {
+  if (!imageBytes || !imageBytes.length) return { ok: false, status: 400, error: 'imagem vazia' };
+  const ver = cleanGraphVersion(graphVersion);
+  const mime = String(mimeType || 'image/jpeg').toLowerCase() === 'image/jpg' ? 'image/jpeg' : String(mimeType || 'image/jpeg').toLowerCase();
+  if (!/^image\/(jpeg|png|webp)$/.test(mime)) {
+    return { ok: false, status: 415, error: `formato nao suportado pelo WhatsApp: ${mime}` };
+  }
+  const ext = mime === 'image/png' ? 'png' : (mime === 'image/webp' ? 'webp' : 'jpg');
+  try {
+    const form = new FormData();
+    form.append('messaging_product', 'whatsapp');
+    form.append('type', mime);
+    form.append('file', new Blob([imageBytes], { type: mime }), `imagem.${ext}`);
+    const up = await fetch(`https://graph.facebook.com/${ver}/${encodeURIComponent(phoneNumberId)}/media`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: form,
+    });
+    const upJson = await up.json().catch(() => ({}));
+    if (!up.ok || !upJson?.id) {
+      const msg = upJson?.error?.message || `Meta media upload HTTP ${up.status}`;
+      return { ok: false, status: up.status, error: String(msg).slice(0, 300) };
+    }
+    const image: Record<string, unknown> = { id: upJson.id };
+    const cap = String(caption || '').trim().slice(0, 1000);
+    if (cap) image.caption = cap;
+    const r = await fetch(`https://graph.facebook.com/${ver}/${encodeURIComponent(phoneNumberId)}/messages`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        recipient_type: recipientType,
+        to,
+        type: 'image',
+        image,
+      }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const msg = j?.error?.message || `Meta Graph API HTTP ${r.status}`;
+      return { ok: false, status: r.status, error: String(msg).slice(0, 300) };
+    }
+    return { ok: true, status: 200, messageId: String(j?.messages?.[0]?.id || '') };
+  } catch (e) {
+    return { ok: false, status: 502, error: (e instanceof Error ? e.message : String(e)).slice(0, 300) };
+  }
+}
+
 /** Baixa uma midia recebida do WhatsApp Cloud API (audio/documento de audio). */
 export async function downloadWhatsAppMedia(
   mediaId: string,

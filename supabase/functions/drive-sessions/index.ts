@@ -281,12 +281,7 @@ async function listProjects(access: string, projectsFolderId: string) {
 }
 
 async function listLibrary(access: string, libFolderId: string) {
-  const q = encodeURIComponent(`'${libFolderId}' in parents and trashed = false`);
-  const url = `https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime%20desc&pageSize=40&fields=files(id,name,mimeType,modifiedTime,size,thumbnailLink,webViewLink)`;
-  const r = await fetch(url, { headers: { Authorization: `Bearer ${access}` } });
-  if (!r.ok) return [];
-  const j = await r.json();
-  return (j.files || []).map((f: any) => ({
+  const mapFiles = (arr: any[]) => (arr || []).map((f: any) => ({
     id: f.id,
     name: String(f.name || 'arquivo'),
     mime: String(f.mimeType || 'application/octet-stream'),
@@ -298,6 +293,52 @@ async function listLibrary(access: string, libFolderId: string) {
     url: f.webViewLink || `https://drive.google.com/file/d/${f.id}/view`,
     webViewLink: f.webViewLink || `https://drive.google.com/file/d/${f.id}/view`,
   }));
+  const listFolder = async (folderId: string) => {
+    const q = encodeURIComponent(`'${folderId}' in parents and trashed = false`);
+    const url = `https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime%20desc&pageSize=40&fields=files(id,name,mimeType,modifiedTime,size,thumbnailLink,webViewLink)`;
+    const r = await fetch(url, { headers: { Authorization: `Bearer ${access}` } });
+    if (!r.ok) return [];
+    const j = await r.json();
+    return mapFiles(j.files || []);
+  };
+  const out = await listFolder(libFolderId);
+  // Inclui arquivos de subpastas diretas (ex.: biblioteca/imagens)
+  const fq = encodeURIComponent(`'${libFolderId}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`);
+  const fr = await fetch(`https://www.googleapis.com/drive/v3/files?q=${fq}&pageSize=20&fields=files(id,name)`, {
+    headers: { Authorization: `Bearer ${access}` },
+  });
+  if (fr.ok) {
+    const fj = await fr.json().catch(() => null);
+    for (const fo of fj?.files || []) {
+      const sub = await listFolder(fo.id);
+      out.push(...sub);
+    }
+  }
+  return out.sort((a, b) => String(b.modifiedTime || '').localeCompare(String(a.modifiedTime || ''))).slice(0, 60);
+}
+
+/** Aceita arquivo da biblioteca ou de subpasta direta (ex.: biblioteca/imagens). */
+async function libraryFileAllowed(access: string, fileId: string, libFolderId: string) {
+  const direct = await fileInFolder(access, fileId, libFolderId);
+  if (direct) return direct;
+  const fid = String(fileId || '').trim();
+  if (!/^[a-zA-Z0-9_-]{10,}$/.test(fid) || /^tk_/.test(fid)) return null;
+  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${fid}?fields=id,name,parents,trashed,description,appProperties,mimeType,size,webViewLink`, {
+    headers: { Authorization: `Bearer ${access}` },
+  });
+  if (!r.ok) return null;
+  const f = await r.json().catch(() => null);
+  if (!f || f.trashed) return null;
+  const parents: string[] = Array.isArray(f.parents) ? f.parents : [];
+  for (const pid of parents) {
+    const pr = await fetch(`https://www.googleapis.com/drive/v3/files/${pid}?fields=id,parents,trashed`, {
+      headers: { Authorization: `Bearer ${access}` },
+    });
+    if (!pr.ok) continue;
+    const pf = await pr.json().catch(() => null);
+    if (pf && !pf.trashed && Array.isArray(pf.parents) && pf.parents.includes(libFolderId)) return f;
+  }
+  return null;
 }
 
 function b64ToBytes(b64: string): Uint8Array {
@@ -610,7 +651,7 @@ Deno.serve(async (req) => {
     if (!fid) return json({ ok: false, error: 'file_id obrigatorio' }, 400);
     const libFolder = await ensureSubfolder(drv.access, st.folder_id, 'biblioteca');
     if (!libFolder) return json({ ok: false, error: 'falha ao acessar CanalQb_AI/biblioteca' }, 502);
-    const meta = await fileInFolder(drv.access, fid, libFolder);
+    const meta = await libraryFileAllowed(drv.access, fid, libFolder);
     if (!meta) return json({ ok: false, error: 'arquivo fora de CanalQb_AI/biblioteca' }, 403);
     const name = String(meta.name || 'arquivo');
     const mime = String(meta.mimeType || 'application/octet-stream');
@@ -644,7 +685,7 @@ Deno.serve(async (req) => {
     if (!fid) return json({ ok: false, error: 'file_id obrigatorio' }, 400);
     const libFolder = await ensureSubfolder(drv.access, st.folder_id, 'biblioteca');
     if (!libFolder) return json({ ok: false, error: 'falha ao acessar CanalQb_AI/biblioteca' }, 502);
-    const allowed = await fileInFolder(drv.access, fid, libFolder);
+    const allowed = await libraryFileAllowed(drv.access, fid, libFolder);
     if (!allowed) return json({ ok: false, error: 'arquivo fora de CanalQb_AI/biblioteca' }, 403);
     await fetch(`https://www.googleapis.com/drive/v3/files/${fid}`, {
       method: 'PATCH',

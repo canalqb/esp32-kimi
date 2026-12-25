@@ -293,6 +293,21 @@ input[type=color]{width:34px;height:30px;padding:0;border:1px solid var(--line);
 .pcard{border:1px solid var(--line);border-radius:11px;padding:10px 12px;margin-bottom:8px;background:var(--bg)}
 .pcard b{font-size:12px;display:block;margin-bottom:3px}
 .pcard span{font-size:11px;color:var(--mut);line-height:1.45}
+.imgprov{border:1px solid var(--line);border-radius:11px;padding:10px 12px;margin-bottom:8px;background:var(--bg)}
+.imgprov.on{border-color:var(--ac)}
+.imgprov .ih{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.imgprov .ih b{font-size:12.5px}
+.imgprov .ih b a{color:inherit;text-decoration:none}
+.imgprov .ih b a:hover{color:var(--ac);text-decoration:underline}
+.imgprov .ih b a::after{content:' \2197';font-size:10px;color:var(--mut)}
+.imgprov .idesc{font-size:11px;color:var(--mut);margin:4px 0 4px;line-height:1.45}
+.imgprov .idesc a{color:var(--ac);text-decoration:none}
+.imgprov .idesc a:hover{text-decoration:underline}
+.imgprov .irow{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}
+.imgprov .irow input.fi,.imgprov .irow select{flex:1;min-width:150px;width:auto}
+.imgbadge{font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;border:1px solid var(--line);color:var(--mut)}
+.imgbadge.on{background:#e6f8f1;border-color:#9fe0c8;color:#0b6b52}
+.imgbadge.off{background:#fdf3e3;border-color:#f2d9a8;color:#8a5a00}
 .trep-cards{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
 .trep-card{flex:1;min-width:110px;border:1px solid var(--line);border-radius:11px;padding:8px 10px;background:var(--bg)}
 .trep-card b{display:block;font-size:18px;line-height:1.1}
@@ -979,6 +994,53 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
           <p class="hint">As chaves dos modelos ficam no servidor (nunca na flash do ESP32) e s&atilde;o exibidas apenas mascaradas. Os 3 campos abaixo ficam na NVS local (mascarados).</p>
         </section>
 
+        <!-- 9A. IMAGENS, PESQUISA E GERACAO -->
+        <section class="csec" id="cs-imagens">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+            <h2 style="margin:0">Imagens, Pesquisa e Gera&ccedil;&atilde;o</h2>
+            <button class="act ghost" type="button" onclick="loadImageEngine()">Atualizar</button>
+          </div>
+          <p class="lead">Pesquise imagens na internet ou gere imagens com IA usando <b>os seus pr&oacute;prios tokens</b>. Cada usu&aacute;rio tem a sua configura&ccedil;&atilde;o, salva cifrada em <code>CanalQb_AI/config/config_imagens.json</code> no seu Google Drive. A gera&ccedil;&atilde;o s&oacute; usa os fornecedores que voc&ecirc; habilitar aqui &mdash; nenhum servi&ccedil;o pago &eacute; usado sem a sua autoriza&ccedil;&atilde;o.</p>
+          <div class="grp" style="padding:12px">
+            <b style="font-size:13px;display:block;margin-bottom:8px">Comportamento</b>
+            <label class="sw" style="display:flex;margin-bottom:6px"><input type="checkbox" id="imgSearchOn" onchange="imgToggleSetting('search_enabled',this.checked)"> Ativar pesquisa de imagens na internet</label>
+            <label class="sw" style="display:flex;margin-bottom:6px"><input type="checkbox" id="imgGenOn" onchange="imgToggleSetting('generate_enabled',this.checked)"> Ativar gera&ccedil;&atilde;o de imagens por IA (somente fornecedores configurados abaixo)</label>
+            <label class="sw" style="display:flex;margin-bottom:6px"><input type="checkbox" id="imgAutoOn" onchange="imgToggleSetting('auto_mode',this.checked)"> Decidir automaticamente entre pesquisar e gerar</label>
+            <p class="hint" id="imgCfgMsg" style="margin-top:6px"></p>
+          </div>
+          <div class="grp" style="padding:12px">
+            <b style="font-size:13px;display:block;margin-bottom:4px">Pesquisa de imagens</b>
+            <p class="hint" style="margin:0 0 8px">Pedidos como "pesquise", "procure", "encontre" ou "mostre uma foto" usam a pesquisa. A Wikimedia Commons &eacute; p&uacute;blica e n&atilde;o exige token; os demais fornecedores usam o seu token.</p>
+            <div id="imgSearchList"><p class="hint">Carregando...</p></div>
+          </div>
+          <div class="grp" style="padding:12px">
+            <b style="font-size:13px;display:block;margin-bottom:4px">Gera&ccedil;&atilde;o de imagens por IA</b>
+            <p class="hint" style="margin:0 0 8px">Pedidos como "crie", "desenhe" ou "gere" usam a gera&ccedil;&atilde;o. Sem um gerador habilitado com o seu token, o agente informa que a gera&ccedil;&atilde;o est&aacute; indispon&iacute;vel.</p>
+            <div id="imgGenList"><p class="hint">Carregando...</p></div>
+          </div>
+          <div class="grp" style="padding:12px">
+            <b style="font-size:13px;display:block;margin-bottom:6px">Fornecedor personalizado (avan&ccedil;ado)</b>
+            <div class="tok" style="grid-template-columns:1fr 1fr">
+              <input class="fi" id="imgCName" placeholder="Nome (ex.: Meu gerador)">
+              <input class="fi" id="imgCModel" placeholder="Modelo (ex.: meu-modelo)">
+            </div>
+            <div class="tok" style="grid-template-columns:1fr 1fr;margin-top:8px">
+              <input class="fi" id="imgCEndpoint" placeholder="Endpoint HTTPS (ex.: https://api.exemplo.com/gerar)">
+              <input class="fi secret" id="imgCToken" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" placeholder="Token / API Key (opcional)">
+            </div>
+            <div class="tok" style="grid-template-columns:120px 1fr;margin-top:8px">
+              <select class="fi" id="imgCMethod"><option value="POST">POST</option><option value="GET">GET</option></select>
+              <input class="fi" id="imgCHeaders" placeholder='Headers JSON (opcional, ex.: {"X-Custom":"valor"})'>
+            </div>
+            <textarea class="fi" id="imgCPayload" style="margin-top:8px" placeholder='Payload JSON com {{prompt}} (ex.: {"prompt":"{{prompt}}","size":"1024x1024"})'></textarea>
+            <div class="btnrow" style="margin-top:8px">
+              <button class="act" type="button" onclick="imgSaveCustom()">Salvar fornecedor personalizado</button>
+            </div>
+            <p class="hint">O token &eacute; enviado ao servidor e cifrado (AES-256-GCM) antes de ser salvo no seu Drive; nunca &eacute; exibido de volta nem gravado em logs.</p>
+          </div>
+          <p class="hint">Cat&aacute;logo com links oficiais de documenta&ccedil;&atilde;o e cadastro em cada fornecedor. Planos gratuitos, cotas e cobran&ccedil;as mudam com o tempo: confirme no site do fornecedor antes de gerar imagens.</p>
+        </section>
+
         <!-- 9B. PORTAIS E CREDENCIAIS -->
         <section class="csec" id="cs-portais">
           <h2>Portais e credenciais</h2>
@@ -1294,6 +1356,7 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
         <button class="cmi" data-s="chats" onclick="showSec('chats')">Chats / Sess&otilde;es</button>
         <button class="cmi" data-s="dados" onclick="showSec('dados')">Controlar dados</button>
         <button class="cmi" data-s="tokens" onclick="showSec('tokens')">Tokens e APIs</button>
+        <button class="cmi" data-s="imagens" onclick="showSec('imagens')">Imagens e Gera&ccedil;&atilde;o</button>
         <button class="cmi" data-s="portais" onclick="showSec('portais')">Portais / Credenciais</button>
         <button class="cmi" data-s="whatsapp" onclick="showSec('whatsapp')">WhatsApp</button>
         <button class="cmi admin-only" data-s="ext" onclick="showSec('ext')">Cloudflare / Acesso externo</button>
@@ -2193,11 +2256,12 @@ function closeModal(){closeSide();$('mask').classList.remove('on');hideAllModals
 function goChat(){closeModal();const q=$('q');if(q)setTimeout(()=>{try{q.focus()}catch(e){}},60)}
 function showSec(id){
   if(id==='ext'&&!drv.is_admin){toast('Acesso restrito ao administrador');id='geral';}
-  if((id==='portais'||id==='whatsapp'||id==='mcp')&&!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');id='geral';}
+  if((id==='portais'||id==='whatsapp'||id==='mcp'||id==='imagens')&&!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');id='geral';}
   document.querySelectorAll('.csec').forEach(s=>s.classList.toggle('on',s.id==='cs-'+id));
   document.querySelectorAll('.cmi').forEach(b=>b.classList.toggle('on',b.getAttribute('data-s')===id));
   $('cContent').scrollTop=0;
   if(id==='tokens')loadProvKeys();
+  if(id==='imagens')loadImageEngine();
   if(id==='portais')loadPortals();
   if(id==='whatsapp')loadWhatsapp();
   if(id==='mcp')loadMcp();
@@ -2867,9 +2931,17 @@ function renderChartSvg(raw){
   }
   return{title,svg:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+W+' '+H+'" style="background:#fff;border-radius:8px">'+grid+body+'</svg>'};
 }
+function imgMarkerFigure(id,alt){
+  const fid=String(id||'').replace(/[^a-zA-Z0-9_-]/g,'');
+  const u='https://drive.google.com/thumbnail?id='+encodeURIComponent(fid)+'&sz=w1200';
+  const fb='https://lh3.googleusercontent.com/d/'+encodeURIComponent(fid)+'=w1200';
+  const a=esc(alt||'Imagem');
+  return '<figure class="rimg"><img src="'+u+'" alt="'+a+'" loading="lazy" data-fb="0" onerror="if(this.dataset.fb!==\'1\'){this.dataset.fb=\'1\';this.src=\''+fb+'\'}else{this.style.display=\'none\'}" onclick="openLightbox(this.src,this.alt)"><figcaption><span>'+a+'</span><a href="https://drive.google.com/file/d/'+encodeURIComponent(fid)+'/view" target="_blank" rel="noopener noreferrer">Abrir no Drive</a></figcaption></figure>';
+}
 function fmtInline(s){
   let h=esc(s);
   h=h.replace(/`([^`]+)`/g,'<code>$1</code>');
+  h=h.replace(/\[\[canalqb_img:([a-zA-Z0-9_-]{10,})\]\]/g,function(_,id){return imgMarkerFigure(id,'Imagem');});
   h=h.replace(/!\[([^\]]*)\]\(((?:https?:\/\/|data:image\/|\/api\/knowledge\/image\?)[^)\s]+)\)/g,function(_,alt,url){
     const u=url.replace(/&amp;/g,'&');
     return '<figure class="rimg"><img src="'+u+'" alt="'+alt+'" onclick="openLightbox(this.src,this.alt)"><figcaption><span>'+(alt||'Imagem')+'</span><a href="'+u+'" download target="_blank" rel="noopener">Baixar</a></figcaption></figure>';
@@ -2887,6 +2959,8 @@ function renderMarkdownOnly(raw,msgArts){
   while(i<lines.length){
     const ln=lines[i];
     if(/^\s*@@BLK(\d+)@@\s*$/.test(ln)){closeLists();out+=ln.trim();i++;continue}
+    const imgLine=ln.match(/^\s*\[\[canalqb_img:([a-zA-Z0-9_-]{10,})\]\]\s*$/);
+    if(imgLine){closeLists();out+=imgMarkerFigure(imgLine[1],'Imagem');i++;continue}
     if(/^\s*\|.+\|\s*$/.test(ln)&&i+1<lines.length&&/^\s*\|[\s:|-]+\|\s*$/.test(lines[i+1])){
       closeLists();
       const hdr=ln.trim().slice(1,-1).split('|').map(c=>c.trim());
@@ -2992,6 +3066,25 @@ function add(cls,text){
     const r=renderRich(text);
     d.className='msg bot'+(r.hasVisual?' rich':'');
     d.innerHTML=r.html;
+  }else if(cls==='user'){
+    d.className='msg user';
+    const ids=[];
+    const raw=String(text||'');
+    const clean=raw.replace(/\[\[canalqb_img:([a-zA-Z0-9_-]{10,})\]\]/g,function(_,id){ids.push(id);return '';}).replace(/\n{3,}/g,'\n\n').trim();
+    if(ids.length){
+      const wrap=document.createElement('div');wrap.className='uimgs';
+      ids.forEach(id=>{
+        const el=document.createElement('img');el.alt='imagem anexada';el.loading='lazy';
+        const u='https://drive.google.com/thumbnail?id='+encodeURIComponent(id)+'&sz=w800';
+        const fb='https://lh3.googleusercontent.com/d/'+encodeURIComponent(id)+'=w800';
+        el.src=u;el.dataset.fb='0';
+        el.onerror=function(){if(this.dataset.fb!=='1'){this.dataset.fb='1';this.src=fb;}else{this.style.display='none';}};
+        el.onclick=function(){try{openLightbox(el.src,'imagem anexada');}catch(e){}};
+        wrap.appendChild(el);
+      });
+      d.appendChild(wrap);
+    }
+    if(clean){const tx=document.createElement('div');tx.textContent=clean;d.appendChild(tx);}
   }else{
     d.className='msg '+cls;
     d.textContent=text;
@@ -3647,6 +3740,125 @@ async function delProvKey(slug){
     if(j.ok){provs=j.providers||[];renderProvKeys();toast('Chave removida do seu Drive')}
     else toast('Erro: '+(j.error||'falha'));
   }catch(e){toast('Falha: '+e)}
+}
+// ---------------------------------------------------------------------------
+// Imagens, Pesquisa e Geracao - motor central por usuario no Google Drive
+// Config: CanalQb_AI/config/config_imagens.json (tokens cifrados no servidor)
+// ---------------------------------------------------------------------------
+let imgEngineState={loaded:false,catalog:[],settings:{},providers:{},drive_file:'CanalQb_AI/config/config_imagens.json'};
+function imgMsg(txt,ok){const e=$('imgCfgMsg');if(!e)return;e.textContent=txt||'';e.style.color=ok?'#0b6b52':'#dc2626';}
+function imgIsCustom(id){return String(id||'').indexOf('custom_')===0;}
+function imgProviderHtml(p,cfg){
+  const c=cfg||{};
+  const isCust=!p;
+  const id=isCust?String(c.id||''):String(p.id||'');
+  const def=isCust?{id:id,name:'Personalizado: '+id.replace(/^custom_/,''),kind:'generate',needsToken:false,freeTier:'Endpoint configurado por voce.',docsUrl:'',custom:true,models:[]}:p;
+  const on=!!c.enabled;
+  const hasTok=!!c.has_token;
+  const tokSt=def.needsToken?(hasTok?('token salvo: '+esc(c.token_hint||'ok')):'sem token configurado'):(isCust?(hasTok?'token salvo: '+esc(c.token_hint||'ok'):'sem token (opcional)'):'nao exige token');
+  const docs=def.docsUrl?'<a href="'+esc(def.docsUrl)+'" target="_blank" rel="noopener noreferrer">Documentacao</a>':'';
+  const signup=def.signupUrl?'<a href="'+esc(def.signupUrl)+'" target="_blank" rel="noopener noreferrer">Obter token</a>':'';
+  let h='<div class="imgprov'+(on?' on':'')+'" id="imgp_'+esc(id)+'">';
+  h+='<div class="ih"><b>'+esc(def.name||id)+'</b><span class="imgbadge '+(on?'on':'off')+'">'+(on?'Habilitado':'Desabilitado')+'</span></div>';
+  h+='<div class="idesc">'+esc(def.freeTier||'')+(docs||signup?'<br>'+docs+(docs&&signup?' &middot; ':'')+signup:'')+'</div>';
+  h+='<div class="idesc">Status: '+tokSt+(c.last_test_status?' &middot; Ultimo teste: '+esc(c.last_test_status):'')+'</div>';
+  if(def.needsToken||isCust){
+    h+='<div class="irow"><input class="fi secret" id="imgTok_'+esc(id)+'" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" placeholder="'+(hasTok?'Cole um novo token para substituir':'Cole o token / API key')+'">';
+    if(def.kind==='generate'){
+      const models=def.models||[];
+      if(models.length){
+        h+='<select class="fi" id="imgModel_'+esc(id)+'">'+models.map(m=>'<option value="'+esc(m)+'"'+(m===(c.model||def.defaultModel)?' selected':'')+'>'+esc(m)+'</option>').join('')+'</select>';
+      }else{
+        h+='<input class="fi" id="imgModel_'+esc(id)+'" placeholder="Modelo" value="'+esc(c.model||'')+'">';
+      }
+    }
+    h+='<button class="act" type="button" onclick="imgSaveProvider(\''+esc(id)+'\')">Salvar token</button></div>';
+  }
+  if(isCust){
+    h+='<div class="irow"><input class="fi" id="imgEndpoint_'+esc(id)+'" placeholder="Endpoint HTTPS" value="'+esc(c.endpoint||'')+'"><select class="fi" id="imgMethod_'+esc(id)+'" style="max-width:110px"><option value="POST"'+(c.method!=='GET'?' selected':'')+'>POST</option><option value="GET"'+(c.method==='GET'?' selected':'')+'>GET</option></select></div>';
+    h+='<div class="irow"><input class="fi" id="imgHeaders_'+esc(id)+'" placeholder="Headers JSON (opcional)" value="'+esc(c.headers&&Object.keys(c.headers).length?JSON.stringify(c.headers):'')+'"><input class="fi" id="imgPayload_'+esc(id)+'" placeholder="Payload com {{prompt}}" value="'+esc(c.payload||'')+'"></div>';
+    h+='<div class="irow"><button class="act ghost" type="button" onclick="imgSaveProvider(\''+esc(id)+'\')">Salvar configuracao</button></div>';
+  }
+  h+='<div class="irow">';
+  h+='<button class="act ghost" type="button" onclick="imgToggleProvider(\''+esc(id)+'\','+(on?'false':'true')+')">'+(on?'Desabilitar':'Habilitar')+'</button>';
+  h+='<button class="act ghost" type="button" onclick="imgTestProvider(\''+esc(id)+'\')">Testar conexao</button>';
+  if(hasTok||isCust||c.endpoint)h+='<button class="act ghost danger" type="button" onclick="imgDeleteProvider(\''+esc(id)+'\')">Remover</button>';
+  h+='</div></div>';
+  return h;
+}
+function renderImageEngine(){
+  const st=imgEngineState;
+  const s=st.settings||{};
+  if($('imgSearchOn'))$('imgSearchOn').checked=s.search_enabled!==false;
+  if($('imgGenOn'))$('imgGenOn').checked=s.generate_enabled===true;
+  if($('imgAutoOn'))$('imgAutoOn').checked=s.auto_mode!==false;
+  const cat=st.catalog||[];
+  const search=cat.filter(p=>p.kind==='search');
+  const gen=cat.filter(p=>p.kind==='generate'&&p.id!=='custom');
+  const sl=$('imgSearchList'),gl=$('imgGenList');
+  if(sl)sl.innerHTML=search.map(p=>imgProviderHtml(p,st.providers[p.id])).join('')||'<p class="hint">Sem fornecedores de pesquisa no catalogo.</p>';
+  if(gl){
+    let gh=gen.map(p=>imgProviderHtml(p,st.providers[p.id])).join('');
+    Object.keys(st.providers||{}).filter(id=>imgIsCustom(id)).forEach(id=>{gh+=imgProviderHtml(null,Object.assign({id:id},st.providers[id]));});
+    gl.innerHTML=gh||'<p class="hint">Sem fornecedores de geracao no catalogo.</p>';
+  }
+}
+async function loadImageEngine(silent){
+  if(!(drv&&drv.connected)){if(!silent)imgMsg('Conecte o Google Drive para configurar imagens.',false);return;}
+  try{
+    const r=await qFetch('/api/images',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'get',client_id:CID})});
+    const j=await safeJson(r);
+    if(!j.ok){if(!silent)imgMsg('Erro: '+(j.error||'falha ao carregar'),false);return;}
+    imgEngineState={loaded:true,catalog:j.catalog||[],settings:j.settings||{},providers:j.providers||{},drive_file:j.drive_file||'CanalQb_AI/config/config_imagens.json'};
+    renderImageEngine();
+    if(!silent)imgMsg('Configuracao carregada do seu Google Drive.',true);
+  }catch(e){if(!silent)imgMsg('Falha ao consultar /api/images: '+e,false);}
+}
+async function imgPost(payload,okMsg){
+  try{
+    const r=await qFetch('/api/images',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({client_id:CID},payload))});
+    const j=await safeJson(r);
+    if(j.ok){
+      if(j.catalog)imgEngineState.catalog=j.catalog;
+      const cfg=j.config||j;
+      if(cfg.settings)imgEngineState.settings=cfg.settings;
+      if(cfg.providers)imgEngineState.providers=cfg.providers;
+      renderImageEngine();
+      if(okMsg!==false)imgMsg(okMsg||'Salvo no seu Google Drive.',true);
+    }else imgMsg('Erro: '+(j.error||'falha'),false);
+    return j;
+  }catch(e){imgMsg('Falha: '+e,false);return {ok:false,error:String(e)};}
+}
+async function imgToggleSetting(key,val){await imgPost({action:'settings',settings:{[key]:val}},'Configuracao atualizada.');}
+async function imgSaveProvider(id){
+  const tokEl=$('imgTok_'+id),modelEl=$('imgModel_'+id),epEl=$('imgEndpoint_'+id),mEl=$('imgMethod_'+id),hEl=$('imgHeaders_'+id),plEl=$('imgPayload_'+id);
+  const payload={action:'save',provider:id,enabled:true};
+  if(tokEl&&tokEl.value.trim())payload.token=tokEl.value.trim();
+  if(modelEl)payload.model=modelEl.value.trim();
+  if(epEl)payload.endpoint=epEl.value.trim();
+  if(mEl)payload.method=mEl.value;
+  if(hEl&&hEl.value.trim()){try{payload.headers=JSON.parse(hEl.value);}catch(e){imgMsg('Headers JSON invalido.',false);return;}}
+  if(plEl)payload.payload=plEl.value;
+  const j=await imgPost(payload);
+  if(j.ok&&tokEl)tokEl.value='';
+}
+async function imgToggleProvider(id,enabled){await imgPost({action:'save',provider:id,enabled:enabled},enabled?'Fornecedor habilitado.':'Fornecedor desabilitado.');}
+async function imgTestProvider(id){
+  imgMsg('Testando conexao...',true);
+  const j=await imgPost({action:'test',provider:id},false);
+  if(j.ok)imgMsg(j.message||j.status||'Conexao OK.',true);else imgMsg('Teste falhou: '+(j.error||'falha'),false);
+  await loadImageEngine(true);
+}
+async function imgDeleteProvider(id){
+  if(!await qConfirm('Remover a configuracao e o token salvo deste fornecedor?','Remover',true))return;
+  await imgPost({action:'delete',provider:id},'Fornecedor removido.');
+}
+async function imgSaveCustom(){
+  const name=$('imgCName').value.trim(),model=$('imgCModel').value.trim(),ep=$('imgCEndpoint').value.trim(),tok=$('imgCToken').value.trim(),method=$('imgCMethod').value,headers=$('imgCHeaders').value.trim(),payload=$('imgCPayload').value;
+  if(!name||!ep){imgMsg('Informe nome e endpoint HTTPS do fornecedor personalizado.',false);return;}
+  let hdrs={};if(headers){try{hdrs=JSON.parse(headers);}catch(e){imgMsg('Headers JSON invalido.',false);return;}}
+  const j=await imgPost({action:'save',provider:'custom',name:name,token:tok,endpoint:ep,model:model,method:method,headers:hdrs,payload:payload,enabled:true},'Fornecedor personalizado salvo.');
+  if(j.ok)$('imgCToken').value='';
 }
 // ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
@@ -10833,8 +11045,9 @@ function removePendingImg(i){
   try{URL.revokeObjectURL(im.preview);}catch(e){}
   pendingImgs.splice(i,1);renderPendingImgs();
 }
-function clearPendingImgs(){
-  pendingImgs.forEach(im=>{try{URL.revokeObjectURL(im.preview);}catch(e){}});
+function clearPendingImgs(keepPreviews){
+  const keep=keepPreviews&&typeof keepPreviews.has==='function'?keepPreviews:null;
+  pendingImgs.forEach(im=>{if(keep&&keep.has(im.preview))return;try{URL.revokeObjectURL(im.preview);}catch(e){}});
   pendingImgs=[];renderPendingImgs();
 }
 async function addPendingImageFile(file){
@@ -10935,8 +11148,17 @@ function addUserWithImages(text,imgs){
   if(imgs&&imgs.length){
     const wrap=document.createElement('div');wrap.className='uimgs';
     imgs.forEach(im=>{
-      const el=document.createElement('img');el.src=im.preview;el.alt=im.name||'imagem anexada';
-      el.onclick=()=>{try{openLightbox(im.preview,im.name||'imagem');}catch(e){}};
+      const el=document.createElement('img');el.alt=im.name||'imagem anexada';el.loading='lazy';
+      const driveU=im.id?('https://drive.google.com/thumbnail?id='+encodeURIComponent(im.id)+'&sz=w800'):'';
+      const driveFb=im.id?('https://lh3.googleusercontent.com/d/'+encodeURIComponent(im.id)+'=w800'):'';
+      el.src=im.preview||driveU;el.dataset.fb='0';
+      if(im.id)el.dataset.driveId=im.id;
+      el.onerror=function(){
+        if(this.dataset.fb!=='1'&&driveU){this.dataset.fb='1';this.src=driveU;}
+        else if(this.dataset.fb!=='2'&&driveFb){this.dataset.fb='2';this.src=driveFb;}
+        else{this.style.display='none';}
+      };
+      el.onclick=()=>{try{openLightbox(el.src,im.name||'imagem');}catch(e){}};
       wrap.appendChild(el);
     });
     d.appendChild(wrap);
@@ -15036,7 +15258,7 @@ return;
 }
 if(!(opts&&opts.noHist)){try{chatHistPush(text)}catch(e){}}
 try{upImgs.forEach(u=>{libFiles=[{id:u.id,name:u.name,mimeType:u.mime,mime:u.mime,size:u.size,modifiedTime:new Date().toISOString(),webViewLink:u.url,url:u.url}].concat(libFiles.filter(f=>f.id!==u.id));});renderLibrary();}catch(e){}
-clearPendingImgs();
+clearPendingImgs(new Set(upImgs.map(u=>u.preview)));
 }
 const wireText=upImgs.length?(text+upImgs.map(u=>'\n[[canalqb_img:'+u.id+']]').join('')):text;
 if(curSharedProjId){
@@ -15216,7 +15438,7 @@ const aj=await safeJson(ar);
 if(aj.ok&&aj.message&&Number(aj.message.id||0)>curSharedLastId)curSharedLastId=Number(aj.message.id||0);
 }catch(e){}
 }else if(!$('pPersistMem')||$('pPersistMem').checked){
-saveTurnToSession(text,lastBotReply,usedModel||prefs.selected_model||'');
+saveTurnToSession(wireText,lastBotReply,usedModel||prefs.selected_model||'');
 }
 if($('pAutoSpeak').checked&&rawReply)speakText(rawReply);
 playNotifSound();

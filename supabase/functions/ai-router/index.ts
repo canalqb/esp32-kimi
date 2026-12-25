@@ -7,6 +7,7 @@
 import { authDevice, cors, db, json, log } from '../_shared/util.ts';
 import { decryptUserSecret } from '../_shared/secrets.ts';
 import { cleanClientId, ensureSubfolder, getDriveAuth } from '../_shared/drive.ts';
+import { runImageIntent } from '../_shared/image_engine.ts';
 import {
   buildMcpToolResultForModel,
   executeMcpToolForChat,
@@ -605,6 +606,86 @@ Deno.serve(async (req) => {
     const c = messages[i]?.content;
     if (typeof c === 'string' && c.includes('[[canalqb_img:')) {
       messages[i] = { ...messages[i], content: stripImageMarkers(c) || '[imagem anexada]' };
+    }
+  }
+
+  // Motor de imagens: pesquisa na internet ou geracao por IA quando o usuario pede uma imagem.
+  // Usa somente os fornecedores/tokens configurados pelo proprio usuario (Google Drive).
+  if (lastUserIdx >= 0 && body.skip_image_engine !== true) {
+    const lastRaw = contentToText(messages[lastUserIdx]?.content);
+    const lastClean = stripImageMarkers(lastRaw);
+    if (lastClean) {
+      try {
+        const imgCid = cleanClientId(String(body.client_id || 'default'));
+        const imgRes = await runImageIntent(device.id, imgCid, lastClean, { hasImage });
+        if (imgRes && imgRes.handled) {
+          const reply = imgRes.reply || imgRes.message || 'Nao foi possivel obter a imagem agora.';
+          await log(device.id, imgRes.ok ? 'info' : 'warn', 'image-engine', {
+            mode: imgRes.mode,
+            ok: imgRes.ok,
+            provider: imgRes.provider || '',
+            model: imgRes.model || '',
+            error: imgRes.ok ? '' : String(imgRes.error || '').slice(0, 200),
+          });
+          const meta = {
+            mode: imgRes.mode,
+            file_id: imgRes.fileId || '',
+            provider: imgRes.provider || '',
+            provider_name: imgRes.providerName || '',
+            model: imgRes.model || '',
+            title: imgRes.title || '',
+            author: imgRes.author || '',
+            license: imgRes.license || '',
+            source_url: imgRes.sourceUrl || '',
+            page_url: imgRes.pageUrl || '',
+          };
+          if (body.stream === true) {
+            const enc = new TextEncoder();
+            const t0 = Date.now();
+            const stream = new ReadableStream({
+              start(controller) {
+                const emitRaw = (txt: string) => { try { controller.enqueue(enc.encode(txt)); } catch (_) {} };
+                const emit = (obj: Record<string, unknown>) => emitRaw(`data: ${JSON.stringify(obj)}\n\n`);
+                emitRaw(`: ${' '.repeat(256)}\n\n`);
+                emit({ type: 'status', stage: 'image', mode: imgRes.mode, provider: imgRes.provider || '' });
+                emit({ type: 'delta', d: reply, chars: reply.length });
+                emit({
+                  type: 'done',
+                  ok: true,
+                  provider: 'image-engine',
+                  model: imgRes.model || imgRes.provider || 'image',
+                  partial: false,
+                  finish_reason: 'stop',
+                  chars: reply.length,
+                  ms: Date.now() - t0,
+                  image: meta,
+                });
+                try { controller.close(); } catch (_) {}
+              },
+            });
+            return new Response(stream, {
+              status: 200,
+              headers: {
+                ...cors,
+                'Content-Type': 'text/event-stream; charset=utf-8',
+                'Cache-Control': 'no-cache, no-transform',
+                'X-Accel-Buffering': 'no',
+              },
+            });
+          }
+          return json({
+            ok: true,
+            provider: 'image-engine',
+            model: imgRes.model || imgRes.provider || 'image',
+            content: reply,
+            partial: false,
+            finish_reason: 'stop',
+            image: meta,
+          });
+        }
+      } catch (e) {
+        await log(device.id, 'warn', 'image-engine falhou', { error: e instanceof Error ? e.message : String(e) });
+      }
     }
   }
 

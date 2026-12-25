@@ -52,9 +52,16 @@ import {
   parseAiReplyTags,
   phoneVariants,
   sendWhatsAppAudio,
+  sendWhatsAppImage,
   sendWhatsAppText,
   verifyMetaSignature,
 } from '../_shared/whatsapp.ts';
+import {
+  extractImageMarkers,
+  loadDriveImageBytes,
+  runImageIntent,
+  stripImageMarkers,
+} from '../_shared/image_engine.ts';
 
 const KEY_ENV: Record<string, string> = {
   nvidia_nim: 'NVIDIA_API_KEY',
@@ -1388,6 +1395,63 @@ Deno.serve(async (req) => {
         const imageTextOnly = isImage && !wantsVoice;
         const voicePromptActive = !imageTextOnly && (modePref === 'audio' || (modePref === '' && isAudio));
 
+        // ---- Motor de imagens: pesquisa na internet ou geracao por IA ----
+        // Usa somente os fornecedores/tokens configurados pelo dono no Google Drive.
+        if (!isImage && effectiveText && accessToken) {
+          try {
+            const imgCid = String((ownerDrv as any)?.clientId || cfg.drive_client_id || 'default');
+            const imgRes = await runImageIntent(device.id, imgCid, effectiveText);
+            if (imgRes && imgRes.handled) {
+              let sentOk = false;
+              let sentErr = '';
+              if (imgRes.ok && imgRes.fileId && imgRes.bytes && imgRes.bytes.length) {
+                const cap = String(imgRes.caption || '').slice(0, 1000);
+                const ires = await sendWhatsAppImage(
+                  phoneNumberId, accessToken, target, imgRes.bytes, imgRes.mime || 'image/jpeg', cap, graphVer, recipientType,
+                );
+                if (ires.ok) sentOk = true;
+                else sentErr = ires.error || 'falha ao enviar imagem';
+              }
+              if (!sentOk) {
+                const fallback = imgRes.ok
+                  ? `${imgRes.caption || 'Imagem encontrada'}${imgRes.pageUrl ? '\n' + imgRes.pageUrl : (imgRes.sourceUrl ? '\n' + imgRes.sourceUrl : '')}`.trim()
+                  : (imgRes.reply || imgRes.message || 'Nao foi possivel obter a imagem agora.');
+                const tres = await sendWhatsAppText(phoneNumberId, accessToken, target, fallback, graphVer, recipientType);
+                if (tres.ok) { sentOk = true; sentErr = ''; }
+                else sentErr = tres.error || sentErr || 'falha ao enviar texto';
+              }
+              const replyLog = imgRes.ok ? (imgRes.caption || 'Imagem') : (imgRes.reply || imgRes.message || '');
+              const driveSessId = sentOk
+                ? await syncWhatsappSessionToDrive(ownerDrv, allowed, chat, session, effectiveText, replyLog, imgRes.ok ? `image-engine:${imgRes.provider || ''}` : 'image-engine', {
+                  replyMode: 'text',
+                  audioFileId,
+                  mediaFileId: imgRes.fileId || imageFileId,
+                  mediaType: imgRes.fileId ? 'image' : (mediaType || undefined),
+                })
+                : '';
+              await updateRow({
+                body: bodyForLog.slice(0, 2000),
+                reply: replyLog.slice(0, 4000),
+                model: imgRes.ok ? `image-engine:${imgRes.provider || ''}` : 'image-engine',
+                drive_session_id: driveSessId,
+                session_id: session?.id || null,
+                reply_mode: 'text',
+                audio_file_id: audioFileId,
+                audio_transcript: transcript.slice(0, 4000),
+                media_file_id: imgRes.fileId || imageFileId,
+                media_type: imgRes.fileId ? 'image' : mediaType,
+                media_mime: imgRes.fileId ? (imgRes.mime || 'image/jpeg') : mediaMime,
+                status: sentOk ? 'replied' : 'error',
+                error: sentOk ? '' : sentErr.slice(0, 300),
+              });
+              processed++;
+              continue;
+            }
+          } catch (e) {
+            await log(device.id, 'warn', 'whatsapp image-engine falhou', { error: e instanceof Error ? e.message : String(e) });
+          }
+        }
+
         // Historico recente das ultimas 6 trocas respondidas desta sessao
         let prevRows: any[] = [];
         if (session?.id) {
@@ -1489,7 +1553,20 @@ Deno.serve(async (req) => {
         }
 
         const parsed = parseAiReplyTags(ai.content);
-        const replyText = parsed.text || ai.content.trim();
+        let replyText = parsed.text || ai.content.trim();
+        const replyMarkers = extractImageMarkers(replyText);
+        if (replyMarkers.length) {
+          const imgCid = String((ownerDrv as any)?.clientId || cfg.drive_client_id || 'default');
+          for (const fid of replyMarkers.slice(0, 3)) {
+            try {
+              const img = await loadDriveImageBytes(device.id, imgCid, fid);
+              if (img.ok) {
+                await sendWhatsAppImage(phoneNumberId, accessToken, target, img.bytes, img.mime, '', graphVer, recipientType);
+              }
+            } catch (_) { /* segue enviando o texto */ }
+          }
+          replyText = stripImageMarkers(replyText) || 'Imagem enviada.';
+        }
         let desiredMode: 'text' | 'audio' = 'text';
         if (imageTextOnly) {
           desiredMode = 'text';

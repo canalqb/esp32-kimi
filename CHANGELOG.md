@@ -2,6 +2,34 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.71] — 2026-12-25
+### Corrigido
+- **Imagem anexada no prompt (`firmware/web/agent.html`):**
+  - Causa raiz: `send()` chamava `clearPendingImgs()` (que revogava `URL.revokeObjectURL(im.preview)`) antes de `addUserWithImages()` usar o preview como `src`, deixando a imagem quebrada no corpo da conversa.
+  - `clearPendingImgs(keepPreviews)` preserva os previews da mensagem atual; `addUserWithImages` usa o preview local com fallback para thumbnail do Drive (`drive.google.com/thumbnail` e `lh3.googleusercontent.com`).
+  - O histórico de sessões salva o texto com os marcadores `[[canalqb_img:<id>]]` (`saveTurnToSession(wireText, ...)`) e `add('user', text)` renderiza as imagens do Drive ao reabrir a sessão; `imgMarkerFigure`/`fmtInline`/`renderMarkdownOnly` exibem a figura com link **Abrir no Drive**.
+- **Biblioteca do Drive (`supabase/functions/drive-sessions/index.ts`):** `list_library`, `read_library` e `delete_library` passam a incluir arquivos da subpasta `biblioteca/imagens`.
+### Adicionado
+- **Motor inteligente de imagens (`supabase/functions/_shared/image_engine.ts`, `supabase/functions/image-engine/index.ts`, `supabase/migrations/0020_image_engine.sql`):**
+  - Catálogo com 11 fornecedores: pesquisa `wikimedia` (gratuito, sem token, habilitado por padrão), `unsplash`, `pixabay`, `brave`, `serpapi`; geração `huggingface`, `gemini`, `fal`, `replicate`, `bfl` e `custom`.
+  - Decisão por intenção: "pesquise/procure/encontre/mostre uma foto" → pesquisa; "crie/desenhe/gere/produza" → geração; ambíguo → pesquisa (modo automático); geração sem provedor configurado → mensagem amigável; nunca usa serviço pago sem configuração do usuário.
+  - Configuração individual por usuário (`device_id` + `client_id`) em `CanalQb_AI/config/config_imagens.json` no Drive, com índice em `esp32.image_provider_configs` e biblioteca em `esp32.media_files` (migração aplicada com `GRANT ALL ... TO service_role`).
+  - Tokens cifrados com AES-256-GCM (`enc:v1:`), nunca retornados pela API (apenas `has_token`/`token_hint`).
+  - Segurança: HTTPS obrigatório, bloqueio de localhost/IPs privados (SSRF), redirects limitados a 4 saltos, limite de tamanho, MIME por assinatura (PNG/JPEG/GIF/WEBP/BMP).
+  - Imagens salvas em `CanalQb_AI/biblioteca/imagens/` com `.txt` de metadados (título, autor, licença, origem).
+  - Busca no Wikimedia com hints em português (ex.: `papagaio` → `papagaio ave`) para evitar resultados ambíguos.
+- **Chat (`supabase/functions/ai-router/index.ts`):** `runImageIntent` é executado antes da seleção de modelos; respostas de pesquisa/geração retornam `provider: "image-engine"`, marcador `[[canalqb_img:<id>]]` e metadados, em streaming (SSE) e sem streaming.
+- **WhatsApp (`supabase/functions/whatsapp-webhook/index.ts`, `supabase/functions/_shared/whatsapp.ts`):** pedidos de imagem usam o mesmo motor e enviam a imagem via Cloud API (`sendWhatsAppImage`: upload em `/{phone_number_id}/media` + `type: "image"` com legenda); respostas normais com marcadores `[[canalqb_img:<id>]]` também enviam as imagens e removem os marcadores do texto.
+- **Painel (`firmware/web/agent.html`):** nova seção **Configurações → Imagens e Geração** com toggles (pesquisa, geração, modo automático), cadastro de tokens dos fornecedores conhecidos com links de documentação/cadastro, formulário de fornecedor personalizado (endpoint, modelo, token, método, headers, payload), teste de conexão, salvar/remover.
+- **ESP32 (`firmware/src/main.cpp`):** rota `POST /api/images` (`httpsImagesPostHandler`) com timeout de 90 s em pesquisa/geração/teste, retry e renovação de sessão em 401.
+- **Documentação:** novo `docs/IMAGENS.md`; atualizações em `README.md`, `docs/API.md` e `docs/WHATSAPP.md`.
+- **`firmware/platformio.ini`:** `FW_VERSION` 0.8.71. **`firmware/src/agent_html.h`:** reconstruído (HTML 903.973 B, gzip 246.529 B, ASCII puro, JS validado). **`releases/v0.8.71/`:** `manifest.json`, `SHA256SUMS.txt`, `RELEASE_NOTES.md` e binários (`firmware.bin` 1.722.976 B, SHA-256 `0926acdfe2a1f0aeeb5bbb022d40a16ab8791d4bd4e95ee4b49395615141addb`).
+### Verificação
+- Teste ao vivo do `image-engine`: `get` (Drive conectado, 11 fornecedores, `wikimedia` habilitado, `gemini` desabilitado, sem `token_enc`); `search` "papagaio" retornou *Blue-fronted Amazon (Amazona aestiva)* (Wikimedia Commons, CC BY 2.0) salvo no Drive; `ai-router` com "Procure uma imagem de um papagaio." retornou `provider: image-engine` com marcador; streaming SSE com marcador e `done`; "Crie uma imagem..." com geração desativada retornou mensagem amigável; pergunta sem intenção não foi interceptada; isolamento por `client_id` confirmado.
+- `drive-sessions`: `list_library` listou os arquivos de `biblioteca/imagens`; arquivos de teste removidos da biblioteca.
+- `python ferramentas/security-check.py`: resultado registrado no commit da release.
+- Firmware 0.8.71 compilado (RAM 33,0% / 108.048 B, Flash 86,4% / 1.697.968 B), publicado por OTA (`verified:true`) e verificado ao vivo (`fw=0.8.71`, HTML com os marcadores da correção de anexos e do painel de imagens).
+
 ## [0.8.70] — 2026-12-25
 ### Corrigido
 - **WhatsApp — imagens recebidas (`supabase/functions/whatsapp-webhook/index.ts`, `supabase/functions/whatsapp-config/index.ts`, `supabase/migrations/0019_whatsapp_media.sql` aplicada):**

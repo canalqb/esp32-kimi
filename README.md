@@ -60,3 +60,4 @@ platformio run -d firmware -t upload   # porta COM3
 - Release atual: [v0.8.11](releases/v0.8.11/RELEASE_NOTES.md).
 - Portais/credenciais do admin: [docs/PORTAL_CREDENTIALS.md](docs/PORTAL_CREDENTIALS.md).
 - Knowledge Agent local: [docs/KNOWLEDGE_AGENT.md](docs/KNOWLEDGE_AGENT.md).
+- Imagens (recebimento no chat, pesquisa, geração por IA e envio pelo WhatsApp): [docs/IMAGENS.md](docs/IMAGENS.md).
