@@ -57,6 +57,7 @@ import {
   sendWhatsAppAudio,
   sendWhatsAppImage,
   sendWhatsAppText,
+  sendWhatsAppVideo,
   sendWhatsAppTyping,
   verifyMetaSignature,
 } from '../_shared/whatsapp.ts';
@@ -1524,31 +1525,37 @@ Deno.serve(async (req) => {
             const imgCid = String((ownerDrv as any)?.clientId || cfg.drive_client_id || 'default');
             const imgRes = await runImageIntent(device.id, imgCid, effectiveText);
             if (imgRes && imgRes.handled) {
+              const isVideo = imgRes.mode === 'video';
+              const mediaTypeOut = isVideo ? 'video' : 'image';
               let sentOk = false;
               let sentErr = '';
               if (imgRes.ok && imgRes.fileId && imgRes.bytes && imgRes.bytes.length) {
                 const cap = String(imgRes.caption || '').slice(0, 1000);
-                const ires = await sendWhatsAppImage(
-                  phoneNumberId, accessToken, target, imgRes.bytes, imgRes.mime || 'image/jpeg', cap, graphVer, recipientType,
-                );
+                const ires = isVideo
+                  ? await sendWhatsAppVideo(
+                    phoneNumberId, accessToken, target, imgRes.bytes, imgRes.mime || 'video/mp4', cap, graphVer, recipientType,
+                  )
+                  : await sendWhatsAppImage(
+                    phoneNumberId, accessToken, target, imgRes.bytes, imgRes.mime || 'image/jpeg', cap, graphVer, recipientType,
+                  );
                 if (ires.ok) sentOk = true;
-                else sentErr = ires.error || 'falha ao enviar imagem';
+                else sentErr = ires.error || (isVideo ? 'falha ao enviar video' : 'falha ao enviar imagem');
               }
               if (!sentOk) {
                 const fallback = imgRes.ok
-                  ? `${imgRes.caption || 'Imagem encontrada'}${imgRes.pageUrl ? '\n' + imgRes.pageUrl : (imgRes.sourceUrl ? '\n' + imgRes.sourceUrl : '')}`.trim()
+                  ? `${imgRes.caption || (isVideo ? 'Video gerado' : 'Imagem encontrada')}${imgRes.pageUrl ? '\n' + imgRes.pageUrl : (imgRes.sourceUrl ? '\n' + imgRes.sourceUrl : '')}`.trim()
                   : (imgRes.reply || imgRes.message || 'Nao foi possivel obter a imagem agora.');
                 const tres = await sendWhatsAppText(phoneNumberId, accessToken, target, fallback, graphVer, recipientType);
                 if (tres.ok) { sentOk = true; sentErr = ''; }
                 else sentErr = tres.error || sentErr || 'falha ao enviar texto';
               }
-              const replyLog = imgRes.ok ? (imgRes.caption || 'Imagem') : (imgRes.reply || imgRes.message || '');
+              const replyLog = imgRes.ok ? (imgRes.caption || (isVideo ? 'Video' : 'Imagem')) : (imgRes.reply || imgRes.message || '');
               const driveSessId = sentOk
                 ? await syncWhatsappSessionToDrive(ownerDrv, allowed, chat, session, effectiveText, replyLog, imgRes.ok ? `image-engine:${imgRes.provider || ''}` : 'image-engine', {
                   replyMode: 'text',
                   audioFileId,
                   mediaFileId: imgRes.fileId || imageFileId,
-                  mediaType: imgRes.fileId ? 'image' : (mediaType || undefined),
+                  mediaType: imgRes.fileId ? mediaTypeOut : (mediaType || undefined),
                 })
                 : '';
               await updateRow({
@@ -1561,8 +1568,8 @@ Deno.serve(async (req) => {
                 audio_file_id: audioFileId,
                 audio_transcript: transcript.slice(0, 4000),
                 media_file_id: imgRes.fileId || imageFileId,
-                media_type: imgRes.fileId ? 'image' : mediaType,
-                media_mime: imgRes.fileId ? (imgRes.mime || 'image/jpeg') : mediaMime,
+                media_type: imgRes.fileId ? mediaTypeOut : mediaType,
+                media_mime: imgRes.fileId ? (imgRes.mime || (isVideo ? 'video/mp4' : 'image/jpeg')) : mediaMime,
                 status: sentOk ? 'replied' : 'error',
                 error: sentOk ? '' : sentErr.slice(0, 300),
               });

@@ -2,6 +2,33 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.85] — 2026-12-25
+### Adicionado
+- **Tokens do admin compartilhados (`supabase/functions/_shared/image_engine.ts`):**
+  - `loadAdminImageConfig` descobre os `client_id` do admin do dispositivo (`devices.admin_email` + `drive_connections.account_email`, até 5 `client_id`s, cache de 60 s com `invalidateImageConfigCache`) e mescla a configuração do admin na do usuário quando ele não tem token próprio e `use_admin_fallback !== false`.
+  - `loadImageConfig` marca `token_source='admin'`, `secret_source='admin'`, `app_id_source='admin'` e `admin_inherited=true`; herda `settings` quando o usuário ainda não tem configuração própria e herda `enabled`/`priority`/`model`/`video_model`/`endpoint`/`headers`/`payload` de provedores não tocados.
+  - `stripInheritedForSave` remove credenciais herdadas antes de gravar no Drive/banco do usuário (a herança continua viva e a rotação do token do admin propaga); `clear_token` e `delete` desligam o fallback (`use_admin_fallback=false`); salvar token próprio reativa o fallback; `sanitizeImageConfig` expõe `token_source`, `secret_source`, `app_id_source`, `admin_inherited`, `video_model` e `use_admin_fallback`.
+  - UI mostra **token do admin (compartilhado)** e botão **Usar token do admin (compartilhado)** (`imgUseAdminToken`).
+- **Catálogo atualizado, cotas/contratos e modelos corretos (`_shared/image_engine.ts`, `docs/IMAGENS.md`):**
+  - Novos provedores de geração gratuita de imagem: **Cloudflare Workers AI** (`@cf/black-forest-labs/flux-1-schnell` e SDXL; 10.000 Neurons/dia grátis sem cartão, ~30–40 imagens/dia; API Token + Account ID) e **Pollinations.ai** (imagem grátis sem chave via `gen.pollinations.ai/image/...` com fallback `image.pollinations.ai/prompt/...`; vídeo exige API key `sk_` e saldo Pollen).
+  - Modelos corrigidos: Hugging Face (`FLUX.1-schnell`, `FLUX.1-dev`, `FLUX.2-klein-4B`, SDXL; vídeo `Wan2.2-TI2V-5B`, `LTX-2.5`), Gemini (`gemini-2.5-flash-image`, `gemini-3.1-flash-image-preview`, `gemini-3-pro-image-preview`, `gemini-2.0-flash-preview-image-generation`), fal.ai (`flux-3/klein`, `flux-2/klein/9b`, `flux-3.1/fast`, `stable-diffusion-v35-large`; vídeo `veo3.1/lite`, `happy-wan`, `wan-25-preview`, `ltx-2.5/fast`, `kling/v4/flash`, `flux-3.1/text-to-video`), Replicate (`flux-schnell/dev/1.1-pro`, `flux-2-klein-4b/9b`, `sdxl`; vídeo `wan-2.5-t2v`, `wan-2.5-t2v-fast`, `veo-3.1-fast`), BFL (`flux-schnell/dev/pro/1.1/1.1-ultra`, `flux-2-klein-9b`, `flux-2-pro`).
+  - Metadados `quota` (grátis, precisa cartão, limite gratuito, preço pago, o que ocorre ao esgotar, MCP grátis) em todos os provedores e tabela completa em `docs/IMAGENS.md`; `videoPricing`/`videoModels`/`videoDefaultModel` por provedor.
+- **Geração de vídeo opcional (`_shared/image_engine.ts`, `image-engine/index.ts`, `ai-router/index.ts`, `whatsapp-webhook/index.ts`, `_shared/whatsapp.ts`, `firmware/src/main.cpp`):**
+  - Novo `settings.video_enabled` (padrão `false`), `detectImageIntent` com modo `video` (verificado antes de imagem; ignora "vídeo game"; `extractVideoQuery`), `generateVideo` com fallback entre modelos/provedores, `genFalVideo`, `genReplicateVideo` (polling), `genHuggingFaceVideo`, `genPollinationsVideo`, `genCustomVideo`, `sniffVideoMime`/`safeFetchVideo` (MIME real, SSRF, até 25 MB), `formatVideoReply` (`[[canalqb_video:<id>]]`), `extractVideoMarkers`, `stripImageMarkers` removendo os dois marcadores e `saveImageToDrive` com `mediaType:'video'` em `CanalQb_AI/biblioteca/videos`.
+  - Nova ação `video` na Edge Function `image-engine`; `search`/`generate`/`auto` retornam `media_type`; `ai-router` envia `image.media_type` e `status stage:'video'` no SSE; `_shared/whatsapp.ts` ganhou `sendWhatsAppVideo` (MP4/3GPP, limite 16 MB) e o webhook usa vídeo/`media_type` conforme o modo, com fallback de texto com link.
+  - Firmware `/api/images`: ação `video` com timeout de 95 s e 1 tentativa.
+  - **Honestidade sobre vídeo grátis:** não há API de vídeo gratuita permanente; fal/Replicate/HF/Pollinations cobram por segundo/execução e o Gemini/Veo não tem free tier (preview desligado).
+- **Fallback automático entre modelos e provedores (`_shared/image_engine.ts`):**
+  - `modelCandidates` tenta até 4 modelos por provedor (selecionado, padrão e catálogo); `isAuthError` (HTTP 401/402/403, token/chave inválida, saldo/cota) interrompe o provedor e passa ao próximo; HTTP 429/500 e falhas de download tentam o próximo modelo/provedor.
+- **MCPs gratuitos recomendados (`firmware/web/agent.html`, `docs/MCP.md`):**
+  - Botões de conexão rápida para fal.ai (`https://mcp.fal.ai/mcp-relay`), Hugging Face (`https://huggingface.co/mcp`), Replicate (`https://mcp.replicate.com/sse`), Black Forest Labs (`https://mcp.bfl.ai`) e SerpApi (`https://mcp.serpapi.com`) via `MCP_PRESETS`/`mcpPreset`/`mcpPresetByUrl`; aviso de que o protocolo é gratuito mas execuções podem consumir créditos; Brave local (stdio) não permitido e Unsplash/Pixabay só têm MCPs da comunidade.
+- **Painel (`firmware/web/agent.html`, `firmware/src/agent_html.h`):**
+  - Texto atualizado sobre tokens do admin, provedores grátis e vídeo pago; toggle **Geração de vídeo por IA** (`imgVideoOn`); nova seção **Geração de vídeo por IA (opcional; pago)** com `#imgVideoList` (`imgVideoProviderHtml`, `imgVidModel_<id>`, `imgSaveVideoProvider`); cartões exibem `quota` (cota/preço/se acabar/MCP), Account ID no Cloudflare, token opcional no Pollinations, seletor de modelo de vídeo (`imgVideoModel_<id>`) e botão **Usar no MCP**.
+  - Chat renderiza `[[canalqb_video:<id>]]` com `videoMarkerFigure` (player `<video controls>` + link do Drive) em `fmtInline` e `renderMarkdownOnly`.
+- **Firmware e documentação:** `FW_VERSION` 0.8.85; `docs/IMAGENS.md` reescrito com tabelas de cotas/contratos/modelos/fallback/vídeo; `docs/MCP.md` com seção de MCPs gratuitos.
+### Verificação
+- Teste Node `test_media_quotas_0_8_85.mjs`; `python firmware/scripts/build_web.py` (ASCII/JS); `python ferramentas/security-check.py`; deploy das Edge Functions `image-engine`, `ai-router` e `whatsapp-webhook`; testes ao vivo via `/api/images` (get com admin e com usuário sem token, `token_source:'admin'`, `video_enabled`, test de provedores sem gerar custo); build PlatformIO, OTA 0.8.85, HTML live e release GitHub v0.8.85.
+
 ## [0.8.84] — 2026-12-25
 ### Adicionado
 - **Unsplash com campos corretos e credenciais do admin (`supabase/functions/_shared/image_engine.ts`, `firmware/web/agent.html`, `firmware/src/agent_html.h`):**

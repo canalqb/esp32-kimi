@@ -22,10 +22,24 @@ import { decryptUserSecret, encryptUserSecret } from './secrets.ts';
 export const IMAGE_DRIVE_FILENAME = 'config_imagens.json';
 export const IMAGE_DRIVE_PATH = 'CanalQb_AI/config/config_imagens.json';
 export const IMAGE_MARKER_SRC = '\\[\\[canalqb_img:([a-zA-Z0-9_-]{10,})\\]\\]';
+export const VIDEO_MARKER_SRC = '\\[\\[canalqb_video:([a-zA-Z0-9_-]{10,})\\]\\]';
 export const MAX_IMAGE_BYTES_DEFAULT = 8 * 1024 * 1024;
+export const MAX_VIDEO_BYTES_DEFAULT = 25 * 1024 * 1024;
 export const IMAGE_MIME_RE = /^image\/(png|jpeg|jpg|webp|gif|bmp)$/i;
+export const VIDEO_MIME_RE = /^video\/(mp4|webm|quicktime|ogg|x-msvideo|mpeg)$/i;
 
 export type ImageProviderKind = 'search' | 'generate' | 'edit';
+
+export interface ImageProviderQuota {
+  free: boolean;
+  needsCard?: boolean;
+  freeLimit?: string;
+  paidPrice?: string;
+  onExhausted?: string;
+  mcpUrl?: string;
+  mcpFree?: boolean;
+  mcpNote?: string;
+}
 
 export interface ImageProviderDef {
   id: string;
@@ -40,6 +54,10 @@ export interface ImageProviderDef {
   secretLabel?: string;
   defaultModel?: string;
   models?: string[];
+  videoDefaultModel?: string;
+  videoModels?: string[];
+  videoPricing?: string;
+  quota?: ImageProviderQuota;
   custom?: boolean;
 }
 
@@ -53,6 +71,11 @@ export const IMAGE_CATALOG: ImageProviderDef[] = [
     freeTier: 'API publica, sem token. Respeite a licenca e a atribuicao de cada arquivo.',
     docsUrl: 'https://commons.wikimedia.org/wiki/Commons:API',
     tokenLabel: '',
+    quota: {
+      free: true,
+      freeLimit: 'Sem cota pratica; API publica sem chave.',
+      onExhausted: 'Fallback para o proximo provedor de pesquisa.',
+    },
   },
   {
     id: 'unsplash',
@@ -65,6 +88,13 @@ export const IMAGE_CATALOG: ImageProviderDef[] = [
     tokenLabel: 'Access Key',
     appIdLabel: 'Application ID',
     secretLabel: 'Secret key',
+    quota: {
+      free: true,
+      needsCard: false,
+      freeLimit: 'Demo: 50 req/h; producao aprovada: 5.000 req/h. Intervalo local de 80 s entre usos.',
+      onExhausted: 'HTTP 403/429; fallback para o proximo provedor de pesquisa.',
+      mcpNote: 'Sem MCP oficial gratuito; MCPs da comunidade exigem Access Key.',
+    },
   },
   {
     id: 'pixabay',
@@ -75,6 +105,12 @@ export const IMAGE_CATALOG: ImageProviderDef[] = [
     docsUrl: 'https://pixabay.com/api/docs/',
     signupUrl: 'https://pixabay.com/accounts/register/',
     tokenLabel: 'API Key',
+    quota: {
+      free: true,
+      needsCard: false,
+      freeLimit: '100 req/min e 5.000 req/h por chave; cache obrigatorio >= 24 h.',
+      onExhausted: 'HTTP 429; fallback para o proximo provedor de pesquisa.',
+    },
   },
   {
     id: 'brave',
@@ -85,6 +121,13 @@ export const IMAGE_CATALOG: ImageProviderDef[] = [
     docsUrl: 'https://api-dashboard.search.brave.com/documentation',
     signupUrl: 'https://api-dashboard.search.brave.com/',
     tokenLabel: 'Subscription Token',
+    quota: {
+      free: true,
+      needsCard: true,
+      freeLimit: 'US$ 5 de creditos gratis/mes (~1.000 buscas a US$ 5/1.000); exige cartao para ativar.',
+      onExhausted: 'HTTP 402/429; fallback para o proximo provedor de pesquisa.',
+      mcpNote: 'MCP oficial local (@brave/brave-search-mcp-server, stdio) nao e permitido na nuvem.',
+    },
   },
   {
     id: 'serpapi',
@@ -95,14 +138,69 @@ export const IMAGE_CATALOG: ImageProviderDef[] = [
     docsUrl: 'https://serpapi.com/google-images-api',
     signupUrl: 'https://serpapi.com/users/sign_up',
     tokenLabel: 'API Key',
+    quota: {
+      free: true,
+      needsCard: false,
+      freeLimit: '250 buscas/mes e 50/hora; somente buscas com sucesso contam.',
+      onExhausted: 'HTTP 401/429; fallback para o proximo provedor de pesquisa.',
+      mcpUrl: 'https://mcp.serpapi.com',
+      mcpFree: true,
+      mcpNote: 'MCP oficial hospedado; requer API key.',
+    },
   },
-  // ---- Geracao de imagens ----
+  // ---- Geracao de imagens e videos ----
+  {
+    id: 'cloudflare',
+    name: 'Cloudflare Workers AI',
+    kind: 'generate',
+    needsToken: true,
+    freeTier: '10.000 Neurons/dia gratis (reset 00:00 UTC), sem cartao; ~30-40 imagens/dia no flux-1-schnell; excedente falha no plano gratuito.',
+    docsUrl: 'https://developers.cloudflare.com/workers-ai/',
+    signupUrl: 'https://dash.cloudflare.com/profile/api-tokens',
+    tokenLabel: 'API Token',
+    appIdLabel: 'Account ID',
+    defaultModel: '@cf/black-forest-labs/flux-1-schnell',
+    models: [
+      '@cf/black-forest-labs/flux-1-schnell',
+      '@cf/stabilityai/stable-diffusion-xl-base-1.0',
+    ],
+    quota: {
+      free: true,
+      needsCard: false,
+      freeLimit: '10.000 Neurons/dia; flux-1-schnell ~250 neurons por imagem 1024x1024/6 steps (~30-40 imagens/dia).',
+      paidPrice: 'US$ 0,011 por 1.000 neurons no plano pago.',
+      onExhausted: 'Erro de cota diaria; fallback para o proximo modelo/provedor.',
+      mcpNote: 'Sem MCP oficial gratuito.',
+    },
+  },
+  {
+    id: 'pollinations',
+    name: 'Pollinations.ai',
+    kind: 'generate',
+    needsToken: false,
+    freeTier: 'Imagem gratis sem chave (~1 imagem/45 s por IP, 768x768, modelos sana/flux); video e modelos pagos exigem API key sk_ e saldo Pollen (1 Pollen = US$ 1; ha creditos gratis de quest).',
+    docsUrl: 'https://github.com/pollinations/pollinations/blob/master/APIDOCS.md',
+    signupUrl: 'https://enter.pollinations.ai/keys',
+    tokenLabel: 'API Key (opcional; obrigatoria para video/Pollen)',
+    defaultModel: 'flux',
+    models: ['flux', 'sana', 'zimage'],
+    videoDefaultModel: 'alibaba/happywan',
+    videoModels: ['alibaba/happywan', 'bytedance/seedance-2.6-flash', 'lightricks/ltx-2.5-fast', 'google/veo-3.1-fast'],
+    videoPricing: 'Video exige API key e saldo Pollen (1 Pollen = US$ 1); sem credito retorna 401/402.',
+    quota: {
+      free: true,
+      needsCard: false,
+      freeLimit: 'Imagem: gratis sem chave (~1/45 s por IP). Video: somente com API key/Pollen.',
+      paidPrice: 'Pollen: 1 Pollen = US$ 1; imagem paga ~US$ 0,002-0,004; video cobrado por segundo.',
+      onExhausted: 'HTTP 401/402/429; fallback para o proximo modelo/provedor.',
+    },
+  },
   {
     id: 'huggingface',
     name: 'Hugging Face Inference Providers',
     kind: 'generate',
     needsToken: true,
-    freeTier: 'Creditos gratuitos nao garantidos; usuarios gratuitos podem nao ter creditos mensais. Verifique o custo no painel.',
+    freeTier: 'Conta gratuita tem US$ 0/mes de creditos; PRO (US$ 9/mes) inclui US$ 2/mes; depois pay-as-you-go. Verifique o custo no painel.',
     docsUrl: 'https://huggingface.co/docs/inference-providers/en/guides/text-to-image',
     signupUrl: 'https://huggingface.co/settings/tokens',
     tokenLabel: 'Access Token (read)',
@@ -110,56 +208,150 @@ export const IMAGE_CATALOG: ImageProviderDef[] = [
     models: [
       'black-forest-labs/FLUX.1-schnell',
       'black-forest-labs/FLUX.1-dev',
+      'black-forest-labs/FLUX.2-klein-4B',
       'stabilityai/stable-diffusion-xl-base-1.0',
     ],
+    videoDefaultModel: 'Wan-AI/Wan2.2-TI2V-5B',
+    videoModels: ['Wan-AI/Wan2.2-TI2V-5B', 'Lightricks/LTX-2.5'],
+    videoPricing: 'Consome creditos HF Inference Providers (US$ 2/mes no PRO; pay-as-you-go depois).',
+    quota: {
+      free: false,
+      needsCard: true,
+      freeLimit: 'Conta gratuita: US$ 0/mes; PRO (US$ 9/mes): US$ 2/mes de creditos; depois pay-as-you-go.',
+      paidPrice: 'Varia por modelo/provedor roteado.',
+      onExhausted: 'HTTP 402/429; fallback para o proximo modelo/provedor.',
+      mcpUrl: 'https://huggingface.co/mcp',
+      mcpFree: true,
+      mcpNote: 'MCP gratuito (Hub/Spaces, OAuth/Bearer); inferencia consome creditos HF.',
+    },
   },
   {
     id: 'gemini',
     name: 'Google Gemini API (geracao de imagem)',
     kind: 'generate',
     needsToken: true,
-    freeTier: 'Verifique a modalidade gratuita e os precos oficiais; nao presumir que a geracao de imagem e gratuita.',
+    freeTier: 'Geracao de imagem dedicada nao tem free tier publico na API; exige billing. O AI Studio e apenas teste visual.',
     docsUrl: 'https://ai.google.dev/gemini-api/docs/image-generation',
     signupUrl: 'https://aistudio.google.com/apikey',
     tokenLabel: 'API Key',
     defaultModel: 'gemini-2.5-flash-image',
-    models: ['gemini-2.5-flash-image', 'gemini-2.0-flash-preview-image-generation'],
+    models: [
+      'gemini-2.5-flash-image',
+      'gemini-3.1-flash-image-preview',
+      'gemini-3-pro-image-preview',
+      'gemini-2.0-flash-preview-image-generation',
+    ],
+    videoPricing: 'Veo na API Gemini nao tem free tier e exige billing; use fal/Replicate/Pollinations para video.',
+    quota: {
+      free: false,
+      needsCard: true,
+      freeLimit: 'Sem free tier publico para geracao de imagem na API; exige billing.',
+      paidPrice: '~US$ 0,039/imagem (Flash Image); modelos Pro sao mais caros.',
+      onExhausted: 'HTTP 429/403; fallback para o proximo modelo/provedor.',
+      mcpNote: 'Sem MCP oficial gratuito do Gemini/Google AI Studio.',
+    },
   },
   {
     id: 'fal',
     name: 'fal.ai',
     kind: 'generate',
     needsToken: true,
-    freeTier: 'Conforme creditos da conta; pode exigir saldo/cobranca por execucao.',
+    freeTier: 'Sem tier gratuito permanente na API; creditos pre-pagos (comprados expiram em 365 dias); concorrencia inicial 2 (ate 40 conforme creditos); ferramentas do navegador sao gratis, API nao.',
     docsUrl: 'https://fal.ai/docs',
     signupUrl: 'https://fal.ai/dashboard/keys',
     tokenLabel: 'API Key',
     defaultModel: 'fal-ai/flux/schnell',
-    models: ['fal-ai/flux/schnell', 'fal-ai/flux/dev', 'fal-ai/stable-diffusion-v3-medium'],
+    models: [
+      'fal-ai/flux/schnell',
+      'blackforestlabs/flux-3/klein/text-to-image',
+      'fal-ai/flux-2/klein/9b',
+      'blackforestlabs/flux-3.1/fast/text-to-image',
+      'fal-ai/flux/dev',
+      'fal-ai/stable-diffusion-v35-large',
+    ],
+    videoDefaultModel: 'fal-ai/veo3.1/lite',
+    videoModels: [
+      'fal-ai/veo3.1/lite',
+      'alibaba/happy-wan/text-to-video',
+      'fal-ai/wan-25-preview/text-to-video',
+      'lightricks/ltx-2.5/text-to-video/fast',
+      'kling/v4/flash/text-to-video',
+      'blackforestlabs/flux-3.1/text-to-video',
+    ],
+    videoPricing: 'Veo 3.1 Lite US$ 0,03/s 720p sem audio (US$ 0,05 com audio); Happy Wan US$ 0,05/s 480p; Wan 2.5 US$ 0,05/s 480p; LTX 2.5 Fast US$ 0,09/s 720p; Kling 4 Flash US$ 0,094/s 720p; FLUX 3.1 US$ 0,12/s 720p.',
+    quota: {
+      free: false,
+      needsCard: true,
+      freeLimit: 'Sem tier gratuito permanente na API; creditos pre-pagos (expiram em 365 dias); concorrencia inicial 2.',
+      paidPrice: 'FLUX.3 Klein US$ 0,009/img 1K; FLUX 3.1 Fast US$ 0,015/img 1K; video US$ 0,03-0,12/s. Falhas HTTP 500+ nao cobram.',
+      onExhausted: 'HTTP 402/429/500; fallback para o proximo modelo/provedor.',
+      mcpUrl: 'https://mcp.fal.ai/mcp-relay',
+      mcpFree: true,
+      mcpNote: 'MCP gratuito (Streamable HTTP + OAuth); execucoes cobram creditos fal (free runs promocionais).',
+    },
   },
   {
     id: 'replicate',
     name: 'Replicate',
     kind: 'generate',
     needsToken: true,
-    freeTier: 'Conforme modelo e cobranca da conta; verifique o custo por execucao antes de usar.',
+    freeTier: 'Pay-as-you-go; sem free tier continuo; a API exige billing/cartao. Testes limitados no playground web.',
     docsUrl: 'https://replicate.com/docs',
     signupUrl: 'https://replicate.com/account/api-tokens',
     tokenLabel: 'API Token',
     defaultModel: 'black-forest-labs/flux-schnell',
-    models: ['black-forest-labs/flux-schnell', 'black-forest-labs/flux-dev', 'stability-ai/sdxl'],
+    models: [
+      'black-forest-labs/flux-schnell',
+      'black-forest-labs/flux-dev',
+      'black-forest-labs/flux-1.1-pro',
+      'black-forest-labs/flux-2-klein-4b',
+      'black-forest-labs/flux-2-klein-9b',
+      'stability-ai/sdxl',
+    ],
+    videoDefaultModel: 'wan-video/wan-2.5-t2v',
+    videoModels: ['wan-video/wan-2.5-t2v', 'wan-video/wan-2.5-t2v-fast', 'google/veo-3.1-fast'],
+    videoPricing: 'Wan 2.5 T2V US$ 0,05/s; Wan 2.5 T2V Fast US$ 0,068/s; Veo 3.1 Fast US$ 0,10/s sem audio (US$ 0,15/s com audio).',
+    quota: {
+      free: false,
+      needsCard: true,
+      freeLimit: 'Pay-as-you-go; sem free tier continuo; API exige billing/cartao.',
+      paidPrice: 'FLUX schnell ~US$ 0,003/img; FLUX dev ~US$ 0,025; FLUX 1.1 Pro ~US$ 0,04; video US$ 0,05-0,15/s.',
+      onExhausted: 'HTTP 402/429; fallback para o proximo modelo/provedor.',
+      mcpUrl: 'https://mcp.replicate.com/sse',
+      mcpFree: true,
+      mcpNote: 'MCP gratuito (SSE; token/OAuth); execucoes pagas.',
+    },
   },
   {
     id: 'bfl',
     name: 'Black Forest Labs / FLUX',
     kind: 'generate',
     needsToken: true,
-    freeTier: 'Conforme creditos do fornecedor; verifique o custo no painel BFL.',
+    freeTier: 'Pay-as-you-go (1 credito = US$ 0,01); sem free tier recorrente; FLUX.1 schnell e FLUX.2 klein tem pesos abertos para self-host.',
     docsUrl: 'https://docs.bfl.ai/',
     signupUrl: 'https://api.bfl.ai/',
     tokenLabel: 'API Key (x-key)',
     defaultModel: 'flux-schnell',
-    models: ['flux-schnell', 'flux-dev', 'flux-pro'],
+    models: [
+      'flux-schnell',
+      'flux-dev',
+      'flux-pro',
+      'flux-pro-1.1',
+      'flux-pro-1.1-ultra',
+      'flux-2-klein-9b',
+      'flux-2-pro',
+    ],
+    videoPricing: 'Video FLUX 3.1 esta disponivel via fal.ai (US$ 0,12/s 720p); a API BFL direta e focada em imagem.',
+    quota: {
+      free: false,
+      needsCard: true,
+      freeLimit: 'Pay-as-you-go (1 credito = US$ 0,01); sem free tier recorrente.',
+      paidPrice: 'FLUX.3 Klein US$ 0,008-0,014/img; FLUX 3.1 Fast US$ 0,015/img 1K; FLUX 3.1 US$ 0,03/img 1K.',
+      onExhausted: 'HTTP 402/429; fallback para o proximo modelo/provedor.',
+      mcpUrl: 'https://mcp.bfl.ai',
+      mcpFree: true,
+      mcpNote: 'MCP gratuito (OAuth); geracoes usam creditos BFL.',
+    },
   },
   {
     id: 'custom',
@@ -169,6 +361,11 @@ export const IMAGE_CATALOG: ImageProviderDef[] = [
     freeTier: 'Voce informa endpoint, metodo, cabecalhos e payload. O custo depende do servico escolhido.',
     docsUrl: '',
     tokenLabel: 'Token (opcional)',
+    quota: {
+      free: false,
+      freeLimit: 'Depende do servico configurado.',
+      onExhausted: 'Fallback para o proximo provedor configurado.',
+    },
     custom: true,
   },
 ];
@@ -176,6 +373,7 @@ export const IMAGE_CATALOG: ImageProviderDef[] = [
 export const DEFAULT_IMAGE_SETTINGS = {
   search_enabled: true,
   generate_enabled: false,
+  video_enabled: false,
   auto_mode: true,
   max_results: 4,
   max_bytes: MAX_IMAGE_BYTES_DEFAULT,
@@ -192,12 +390,18 @@ export interface ImageProviderConfig {
   secret_hint: string;
   endpoint: string;
   model: string;
+  video_model: string;
   method: string;
   headers: Record<string, string>;
   payload: string;
   timeout_ms: number;
   last_test_status: string;
   updated_at: string;
+  use_admin_fallback: boolean;
+  token_source?: 'user' | 'admin' | '';
+  secret_source?: 'user' | 'admin' | '';
+  app_id_source?: 'user' | 'admin' | '';
+  admin_inherited?: boolean;
 }
 
 export interface ImageConfig {
@@ -238,12 +442,14 @@ function defaultProviderConfig(def: ImageProviderDef): ImageProviderConfig {
     secret_hint: '',
     endpoint: '',
     model: def.defaultModel || '',
+    video_model: def.videoDefaultModel || '',
     method: def.kind === 'search' ? 'GET' : 'POST',
     headers: {},
     payload: '',
     timeout_ms: DEFAULT_IMAGE_SETTINGS.timeout_ms,
     last_test_status: '',
     updated_at: '',
+    use_admin_fallback: true,
   };
 }
 
@@ -259,12 +465,14 @@ function normalizeProviderConfig(id: string, raw: any): ImageProviderConfig {
     secret_hint: '',
     endpoint: '',
     model: '',
+    video_model: '',
     method: 'POST',
     headers: {},
     payload: '',
     timeout_ms: DEFAULT_IMAGE_SETTINGS.timeout_ms,
     last_test_status: '',
     updated_at: '',
+    use_admin_fallback: true,
   };
   const r = raw && typeof raw === 'object' ? raw : {};
   const headers: Record<string, string> = {};
@@ -274,22 +482,31 @@ function normalizeProviderConfig(id: string, raw: any): ImageProviderConfig {
       if (key) headers[key] = String(v ?? '').slice(0, 500);
     }
   }
+  const tokenEnc = String(r.token_enc || '');
+  const secretEnc = String(r.secret_enc || '');
+  const appId = String(r.application_id || '').trim().slice(0, 80);
   return {
     enabled: r.enabled === true,
     priority: Number.isFinite(Number(r.priority)) ? Math.max(1, Math.min(999, Math.round(Number(r.priority)))) : base.priority,
-    token_enc: String(r.token_enc || ''),
+    token_enc: tokenEnc,
     token_hint: String(r.token_hint || ''),
-    application_id: String(r.application_id || '').trim().slice(0, 80),
-    secret_enc: String(r.secret_enc || ''),
+    application_id: appId,
+    secret_enc: secretEnc,
     secret_hint: String(r.secret_hint || ''),
     endpoint: String(r.endpoint || '').trim().slice(0, 500),
     model: String(r.model || base.model || '').trim().slice(0, 160),
+    video_model: String(r.video_model || base.video_model || '').trim().slice(0, 160),
     method: String(r.method || base.method || 'POST').toUpperCase().slice(0, 8),
     headers,
     payload: String(r.payload || '').slice(0, 4000),
     timeout_ms: Number.isFinite(Number(r.timeout_ms)) ? Math.max(3000, Math.min(60000, Math.round(Number(r.timeout_ms)))) : base.timeout_ms,
     last_test_status: String(r.last_test_status || '').slice(0, 300),
     updated_at: String(r.updated_at || ''),
+    use_admin_fallback: r.use_admin_fallback !== false,
+    token_source: tokenEnc ? 'user' : '',
+    secret_source: secretEnc ? 'user' : '',
+    app_id_source: appId ? 'user' : '',
+    admin_inherited: false,
   };
 }
 
@@ -299,6 +516,7 @@ export function normalizeImageConfig(raw: any): ImageConfig {
   const settings = {
     search_enabled: s.search_enabled !== false,
     generate_enabled: s.generate_enabled === true,
+    video_enabled: s.video_enabled === true,
     auto_mode: s.auto_mode !== false,
     max_results: Number.isFinite(Number(s.max_results)) ? Math.max(1, Math.min(8, Math.round(Number(s.max_results)))) : DEFAULT_IMAGE_SETTINGS.max_results,
     max_bytes: Number.isFinite(Number(s.max_bytes)) ? Math.max(65536, Math.min(12 * 1024 * 1024, Math.round(Number(s.max_bytes)))) : DEFAULT_IMAGE_SETTINGS.max_bytes,
@@ -345,12 +563,18 @@ export function sanitizeImageConfig(cfg: ImageConfig) {
       priority: p.priority,
       endpoint: p.endpoint,
       model: p.model,
+      video_model: p.video_model || '',
       method: p.method,
       headers: p.headers,
       payload: p.payload,
       timeout_ms: p.timeout_ms,
       last_test_status: p.last_test_status,
       updated_at: p.updated_at,
+      use_admin_fallback: p.use_admin_fallback !== false,
+      token_source: p.token_source || '',
+      secret_source: p.secret_source || '',
+      app_id_source: p.app_id_source || '',
+      admin_inherited: p.admin_inherited === true,
     };
   }
   return {
@@ -362,7 +586,14 @@ export function sanitizeImageConfig(cfg: ImageConfig) {
   };
 }
 
-export async function loadImageConfig(deviceId: string, clientId = 'default'): Promise<ImageConfig> {
+interface RawImageConfig {
+  cfg: ImageConfig | null;
+  driveConnected: boolean;
+  account: string;
+  own: boolean;
+}
+
+async function loadImageConfigRaw(deviceId: string, clientId = 'default'): Promise<RawImageConfig> {
   const cid = cleanClientId(clientId);
   let cfg: ImageConfig | null = null;
   let driveConnected = false;
@@ -407,10 +638,171 @@ export async function loadImageConfig(deviceId: string, clientId = 'default'): P
       }
     } catch (_) { /* tabela pode nao existir antes da migracao */ }
   }
-  const out = cfg || normalizeImageConfig({});
-  out.drive_connected = driveConnected;
-  out.account = account;
+  return { cfg, driveConnected, account, own: !!cfg };
+}
+
+// Cache curto da configuracao do administrador (fallback de tokens compartilhados).
+const adminCfgCache = new Map<string, { at: number; cfg: ImageConfig | null }>();
+const ADMIN_CACHE_TTL_MS = 60_000;
+
+export function invalidateImageConfigCache(deviceId: string) {
+  for (const k of Array.from(adminCfgCache.keys())) {
+    if (k.startsWith(deviceId + '|')) adminCfgCache.delete(k);
+  }
+}
+
+async function loadAdminImageConfig(deviceId: string, currentCid: string): Promise<ImageConfig | null> {
+  const cur = cleanClientId(currentCid);
+  const key = `${deviceId}|${cur}`;
+  const hit = adminCfgCache.get(key);
+  if (hit && Date.now() - hit.at < ADMIN_CACHE_TTL_MS) return hit.cfg;
+  let merged: ImageConfig | null = null;
+  try {
+    const { data: dev } = await db.from('devices').select('admin_email').eq('id', deviceId).maybeSingle();
+    const adminEmail = String(dev?.admin_email || '').trim().toLowerCase();
+    if (!adminEmail) {
+      adminCfgCache.set(key, { at: Date.now(), cfg: null });
+      return null;
+    }
+    const { data: conns } = await db
+      .from('drive_connections')
+      .select('client_id, account_email, updated_at')
+      .eq('device_id', deviceId)
+      .order('updated_at', { ascending: false })
+      .limit(30);
+    const adminCids: string[] = [];
+    for (const c of conns || []) {
+      if (String(c.account_email || '').trim().toLowerCase() !== adminEmail) continue;
+      const cid = cleanClientId(c.client_id);
+      if (cid === cur) continue;
+      if (!adminCids.includes(cid)) adminCids.push(cid);
+      if (adminCids.length >= 5) break;
+    }
+    let settingsLoaded = false;
+    for (const cid of adminCids) {
+      const raw = await loadImageConfigRaw(deviceId, cid);
+      if (!raw.cfg || !raw.own) continue;
+      if (!merged) merged = normalizeImageConfig({});
+      if (!settingsLoaded) {
+        merged.settings = { ...merged.settings, ...raw.cfg.settings };
+        settingsLoaded = true;
+      }
+      for (const [id, ap] of Object.entries(raw.cfg.providers)) {
+        if (!merged.providers[id]) {
+          merged.providers[id] = normalizeProviderConfig(id, ap);
+          continue;
+        }
+        const mp = merged.providers[id];
+        if (!mp.updated_at && ap.updated_at) {
+          mp.enabled = ap.enabled;
+          mp.priority = ap.priority;
+          mp.model = ap.model;
+          mp.video_model = ap.video_model;
+          mp.endpoint = ap.endpoint;
+          mp.method = ap.method;
+          mp.headers = { ...ap.headers };
+          mp.payload = ap.payload;
+          mp.timeout_ms = ap.timeout_ms;
+          mp.last_test_status = ap.last_test_status;
+          mp.updated_at = ap.updated_at;
+        }
+        if (!mp.token_enc && ap.token_enc) {
+          mp.token_enc = ap.token_enc;
+          mp.token_hint = ap.token_hint;
+        }
+        if (!mp.secret_enc && ap.secret_enc) {
+          mp.secret_enc = ap.secret_enc;
+          mp.secret_hint = ap.secret_hint;
+        }
+        if (!mp.application_id && ap.application_id) {
+          mp.application_id = ap.application_id;
+        }
+      }
+    }
+  } catch (_) { /* sem fallback admin */ }
+  adminCfgCache.set(key, { at: Date.now(), cfg: merged });
+  return merged;
+}
+
+export async function loadImageConfig(deviceId: string, clientId = 'default'): Promise<ImageConfig> {
+  const cid = cleanClientId(clientId);
+  const raw = await loadImageConfigRaw(deviceId, cid);
+  const out = raw.cfg || normalizeImageConfig({});
+  const admin = await loadAdminImageConfig(deviceId, cid);
+  if (admin) {
+    if (!raw.own) out.settings = { ...out.settings, ...admin.settings };
+    for (const [id, ap] of Object.entries(admin.providers)) {
+      const up = out.providers[id];
+      if (!up) {
+        // Fornecedor personalizado do admin: herda a configuracao inteira.
+        const copy = normalizeProviderConfig(id, ap);
+        copy.token_source = copy.token_enc ? 'admin' : '';
+        copy.secret_source = copy.secret_enc ? 'admin' : '';
+        copy.app_id_source = copy.application_id ? 'admin' : '';
+        copy.admin_inherited = true;
+        out.providers[id] = copy;
+        continue;
+      }
+      if (up.use_admin_fallback === false) continue;
+      const untouched = !up.updated_at && !up.token_enc && !up.secret_enc && !up.application_id && !up.endpoint && !up.enabled;
+      if (untouched) {
+        up.enabled = ap.enabled;
+        up.priority = ap.priority;
+        up.model = ap.model || up.model;
+        up.video_model = ap.video_model || up.video_model;
+        up.endpoint = ap.endpoint;
+        up.method = ap.method;
+        up.headers = { ...ap.headers };
+        up.payload = ap.payload;
+        up.timeout_ms = ap.timeout_ms;
+        if (!up.last_test_status) up.last_test_status = ap.last_test_status;
+        up.admin_inherited = true;
+      }
+      if (!up.token_enc && ap.token_enc) {
+        up.token_enc = ap.token_enc;
+        up.token_hint = ap.token_hint;
+        up.token_source = 'admin';
+      }
+      if (!up.secret_enc && ap.secret_enc) {
+        up.secret_enc = ap.secret_enc;
+        up.secret_hint = ap.secret_hint;
+        up.secret_source = 'admin';
+      }
+      if (!up.application_id && ap.application_id) {
+        up.application_id = ap.application_id;
+        up.app_id_source = 'admin';
+      }
+    }
+  }
+  out.drive_connected = raw.driveConnected;
+  out.account = raw.account;
   return out;
+}
+
+// Remove credenciais/config herdadas do admin antes de gravar no Drive/banco do usuario,
+// para que a heranca continue viva (rotacao de token do admin propaga para todos).
+function stripInheritedForSave(cfg: ImageConfig): ImageConfig {
+  const providers: Record<string, ImageProviderConfig> = {};
+  for (const [id, p0] of Object.entries(cfg.providers)) {
+    const p: ImageProviderConfig = { ...p0, headers: { ...(p0.headers || {}) } };
+    const def = catalogById(id);
+    if (p.admin_inherited) {
+      const base = def ? defaultProviderConfig(def) : normalizeProviderConfig(id, {});
+      base.last_test_status = p.last_test_status || '';
+      base.use_admin_fallback = p.use_admin_fallback !== false;
+      providers[id] = base;
+      continue;
+    }
+    if (p.token_source === 'admin') { p.token_enc = ''; p.token_hint = ''; }
+    if (p.secret_source === 'admin') { p.secret_enc = ''; p.secret_hint = ''; }
+    if (p.app_id_source === 'admin') { p.application_id = ''; }
+    delete p.token_source;
+    delete p.secret_source;
+    delete p.app_id_source;
+    delete p.admin_inherited;
+    providers[id] = p;
+  }
+  return { ...cfg, providers };
 }
 
 export async function saveImageConfig(deviceId: string, clientId: string, cfg: ImageConfig) {
@@ -419,13 +811,14 @@ export async function saveImageConfig(deviceId: string, clientId: string, cfg: I
   if (!st.ok) return { ok: false as const, error: `Google Drive obrigatorio: ${st.error}` };
   const drv = await getDriveAuth(deviceId, cid);
   if (!drv) return { ok: false as const, error: 'Google Drive nao conectado' };
+  const persist = stripInheritedForSave(cfg);
   const doc = {
     atualizado_em: nowIso(),
     client_id: cid,
     conta: st.account || '',
     pasta_canalqb_id: st.folder_id,
-    settings: cfg.settings,
-    providers: cfg.providers,
+    settings: persist.settings,
+    providers: persist.providers,
   };
   const up = await upsertDriveJsonFile(drv, st.config_folder_id, IMAGE_DRIVE_FILENAME, doc);
   if (!up.ok) return { ok: false as const, error: up.error || 'falha ao salvar no Drive' };
@@ -437,14 +830,14 @@ export async function saveImageConfig(deviceId: string, clientId: string, cfg: I
       .select('provider')
       .eq('user_id', deviceId)
       .eq('client_id', cid);
-    const keep = new Set(Object.keys(cfg.providers));
+    const keep = new Set(Object.keys(persist.providers));
     for (const row of existing.data || []) {
       if (!keep.has(row.provider)) {
         await db.from('image_provider_configs').delete()
           .eq('user_id', deviceId).eq('client_id', cid).eq('provider', row.provider);
       }
     }
-    for (const [id, p] of Object.entries(cfg.providers)) {
+    for (const [id, p] of Object.entries(persist.providers)) {
       const def = catalogById(id);
       const row = {
         user_id: deviceId,
@@ -463,6 +856,8 @@ export async function saveImageConfig(deviceId: string, clientId: string, cfg: I
           application_id: p.application_id || '',
           secret_enc: p.secret_enc || '',
           secret_hint: p.secret_hint || '',
+          video_model: p.video_model || '',
+          use_admin_fallback: p.use_admin_fallback !== false,
         },
         enabled: !!p.enabled,
         priority: p.priority || 100,
@@ -473,6 +868,7 @@ export async function saveImageConfig(deviceId: string, clientId: string, cfg: I
     }
   } catch (_) { /* indice no banco e opcional; Drive e a fonte principal */ }
 
+  invalidateImageConfigCache(deviceId);
   cfg.atualizado_em = doc.atualizado_em;
   cfg.drive_connected = true;
   cfg.account = st.account || '';
@@ -496,17 +892,21 @@ export async function saveProviderConfig(
   }
   const cfg = await loadImageConfig(deviceId, clientId);
   const prev = cfg.providers[id] || (def ? defaultProviderConfig(def) : normalizeProviderConfig(id, {}));
-  const next: ImageProviderConfig = { ...prev };
+  const next: ImageProviderConfig = { ...prev, headers: { ...(prev.headers || {}) } };
+  next.admin_inherited = false;
 
   if (typeof input.enabled === 'boolean') next.enabled = input.enabled;
   if (input.priority !== undefined && Number.isFinite(Number(input.priority))) {
     next.priority = Math.max(1, Math.min(999, Math.round(Number(input.priority))));
   }
   if (input.application_id !== undefined || input.app_id !== undefined) {
-    next.application_id = String(input.application_id ?? input.app_id ?? '').trim().slice(0, 80);
+    const appId = String(input.application_id ?? input.app_id ?? '').trim().slice(0, 80);
+    next.application_id = appId;
+    next.app_id_source = appId ? 'user' : '';
   }
   if (input.endpoint !== undefined) next.endpoint = String(input.endpoint || '').trim().slice(0, 500);
   if (input.model !== undefined) next.model = String(input.model || '').trim().slice(0, 160);
+  if (input.video_model !== undefined) next.video_model = String(input.video_model || '').trim().slice(0, 160);
   if (input.method !== undefined) next.method = String(input.method || 'POST').toUpperCase().slice(0, 8);
   if (input.payload !== undefined) next.payload = String(input.payload || '').slice(0, 4000);
   if (input.timeout_ms !== undefined && Number.isFinite(Number(input.timeout_ms))) {
@@ -520,12 +920,15 @@ export async function saveProviderConfig(
     }
     next.headers = headers;
   }
+  if (input.use_admin_fallback !== undefined) next.use_admin_fallback = input.use_admin_fallback !== false;
   const token = String(input.access_key ?? input.token ?? input.api_key ?? '').trim();
   if (token) {
     if (token.length < 6) return { ok: false as const, error: 'token muito curto' };
     try {
       next.token_enc = await encryptUserSecret(token);
       next.token_hint = maskToken(token);
+      next.token_source = 'user';
+      next.use_admin_fallback = true;
     } catch (_) {
       return { ok: false as const, error: 'falha ao criptografar token no servidor' };
     }
@@ -533,6 +936,8 @@ export async function saveProviderConfig(
   if (input.clear_token === true) {
     next.token_enc = '';
     next.token_hint = '';
+    next.token_source = '';
+    next.use_admin_fallback = false;
   }
   const secret = String(input.secret_key ?? input.secret ?? input.secret_access_key ?? '').trim();
   if (secret) {
@@ -540,6 +945,7 @@ export async function saveProviderConfig(
     try {
       next.secret_enc = await encryptUserSecret(secret);
       next.secret_hint = maskToken(secret);
+      next.secret_source = 'user';
     } catch (_) {
       return { ok: false as const, error: 'falha ao criptografar secret key no servidor' };
     }
@@ -547,6 +953,7 @@ export async function saveProviderConfig(
   if (input.clear_secret === true) {
     next.secret_enc = '';
     next.secret_hint = '';
+    next.secret_source = '';
   }
   next.updated_at = nowIso();
   cfg.providers[id] = next;
@@ -562,8 +969,14 @@ export async function deleteProviderConfig(deviceId: string, clientId: string, p
   const cfg = await loadImageConfig(deviceId, clientId);
   if (!cfg.providers[id]) return { ok: false as const, error: 'fornecedor nao configurado' };
   const def = catalogById(id);
-  if (def && id !== 'custom') cfg.providers[id] = defaultProviderConfig(def);
-  else delete cfg.providers[id];
+  if (def && id !== 'custom') {
+    const base = defaultProviderConfig(def);
+    base.use_admin_fallback = false;
+    base.updated_at = nowIso();
+    cfg.providers[id] = base;
+  } else {
+    delete cfg.providers[id];
+  }
   const saved = await saveImageConfig(deviceId, clientId, cfg);
   if (!saved.ok) return saved;
   return { ok: true as const, config: sanitizeImageConfig(cfg), drive_file: saved.path };
@@ -572,7 +985,7 @@ export async function deleteProviderConfig(deviceId: string, clientId: string, p
 export async function updateImageSettings(deviceId: string, clientId: string, patch: Record<string, any>) {
   const cfg = await loadImageConfig(deviceId, clientId);
   const s: any = { ...cfg.settings };
-  for (const k of ['search_enabled', 'generate_enabled', 'auto_mode']) {
+  for (const k of ['search_enabled', 'generate_enabled', 'video_enabled', 'auto_mode']) {
     if (typeof patch[k] === 'boolean') s[k] = patch[k];
   }
   for (const k of ['max_results', 'max_bytes', 'timeout_ms']) {
@@ -628,6 +1041,34 @@ export function imageExtension(mime: string): string {
   if (m === 'image/gif') return 'gif';
   if (m === 'image/bmp') return 'bmp';
   return 'jpg';
+}
+
+export function sniffVideoMime(b: Uint8Array): string {
+  if (!b || b.length < 12) return '';
+  if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return 'video/webm';
+  if (b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70) {
+    const brand = String.fromCharCode(b[8], b[9], b[10], b[11]);
+    return brand === 'qt  ' ? 'video/quicktime' : 'video/mp4';
+  }
+  if (b[0] === 0x4f && b[1] === 0x67 && b[2] === 0x67 && b[3] === 0x53) return 'video/ogg';
+  if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x41 && b[9] === 0x56 && b[10] === 0x49 && b[11] === 0x20) return 'video/x-msvideo';
+  if (b[0] === 0x00 && b[1] === 0x00 && b[2] === 0x01 && (b[3] === 0xba || b[3] === 0xb3)) return 'video/mpeg';
+  return '';
+}
+
+export function normalizeVideoMime(mime: string): string {
+  const m = String(mime || '').toLowerCase().split(';')[0].trim();
+  return VIDEO_MIME_RE.test(m) ? m : '';
+}
+
+export function videoExtension(mime: string): string {
+  const m = normalizeVideoMime(mime) || 'video/mp4';
+  if (m === 'video/webm') return 'webm';
+  if (m === 'video/quicktime') return 'mov';
+  if (m === 'video/ogg') return 'ogv';
+  if (m === 'video/x-msvideo') return 'avi';
+  if (m === 'video/mpeg') return 'mpg';
+  return 'mp4';
 }
 
 function isPrivateHost(hostRaw: string): boolean {
@@ -714,6 +1155,58 @@ export async function safeFetchImage(
   return { ok: false, error: 'redirecionamentos demais' };
 }
 
+export async function safeFetchVideo(
+  rawUrl: string,
+  maxBytes = MAX_VIDEO_BYTES_DEFAULT,
+  timeoutMs = 45000,
+): Promise<{ ok: true; bytes: Uint8Array; mime: string; finalUrl: string } | { ok: false; error: string }> {
+  let current = String(rawUrl || '').trim();
+  for (let hop = 0; hop < 4; hop++) {
+    const v = validateRemoteUrl(current);
+    if (!v.ok) return { ok: false, error: v.error };
+    let r: Response;
+    try {
+      r = await fetch(v.url.toString(), {
+        method: 'GET',
+        redirect: 'manual',
+        headers: {
+          'User-Agent': 'CanalQbImageEngine/1.0 (https://esp32.canalqb.com.br)',
+          'Accept': 'video/*,*/*;q=0.8',
+        },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (e) {
+      return { ok: false, error: `falha ao baixar video: ${e instanceof Error ? e.message : String(e)}` };
+    }
+    if (r.status >= 300 && r.status < 400) {
+      const loc = r.headers.get('location') || '';
+      if (!loc) return { ok: false, error: `redirecionamento sem destino (HTTP ${r.status})` };
+      try {
+        current = new URL(loc, v.url).toString();
+      } catch (_) {
+        return { ok: false, error: 'redirecionamento invalido' };
+      }
+      continue;
+    }
+    if (!r.ok) return { ok: false, error: `HTTP ${r.status}` };
+    const clen = Number(r.headers.get('content-length') || 0);
+    if (clen > maxBytes) return { ok: false, error: `video muito grande (${Math.round(clen / 1024)} KB)` };
+    let buf: Uint8Array;
+    try {
+      const ab = await r.arrayBuffer();
+      buf = new Uint8Array(ab);
+    } catch (e) {
+      return { ok: false, error: `falha ao ler video: ${e instanceof Error ? e.message : String(e)}` };
+    }
+    if (!buf.length) return { ok: false, error: 'video vazio' };
+    if (buf.length > maxBytes) return { ok: false, error: 'video muito grande' };
+    const sniffed = sniffVideoMime(buf);
+    if (!sniffed) return { ok: false, error: 'arquivo nao e um video valido (MP4/WEBM/MOV/OGG/AVI)' };
+    return { ok: true, bytes: buf, mime: sniffed, finalUrl: v.url.toString() };
+  }
+  return { ok: false, error: 'redirecionamentos demais' };
+}
+
 export function bytesToBase64(bytes: Uint8Array): string {
   let bin = '';
   for (let i = 0; i < bytes.length; i += 0x4000) {
@@ -767,6 +1260,7 @@ export async function saveImageToDrive(
     generationModel?: string;
     conversationId?: string;
     messageId?: string;
+    mediaType?: 'image' | 'video';
   },
 ): Promise<{ ok: true; saved: SavedImage } | { ok: false; error: string }> {
   const cid = cleanClientId(clientId);
@@ -774,20 +1268,24 @@ export async function saveImageToDrive(
   if (!st.ok) return { ok: false, error: `Google Drive obrigatorio: ${st.error}` };
   const drv = await getDriveAuth(deviceId, cid);
   if (!drv) return { ok: false, error: 'Google Drive nao conectado' };
+  const mediaType = opts.mediaType === 'video' ? 'video' : 'image';
+  const dirName = mediaType === 'video' ? 'videos' : 'imagens';
   const libId = await ensureSubfolder(drv, st.folder_id, 'biblioteca');
   if (!libId) return { ok: false, error: 'pasta CanalQb_AI/biblioteca indisponivel' };
-  const imgDir = await ensureSubfolder(drv, libId, 'imagens');
-  if (!imgDir) return { ok: false, error: 'pasta CanalQb_AI/biblioteca/imagens indisponivel' };
+  const imgDir = await ensureSubfolder(drv, libId, dirName);
+  if (!imgDir) return { ok: false, error: `pasta CanalQb_AI/biblioteca/${dirName} indisponivel` };
 
-  const mime = normalizeImageMime(opts.mime) || 'image/jpeg';
-  const ext = imageExtension(mime);
-  const base = `${stampCompact()}_${slugify(opts.provider, 18)}_${slugify(opts.title || 'imagem', 32)}`;
+  const mime = mediaType === 'video'
+    ? (normalizeVideoMime(opts.mime) || 'video/mp4')
+    : (normalizeImageMime(opts.mime) || 'image/jpeg');
+  const ext = mediaType === 'video' ? videoExtension(mime) : imageExtension(mime);
+  const base = `${stampCompact()}_${slugify(opts.provider, 18)}_${slugify(opts.title || (mediaType === 'video' ? 'video' : 'imagem'), 32)}`;
   const filename = `${base}.${ext}`;
   const up = await uploadDriveBinaryFile(drv, imgDir, filename, opts.bytes, mime);
-  if (!up.ok || !up.id) return { ok: false, error: up.error || 'falha ao salvar imagem no Drive' };
+  if (!up.ok || !up.id) return { ok: false, error: up.error || `falha ao salvar ${mediaType === 'video' ? 'video' : 'imagem'} no Drive` };
 
   const meta = [
-    `Imagem: ${opts.title || filename}`,
+    `${mediaType === 'video' ? 'Video' : 'Imagem'}: ${opts.title || filename}`,
     `Fornecedor: ${opts.provider || ''}`,
     opts.generationModel ? `Modelo: ${opts.generationModel}` : '',
     opts.author ? `Autor: ${opts.author}` : '',
@@ -802,14 +1300,14 @@ export async function saveImageToDrive(
     await upsertDriveTextFile(drv, imgDir, `${base}.txt`, meta, 'text/plain');
   } catch (_) { /* metadados sao opcionais */ }
 
-  const path = `CanalQb_AI/biblioteca/imagens/${filename}`;
+  const path = `CanalQb_AI/biblioteca/${dirName}/${filename}`;
   try {
     await db.from('media_files').insert({
       user_id: deviceId,
       client_id: cid,
       conversation_id: String(opts.conversationId || '').slice(0, 120),
       message_id: String(opts.messageId || '').slice(0, 120),
-      media_type: 'image',
+      media_type: mediaType,
       mime_type: mime,
       original_filename: filename,
       storage_path: path,
@@ -873,8 +1371,22 @@ export function extractImageMarkers(text: string): string[] {
   return ids;
 }
 
+export function extractVideoMarkers(text: string): string[] {
+  const ids: string[] = [];
+  const re = new RegExp(VIDEO_MARKER_SRC, 'g');
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(String(text || '')))) {
+    if (m[1] && !ids.includes(m[1])) ids.push(m[1]);
+  }
+  return ids;
+}
+
 export function stripImageMarkers(text: string): string {
-  return String(text || '').replace(new RegExp(IMAGE_MARKER_SRC, 'g'), '').replace(/\n{3,}/g, '\n\n').trim();
+  return String(text || '')
+    .replace(new RegExp(IMAGE_MARKER_SRC, 'g'), '')
+    .replace(new RegExp(VIDEO_MARKER_SRC, 'g'), '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 // ---------------------------------------------------------------------------
@@ -1146,7 +1658,7 @@ function flattenUrls(v: any): string[] {
     }
     if (Array.isArray(x)) { for (const i of x) walk(i); return; }
     if (typeof x === 'object') {
-      for (const k of ['url', 'image', 'image_url', 'sample', 'output']) {
+      for (const k of ['url', 'image', 'image_url', 'sample', 'output', 'video', 'video_url', 'videoUrl', 'file', 'files']) {
         if (x[k]) walk(x[k]);
       }
     }
@@ -1165,7 +1677,7 @@ function findB64Deep(v: any): string {
     }
     if (Array.isArray(x)) { for (const i of x) walk(i, depth + 1); return; }
     if (typeof x === 'object') {
-      for (const k of ['b64_json', 'base64', 'image_base64', 'imageBase64', 'data']) {
+      for (const k of ['b64_json', 'base64', 'image_base64', 'imageBase64', 'video_base64', 'videoBase64', 'data']) {
         if (typeof x[k] === 'string' && x[k].length > 200) { found = x[k]; return; }
       }
       for (const val of Object.values(x)) walk(val, depth + 1);
@@ -1361,8 +1873,67 @@ async function genCustom(p: ImageProviderConfig, token: string, prompt: string, 
   throw new Error('nao foi possivel extrair imagem da resposta personalizada');
 }
 
+async function genCloudflare(p: ImageProviderConfig, token: string, prompt: string, timeoutMs: number): Promise<GenRaw> {
+  const accountId = String(p.application_id || '').trim();
+  if (!accountId) throw new Error('Cloudflare Account ID nao configurado');
+  const model = p.model || '@cf/black-forest-labs/flux-1-schnell';
+  const url = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/${model}`;
+  const v = validateRemoteUrl(url);
+  if (!v.ok) throw new Error(v.error);
+  const body: Record<string, any> = { prompt };
+  if (model.includes('flux-1-schnell')) body.steps = 4;
+  const r = await fetch(v.url.toString(), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j?.success) {
+    const detail = j?.errors?.[0]?.message || j?.error || j?.messages?.[0]?.message || '';
+    throw new Error(`Cloudflare HTTP ${r.status}${detail ? ' - ' + String(detail).slice(0, 160) : ''}`);
+  }
+  const img = typeof j?.result === 'string' ? j.result : (j?.result?.image || '');
+  if (!img) throw new Error('Cloudflare nao retornou imagem');
+  const bytes = base64ToBytes(String(img));
+  return { bytes, mime: sniffImageMime(bytes) || 'image/jpeg', model };
+}
+
+async function genPollinations(p: ImageProviderConfig, token: string, prompt: string, timeoutMs: number): Promise<GenRaw> {
+  const model = p.model || 'flux';
+  const attempts: { url: string; auth: boolean }[] = [
+    { url: `https://gen.pollinations.ai/image/${encodeURIComponent(prompt)}?model=${encodeURIComponent(model)}&width=1024&height=1024&nologo=true`, auth: true },
+    { url: `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=1024&height=1024&nologo=true`, auth: false },
+  ];
+  let lastErr = '';
+  for (const a of attempts) {
+    const v = validateRemoteUrl(a.url);
+    if (!v.ok) { lastErr = v.error; continue; }
+    try {
+      const headers: Record<string, string> = { Accept: 'image/png,image/jpeg,image/webp,*/*' };
+      if (a.auth && token) headers.Authorization = `Bearer ${token}`;
+      const r = await fetch(v.url.toString(), { method: 'GET', headers, signal: AbortSignal.timeout(timeoutMs) });
+      const ct = (r.headers.get('content-type') || '').toLowerCase();
+      if (r.ok && ct.startsWith('image/')) {
+        const bytes = new Uint8Array(await r.arrayBuffer());
+        const mime = sniffImageMime(bytes) || normalizeImageMime(ct.split(';')[0]) || '';
+        if (mime) return { bytes, mime, model };
+        lastErr = 'Pollinations retornou dados que nao sao imagem';
+        continue;
+      }
+      const t = await r.text().catch(() => '');
+      lastErr = `Pollinations HTTP ${r.status}${t ? ' - ' + t.slice(0, 160) : ''}`;
+    } catch (e) {
+      lastErr = e instanceof Error ? e.message : String(e);
+    }
+  }
+  throw new Error(lastErr || 'Pollinations nao retornou imagem');
+}
+
 async function genWithProvider(id: string, p: ImageProviderConfig, token: string, prompt: string, timeoutMs: number): Promise<GenRaw> {
   const to = Math.max(45000, Math.min(60000, p.timeout_ms || timeoutMs || 45000));
+  if (id === 'cloudflare') return await genCloudflare(p, token, prompt, to);
+  if (id === 'pollinations') return await genPollinations(p, token, prompt, to);
   if (id === 'huggingface') return await genHuggingFace(p, token, prompt, to);
   if (id === 'gemini') return await genGemini(p, token, prompt, to);
   if (id === 'fal') return await genFal(p, token, prompt, to);
@@ -1372,11 +1943,232 @@ async function genWithProvider(id: string, p: ImageProviderConfig, token: string
   throw new Error('fornecedor de geracao nao suportado');
 }
 
+// ---- Geradores de video (todos pagos/sujeitos a saldo no provedor) ----
+async function genFalVideo(p: ImageProviderConfig, token: string, prompt: string, timeoutMs: number): Promise<GenRaw> {
+  const model = p.video_model || 'fal-ai/veo3.1/lite';
+  const url = `https://fal.run/${model}`;
+  const v = validateRemoteUrl(url);
+  if (!v.ok) throw new Error(v.error);
+  const r = await fetch(v.url.toString(), {
+    method: 'POST',
+    headers: { Authorization: `Key ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const j = await r.json().catch(() => null);
+  if (!r.ok) {
+    const detail = j?.detail || j?.error || '';
+    throw new Error(`fal.ai HTTP ${r.status}${detail ? ' - ' + String(typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 160) : ''}`);
+  }
+  const u = j?.video?.url || j?.video_url || j?.videoUrl || j?.data?.video?.url || flattenUrls(j)[0] || '';
+  if (u) return { url: String(u), model };
+  const b64 = findB64Deep(j);
+  if (b64) {
+    const bytes = base64ToBytes(b64);
+    return { bytes, mime: sniffVideoMime(bytes) || 'video/mp4', model };
+  }
+  throw new Error('fal.ai nao retornou URL do video');
+}
+
+async function pollReplicatePrediction(token: string, getUrl: string, timeoutMs: number): Promise<any> {
+  const deadline = Date.now() + Math.max(30000, timeoutMs);
+  while (Date.now() < deadline) {
+    await new Promise((res) => setTimeout(res, 2000));
+    const pr = await fetch(getUrl, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(15000),
+    });
+    const pj = await pr.json().catch(() => null);
+    if (pj?.status === 'succeeded') return pj;
+    if (pj?.status === 'failed' || pj?.status === 'canceled') {
+      throw new Error('Replicate: ' + String(pj?.error || pj?.status).slice(0, 160));
+    }
+  }
+  throw new Error('Replicate: tempo esgotado aguardando o video');
+}
+
+async function genReplicateVideo(p: ImageProviderConfig, token: string, prompt: string, timeoutMs: number): Promise<GenRaw> {
+  const model = p.video_model || 'wan-video/wan-2.5-t2v';
+  const url = `https://api.replicate.com/v1/models/${model}/predictions`;
+  const v = validateRemoteUrl(url);
+  if (!v.ok) throw new Error(v.error);
+  const r = await fetch(v.url.toString(), {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Prefer: 'wait' },
+    body: JSON.stringify({ input: { prompt } }),
+    signal: AbortSignal.timeout(Math.max(30000, Math.min(60000, timeoutMs))),
+  });
+  let j = await r.json().catch(() => null);
+  if (!r.ok) {
+    const detail = j?.detail || j?.error || '';
+    throw new Error(`Replicate HTTP ${r.status}${detail ? ' - ' + String(detail).slice(0, 160) : ''}`);
+  }
+  let urls = flattenUrls(j?.output);
+  if (!urls.length && j?.urls?.get) {
+    const pj = await pollReplicatePrediction(token, String(j.urls.get), timeoutMs);
+    urls = flattenUrls(pj?.output);
+  }
+  if (!urls.length) throw new Error('Replicate nao retornou video');
+  return { url: urls[0], model };
+}
+
+async function genHuggingFaceVideo(p: ImageProviderConfig, token: string, prompt: string, timeoutMs: number): Promise<GenRaw> {
+  const model = p.video_model || 'Wan-AI/Wan2.2-TI2V-5B';
+  const urls = [
+    `https://router.huggingface.co/hf-inference/models/${model}`,
+    `https://api-inference.huggingface.co/models/${model}`,
+  ];
+  let lastErr = '';
+  for (const rawUrl of urls) {
+    const v = validateRemoteUrl(rawUrl);
+    if (!v.ok) { lastErr = v.error; continue; }
+    try {
+      const r = await fetch(v.url.toString(), {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          Accept: 'video/mp4,video/*,application/json',
+        },
+        body: JSON.stringify({ inputs: prompt }),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      const ct = (r.headers.get('content-type') || '').toLowerCase();
+      if (!r.ok) {
+        const t = await r.text().catch(() => '');
+        lastErr = `Hugging Face HTTP ${r.status}${t ? ' - ' + t.slice(0, 160) : ''}`;
+        if (r.status === 404 || r.status === 410) continue;
+        break;
+      }
+      if (ct.startsWith('video/')) {
+        const bytes = new Uint8Array(await r.arrayBuffer());
+        return { bytes, mime: sniffVideoMime(bytes) || normalizeVideoMime(ct.split(';')[0]) || 'video/mp4', model };
+      }
+      const j = await r.json().catch(() => null);
+      const b64 = findB64Deep(j);
+      if (b64) {
+        const bytes = base64ToBytes(b64);
+        return { bytes, mime: sniffVideoMime(bytes) || 'video/mp4', model };
+      }
+      const u = flattenUrls(j)[0] || '';
+      if (u) return { url: u, model };
+      lastErr = 'Hugging Face nao retornou video' + (j?.error ? ': ' + String(j.error).slice(0, 160) : '');
+    } catch (e) {
+      lastErr = e instanceof Error ? e.message : String(e);
+    }
+  }
+  throw new Error(lastErr || 'Hugging Face nao retornou video');
+}
+
+async function genPollinationsVideo(p: ImageProviderConfig, token: string, prompt: string, timeoutMs: number): Promise<GenRaw> {
+  if (!token) throw new Error('Pollinations video exige API key (Pollen)');
+  const model = p.video_model || 'alibaba/happywan';
+  const url = `https://gen.pollinations.ai/video/${encodeURIComponent(prompt)}?model=${encodeURIComponent(model)}`;
+  const v = validateRemoteUrl(url);
+  if (!v.ok) throw new Error(v.error);
+  const r = await fetch(v.url.toString(), {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${token}`, Accept: 'video/mp4,video/*,application/json' },
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const ct = (r.headers.get('content-type') || '').toLowerCase();
+  if (!r.ok) {
+    const t = await r.text().catch(() => '');
+    throw new Error(`Pollinations video HTTP ${r.status}${t ? ' - ' + t.slice(0, 160) : ''}`);
+  }
+  if (ct.startsWith('video/')) {
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    return { bytes, mime: sniffVideoMime(bytes) || normalizeVideoMime(ct.split(';')[0]) || 'video/mp4', model };
+  }
+  const j = await r.json().catch(() => null);
+  const b64 = findB64Deep(j);
+  if (b64) {
+    const bytes = base64ToBytes(b64);
+    return { bytes, mime: sniffVideoMime(bytes) || 'video/mp4', model };
+  }
+  const u = flattenUrls(j)[0] || '';
+  if (u) return { url: u, model };
+  throw new Error('Pollinations nao retornou video');
+}
+
+async function genCustomVideo(p: ImageProviderConfig, token: string, prompt: string, timeoutMs: number): Promise<GenRaw> {
+  if (!p.endpoint) throw new Error('endpoint personalizado nao configurado');
+  const v = validateRemoteUrl(p.endpoint);
+  if (!v.ok) throw new Error(v.error);
+  const method = (p.method || 'POST').toUpperCase();
+  const headers: Record<string, string> = { ...(p.headers || {}) };
+  const hasAuth = Object.keys(headers).some((k) => k.toLowerCase() === 'authorization');
+  if (token && !hasAuth) headers['Authorization'] = `Bearer ${token}`;
+  let url = v.url.toString();
+  let body: string | undefined;
+  if (method === 'GET' || method === 'HEAD') {
+    url += (url.includes('?') ? '&' : '?') + 'prompt=' + encodeURIComponent(prompt);
+  } else {
+    const tpl = p.payload || '{"prompt":"{{prompt}}"}';
+    body = tpl.replace(/\{\{prompt\}\}/g, JSON.stringify(prompt).slice(1, -1));
+    if (!Object.keys(headers).some((k) => k.toLowerCase() === 'content-type')) headers['Content-Type'] = 'application/json';
+  }
+  const r = await fetch(url, { method, headers, body, signal: AbortSignal.timeout(timeoutMs) });
+  const ct = (r.headers.get('content-type') || '').toLowerCase();
+  if (!r.ok) {
+    const t = await r.text().catch(() => '');
+    throw new Error(`HTTP ${r.status}${t ? ' - ' + t.slice(0, 160) : ''}`);
+  }
+  if (ct.startsWith('video/')) {
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    return { bytes, mime: sniffVideoMime(bytes) || normalizeVideoMime(ct.split(';')[0]) || 'video/mp4', model: p.video_model || p.model || 'custom' };
+  }
+  const text = await r.text();
+  let j: any = null;
+  try { j = JSON.parse(text); } catch (_) { j = null; }
+  if (!j) throw new Error('resposta personalizada nao e video nem JSON');
+  const b64 = findB64Deep(j);
+  if (b64) {
+    const bytes = base64ToBytes(b64);
+    return { bytes, mime: sniffVideoMime(bytes) || 'video/mp4', model: p.video_model || p.model || 'custom' };
+  }
+  const urls = flattenUrls(j);
+  if (urls.length) return { url: urls[0], model: p.video_model || p.model || 'custom' };
+  throw new Error('nao foi possivel extrair video da resposta personalizada');
+}
+
+async function genVideoWithProvider(id: string, p: ImageProviderConfig, token: string, prompt: string, timeoutMs: number): Promise<GenRaw> {
+  const to = Math.max(90000, Math.min(120000, timeoutMs || 90000));
+  if (id === 'fal') return await genFalVideo(p, token, prompt, to);
+  if (id === 'replicate') return await genReplicateVideo(p, token, prompt, to);
+  if (id === 'huggingface') return await genHuggingFaceVideo(p, token, prompt, to);
+  if (id === 'pollinations') return await genPollinationsVideo(p, token, prompt, to);
+  if (id === 'custom' || id.startsWith('custom_')) return await genCustomVideo(p, token, prompt, to);
+  throw new Error('fornecedor nao suporta geracao de video');
+}
+
+function modelCandidates(p: ImageProviderConfig, def: ImageProviderDef | undefined, kind: 'image' | 'video'): string[] {
+  const out: string[] = [];
+  const add = (m: unknown) => {
+    const v = String(m || '').trim();
+    if (v && !out.includes(v)) out.push(v);
+  };
+  if (kind === 'video') {
+    add(p.video_model);
+    add(def?.videoDefaultModel);
+    for (const m of def?.videoModels || []) add(m);
+  } else {
+    add(p.model);
+    add(def?.defaultModel);
+    for (const m of def?.models || []) add(m);
+  }
+  return out.slice(0, 4);
+}
+
+function isAuthError(msg: string): boolean {
+  return /HTTP\s*(401|402|403)|unauthori[sz]ed|invalid\s+(?:api[\s_-]?)?(?:key|token)|incorrect api key|access key recusada|forbidden|authentication/i.test(String(msg || ''));
+}
+
 // ---------------------------------------------------------------------------
 // Deteccao de intencao (pesquisa x geracao)
 // ---------------------------------------------------------------------------
 export interface ImageIntent {
-  mode: 'search' | 'generate';
+  mode: 'search' | 'generate' | 'video';
   query: string;
   explicit: boolean;
 }
@@ -1385,6 +2177,8 @@ const GEN_VERB_RE = /\b(crie|criar|cria|gere|gerar|gera|desenhe|desenhar|desenha
 const SEARCH_VERB_RE = /\b(pesquise|pesquisar|pesquisa|procure|procurar|procura|encontre|encontrar|encontra|busque|buscar|busca|mostre|mostrar|mostra|ache|achar|traga|trazer|baixe|baixar|selecione|selecionar|quero\s+ver|me\s+(?:mostre|d[eê]|traga|envie|mande))\b/i;
 const IMAGE_NOUN_RE = /\b(imagem|imagens|foto|fotos|fotografia|figura|figuras|ilustra[cç][aã]o|ilustra[cç][oõ]es|desenho|desenhos|arte|banner|logo|logotipo|avatar|wallpaper|papel\s+de\s+parede|quadro|pintura|retrato|sticker|figurinha)\b/i;
 const NON_IMAGE_OBJECT_RE = /\b(crie|criar|gere|gerar|escreva|escrever|fa[cç]a|fazer|monte|montar)\s+(?:uma?\s+|o\s+|a\s+|os\s+|as\s+)?(legenda|legendas|texto|textos|descri[cç][aã]o|descri[cç][oõ]es|an[aá]lise|an[aá]lises|resumo|resumos|t[ií]tulo|t[ií]tulos|prompt|prompts|post|posts|artigo|artigos|roteiro|roteiros|c[oó]digo|c[oó]digos|script|scripts|planilha|tabela|documento|documentos|relat[oó]rio|relat[oó]rios|lista|listas|hist[oó]ria|hist[oó]rias|poema|poemas|m[uú]sica|m[uú]sicas)\b/i;
+const VIDEO_NOUN_RE = /\b(v[ií]deo|v[ií]deos|clipe|clipes|anima[cç][aã]o|anima[cç][oõ]es|filme|filmes|curta(?:-metragem)?)\b(?!\s*(?:game|games|jogo|jogos))/i;
+const VIDEO_GEN_VERB_RE = /\b(crie|criar|cria|gere|gerar|gera|produza|produzir|produz|fa[cç]a|fazer|monte|montar|anime|animar|anima|desenhe|desenhar|renderize|renderizar|grave|gravar)\b/i;
 
 function extractSearchQuery(t: string): string {
   let q = String(t || '').trim();
@@ -1406,11 +2200,32 @@ function extractGenQuery(t: string): string {
   return q.slice(0, 500);
 }
 
+function extractVideoQuery(t: string): string {
+  let q = String(t || '').trim();
+  q = q.replace(/^(?:por favor[, ]*|pode\s+|poderia\s+)?(?:me\s+)?(?:crie|criar|cria|gere|gerar|gera|produza|produzir|produz|desenhe|desenhar|renderize|renderizar|fa[cç]a|fazer|monte|montar|anime|animar|anima|grave|gravar)\s*/i, '');
+  q = q.replace(/^(?:uma?|o|a|os|as|algum|alguma)\s+/i, '');
+  q = q.replace(/^(?:v[ií]deo|v[ií]deos|clipe|clipes|anima[cç][aã]o|anima[cç][oõ]es|filme|filmes|curta(?:-metragem)?)\s*(?:curto|curta|r[aá]pido|r[aá]pida)?\s*(?:de|do|da|dos|das|sobre|com|mostrando|em)?\s*/i, '');
+  q = q.replace(/^(?:um|uma|o|a|os|as)\s+/i, '');
+  q = q.replace(/\s+em\s+v[ií]deo\s*$/i, '');
+  q = q.replace(/[?.!]+$/g, '').trim();
+  return q.slice(0, 500);
+}
+
 export function detectImageIntent(text: string): ImageIntent | null {
   const t = String(text || '').replace(/\s+/g, ' ').trim();
   if (!t || t.length > 600) return null;
   if (/^(como|o que|qual|quais|por que|porque|quando|onde|quem|explique|explique-me|descreva|descreve|analise|analisa|resuma|resume|traduza|traduz)\b/i.test(t)) return null;
   if (NON_IMAGE_OBJECT_RE.test(t) && !/\b(imagem|foto|desenho|figura)\s+(gerada|criada|nova)\b/i.test(t)) return null;
+
+  // Video antes de imagem: "crie um video de..." nao deve virar geracao de imagem.
+  const vidM = VIDEO_NOUN_RE.exec(t);
+  const imgM = IMAGE_NOUN_RE.exec(t);
+  const videoFirst = !!vidM && (!imgM || vidM.index < imgM.index);
+  const hasVideoVerb = VIDEO_GEN_VERB_RE.test(t);
+  const videoStrong = /\b(anime|animar)\s+(?:essa|esta|a|o|uma|um|meu|minha)\s+(?:foto|imagem|figura|desenho)\b/i.test(t);
+  if ((videoFirst && hasVideoVerb) || videoStrong) {
+    return { mode: 'video', query: extractVideoQuery(t) || t, explicit: true };
+  }
 
   const hasNoun = IMAGE_NOUN_RE.test(t);
   const hasGenVerb = GEN_VERB_RE.test(t);
@@ -1436,7 +2251,8 @@ export function detectImageIntent(text: string): ImageIntent | null {
 // ---------------------------------------------------------------------------
 export interface ImageRunResult {
   ok: boolean;
-  mode: 'search' | 'generate';
+  mode: 'search' | 'generate' | 'video';
+  mediaType?: 'image' | 'video';
   error?: string;
   message?: string;
   fileId?: string;
@@ -1554,8 +2370,9 @@ export async function generateImage(
     return {
       ok: false,
       mode: 'generate',
+      mediaType: 'image',
       error: 'geracao_desativada',
-      message: 'A geracao de imagens por IA esta desativada. Abra Configuracoes > Imagens, Pesquisa e Geracao, ative a geracao e configure um fornecedor com o seu proprio token.',
+      message: 'A geracao de imagens por IA esta desativada. Abra Configuracoes > Imagens, Pesquisa e Geracao, ative a geracao e configure um fornecedor (Cloudflare Workers AI e Pollinations tem imagem gratis; os demais usam o seu proprio token ou o token do admin compartilhado).',
     };
   }
   const order = Object.entries(cfg.providers)
@@ -1565,12 +2382,13 @@ export async function generateImage(
     return {
       ok: false,
       mode: 'generate',
+      mediaType: 'image',
       error: 'sem_gerador',
-      message: 'Nenhum gerador de imagens configurado. Abra Configuracoes > Imagens, Pesquisa e Geracao, escolha um fornecedor (Hugging Face, Google Gemini, fal.ai, Replicate, Black Forest Labs ou personalizado) e informe o seu token.',
+      message: 'Nenhum gerador de imagens configurado. Abra Configuracoes > Imagens, Pesquisa e Geracao, escolha um fornecedor (Cloudflare Workers AI, Pollinations, Hugging Face, Google Gemini, fal.ai, Replicate, Black Forest Labs ou personalizado) e informe o token ou use o token do admin.',
     };
   }
   const pr = String(prompt || '').trim().slice(0, 800);
-  if (!pr) return { ok: false, mode: 'generate', error: 'prompt_vazio', message: 'Informe o que voce quer gerar.' };
+  if (!pr) return { ok: false, mode: 'generate', mediaType: 'image', error: 'prompt_vazio', message: 'Informe o que voce quer gerar.' };
   const errors: string[] = [];
   for (const [id, p] of order) {
     const def = catalogById(id);
@@ -1579,55 +2397,67 @@ export async function generateImage(
       errors.push(`${id}: token nao configurado`);
       continue;
     }
-    try {
-      const raw = await genWithProvider(id, p, token, pr, cfg.settings.timeout_ms);
-      let bytes: Uint8Array;
-      let mime = '';
-      let sourceUrl = '';
-      if (raw.bytes && raw.bytes.length) {
-        bytes = raw.bytes;
-        mime = sniffImageMime(bytes) || normalizeImageMime(raw.mime || '') || '';
-        if (!mime) throw new Error('arquivo gerado nao e uma imagem valida');
-      } else if (raw.url) {
-        const dl = await safeFetchImage(raw.url, cfg.settings.max_bytes, Math.max(20000, cfg.settings.timeout_ms));
-        if (!dl.ok) throw new Error(dl.error);
-        bytes = dl.bytes;
-        mime = dl.mime;
-        sourceUrl = dl.finalUrl;
-      } else {
-        throw new Error('fornecedor nao retornou imagem');
+    const isCustom = id === 'custom' || id.startsWith('custom_');
+    const candidates = isCustom ? [p.model || 'custom'] : modelCandidates(p, def, 'image');
+    if (!candidates.length) candidates.push('');
+    for (const cand of candidates) {
+      const pc = cand && cand !== p.model ? { ...p, model: cand } : p;
+      try {
+        const raw = await genWithProvider(id, pc, token, pr, cfg.settings.timeout_ms);
+        let bytes: Uint8Array;
+        let mime = '';
+        let sourceUrl = '';
+        if (raw.bytes && raw.bytes.length) {
+          bytes = raw.bytes;
+          mime = sniffImageMime(bytes) || normalizeImageMime(raw.mime || '') || '';
+          if (!mime) throw new Error('arquivo gerado nao e uma imagem valida');
+        } else if (raw.url) {
+          const dl = await safeFetchImage(raw.url, cfg.settings.max_bytes, Math.max(20000, cfg.settings.timeout_ms));
+          if (!dl.ok) throw new Error(dl.error);
+          bytes = dl.bytes;
+          mime = dl.mime;
+          sourceUrl = dl.finalUrl;
+        } else {
+          throw new Error('fornecedor nao retornou imagem');
+        }
+        if (bytes.length > cfg.settings.max_bytes) throw new Error('imagem gerada muito grande');
+        const model = raw.model || pc.model || def?.defaultModel || '';
+        const saved = await saveImageToDrive(deviceId, clientId, {
+          bytes,
+          mime,
+          provider: id,
+          title: pr.slice(0, 60),
+          sourceUrl,
+          generationModel: model,
+          license: 'Gerada por IA',
+          mediaType: 'image',
+        });
+        if (!saved.ok) throw new Error(saved.error);
+        return {
+          ok: true,
+          mode: 'generate',
+          mediaType: 'image',
+          fileId: saved.saved.fileId,
+          mime: saved.saved.mime,
+          bytes,
+          provider: id,
+          providerName: def?.name || id,
+          model,
+          sourceUrl,
+          query: pr,
+        };
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        errors.push(`${id}${cand ? ' [' + cand + ']' : ''}: ${msg}`);
+        // Erro de autenticacao/saldo/cota do provedor: nao adianta tentar outro modelo do mesmo provedor.
+        if (isAuthError(msg)) break;
       }
-      if (bytes.length > cfg.settings.max_bytes) throw new Error('imagem gerada muito grande');
-      const model = raw.model || p.model || def?.defaultModel || '';
-      const saved = await saveImageToDrive(deviceId, clientId, {
-        bytes,
-        mime,
-        provider: id,
-        title: pr.slice(0, 60),
-        sourceUrl,
-        generationModel: model,
-        license: 'Gerada por IA',
-      });
-      if (!saved.ok) throw new Error(saved.error);
-      return {
-        ok: true,
-        mode: 'generate',
-        fileId: saved.saved.fileId,
-        mime: saved.saved.mime,
-        bytes,
-        provider: id,
-        providerName: def?.name || id,
-        model,
-        sourceUrl,
-        query: pr,
-      };
-    } catch (e) {
-      errors.push(`${id}: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
   return {
     ok: false,
     mode: 'generate',
+    mediaType: 'image',
     error: 'falha_geracao',
     message: 'Nao consegui gerar a imagem agora.' + (errors.length ? ` (${errors.slice(0, 3).join('; ')})` : ''),
     query: pr,
@@ -1652,7 +2482,130 @@ export function formatGenerateReply(r: ImageRunResult): string {
   return lines.join('\n');
 }
 
+export function formatVideoReply(r: ImageRunResult): string {
+  const lines: string[] = [];
+  if (r.fileId) lines.push(`[[canalqb_video:${r.fileId}]]`);
+  lines.push(`**Video gerado** — ${r.providerName || r.provider || 'IA'}${r.model ? ' (' + r.model + ')' : ''}`);
+  lines.push('_Video por IA pode consumir creditos no provedor; nao ha API de video gratuita permanente._');
+  if (r.sourceUrl) lines.push(`**Link original:** ${r.sourceUrl}`);
+  return lines.join('\n');
+}
+
+export async function generateVideo(
+  deviceId: string,
+  clientId: string,
+  prompt: string,
+  cfgArg?: ImageConfig,
+): Promise<ImageRunResult> {
+  const cfg = cfgArg || await loadImageConfig(deviceId, clientId);
+  if (!cfg.settings.video_enabled) {
+    return {
+      ok: false,
+      mode: 'video',
+      mediaType: 'video',
+      error: 'video_desativado',
+      message: 'A geracao de video por IA esta desativada (e paga na maioria dos provedores). Abra Configuracoes > Imagens, Pesquisa e Geracao, ative a geracao de video e configure um provedor com token/saldo (fal.ai, Replicate, Hugging Face, Pollinations com API key ou personalizado).',
+    };
+  }
+  const order = Object.entries(cfg.providers)
+    .filter(([id, p]) => {
+      if (!p.enabled) return false;
+      if (id === 'custom' || id.startsWith('custom_')) return !!p.endpoint;
+      const def = catalogById(id);
+      return !!def && def.kind === 'generate' && !!(def.videoModels?.length || def.videoDefaultModel);
+    })
+    .sort((a, b) => (a[1].priority || 100) - (b[1].priority || 100));
+  if (!order.length) {
+    return {
+      ok: false,
+      mode: 'video',
+      mediaType: 'video',
+      error: 'sem_gerador_video',
+      message: 'Nenhum gerador de video configurado. Ative um provedor com suporte a video (fal.ai, Replicate, Hugging Face, Pollinations com API key ou personalizado) em Configuracoes > Imagens, Pesquisa e Geracao.',
+    };
+  }
+  const pr = String(prompt || '').trim().slice(0, 800);
+  if (!pr) return { ok: false, mode: 'video', mediaType: 'video', error: 'prompt_vazio', message: 'Informe o que voce quer gerar no video.' };
+  const videoTimeout = Math.max(90000, Math.min(120000, Number(cfg.settings.timeout_ms) || 90000));
+  const maxVideoBytes = Math.max(Number(cfg.settings.max_bytes) || MAX_VIDEO_BYTES_DEFAULT, MAX_VIDEO_BYTES_DEFAULT);
+  const errors: string[] = [];
+  for (const [id, p] of order) {
+    const def = catalogById(id);
+    const token = await decryptProviderToken(p);
+    if (def?.needsToken && !token) {
+      errors.push(`${id}: token nao configurado`);
+      continue;
+    }
+    const isCustom = id === 'custom' || id.startsWith('custom_');
+    const candidates = isCustom ? [p.video_model || p.model || 'custom'] : modelCandidates(p, def, 'video');
+    if (!candidates.length) candidates.push('');
+    for (const cand of candidates) {
+      const pc = cand ? { ...p, video_model: cand, model: isCustom ? (p.model || 'custom') : cand } : p;
+      try {
+        const raw = await genVideoWithProvider(id, pc, token, pr, videoTimeout);
+        let bytes: Uint8Array;
+        let mime = '';
+        let sourceUrl = '';
+        if (raw.bytes && raw.bytes.length) {
+          bytes = raw.bytes;
+          mime = sniffVideoMime(bytes) || normalizeVideoMime(raw.mime || '') || '';
+          if (!mime) throw new Error('arquivo gerado nao e um video valido');
+        } else if (raw.url) {
+          const dl = await safeFetchVideo(raw.url, maxVideoBytes, Math.max(45000, videoTimeout));
+          if (!dl.ok) throw new Error(dl.error);
+          bytes = dl.bytes;
+          mime = dl.mime;
+          sourceUrl = dl.finalUrl;
+        } else {
+          throw new Error('fornecedor nao retornou video');
+        }
+        if (bytes.length > maxVideoBytes) throw new Error('video gerado muito grande');
+        const model = raw.model || cand || p.video_model || def?.videoDefaultModel || '';
+        const saved = await saveImageToDrive(deviceId, clientId, {
+          bytes,
+          mime,
+          provider: id,
+          title: pr.slice(0, 60),
+          sourceUrl,
+          generationModel: model,
+          license: 'Gerado por IA',
+          mediaType: 'video',
+        });
+        if (!saved.ok) throw new Error(saved.error);
+        return {
+          ok: true,
+          mode: 'video',
+          mediaType: 'video',
+          fileId: saved.saved.fileId,
+          mime: saved.saved.mime,
+          bytes,
+          provider: id,
+          providerName: def?.name || id,
+          model,
+          sourceUrl,
+          query: pr,
+        };
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        errors.push(`${id}${cand ? ' [' + cand + ']' : ''}: ${msg}`);
+        if (isAuthError(msg)) break;
+      }
+    }
+  }
+  return {
+    ok: false,
+    mode: 'video',
+    mediaType: 'video',
+    error: 'falha_geracao_video',
+    message: 'Nao consegui gerar o video agora.' + (errors.length ? ` (${errors.slice(0, 3).join('; ')})` : ''),
+    query: pr,
+  };
+}
+
 export function imageCaption(r: ImageRunResult): string {
+  if (r.mode === 'video') {
+    return `Video gerado por ${r.providerName || r.provider || 'IA'}${r.model ? ' (' + r.model + ')' : ''}`;
+  }
   if (r.mode === 'generate') {
     return `Imagem gerada por ${r.providerName || r.provider || 'IA'}${r.model ? ' (' + r.model + ')' : ''}`;
   }
@@ -1668,18 +2621,20 @@ export async function runImageIntent(
 ): Promise<(ImageRunResult & { handled: true; reply: string; caption: string }) | null> {
   const intent = detectImageIntent(prompt);
   if (!intent) return null;
-  // Com imagem anexada, deixa o modelo multimodal analisar (nao troca por busca).
-  if (opts?.hasImage && intent.mode === 'search') return null;
+  // Com imagem anexada, deixa o modelo multimodal analisar (nao troca por busca/video).
+  if (opts?.hasImage && intent.mode !== 'generate') return null;
   const cfg = await loadImageConfig(deviceId, clientId);
   if (cfg.settings.auto_mode === false && !intent.explicit) return null;
-  const res = intent.mode === 'generate'
-    ? await generateImage(deviceId, clientId, intent.query || prompt, cfg)
-    : await searchImages(deviceId, clientId, intent.query || prompt, cfg);
+  const res = intent.mode === 'video'
+    ? await generateVideo(deviceId, clientId, intent.query || prompt, cfg)
+    : intent.mode === 'generate'
+      ? await generateImage(deviceId, clientId, intent.query || prompt, cfg)
+      : await searchImages(deviceId, clientId, intent.query || prompt, cfg);
   if (!res.ok) {
     const msg = res.message || 'Nao foi possivel obter a imagem agora.';
     return { ...res, handled: true, reply: msg, caption: msg };
   }
-  const reply = res.mode === 'generate' ? formatGenerateReply(res) : formatSearchReply(res);
+  const reply = res.mode === 'video' ? formatVideoReply(res) : res.mode === 'generate' ? formatGenerateReply(res) : formatSearchReply(res);
   return { ...res, handled: true, reply, caption: imageCaption(res) };
 }
 
@@ -1705,7 +2660,20 @@ export async function testImageProvider(deviceId: string, clientId: string, prov
       await saveImageConfig(deviceId, clientId, cfg);
       return { ok: true, status, message: status, provider: id };
     }
-    if (id === 'huggingface') {
+    if (id === 'cloudflare') {
+      const j = await fetchJson('https://api.cloudflare.com/client/v4/user/tokens/verify', { Authorization: `Bearer ${token}` }, 12000);
+      status = j?.success
+        ? `Token valido${p.application_id ? ' · Account ID configurado' : ' · Account ID ausente (necessario para gerar)'}`
+        : 'Token invalido';
+    } else if (id === 'pollinations') {
+      if (token) {
+        const j = await fetchJson('https://gen.pollinations.ai/account/balance', { Authorization: `Bearer ${token}` }, 12000);
+        const bal = j?.balance ?? j?.pollen ?? j?.credits;
+        status = `Token valido${bal !== undefined ? ' (saldo: ' + String(bal) + ' Pollen)' : ''}`;
+      } else {
+        status = 'Imagem gratuita sem chave disponivel; video exige API key (Pollen).';
+      }
+    } else if (id === 'huggingface') {
       const j = await fetchJson('https://huggingface.co/api/whoami-v2', { Authorization: `Bearer ${token}` }, 12000);
       status = `Token valido${j?.name ? ' (' + String(j.name).slice(0, 60) + ')' : ''}`;
     } else if (id === 'gemini') {

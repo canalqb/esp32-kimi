@@ -2200,12 +2200,15 @@ esp_err_t httpsImagesPostHandler(httpd_req_t* req) {
   }
   String action;
   jsonExtractString(ibuf, "action", action);
-  bool slow = (action == "search" || action == "generate" || action == "auto" || action == "test");
+  bool isVideo = (action == "video");
+  bool slow = (action == "search" || action == "generate" || action == "video" || action == "auto" || action == "test");
+  int imgTimeout = isVideo ? 95000 : (slow ? 90000 : 65000);
+  int imgTries = isVideo ? 1 : (slow ? 1 : 2);
   String out;
   int code = 0;
-  bool ok = sbRequest("POST", "/image-engine", String(ibuf), out, code, slow ? 90000 : 65000, slow ? 1 : 2);
+  bool ok = sbRequest("POST", "/image-engine", String(ibuf), out, code, imgTimeout, imgTries);
   if (ok && code == 401 && deviceAuth(true)) {
-    ok = sbRequest("POST", "/image-engine", String(ibuf), out, code, slow ? 90000 : 65000, slow ? 1 : 2);
+    ok = sbRequest("POST", "/image-engine", String(ibuf), out, code, imgTimeout, imgTries);
   }
   free(ibuf);
   if (!ok) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");

@@ -264,3 +264,25 @@ A entrada **Ajuda de comandos.** nunca insere texto no prompt: ela abre o modal 
 - **Base44:** o OAuth só funciona com `redirect_uri` em localhost (relay local) enquanto o Base44 não aprovar o CanalQb como ferramenta suportada; o relay precisa estar rodando no computador do usuário durante a autorização. O Device Code Flow do Base44 não é utilizável por clientes próprios (o endpoint de device só aceita o client da CLI oficial) e o Personal Access Token não é documentado para o MCP.
 - O cache do `ai-router` para a configuração MCP é de 20 s; alterações feitas em **Configurações → MCP** podem levar até 20 s para valer em conversas já em andamento em outra instância.
 - Imagens MCP são limitadas a 8 MB em base64 por item e salvas em `CanalQb_AI/biblioteca/mcp/<servidor>/`.
+
+---
+
+## 9. MCPs gratuitos recomendados (2026-12-25)
+
+O **protocolo MCP** desses provedores é gratuito (sem assinatura), mas as **execuções** das ferramentas podem consumir créditos/saldo do provedor. A UI em **Configurações → MCP** ganhou botões de conexão rápida (`mcpPreset`) e os cartões de provedores de imagem/vídeo têm o botão **Usar no MCP** (`mcpPresetByUrl`).
+
+| Provedor | URL do MCP | Transporte / Auth | Observação |
+|---|---|---|---|
+| **fal.ai** | `https://mcp.fal.ai/mcp-relay` | Streamable HTTP + OAuth (`auto`/`auto`) | MCP gratuito; execuções cobram créditos fal (free runs promocionais). |
+| **Hugging Face** | `https://huggingface.co/mcp` | Streamable HTTP + OAuth/Bearer (`auto`/`auto`) | MCP gratuito (Hub/Spaces); inferência consome créditos HF. |
+| **Replicate** | `https://mcp.replicate.com/sse` | SSE + token/OAuth (`sse`/`auto`) | MCP gratuito; execuções pagas. |
+| **Black Forest Labs** | `https://mcp.bfl.ai` | Streamable HTTP + OAuth (`auto`/`auto`) | MCP gratuito; gerações usam créditos BFL. |
+| **SerpApi** | `https://mcp.serpapi.com` | Streamable HTTP + API key (`auto`/`auto`) | MCP oficial hospedado; requer API key do SerpApi. |
+
+Restrições e alternativas:
+- **Brave Search MCP** é oficial, mas local (stdio, `@brave/brave-search-mcp-server`); servidores STDIO não são permitidos na nuvem do CanalQb. A API Brave Search tem US$ 5 de créditos grátis/mês (~1.000 buscas), mas exige cartão.
+- **Unsplash** e **Pixabay** não têm MCP oficial gratuito; existem apenas MCPs da comunidade que exigem Access Key/API key.
+- **Cloudflare Workers AI** e **Pollinations** não têm MCP oficial gratuito (Pollinations tem imagem grátis sem chave e vídeo pago com Pollen).
+- **Google Gemini** não tem MCP oficial gratuito.
+- O preset preenche URL, transporte e autenticação; o usuário ainda precisa clicar em **Conectar** (conexão rápida) ou **Salvar e conectar** (modo personalizado) e concluir o OAuth/token quando o provedor exigir.
+

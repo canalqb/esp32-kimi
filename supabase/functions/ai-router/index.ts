@@ -58,6 +58,7 @@ const COOLDOWN_TIMEOUT_MS = 25000;  // 25 s para timeout (nao pune modelo saudav
 const MAX_REPLY_CHARS = 64000;      // limite seguro para JSON/RAM do ESP32 (streaming)
 
 const IMG_MARKER_SRC = '\\[\\[canalqb_img:([a-zA-Z0-9_-]{10,})\\]\\]';
+const VIDEO_MARKER_SRC = '\\[\\[canalqb_video:([a-zA-Z0-9_-]{10,})\\]\\]';
 const VISION_MODEL_RE = /(gemini|gpt-4o|gpt-4\.1|claude|vision|(^|[\/_-])vl([\/_-]|$)|omni)/i;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const IMAGE_MIME_RE = /^image\/(png|jpeg|jpg|webp|gif|bmp)$/i;
@@ -84,7 +85,11 @@ function extractImageIds(text: string): string[] {
 }
 
 function stripImageMarkers(text: string): string {
-  return String(text || '').replace(new RegExp(IMG_MARKER_SRC, 'g'), '').replace(/\n{3,}/g, '\n\n').trim();
+  return String(text || '')
+    .replace(new RegExp(IMG_MARKER_SRC, 'g'), '')
+    .replace(new RegExp(VIDEO_MARKER_SRC, 'g'), '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 async function loadDriveImages(deviceId: string, clientId: string, ids: string[]): Promise<{ parts: any[]; errors: string[] }> {
@@ -656,8 +661,8 @@ Deno.serve(async (req) => {
     }
   }
 
-  // Motor de imagens: pesquisa na internet ou geracao por IA quando o usuario pede uma imagem.
-  // Usa somente os fornecedores/tokens configurados pelo proprio usuario (Google Drive).
+  // Motor de imagens/video: pesquisa na internet ou geracao por IA quando o usuario pede.
+  // Usa os fornecedores/tokens do usuario e, como fallback, os tokens do admin compartilhados.
   if (lastUserIdx >= 0 && body.skip_image_engine !== true) {
     const lastRaw = contentToText(messages[lastUserIdx]?.content);
     const lastClean = stripImageMarkers(lastRaw);
@@ -678,6 +683,7 @@ Deno.serve(async (req) => {
           });
           const meta = {
             mode: imgRes.mode,
+            media_type: imgRes.mediaType || (imgRes.mode === 'video' ? 'video' : 'image'),
             file_id: imgRes.fileId || '',
             provider: imgRes.provider || '',
             provider_name: imgRes.providerName || '',
@@ -696,7 +702,7 @@ Deno.serve(async (req) => {
                 const emitRaw = (txt: string) => { try { controller.enqueue(enc.encode(txt)); } catch (_) {} };
                 const emit = (obj: Record<string, unknown>) => emitRaw(`data: ${JSON.stringify(obj)}\n\n`);
                 emitRaw(`: ${' '.repeat(256)}\n\n`);
-                emit({ type: 'status', stage: 'image', mode: imgRes.mode, provider: imgRes.provider || '' });
+                emit({ type: 'status', stage: imgRes.mode === 'video' ? 'video' : 'image', mode: imgRes.mode, provider: imgRes.provider || '' });
                 emit({ type: 'delta', d: reply, chars: reply.length });
                 emit({
                   type: 'done',

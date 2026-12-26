@@ -1188,23 +1188,29 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
             <h2 style="margin:0">Imagens, Pesquisa e Gera&ccedil;&atilde;o</h2>
             <button class="act ghost" type="button" onclick="loadImageEngine()">Atualizar</button>
           </div>
-          <p class="lead">Pesquise imagens na internet ou gere imagens com IA usando <b>os seus pr&oacute;prios tokens</b>. Cada usu&aacute;rio tem a sua configura&ccedil;&atilde;o, salva cifrada em <code>CanalQb_AI/config/config_imagens.json</code> no seu Google Drive. A gera&ccedil;&atilde;o s&oacute; usa os fornecedores que voc&ecirc; habilitar aqui &mdash; nenhum servi&ccedil;o pago &eacute; usado sem a sua autoriza&ccedil;&atilde;o.</p>
+          <p class="lead">Pesquise imagens na internet ou gere imagens e v&iacute;deos com IA. Cada usu&aacute;rio tem a sua configura&ccedil;&atilde;o salva cifrada em <code>CanalQb_AI/config/config_imagens.json</code> no seu Google Drive. Se voc&ecirc; n&atilde;o tiver token pr&oacute;prio, o agente usa o <b>token do admin do dispositivo (compartilhado)</b> quando dispon&iacute;vel. Para imagens, <b>Cloudflare Workers AI</b> (10.000 Neurons/dia gr&aacute;tis) e <b>Pollinations</b> (imagem gr&aacute;tis sem chave) t&ecirc;m op&ccedil;&otilde;es gratuitas; <b>v&iacute;deo por IA &eacute; pago</b> na maioria dos provedores (n&atilde;o h&aacute; API de v&iacute;deo gratuita permanente).</p>
           <div class="grp" style="padding:12px">
             <b style="font-size:13px;display:block;margin-bottom:8px">Comportamento</b>
             <label class="sw" style="display:flex;margin-bottom:6px"><input type="checkbox" id="imgSearchOn" onchange="imgToggleSetting('search_enabled',this.checked)"> Ativar pesquisa de imagens na internet</label>
             <label class="sw" style="display:flex;margin-bottom:6px"><input type="checkbox" id="imgGenOn" onchange="imgToggleSetting('generate_enabled',this.checked)"> Ativar gera&ccedil;&atilde;o de imagens por IA (somente fornecedores configurados abaixo)</label>
-            <label class="sw" style="display:flex;margin-bottom:6px"><input type="checkbox" id="imgAutoOn" onchange="imgToggleSetting('auto_mode',this.checked)"> Decidir automaticamente entre pesquisar e gerar</label>
+            <label class="sw" style="display:flex;margin-bottom:6px"><input type="checkbox" id="imgVideoOn" onchange="imgToggleSetting('video_enabled',this.checked)"> Ativar gera&ccedil;&atilde;o de v&iacute;deo por IA (opcional; pago na maioria dos provedores)</label>
+            <label class="sw" style="display:flex;margin-bottom:6px"><input type="checkbox" id="imgAutoOn" onchange="imgToggleSetting('auto_mode',this.checked)"> Decidir automaticamente entre pesquisar, gerar e v&iacute;deo</label>
             <p class="hint" id="imgCfgMsg" style="margin-top:6px"></p>
           </div>
           <div class="grp" style="padding:12px">
             <b style="font-size:13px;display:block;margin-bottom:4px">Pesquisa de imagens</b>
-            <p class="hint" style="margin:0 0 8px">Pedidos como "pesquise", "procure", "encontre" ou "mostre uma foto" usam a pesquisa. A Wikimedia Commons &eacute; p&uacute;blica e n&atilde;o exige token; os demais fornecedores usam o seu token.</p>
+            <p class="hint" style="margin:0 0 8px">Pedidos como "pesquise", "procure", "encontre" ou "mostre uma foto" usam a pesquisa. A Wikimedia Commons &eacute; p&uacute;blica e n&atilde;o exige token; os demais fornecedores usam o seu token ou, se voc&ecirc; n&atilde;o tiver um, o token do admin compartilhado.</p>
             <div id="imgSearchList"><p class="hint">Carregando...</p></div>
           </div>
           <div class="grp" style="padding:12px">
             <b style="font-size:13px;display:block;margin-bottom:4px">Gera&ccedil;&atilde;o de imagens por IA</b>
-            <p class="hint" style="margin:0 0 8px">Pedidos como "crie", "desenhe" ou "gere" usam a gera&ccedil;&atilde;o. Sem um gerador habilitado com o seu token, o agente informa que a gera&ccedil;&atilde;o est&aacute; indispon&iacute;vel.</p>
+            <p class="hint" style="margin:0 0 8px">Pedidos como "crie", "desenhe" ou "gere" usam a gera&ccedil;&atilde;o. <b>Cloudflare Workers AI</b> e <b>Pollinations</b> t&ecirc;m op&ccedil;&otilde;es gratuitas para imagem; os demais usam o seu token ou o token do admin compartilhado. Se um modelo/provedor falhar por cota, limite ou saldo (HTTP 401/402/403/429), o agente tenta automaticamente o pr&oacute;ximo modelo do mesmo provedor e depois o pr&oacute;ximo provedor habilitado.</p>
             <div id="imgGenList"><p class="hint">Carregando...</p></div>
+          </div>
+          <div class="grp" style="padding:12px">
+            <b style="font-size:13px;display:block;margin-bottom:4px">Gera&ccedil;&atilde;o de v&iacute;deo por IA (opcional; pago)</b>
+            <p class="hint" style="margin:0 0 8px">Pedidos como "crie um v&iacute;deo" ou "gere um clipe" usam a gera&ccedil;&atilde;o de v&iacute;deo. <b>N&atilde;o existe API de v&iacute;deo gratuita permanente</b>: fal.ai, Replicate, Hugging Face e Pollinations (Pollen) cobram por segundo/execu&ccedil;&atilde;o; o v&iacute;deo gerado &eacute; salvo em <code>CanalQb_AI/biblioteca/videos</code> e enviado pelo WhatsApp quando for MP4 de at&eacute; 16 MB. Os pre&ccedil;os por segundo e os modelos dispon&iacute;veis est&atilde;o em cada provedor abaixo e em <code>docs/IMAGENS.md</code>.</p>
+            <div id="imgVideoList"><p class="hint">Carregando...</p></div>
           </div>
           <div class="grp" style="padding:12px">
             <b style="font-size:13px;display:block;margin-bottom:6px">Fornecedor personalizado (avan&ccedil;ado)</b>
@@ -1226,7 +1232,7 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
             </div>
             <p class="hint">O token &eacute; enviado ao servidor e cifrado (AES-256-GCM) antes de ser salvo no seu Drive; nunca &eacute; exibido de volta nem gravado em logs.</p>
           </div>
-          <p class="hint">Cat&aacute;logo com links oficiais de documenta&ccedil;&atilde;o e cadastro em cada fornecedor. Planos gratuitos, cotas e cobran&ccedil;as mudam com o tempo: confirme no site do fornecedor antes de gerar imagens.</p>
+          <p class="hint">Cat&aacute;logo com links oficiais de documenta&ccedil;&atilde;o e cadastro em cada fornecedor. Planos gratuitos, cotas e cobran&ccedil;as mudam com o tempo: confirme no site do fornecedor antes de gerar imagens ou v&iacute;deos. Tabela completa de limites di&aacute;rios/mensais, cart&atilde;o/cr&eacute;dito e o que ocorre ao esgotar a cota em <code>docs/IMAGENS.md</code>.</p>
         </section>
 
         <!-- 9B. PORTAIS E CREDENCIAIS -->
@@ -1453,6 +1459,17 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
           </div>
           <p class="lead">Conecte servidores MCP remotos por HTTPS para dar ferramentas ao agente. Tudo fica salvo no seu Google Drive em <code>CanalQb_AI/config/config_mcp.json</code>; tokens e segredos s&atilde;o cifrados (AES-256-GCM) e nunca voltam para o navegador.</p>
           <p class="hint" id="mcpOwnerTag">Conta Google Drive: -</p>
+          <div class="grp" style="padding:12px">
+            <b style="font-size:13px;display:block;margin-bottom:4px">MCPs gratuitos recomendados (o protocolo MCP &eacute; gr&aacute;tis; execu&ccedil;&otilde;es podem consumir cr&eacute;ditos)</b>
+            <p class="hint" style="margin:0 0 8px">Conecte com um clique para preencher URL, transporte e autentica&ccedil;&atilde;o. O MCP em si n&atilde;o cobra assinatura; gera&ccedil;&otilde;es/buscas feitas pelas ferramentas usam o saldo do provedor. Brave Search MCP &eacute; local (STDIO) e n&atilde;o &eacute; permitido na nuvem; Unsplash/Pixabay s&oacute; t&ecirc;m MCPs da comunidade.</p>
+            <div class="btnrow" style="flex-wrap:wrap">
+              <button class="act ghost" type="button" onclick="mcpPreset('fal')">fal.ai</button>
+              <button class="act ghost" type="button" onclick="mcpPreset('huggingface')">Hugging Face</button>
+              <button class="act ghost" type="button" onclick="mcpPreset('replicate')">Replicate</button>
+              <button class="act ghost" type="button" onclick="mcpPreset('bfl')">Black Forest Labs</button>
+              <button class="act ghost" type="button" onclick="mcpPreset('serpapi')">SerpApi</button>
+            </div>
+          </div>
           <div class="grp">
             <b style="font-size:13px;display:block;margin-bottom:8px">Conex&atilde;o r&aacute;pida (cole o link do servidor)</b>
             <div class="tok" style="grid-template-columns:1fr 1fr auto">
@@ -3854,6 +3871,12 @@ function renderChartSvg(raw){
   }
   return{title,svg:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+W+' '+H+'" style="background:#fff;border-radius:8px">'+grid+body+'</svg>'};
 }
+function videoMarkerFigure(id,alt){
+  const fid=String(id||'').replace(/[^a-zA-Z0-9_-]/g,'');
+  const u='https://drive.google.com/uc?export=download&id='+encodeURIComponent(fid);
+  const a=esc(alt||'Video');
+  return '<figure class="rimg"><video controls preload="metadata" playsinline style="max-width:100%;border-radius:8px" src="'+u+'"></video><figcaption><span>'+a+'</span><a href="https://drive.google.com/file/d/'+encodeURIComponent(fid)+'/view" target="_blank" rel="noopener noreferrer">Abrir no Drive</a></figcaption></figure>';
+}
 function imgMarkerFigure(id,alt){
   const fid=String(id||'').replace(/[^a-zA-Z0-9_-]/g,'');
   const u='https://drive.google.com/thumbnail?id='+encodeURIComponent(fid)+'&sz=w1200';
@@ -3865,6 +3888,7 @@ function fmtInline(s){
   let h=esc(s);
   h=h.replace(/`([^`]+)`/g,'<code>$1</code>');
   h=h.replace(/\[\[canalqb_img:([a-zA-Z0-9_-]{10,})\]\]/g,function(_,id){return imgMarkerFigure(id,'Imagem');});
+  h=h.replace(/\[\[canalqb_video:([a-zA-Z0-9_-]{10,})\]\]/g,function(_,id){return videoMarkerFigure(id,'Video');});
   h=h.replace(/!\[([^\]]*)\]\(((?:https?:\/\/|data:image\/|\/api\/knowledge\/image\?)[^)\s]+)\)/g,function(_,alt,url){
     const u=url.replace(/&amp;/g,'&');
     return '<figure class="rimg"><img src="'+u+'" alt="'+alt+'" onclick="openLightbox(this.src,this.alt)"><figcaption><span>'+(alt||'Imagem')+'</span><a href="'+u+'" download target="_blank" rel="noopener">Baixar</a></figcaption></figure>';
@@ -3884,6 +3908,8 @@ function renderMarkdownOnly(raw,msgArts){
     if(/^\s*@@BLK(\d+)@@\s*$/.test(ln)){closeLists();out+=ln.trim();i++;continue}
     const imgLine=ln.match(/^\s*\[\[canalqb_img:([a-zA-Z0-9_-]{10,})\]\]\s*$/);
     if(imgLine){closeLists();out+=imgMarkerFigure(imgLine[1],'Imagem');i++;continue}
+    const vidLine=ln.match(/^\s*\[\[canalqb_video:([a-zA-Z0-9_-]{10,})\]\]\s*$/);
+    if(vidLine){closeLists();out+=videoMarkerFigure(vidLine[1],'Video');i++;continue}
     if(/^\s*\|.+\|\s*$/.test(ln)&&i+1<lines.length&&/^\s*\|[\s:|-]+\|\s*$/.test(lines[i+1])){
       closeLists();
       const hdr=ln.trim().slice(1,-1).split('|').map(c=>c.trim());
@@ -4891,22 +4917,46 @@ function imgProviderHtml(p,cfg){
   const hasTok=!!c.has_token;
   const hasSec=!!c.has_secret;
   const isUnsplash=id==='unsplash';
+  const isCloudflare=id==='cloudflare';
+  const isPoll=id==='pollinations';
+  const adminSrc=(c.token_source==='admin'||c.secret_source==='admin'||c.app_id_source==='admin');
   const appId=String(c.application_id||'');
-  const tokSt=isUnsplash?('Application ID: '+esc(appId||'nao informado')+' &middot; Access Key: '+(hasTok?('salva ('+esc(c.token_hint||'ok')+')'):'nao configurada')+' &middot; Secret key: '+(hasSec?('salva ('+esc(c.secret_hint||'ok')+')'):'nao informada (opcional para busca)')):(def.needsToken?(hasTok?('token salvo: '+esc(c.token_hint||'ok')):'sem token configurado'):(isCust?(hasTok?'token salvo: '+esc(c.token_hint||'ok'):'sem token (opcional)'):'nao exige token'));
+  let tokSt='';
+  if(isUnsplash){
+    tokSt='Application ID: '+esc(appId||'nao informado')+' &middot; Access Key: '+(hasTok?('salva ('+esc(c.token_hint||'ok')+')'):'nao configurada')+' &middot; Secret key: '+(hasSec?('salva ('+esc(c.secret_hint||'ok')+')'):'nao informada (opcional para busca)');
+  }else if(def.needsToken){
+    tokSt=hasTok?('token salvo: '+esc(c.token_hint||'ok')+(c.token_source==='admin'?' (token do admin compartilhado)':' (token proprio)')):'sem token configurado';
+  }else if(isCust){
+    tokSt=hasTok?('token salvo: '+esc(c.token_hint||'ok')):'sem token (opcional)';
+  }else if(isPoll){
+    tokSt=hasTok?('token salvo: '+esc(c.token_hint||'ok')+(c.token_source==='admin'?' (token do admin compartilhado)':' (Pollen)')):'sem token (imagem gratis sem chave; video exige API key Pollen)';
+  }else{
+    tokSt='nao exige token';
+  }
+  if(adminSrc&&!isUnsplash&&!isPoll&&!isCust)tokSt+=' <span class="pill" style="color:#b45309;opacity:1">token do admin (compartilhado)</span>';
   const docs=def.docsUrl?'<a href="'+esc(def.docsUrl)+'" target="_blank" rel="noopener noreferrer">Documentacao</a>':'';
   const signup=def.signupUrl?'<a href="'+esc(def.signupUrl)+'" target="_blank" rel="noopener noreferrer">Obter token</a>':'';
   let h='<div class="imgprov'+(on?' on':'')+'" id="imgp_'+esc(id)+'">';
   h+='<div class="ih"><b>'+esc(def.name||id)+'</b><span class="imgbadge '+(on?'on':'off')+'">'+(on?'Habilitado':'Desabilitado')+'</span></div>';
   h+='<div class="idesc">'+esc(def.freeTier||'')+(docs||signup?'<br>'+docs+(docs&&signup?' &middot; ':'')+signup:'')+'</div>';
+  const q=def.quota||{};
+  if(q.freeLimit)h+='<div class="idesc"><b>Cota:</b> '+esc(q.freeLimit)+'</div>';
+  if(q.paidPrice)h+='<div class="idesc"><b>Preco:</b> '+esc(q.paidPrice)+'</div>';
+  if(q.onExhausted)h+='<div class="idesc"><b>Se acabar:</b> '+esc(q.onExhausted)+'</div>';
+  if(q.mcpUrl)h+='<div class="idesc"><b>MCP:</b> '+esc(q.mcpUrl)+' '+(q.mcpNote?'<span class="hint">'+esc(q.mcpNote)+'</span> ':'')+'<button class="act ghost" type="button" onclick="mcpPresetByUrl(\''+esc(q.mcpUrl)+'\')">Usar no MCP</button></div>';
   h+='<div class="idesc">Status: '+tokSt+(c.last_test_status?' &middot; Ultimo teste: '+esc(c.last_test_status):'')+'</div>';
-  if(def.needsToken||isCust){
+  if(def.needsToken||isCust||isPoll){
     if(isUnsplash){
       h+='<div class="irow"><input class="fi" id="imgAppId_'+esc(id)+'" type="text" inputmode="numeric" autocomplete="off" placeholder="Application ID (ex.: 1174380)" value="'+esc(appId)+'"></div>';
       h+='<div class="irow"><input class="fi secret" id="imgTok_'+esc(id)+'" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" placeholder="'+(hasTok?'Cole uma nova Access Key para substituir':'Cole a Access Key (Client-ID)')+'"></div>';
       h+='<div class="irow"><input class="fi secret" id="imgSecret_'+esc(id)+'" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" placeholder="'+(hasSec?'Cole uma nova Secret key para substituir':'Cole a Secret key (opcional para busca; fica cifrada)')+'">';
       h+='<button class="act" type="button" onclick="imgSaveProvider(\''+esc(id)+'\')">Salvar credenciais</button></div>';
     } else {
-      h+='<div class="irow"><input class="fi secret" id="imgTok_'+esc(id)+'" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" placeholder="'+(hasTok?'Cole um novo token para substituir':'Cole o token / API key')+'">';
+      if(isCloudflare){
+        h+='<div class="irow"><input class="fi" id="imgAppId_'+esc(id)+'" type="text" autocomplete="off" placeholder="Account ID da Cloudflare" value="'+esc(appId)+'"></div>';
+      }
+      const tokPh=isPoll?'Cole a API key sk_ (opcional; obrigatoria para video/Pollen)':(hasTok?'Cole um novo token para substituir':'Cole o token / API key');
+      h+='<div class="irow"><input class="fi secret" id="imgTok_'+esc(id)+'" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" placeholder="'+tokPh+'">';
       if(def.kind==='generate'){
         const models=def.models||[];
         if(models.length){
@@ -4914,9 +4964,17 @@ function imgProviderHtml(p,cfg){
         }else{
           h+='<input class="fi" id="imgModel_'+esc(id)+'" placeholder="Modelo" value="'+esc(c.model||'')+'">';
         }
+        const vmodels=def.videoModels||[];
+        if(vmodels.length){
+          const vm=c.video_model||def.videoDefaultModel||vmodels[0];
+          h+='<select class="fi" id="imgVideoModel_'+esc(id)+'">'+vmodels.map(m=>'<option value="'+esc(m)+'"'+(m===vm?' selected':'')+'>Video: '+esc(m)+'</option>').join('')+'</select>';
+        }
       }
       h+='<button class="act" type="button" onclick="imgSaveProvider(\''+esc(id)+'\')">Salvar token</button></div>';
     }
+  }
+  if(!hasTok&&def.needsToken&&c.use_admin_fallback===false){
+    h+='<div class="irow"><button class="act ghost" type="button" onclick="imgUseAdminToken(\''+esc(id)+'\')">Usar token do admin (compartilhado)</button></div>';
   }
   if(isCust){
     h+='<div class="irow"><input class="fi" id="imgEndpoint_'+esc(id)+'" placeholder="Endpoint HTTPS" value="'+esc(c.endpoint||'')+'"><select class="fi" id="imgMethod_'+esc(id)+'" style="max-width:110px"><option value="POST"'+(c.method!=='GET'?' selected':'')+'>POST</option><option value="GET"'+(c.method==='GET'?' selected':'')+'>GET</option></select></div>';
@@ -4930,21 +4988,53 @@ function imgProviderHtml(p,cfg){
   h+='</div></div>';
   return h;
 }
+function imgVideoProviderHtml(p,cfg){
+  const c=cfg||{};
+  const id=String(p.id||'');
+  const on=!!c.enabled;
+  const hasTok=!!c.has_token;
+  const models=p.videoModels||[];
+  const vm=c.video_model||p.videoDefaultModel||models[0]||'';
+  const isPoll=id==='pollinations';
+  const adminTok=c.token_source==='admin';
+  let h='<div class="imgprov'+(on?' on':'')+'" id="imgvp_'+esc(id)+'">';
+  h+='<div class="ih"><b>'+esc(p.name||id)+'</b><span class="imgbadge '+(on?'on':'off')+'">'+(on?'Habilitado':'Desabilitado')+'</span></div>';
+  h+='<div class="idesc">'+esc(p.videoPricing||p.freeTier||'')+'</div>';
+  h+='<div class="idesc">Status: '+(hasTok?('token '+(adminTok?'do admin (compartilhado)':'salvo')+': '+esc(c.token_hint||'ok')):(isPoll?'sem token (video exige API key Pollen)':'sem token configurado'))+(c.last_test_status?' &middot; Ultimo teste: '+esc(c.last_test_status):'')+'</div>';
+  if(models.length){
+    h+='<div class="irow"><select class="fi" id="imgVidModel_'+esc(id)+'">'+models.map(m=>'<option value="'+esc(m)+'"'+(m===vm?' selected':'')+'>'+esc(m)+'</option>').join('')+'</select>';
+    h+='<button class="act" type="button" onclick="imgSaveVideoProvider(\''+esc(id)+'\')">Salvar modelo de video</button></div>';
+  }
+  h+='<div class="irow"><button class="act ghost" type="button" onclick="imgToggleProvider(\''+esc(id)+'\','+(on?'false':'true')+')">'+(on?'Desabilitar':'Habilitar')+'</button>';
+  h+='<button class="act ghost" type="button" onclick="imgTestProvider(\''+esc(id)+'\')">Testar conexao</button>';
+  if(p.quota&&p.quota.mcpUrl)h+='<button class="act ghost" type="button" onclick="mcpPresetByUrl(\''+esc(p.quota.mcpUrl)+'\')">Usar no MCP</button>';
+  h+='</div></div>';
+  return h;
+}
 function renderImageEngine(){
   const st=imgEngineState;
   const s=st.settings||{};
   if($('imgSearchOn'))$('imgSearchOn').checked=s.search_enabled!==false;
   if($('imgGenOn'))$('imgGenOn').checked=s.generate_enabled===true;
+  if($('imgVideoOn'))$('imgVideoOn').checked=s.video_enabled===true;
   if($('imgAutoOn'))$('imgAutoOn').checked=s.auto_mode!==false;
   const cat=st.catalog||[];
   const search=cat.filter(p=>p.kind==='search');
   const gen=cat.filter(p=>p.kind==='generate'&&p.id!=='custom');
-  const sl=$('imgSearchList'),gl=$('imgGenList');
+  const sl=$('imgSearchList'),gl=$('imgGenList'),vl=$('imgVideoList');
   if(sl)sl.innerHTML=search.map(p=>imgProviderHtml(p,st.providers[p.id])).join('')||'<p class="hint">Sem fornecedores de pesquisa no catalogo.</p>';
   if(gl){
     let gh=gen.map(p=>imgProviderHtml(p,st.providers[p.id])).join('');
     Object.keys(st.providers||{}).filter(id=>imgIsCustom(id)).forEach(id=>{gh+=imgProviderHtml(null,Object.assign({id:id},st.providers[id]));});
     gl.innerHTML=gh||'<p class="hint">Sem fornecedores de geracao no catalogo.</p>';
+  }
+  if(vl){
+    let vh=gen.filter(p=>(p.videoModels||[]).length||p.videoDefaultModel).map(p=>imgVideoProviderHtml(p,st.providers[p.id])).join('');
+    Object.keys(st.providers||{}).filter(id=>imgIsCustom(id)).forEach(id=>{
+      const c=st.providers[id]||{};
+      vh+='<div class="imgprov'+(c.enabled?' on':'')+'" id="imgvp_'+esc(id)+'"><div class="ih"><b>Personalizado: '+esc(id.replace(/^custom_/,''))+'</b><span class="imgbadge '+(c.enabled?'on':'off')+'">'+(c.enabled?'Habilitado':'Desabilitado')+'</span></div><div class="idesc">Endpoint: '+esc(c.endpoint||'')+' &middot; Modelo de video: '+esc(c.video_model||c.model||'')+'</div><div class="irow"><button class="act ghost" type="button" onclick="imgToggleProvider(\''+esc(id)+'\','+(c.enabled?'false':'true')+')">'+(c.enabled?'Desabilitar':'Habilitar')+'</button><button class="act ghost" type="button" onclick="imgTestProvider(\''+esc(id)+'\')">Testar conexao</button></div></div>';
+    });
+    vl.innerHTML=vh||'<p class="hint">Nenhum provedor com suporte a video no catalogo.</p>';
   }
 }
 async function loadImageEngine(silent){
@@ -4975,12 +5065,13 @@ async function imgPost(payload,okMsg){
 }
 async function imgToggleSetting(key,val){await imgPost({action:'settings',settings:{[key]:val}},'Configuracao atualizada.');}
 async function imgSaveProvider(id){
-  const appEl=$('imgAppId_'+id),tokEl=$('imgTok_'+id),secEl=$('imgSecret_'+id),modelEl=$('imgModel_'+id),epEl=$('imgEndpoint_'+id),mEl=$('imgMethod_'+id),hEl=$('imgHeaders_'+id),plEl=$('imgPayload_'+id);
+  const appEl=$('imgAppId_'+id),tokEl=$('imgTok_'+id),secEl=$('imgSecret_'+id),modelEl=$('imgModel_'+id),vidEl=$('imgVideoModel_'+id)||$('imgVidModel_'+id),epEl=$('imgEndpoint_'+id),mEl=$('imgMethod_'+id),hEl=$('imgHeaders_'+id),plEl=$('imgPayload_'+id);
   const payload={action:'save',provider:id,enabled:true};
   if(appEl)payload.application_id=appEl.value.trim();
   if(tokEl&&tokEl.value.trim())payload.token=tokEl.value.trim();
   if(secEl&&secEl.value.trim())payload.secret_key=secEl.value.trim();
   if(modelEl)payload.model=modelEl.value.trim();
+  if(vidEl)payload.video_model=vidEl.value.trim();
   if(epEl)payload.endpoint=epEl.value.trim();
   if(mEl)payload.method=mEl.value;
   if(hEl&&hEl.value.trim()){try{payload.headers=JSON.parse(hEl.value);}catch(e){imgMsg('Headers JSON invalido.',false);return;}}
@@ -4989,6 +5080,14 @@ async function imgSaveProvider(id){
   if(j.ok){if(tokEl)tokEl.value='';if(secEl)secEl.value='';}
 }
 async function imgToggleProvider(id,enabled){await imgPost({action:'save',provider:id,enabled:enabled},enabled?'Fornecedor habilitado.':'Fornecedor desabilitado.');}
+async function imgSaveVideoProvider(id){
+  const el=$('imgVidModel_'+id)||$('imgVideoModel_'+id);
+  if(!el)return;
+  await imgPost({action:'save',provider:id,video_model:el.value.trim()},'Modelo de video salvo.');
+}
+async function imgUseAdminToken(id){
+  await imgPost({action:'save',provider:id,use_admin_fallback:true},'Token do admin compartilhado reativado.');
+}
 async function imgTestProvider(id){
   imgMsg('Testando conexao...',true);
   const j=await imgPost({action:'test',provider:id},false);
@@ -5518,6 +5617,35 @@ async function waLogDeleteSelected(){
 /* ===== MCP (Model Context Protocol) ===== */
 const MCP_LOCAL_RELAY_REDIRECT='http://127.0.0.1:8787/oauth/callback';
 const MCP_ESP32_REDIRECT='https://esp32.canalqb.com.br/mcp/oauth/callback';
+const MCP_PRESETS={
+  fal:{nome:'fal.ai',url:'https://mcp.fal.ai/mcp-relay',transporte:'auto',auth:'auto',nota:'MCP gratuito (Streamable HTTP + OAuth); execucoes cobram creditos fal.'},
+  huggingface:{nome:'Hugging Face',url:'https://huggingface.co/mcp',transporte:'auto',auth:'auto',nota:'MCP gratuito (OAuth/Bearer); inferencia consome creditos HF.'},
+  replicate:{nome:'Replicate',url:'https://mcp.replicate.com/sse',transporte:'sse',auth:'auto',nota:'MCP gratuito (SSE; token/OAuth); execucoes pagas.'},
+  bfl:{nome:'Black Forest Labs',url:'https://mcp.bfl.ai',transporte:'auto',auth:'auto',nota:'MCP gratuito (OAuth); geracoes usam creditos BFL.'},
+  serpapi:{nome:'SerpApi',url:'https://mcp.serpapi.com',transporte:'auto',auth:'auto',nota:'MCP oficial hospedado; requer API key do SerpApi.'}
+};
+function mcpPreset(key){
+  const p=MCP_PRESETS[key];if(!p)return;
+  if(typeof showSec==='function')showSec('mcp');
+  if($('mcpUrl'))$('mcpUrl').value=p.url;
+  if($('mcpNome'))$('mcpNome').value=p.nome;
+  if($('mcpFName'))$('mcpFName').value=p.nome;
+  if($('mcpFUrl'))$('mcpFUrl').value=p.url;
+  if($('mcpFTransport'))$('mcpFTransport').value=p.transporte;
+  if($('mcpFAuth'))$('mcpFAuth').value=p.auth;
+  mcpMsg(p.nome+': '+p.nota+' Clique em Conectar (ou Salvar e conectar).',null);
+  try{const sec=document.getElementById('cs-mcp');if(sec&&sec.scrollIntoView)sec.scrollIntoView({behavior:'smooth',block:'start'});}catch(e){}
+}
+function mcpPresetByUrl(url){
+  const u=String(url||'');
+  const keys=Object.keys(MCP_PRESETS);
+  for(let i=0;i<keys.length;i++){if(MCP_PRESETS[keys[i]].url===u){mcpPreset(keys[i]);return;}}
+  if(typeof showSec==='function')showSec('mcp');
+  if($('mcpUrl'))$('mcpUrl').value=u;
+  if($('mcpFUrl'))$('mcpFUrl').value=u;
+  mcpMsg('URL preenchida. Clique em Conectar.',null);
+  try{const sec=document.getElementById('cs-mcp');if(sec&&sec.scrollIntoView)sec.scrollIntoView({behavior:'smooth',block:'start'});}catch(e){}
+}
 function mcpIsBase44Url(url){try{const u=new URL(url);const h=String(u.hostname||'').toLowerCase();return h==='app.base44.com'||h.endsWith('.base44.com');}catch(e){return false;}}
 function mcpIsLocalRedirect(url){try{const u=new URL(url);return u.protocol==='http:'&&(u.hostname==='localhost'||u.hostname==='127.0.0.1');}catch(e){return false;}}
 function mcpIsEsp32Redirect(url){try{const u=new URL(url);return u.protocol==='https:'&&String(u.hostname||'').toLowerCase()==='esp32.canalqb.com.br'&&(u.pathname==='/mcp/oauth/callback'||u.pathname==='/oauth/mcp/callback');}catch(e){return false;}}
