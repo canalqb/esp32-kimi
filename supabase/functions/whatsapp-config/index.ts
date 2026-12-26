@@ -1035,6 +1035,80 @@ Deno.serve(async (req) => {
       });
     }
 
+    if (action === 'send_auth_test') {
+      const chatType = String(body.chat_type || 'direct').trim().toLowerCase() === 'group' ? 'group' : 'direct';
+      const rawName = String(body.name || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 60);
+      const { cfg, phoneId, token, ver } = await resolveUserTokenAndPhone(deviceId, ownerEmail);
+      if (!phoneId || !token) return json({ ok: false, error: 'Configure Phone Number ID e Access Token primeiro.' }, 400);
+
+      let target = '';
+      let displayName = rawName;
+      let recipientType: 'individual' | 'group' = 'individual';
+
+      if (chatType === 'group') {
+        if (cfg?.group_enabled === false) {
+          return json({ ok: false, error: 'Envio em grupos est\u00e1 desativado nas configura\u00e7\u00f5es do WhatsApp.' }, 403);
+        }
+        target = String(body.chat_id || body.group_id || body.phone_e164 || '').trim();
+        if (!target.endsWith('@g.us')) return json({ ok: false, error: 'ID de grupo invalido.' }, 400);
+        recipientType = 'group';
+        if (!displayName) displayName = 'pessoal';
+      } else {
+        const toRaw = normalizePhone(body.phone_e164 || body.chat_id || body.to);
+        if (!toRaw) return json({ ok: false, error: 'N\u00famero de destino inv\u00e1lido' }, 400);
+        const variants = phoneVariants(toRaw);
+        const { data: allowed } = await db
+          .from('whatsapp_allowed_numbers')
+          .select('id, phone_e164, label, is_active')
+          .eq('device_id', deviceId)
+          .eq('owner_email', ownerEmail)
+          .in('phone_e164', variants)
+          .eq('is_active', true)
+          .maybeSingle();
+        if (!allowed) {
+          return json({
+            ok: false,
+            error: 'Este contato ainda n\u00e3o est\u00e1 autorizado. Autorize o n\u00famero na lista de n\u00fameros permitidos antes de enviar o teste.',
+          }, 403);
+        }
+        target = String(allowed.phone_e164 || toRaw);
+        if (!displayName) displayName = String(allowed.label || '').trim() || target;
+      }
+
+      const msgText = chatType === 'group'
+        ? `Ol\u00e1, ${displayName}! O acesso ao ESP32 pelo WhatsApp foi autorizado. Por favor, enviem uma nova mensagem agora para validar o acesso.`
+        : `Ol\u00e1, ${displayName}! Voc\u00ea foi autorizado a usar o ESP32 pelo WhatsApp. Por favor, envie uma nova mensagem agora para validar o acesso.`;
+
+      const res = await sendWhatsAppText(phoneId, token, target, msgText, ver, recipientType);
+      if (!res.ok) {
+        const raw = String(res.error || '').trim();
+        const low = raw.toLowerCase();
+        let friendly = raw || `Meta Graph API HTTP ${res.status}`;
+        if (res.status === 401 || res.status === 403) {
+          friendly = `Credenciais da Meta rejeitadas (HTTP ${res.status}). Verifique o Access Token e o Phone Number ID.`;
+        } else if (low.includes('24') || low.includes('re-engagement') || low.includes('template') || low.includes('outside')) {
+          friendly = `A Meta exige um template aprovado fora da janela de 24h. Pe\u00e7a ao contato para enviar uma mensagem primeiro ou use um template aprovado. Detalhe: ${raw}`;
+        }
+        return json({ ok: false, status: res.status, error: friendly }, 502);
+      }
+
+      await log(deviceId, 'info', 'whatsapp teste de autorizacao enviado', {
+        owner: ownerEmail,
+        chat_type: chatType,
+        chat_id: target,
+        session_id: String(body.session_id || '').slice(0, 64),
+        message_id: res.messageId || '',
+      });
+
+      return json({
+        ok: true,
+        message_id: res.messageId || '',
+        chat_type: chatType,
+        to: target,
+        message: `Mensagem de teste de autoriza\u00e7\u00e3o enviada para ${displayName}.`,
+      });
+    }
+
     if (action === 'send_test') {
       const toRaw = normalizePhone(body.to || body.phone_e164);
       if (!toRaw) return json({ ok: false, error: 'Numero de destino invalido' }, 400);

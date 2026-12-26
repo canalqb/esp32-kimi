@@ -2,6 +2,25 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.91] — 2026-12-26
+### Adicionado
+- **Botão Pedir novo teste no relatório do WhatsApp (`firmware/web/agent.html`, `firmware/src/agent_html.h`, `supabase/functions/whatsapp-config/index.ts`):**
+  - Novo botão **Pedir novo teste** no card do contato/grupo e no cabeçalho do detalhe da sessão no painel **WhatsApp — Relatório de envios** (`sendWhatsappAuthTest`).
+  - Nova ação `send_auth_test` na Edge Function `whatsapp-config`: valida o contato direto contra a allowlist ativa (`whatsapp_allowed_numbers`) ou o grupo (`group_enabled !== false`, `chat_id` `@g.us`), envia mensagem personalizada usando o nome exibido do contato (ex.: `Olá, Lokão! Você foi autorizado a usar o ESP32 pelo WhatsApp. Por favor, envie uma nova mensagem agora para validar o acesso.`) e registra o log `whatsapp teste de autorizacao enviado`.
+  - Contatos não autorizados (`allowed: false`) não recebem o botão nem o envio; erros da Meta (incluindo janela de 24h/template aprovado) são traduzidos em mensagem amigável e exibidos no painel.
+- **Catálogo de modelos gratuitos ampliado (`supabase/migrations/0027_free_models_catalog.sql`, `supabase/functions/device-config/index.ts`, `supabase/functions/ai-router/index.ts`, `supabase/functions/device-keys/index.ts`, `ferramentas/atualizar_modelos_tokenrouter.py`, `firmware/src/main.cpp`):**
+  - TokenRouter: 2 modelos gratuitos ativos (`deepseek/deepseek-v4.1-flash-1214-free` e `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`); o sincronizador agora tenta a chave do arquivo e, se retornar 401, usa em memória as chaves ativas cadastradas pelo admin no painel.
+  - OpenRouter: 13 modelos gratuitos `:free` ativados; Gemini: 4 modelos gratuitos adicionados (`gemini-2.5-flash-lite`, `gemini-flash-latest`, `gemma-4-26b-a4b-it`, `gemma-4-31b-it`). Total no banco: 54 modelos ativos gratuitos.
+  - Chaves cadastradas pelo admin no painel passam a valer para todo o dispositivo em `device-config`, `ai-router` e `device-keys`, mesmo quando a sessão/navegador atual tem outro `client_id` (priorizando as do `client_id` atual e depois as demais do dispositivo).
+  - `device-config` deduplica `model_id` repetido entre provedores e ordena gratuitos primeiro; `ai-router` tenta todos os provedores com chave quando o mesmo `model_id` existe em mais de um provedor (ex.: TokenRouter e OpenRouter).
+  - Firmware: `availableModels` ampliado de 25 para 64 modelos (`firmware/src/main.cpp`).
+- **Documentação:** `docs/WHATSAPP.md` (ação `send_auth_test` e botão **Pedir novo teste**), `CHANGELOG.md` e `referencias_solicitacoes.md` (#140).
+- **Firmware (`firmware/platformio.ini`):** `FW_VERSION` 0.8.91; HTML embutido reconstruído (`agent_html.h`).
+### Verificação
+- `esbuild` OK para `device-config`, `ai-router`, `device-keys` e `whatsapp-config`; Edge Functions publicadas em produção; migração `0027_free_models_catalog.sql` aplicada; `atualizar_modelos_tokenrouter.py` executado com sucesso (`TokenRouter: usando chave do painel (2 modelo(s))`).
+- Teste real via ESP32: `POST /api/chat` com `deepseek/deepseek-v4.1-flash-1214-free` retornou HTTP 200, `ok: true`, `model: deepseek/deepseek-v4.1-flash-1214-free`, `reply: "OK"` (modelo gratuito TokenRouter); `selected_model` restaurado para `gemini-2.5-flash`.
+- `python firmware/scripts/build_web.py` OK (ASCII puro, LF, JS validado); testes Node `test_whatsapp_auth_btn_0_8_91.mjs` 27/27, `test_side_drive_0_8_90.mjs` 38/38 e `test_mcp_oauth_0_8_89.mjs` 44/44; `python ferramentas/security-check.py` (0 críticos / 10 avisos conhecidos); build PlatformIO `esp32s3` OK (RAM 33,2%, Flash 89,3%, `firmware.bin` 1.780.256 bytes, sha256 `7a7043309be5689008f986f9a976f11a38769a5534b1b4fbf50b3a9021828783`); OTA 0.8.91 aplicada e verificada ao vivo; HTML live com marcadores; release GitHub `v0.8.91`.
+
 ## [0.8.90] — 2026-12-26
 ### Melhorado
 - **Menu lateral (`#side`) sempre carregado com itens e subitens (`firmware/web/agent.html`, `firmware/src/agent_html.h`):**

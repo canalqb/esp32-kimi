@@ -6843,6 +6843,7 @@ function renderWhatsappReport(errMsg){
           +'</div>'
           +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">'
           +'<button class="act ghost" type="button" onclick="openWhatsappReport(\''+waJsArg(c.key)+'\')">Filtrar este contato</button>'
+          +(c.allowed!==false?'<button class="act" type="button" onclick="sendWhatsappAuthTest(\''+waJsArg(c.key)+'\')">Pedir novo teste</button>':'')
           +'<button class="act ghost" type="button" onclick="closeModal();openCfg(\'whatsapp\')">Configura\u00e7\u00f5es do WhatsApp</button>'
           +'</div>';
         if(sess.length){
@@ -6880,6 +6881,7 @@ function renderWhatsappReport(errMsg){
         +'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">'
         +'<b style="font-size:13px">Sess\u00e3o: '+esc(s.title||('Sess\u00e3o '+waFmtDate(s.started_at)))+'</b>'
         +'<div style="display:flex;gap:6px;flex-wrap:wrap">'
+        +(fc&&fc.allowed!==false?'<button class="act" type="button" onclick="sendWhatsappAuthTest(\''+waJsArg(waRepFilter)+'\',\''+waJsArg(s.id)+'\')">Pedir novo teste</button>':'')
         +'<button class="act ghost" type="button" onclick="openWhatsappReport(\''+waJsArg(waRepFilter)+'\')">Voltar ao contato</button>'
         +'<button class="act ghost" type="button" onclick="openWhatsappReport(\'\')">Todos os contatos</button>'
         +'</div></div>'
@@ -7001,6 +7003,43 @@ async function sendWhatsappTest(phone){
     if(j&&j.ok){waMsg(j.message||'Teste enviado.',true);toast('Mensagem de teste enviada');}
     else{waMsg('Erro ao enviar: '+((j&&j.error)||'falha'),false);toast('Erro ao enviar teste');}
   }catch(e){waMsg('Falha: '+e,false)}
+}
+let waAuthTestBusy=false;
+async function sendWhatsappAuthTest(contactKey,sessionId){
+  if(!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');return}
+  if(waAuthTestBusy){toast('Enviando mensagem de teste...');return}
+  const contacts=waReportContacts().length?waReportContacts():waFallbackContacts();
+  const c=contacts.find(x=>x.key===String(contactKey||''));
+  if(!c){toast('Contato n\u00e3o encontrado no relat\u00f3rio');return}
+  if(c.allowed===false){toast('Este contato ainda n\u00e3o est\u00e1 autorizado. Autorize o n\u00famero primeiro.');return}
+  const name=waContactLabel(c);
+  waAuthTestBusy=true;
+  waRepStatus('Enviando teste de autoriza\u00e7\u00e3o para '+name+'...',true);
+  try{
+    const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      action:'send_auth_test',
+      client_id:CID,
+      chat_type:c.chat_type||'direct',
+      chat_id:c.chat_id||c.phone_e164||'',
+      phone_e164:c.phone_e164||c.chat_id||'',
+      name:name,
+      session_id:sessionId||''
+    })});
+    const j=await safeJson(r);
+    if(j&&j.ok){
+      const msg=j.message||('Mensagem de teste enviada para '+name+'.');
+      waRepStatus(msg,true);
+      toast(msg);
+      loadWhatsReport(true);
+    }else{
+      const err=(j&&j.error)||'falha ao enviar mensagem de teste';
+      waRepStatus('Erro: '+err,false);
+      toast('Erro: '+err);
+    }
+  }catch(e){
+    waRepStatus('Falha ao enviar mensagem de teste',false);
+    toast('Falha ao enviar mensagem de teste');
+  }finally{waAuthTestBusy=false;}
 }
 // ---------------------------------------------------------------------------
 // Portais e credenciais compartilhadas (Edge Function portal-credentials)

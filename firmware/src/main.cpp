@@ -61,7 +61,7 @@ static int histCount = 0;
 static int histPos = 0;
 static String selectedModel;
 static String lastUsedModel;
-static String availableModels[25];   // catalogo operacional do backend (25 hoje)
+static String availableModels[64];   // catalogo operacional do backend (Gemini, NVIDIA, TokenRouter, OpenRouter)
 static int availableModelCount = 0;
 static bool agentBusy = false;
 static volatile bool bgTlsBusy = false;  // heartbeat/config em TLS fora do httpd
@@ -840,7 +840,7 @@ bool fetchDeviceConfig() {
         String id;
         if (jsonExtractString(obj.c_str(), "model_id", id, 96) && id.length()) {
           parsed++;
-          if (availableModelCount < 25) availableModels[availableModelCount++] = id;
+          if (availableModelCount < 64) availableModels[availableModelCount++] = id;
         }
         q = objEnd;
       } else {

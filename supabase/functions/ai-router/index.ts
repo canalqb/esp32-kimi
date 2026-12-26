@@ -51,6 +51,8 @@ const CHAIN = [
   'nvidia/nemotron-3-ultra-550b-a55b',
   'nvidia/nemotron-3.5-super-vl-120b-a12b',
   'stepfun-ai/step-5-preview',
+  'deepseek/deepseek-v4.1-flash-1214-free',
+  'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
 ];
 
 const COOLDOWN_ERROR_MS = 300000;   // 5 min para erro HTTP/auth/5xx
@@ -788,16 +790,21 @@ Deno.serve(async (req) => {
   const { data: models } = await db.from('ai_models').select('*').eq('status', 'active');
   const { data: userCreds } = await db
     .from('user_model_credentials')
-    .select('id, provider_id, encrypted_key, created_at')
+    .select('id, provider_id, encrypted_key, client_id, created_at')
     .eq('user_id', device.id)
-    .eq('client_id', cid)
     .eq('is_active', true)
     .order('created_at', { ascending: true })
     .order('id', { ascending: true });
   // Cada provedor pode ter varias chaves (mais antiga primeiro). A decifragem e
   // preguicosa: so decifra as chaves do provedor quando ele for realmente tentado.
+  // Chaves cadastradas pelo admin no dispositivo valem para qualquer sessao/client_id:
+  // priorizamos as do client_id atual e depois usamos as demais do mesmo dispositivo.
+  const orderedCreds = [
+    ...(userCreds || []).filter((c: any) => String(c?.client_id || '') === cid),
+    ...(userCreds || []).filter((c: any) => String(c?.client_id || '') !== cid),
+  ];
   const userEncByProv = new Map<string, string[]>();
-  for (const c of userCreds || []) {
+  for (const c of orderedCreds) {
     if (!c?.encrypted_key) continue;
     const arr = userEncByProv.get(c.provider_id) || [];
     arr.push(String(c.encrypted_key));
@@ -827,7 +834,33 @@ Deno.serve(async (req) => {
   };
   const provBySlug = new Map<string, any>((providers || []).map((p: any) => [p.slug, p]));
   const provById = new Map<string, any>((providers || []).map((p: any) => [p.id, p]));
-  const modelsById = new Map<string, any>((models || []).map((m: any) => [m.model_id, m]));
+  const PROVIDER_RANK = ['gemini', 'tokenrouter', 'nvidia_nim', 'openrouter', 'deepseek', 'deepinfra', 'ollama_cloud', 'ollama_local'];
+  const providerRank = (slug: string) => {
+    const i = PROVIDER_RANK.indexOf(slug);
+    return i < 0 ? 999 : i;
+  };
+  // O mesmo model_id pode existir em mais de um provedor (ex.: TokenRouter e OpenRouter).
+  // Guardamos todos os registros para tentar o provedor preferido e cair no alternativo se falhar.
+  const modelsById = new Map<string, any[]>();
+  for (const m of models || []) {
+    const id = String(m?.model_id || '');
+    if (!id) continue;
+    const arr = modelsById.get(id) || [];
+    arr.push(m);
+    modelsById.set(id, arr);
+  }
+  for (const [id, arr] of modelsById) {
+    arr.sort((a: any, b: any) => {
+      const fa = a.is_free ? 0 : 1;
+      const fb = b.is_free ? 0 : 1;
+      if (fa !== fb) return fa - fb;
+      const ra = providerRank(String(provById.get(a.provider_id)?.slug || ''));
+      const rb = providerRank(String(provById.get(b.provider_id)?.slug || ''));
+      if (ra !== rb) return ra - rb;
+      return String(a.provider_id || '').localeCompare(String(b.provider_id || ''));
+    });
+    modelsById.set(id, arr);
+  }
 
   const hasKey = (p: any) => {
     if (p.auth_type === 'none') return true;
@@ -838,15 +871,23 @@ Deno.serve(async (req) => {
 
   const candidates: Candidate[] = [];
   const seen = new Set<string>();
-  const add = (modelId: string, providerSlug?: string) => {
-    const row = modelsById.get(modelId);
-    const provider = row ? provById.get(row.provider_id) : provBySlug.get(providerSlug || '');
+  const addOne = (modelId: string, provider: any) => {
     if (!provider || !hasKey(provider)) return;
     if (hasImage && !VISION_MODEL_RE.test(modelId)) return;
     const label = `${provider.slug}/${modelId}`;
     if (seen.has(label) || (downUntil.get(label) || 0) > Date.now()) return;
     seen.add(label);
     candidates.push({ provider, modelId, label });
+  };
+  const add = (modelId: string, providerSlug?: string) => {
+    if (providerSlug) {
+      const provider = provBySlug.get(providerSlug);
+      if (provider) addOne(modelId, provider);
+      return;
+    }
+    for (const row of modelsById.get(modelId) || []) {
+      addOne(modelId, provById.get(row.provider_id));
+    }
   };
 
   const wanted = String(body.model || '').trim();

@@ -29,6 +29,12 @@ Cada número autorizado tem **sessões de conversa** (`esp32.whatsapp_sessions`)
 
 > Migração: `python ferramentas/sb_admin.py --file supabase/migrations/0012_whatsapp_sessions.sql`
 
+## Pedir novo teste de autorização (botão Pedir novo teste)
+
+- **Onde aparece:** no painel **WhatsApp — Relatório de envios**, cada contato/grupo autorizado (`allowed !== false`) exibe o botão **Pedir novo teste** no card do contato e no cabeçalho do detalhe da sessão (`sendWhatsappAuthTest(contactKey, sessionId)`).
+- **O que faz:** envia `POST /api/whatsapp` com `{ action: "send_auth_test", client_id, chat_type, chat_id, phone_e164, name, session_id }`. A Edge Function `whatsapp-config` valida o número direto contra a allowlist ativa (`whatsapp_allowed_numbers`) ou o grupo (`group_enabled !== false`, `chat_id` terminando em `@g.us`) e envia uma mensagem de texto personalizada usando o nome exibido do contato (ex.: `Olá, Lokão! Você foi autorizado a usar o ESP32 pelo WhatsApp. Por favor, envie uma nova mensagem agora para validar o acesso.`).
+- **Bloqueios:** contatos com `allowed === false` não exibem o botão e o backend responde `403` se o número não estiver ativo na allowlist do usuário; grupos desabilitados também são recusados. O envio fica registrado no log `whatsapp teste de autorizacao enviado`.
+- **Limitação da Meta (24h/template):** a WhatsApp Cloud API só permite texto livre dentro da janela de 24h desde a última mensagem recebida do contato. Fora dessa janela, a Meta rejeita o envio e exige um template aprovado; o backend traduz esse erro para uma mensagem amigável exibida no painel, sem contornar a política.
 
 ## Relatório de envios e sessões na barra lateral
 

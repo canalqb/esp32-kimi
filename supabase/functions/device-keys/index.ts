@@ -35,9 +35,8 @@ async function listProviders(deviceId: string, clientId: string) {
     .order('name');
   const { data: creds } = await db
     .from('user_model_credentials')
-    .select('id, provider_id, key_hint, label, is_active, updated_at, created_at')
+    .select('id, provider_id, client_id, key_hint, label, is_active, updated_at, created_at')
     .eq('user_id', deviceId)
-    .eq('client_id', clientId)
     .eq('is_active', true)
     .order('created_at', { ascending: true })
     .order('id', { ascending: true });
@@ -49,7 +48,10 @@ async function listProviders(deviceId: string, clientId: string) {
     byProv.set(c.provider_id, arr);
   }
   return (providers || []).map((p: any) => {
-    const list = byProv.get(p.id) || [];
+    const all = byProv.get(p.id) || [];
+    const own = all.filter((c: any) => String(c.client_id || '') === clientId);
+    const list = own.length ? own : all;
+    const shared = !own.length && all.length > 0;
     const keys = list.map((c: any) => ({
       id: String(c.id || ''),
       hint: String(c.key_hint || ''),
@@ -65,6 +67,7 @@ async function listProviders(deviceId: string, clientId: string) {
       user_hint: keys[0]?.hint || '',
       key_count: keys.length,
       keys,
+      shared,
       has_server_key: hasEnv,
       source: keys.length ? 'user' : hasEnv ? 'server' : 'none',
     };
@@ -88,9 +91,8 @@ async function syncModelsFileToDrive(deviceId: string, clientId: string) {
     .eq('status', 'active');
   const { data: creds } = await db
     .from('user_model_credentials')
-    .select('provider_id, key_hint, label, updated_at')
+    .select('provider_id, client_id, key_hint, label, updated_at')
     .eq('user_id', deviceId)
-    .eq('client_id', clientId)
     .eq('is_active', true)
     .order('created_at', { ascending: true })
     .order('id', { ascending: true });
@@ -114,7 +116,9 @@ async function syncModelsFileToDrive(deviceId: string, clientId: string) {
     conta: st.account,
     pasta_canalqb_id: st.folder_id,
     provedores: (providers || []).map((p: any) => {
-      const list = credsByProv.get(p.id) || [];
+      const all = credsByProv.get(p.id) || [];
+      const own = all.filter((c: any) => String(c.client_id || '') === clientId);
+      const list = own.length ? own : all;
       return {
         slug: p.slug,
         nome: p.name,
@@ -123,6 +127,7 @@ async function syncModelsFileToDrive(deviceId: string, clientId: string) {
         has_key: list.length > 0,
         key_hint: list[0]?.key_hint || '',
         keys_count: list.length,
+        shared: !own.length && all.length > 0,
         keys: list.map((c: any) => ({
           hint: c.key_hint || '',
           label: c.label || '',
@@ -205,14 +210,12 @@ Deno.serve(async (req) => {
         .delete()
         .eq('id', credId)
         .eq('user_id', deviceId)
-        .eq('client_id', cid)
         .eq('provider_id', prov.id);
     } else {
       await db
         .from('user_model_credentials')
         .delete()
         .eq('user_id', deviceId)
-        .eq('client_id', cid)
         .eq('provider_id', prov.id);
     }
     const sync = await syncModelsFileToDrive(deviceId, cid);
@@ -234,15 +237,14 @@ Deno.serve(async (req) => {
 
   const { data: existing } = await db
     .from('user_model_credentials')
-    .select('id, encrypted_key, label')
+    .select('id, encrypted_key, label, client_id')
     .eq('user_id', deviceId)
-    .eq('client_id', cid)
     .eq('provider_id', prov.id)
     .eq('is_active', true)
     .order('created_at', { ascending: true })
     .order('id', { ascending: true });
 
-  // Evita duplicar a mesma chave no provedor: se ja existir, apenas atualiza o apelido.
+  // Evita duplicar a mesma chave no provedor (inclusive entre sessoes do mesmo dispositivo).
   for (const row of existing || []) {
     const plain = await decryptUserSecret(row.encrypted_key);
     if (plain && plain === apiKey) {
@@ -252,8 +254,7 @@ Deno.serve(async (req) => {
           .from('user_model_credentials')
           .update({ label, updated_at: new Date().toISOString() })
           .eq('id', row.id)
-          .eq('user_id', deviceId)
-          .eq('client_id', cid);
+          .eq('user_id', deviceId);
         labelUpdated = true;
       }
       const sync = labelUpdated ? await syncModelsFileToDrive(deviceId, cid) : { ok: true as const, file_id: '', path: 'CanalQb_AI/config/config_modelos.json' };
