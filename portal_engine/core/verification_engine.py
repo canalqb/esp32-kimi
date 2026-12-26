@@ -12,6 +12,7 @@ from ..browser.playwright_driver import BrowserSession
 from ..config import Config
 from ..intelligence.confidence_manager import update_confidence
 from ..security.credential_vault import CredentialVault
+from .auth_challenge_manager import AuthChallengeManager
 
 
 def now_iso() -> str:
@@ -19,10 +20,11 @@ def now_iso() -> str:
 
 
 class VerificationEngine:
-    def __init__(self, db: Any, vault: CredentialVault, config: Config):
+    def __init__(self, db: Any, vault: CredentialVault, config: Config, auth_manager: Optional[AuthChallengeManager] = None):
         self.db = db
         self.vault = vault
         self.config = config
+        self.auth_manager = auth_manager or AuthChallengeManager(db, vault)
 
     def verify_page(self, page: Any, expected: Optional[List[Dict[str, Any]]] = None, snapshot: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         snap = snapshot or analyze_page(page)
@@ -75,6 +77,79 @@ class VerificationEngine:
                 bad = any(k in low for k in ("internal server error", "erro 500", "502 bad gateway", "503 service unavailable", "404 not found", "pagina nao encontrada", "página não encontrada"))
                 passed = not bad
                 detail = "sem erro visivel" if passed else "erro visivel na pagina"
+            elif ctype in ("element_exists", "element_visible", "shadow_exists"):
+                try:
+                    sel = check.get("selector") or value or ""
+                    loc, strategy, count = resolve_locator(page, sel, 4000)
+                    if ctype == "element_exists":
+                        passed = bool(count)
+                    elif ctype == "shadow_exists":
+                        passed = bool(count)
+                    else:
+                        passed = bool(count) and loc.is_visible()
+                    detail = f"strategy={strategy} count={count}"
+                except Exception as exc:
+                    passed = False
+                    detail = f"erro={exc}"
+            elif ctype == "element_value_contains":
+                try:
+                    sel = check.get("selector") or ""
+                    loc, strategy, count = resolve_locator(page, sel, 4000)
+                    if count:
+                        current = loc.evaluate("el => (el.value !== undefined ? String(el.value) : (el.innerText || el.textContent || ''))")
+                        passed = str(value or "").lower() in str(current or "").lower()
+                        detail = f"valor='{str(current or '')[:120]}'"
+                    else:
+                        detail = "elemento nao encontrado"
+                except Exception as exc:
+                    passed = False
+                    detail = f"erro={exc}"
+            elif ctype == "element_checked":
+                try:
+                    sel = check.get("selector") or value or ""
+                    expected = check.get("checked", True)
+                    loc, strategy, count = resolve_locator(page, sel, 4000)
+                    if count:
+                        state = loc.evaluate("el => (typeof el.checked === 'boolean' ? el.checked : (el.getAttribute('aria-checked') === 'true'))")
+                        passed = bool(state) == bool(expected)
+                        detail = f"checked={state} esperado={expected}"
+                    else:
+                        detail = "elemento nao encontrado"
+                except Exception as exc:
+                    passed = False
+                    detail = f"erro={exc}"
+            elif ctype == "option_selected":
+                try:
+                    sel = check.get("selector") or ""
+                    loc, strategy, count = resolve_locator(page, sel, 4000)
+                    if count:
+                        current = loc.evaluate("el => { const o = el.options && el.options[el.selectedIndex]; return o ? (o.text + ' ' + o.value) : ''; }")
+                        passed = str(value or "").lower() in str(current or "").lower()
+                        detail = f"selecionado='{str(current or '')[:120]}'"
+                    else:
+                        detail = "select nao encontrado"
+                except Exception as exc:
+                    passed = False
+                    detail = f"erro={exc}"
+            elif ctype == "frame_exists":
+                try:
+                    needle = str(value or check.get("url_contains") or "").lower()
+                    frames = snap.get("frames") or []
+                    passed = any(needle in str(f.get("url") or "").lower() or needle in str(f.get("name") or "").lower() for f in frames) if needle else bool(frames)
+                    detail = f"frames={len(frames)}"
+                except Exception as exc:
+                    passed = False
+                    detail = f"erro={exc}"
+            elif ctype == "element_count_min":
+                try:
+                    sel = check.get("selector") or value or ""
+                    min_count = int(check.get("min_count") or 1)
+                    _, strategy, count = resolve_locator(page, sel, 4000)
+                    passed = count >= min_count
+                    detail = f"count={count} min={min_count}"
+                except Exception as exc:
+                    passed = False
+                    detail = f"erro={exc}"
             else:
                 detail = f"tipo desconhecido: {ctype}"
             results.append({"type": ctype, "passed": bool(passed), "detail": detail})
@@ -121,10 +196,15 @@ class VerificationEngine:
             session.goto(target)
             if session.is_login_page() and (creds.get("username") or creds.get("password")):
                 res = session.login(portal, creds, selectors=meta.get("selectors") or {})
-                if res.storage_state:
+                if res.storage_state and res.ok:
                     self.vault.set_storage_state(portal_id, res.storage_state)
-                if res.captcha:
-                    return {"ok": False, "passed": False, "captcha": True, "message": res.message}
+                if res.requires_admin or res.captcha or res.challenge:
+                    ch = res.challenge or {"kind": res.challenge_kind or ("captcha" if res.captcha else "mfa"), "message": res.message, "url": res.url, "title": res.title}
+                    saved = self.auth_manager.create_or_update(portal_id, ch, requested_by="verification", message=res.message)
+                    meta["auth_challenge"] = {"id": saved.get("id"), "kind": saved.get("kind"), "status": saved.get("status"), "message": saved.get("message"), "url": saved.get("url")}
+                    meta["needs_discovery"] = True
+                    self.db.update_portal(portal_id, status="needs_admin_auth", metadata=meta, updated_at=now_iso())
+                    return {"ok": False, "passed": False, "captcha": bool(res.captcha), "requires_admin": True, "auth_challenge": saved, "message": res.message}
             snap = session.snapshot()
             result = self.verify_page(session.page, checks, snapshot=snap)
         passed = result["passed"]

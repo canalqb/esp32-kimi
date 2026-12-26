@@ -241,6 +241,28 @@ Para uma nova instalacao:
    quando necessario.
 5. Clicar **Testar acesso** (ou **Testar todos**) e confirmar HTTP 200.
 
+## Integracao com o Portal Engine (motor universal 0.3.0)
+
+Os portais cadastrados em **Portais e Credenciais** sao sincronizados com o Portal Engine local
+(`portal_engine`, API `http://127.0.0.1:8790`, MCP `http://127.0.0.1:8788/mcp`) pela Edge Function
+`portal-engine-sync`. Na versao 0.3.0:
+
+- **Aprender no motor e automatico**: ao salvar um portal na UI (`savePortal`), ao ativar o acesso
+  externo (`setPortalAccess`) ou quando `POST /auto/sync` importa/atualiza um portal com
+  `metadata.needs_discovery`, o motor agenda/executa a descoberta universal (catalogo de 100% dos
+  elementos, Shadow DOM aberto, iframes, ARIA, abas, acordeoes, combobox, modais, paginacao, midia,
+  canvas/SVG, custom elements e scroll). O botao **Aprender no motor** continua disponivel para
+  reexecutar manualmente e ha o botao **Inspecionar elementos** para ver o catalogo ao vivo.
+- **Desafios de autenticacao (admin)**: se o portal exigir 2FA/MFA, OAuth, PIN, codigo/link por
+  e-mail/SMS ou CAPTCHA, o motor nao contorna. Ele marca o portal como `needs_admin_auth`, cria um
+  desafio em `/auth-challenges` e exibe no painel **Portais e Credenciais** (e nos comandos
+  `/motor auth`, `/motor aprovar <id> <codigo>`, `/motor rejeitar <id>`) os botoes **Aprovar acesso**
+  e **Rejeitar**. Ao aprovar, o codigo/PIN/link/token/sessao informado pelo admin vai para o cofre
+  criptografado local, o portal volta para `registered` e a descoberta e revalidada; ao rejeitar, o
+  portal fica `auth_rejected`.
+- **Contexto no chat**: `portalContextForPrompt` inclui a contagem/tipos de elementos aprendidos,
+  amostra do catalogo e aviso quando o acesso do motor requer aprovacao do admin.
+
 ## Limitacoes atuais
 
 - O agente executa somente funcoes de **leitura** (GET) da allowlist; criar

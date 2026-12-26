@@ -132,10 +132,24 @@ def classify_action(action: str, params: Optional[Dict[str, Any]] = None) -> Tup
     """Classifica o risco de uma acao de execucao."""
     params = params or {}
     act = (action or "").strip().lower()
-    if act in {"navigate", "read", "search", "verify", "history", "knowledge", "list"}:
+    if act in {
+        "navigate", "read", "search", "verify", "history", "knowledge", "list",
+        "inspect", "elements", "list_elements", "extract", "screenshot", "evaluate",
+        "auth_list", "auth_status", "auth_challenges", "wait", "scroll",
+    }:
         return "read", "acao de leitura/navegacao"
+    if act == "tab":
+        op = str(params.get("op") or params.get("operation") or params.get("do") or "list").lower()
+        if op in ("close", "fechar"):
+            return "interact", "fechamento de aba"
+        return "read", "gerenciamento de abas"
     if act == "download":
         return "read", "download de arquivo"
+    if act in ("act", "perform"):
+        inner = str(params.get("action") or params.get("do") or params.get("operation") or "click").strip().lower()
+        if inner in ("act", "perform"):
+            return "interact", "acao generica"
+        return classify_action(inner, params)
     if act == "click":
         text = " ".join(str(params.get(k) or "") for k in ("name", "text", "label", "selector"))
         return classify_click_text(text, kind="button")
@@ -143,15 +157,19 @@ def classify_action(action: str, params: Optional[Dict[str, Any]] = None) -> Tup
         if params.get("submit") or params.get("submit_selector"):
             return "change", "envio de formulario"
         return "interact", "preenchimento sem envio"
-    if act == "fill":
-        return "interact", "preenchimento de campo"
-    if act == "select":
-        return "interact", "selecao de opcao"
+    if act in ("fill", "type", "clear", "set_value", "contenteditable", "select", "check", "uncheck", "radio", "hover", "press_key", "dialog"):
+        return "interact", "interacao com elemento"
+    if act == "drag_and_drop":
+        if params.get("submit"):
+            return "change", "arrastar e soltar com envio"
+        return "interact", "arrastar e soltar"
     if act == "upload":
         if params.get("submit"):
             return "change", "upload com envio"
         return "change", "upload de arquivo"
-    if act in {"execute_workflow", "workflow"}:
+    if act in ("auth_approve", "approve_auth", "auth_reject", "reject_auth"):
+        return "change", "aprovacao/rejeicao de desafio de autenticacao pelo admin"
+    if act in {"execute_workflow", "workflow", "sequence", "run_steps"}:
         steps = params.get("steps") or []
         risks = [classify_action(s.get("action", ""), s)[0] for s in steps if isinstance(s, dict)]
         for level in ("critical", "change", "interact", "read"):

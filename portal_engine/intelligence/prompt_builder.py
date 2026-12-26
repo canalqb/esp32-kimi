@@ -14,7 +14,9 @@ SYSTEM_ANALYST = (
 SYSTEM_PLANNER = (
     "Voce e o planejador do Portal Engine da Inteligencia CanalQb. "
     "Gere um plano de execucao usando somente acoes e elementos conhecidos do portal. "
-    "Acoes permitidas: navigate, read, search, click, fill, select, wait, verify, download, upload, execute_workflow. "
+    "Acoes permitidas: navigate, read, search, click, fill, fill_form, select, check, uncheck, radio, hover, "
+    "press_key, scroll, wait, drag_and_drop, dialog, tab, extract, screenshot, evaluate, inspect, elements, "
+    "act, perform, sequence, auth_list, auth_status, auth_approve, auth_reject, verify, download, upload, execute_workflow. "
     "Classifique risco como read, interact, change ou critical. "
     "Responda SEMPRE em JSON valido, sem markdown."
 )
@@ -49,6 +51,22 @@ def _compact_page(page: Dict[str, Any], max_chars: int = 11000) -> Dict[str, Any
             for t in (page.get("tables") or [])[:10]
         ],
         "api_hints": (page.get("api_hints") or [])[:20],
+        "element_counts": page.get("element_counts") or {},
+        "frames": [{"url": f.get("url"), "frame_path": f.get("frame_path")} for f in (page.get("frames") or [])[:10]],
+        "shadow_hosts": (page.get("shadow_hosts") or [])[:10],
+        "tabs": (page.get("tabs") or [])[:15],
+        "elements_sample": [
+            {
+                "kind": e.get("kind"), "name": e.get("name"), "label": e.get("label"),
+                "placeholder": e.get("placeholder"), "href": e.get("href"),
+                "frame_path": e.get("frame_path"), "shadow_path": e.get("shadow_path"),
+                "selector": (e.get("selector") or {}).get("primary") or (e.get("selector") or {}).get("css"),
+            }
+            for e in (page.get("elements_catalog") or [])[:80]
+        ],
+        "validation": (page.get("validation") or [])[:10],
+        "cookies_banner": (page.get("cookies_banner") or [])[:5],
+        "pagination": (page.get("pagination") or [])[:5],
     }
     raw = json.dumps(data, ensure_ascii=False)
     if len(raw) > max_chars:
@@ -97,9 +115,9 @@ def build_plan_prompt(portal: Dict[str, Any], knowledge: Dict[str, Any], request
         for p in (knowledge.get("pages") or [])[:30]
     ]
     schema = {
-        "intent": "read|search|click|fill_form|download|upload|execute_workflow|navigate",
+        "intent": "read|search|click|fill_form|select|check|hover|press_key|scroll|wait|extract|inspect|elements|screenshot|evaluate|sequence|auth_list|auth_approve|auth_reject|download|upload|execute_workflow|navigate",
         "workflow_name": "",
-        "action": "read|search|click|fill_form|download|navigate|execute_workflow",
+        "action": "read|search|click|fill_form|fill|select|check|uncheck|radio|hover|press_key|scroll|wait|drag_and_drop|dialog|tab|extract|screenshot|evaluate|inspect|elements|act|perform|sequence|auth_list|auth_status|auth_approve|auth_reject|download|upload|navigate|execute_workflow|verify",
         "params": {},
         "risk": "read|interact|change|critical",
         "requires_confirmation": False,

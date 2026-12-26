@@ -11,6 +11,7 @@ from ..browser.playwright_driver import BrowserSession
 from ..config import Config
 from ..intelligence.confidence_manager import update_confidence
 from ..security.credential_vault import CredentialVault
+from .auth_challenge_manager import AuthChallengeManager
 
 
 def now_iso() -> str:
@@ -22,13 +23,25 @@ def _norm(text: Any) -> str:
 
 
 class SelfRepairEngine:
-    def __init__(self, db: Any, vault: CredentialVault, config: Config):
+    def __init__(self, db: Any, vault: CredentialVault, config: Config, auth_manager: Optional[AuthChallengeManager] = None):
         self.db = db
         self.vault = vault
         self.config = config
+        self.auth_manager = auth_manager or AuthChallengeManager(db, vault)
 
     def _candidates(self, snap: Dict[str, Any]) -> List[Dict[str, Any]]:
         items: List[Dict[str, Any]] = []
+        universal = snap.get("elements") or []
+        if universal:
+            for el in universal:
+                if not isinstance(el, dict):
+                    continue
+                name = el.get("name") or el.get("label") or el.get("text") or el.get("placeholder") or el.get("title") or el.get("tag") or ""
+                items.append({
+                    "kind": el.get("kind") or "element", "name": name,
+                    "selector": el.get("selector") or {}, "href": el.get("href") or "",
+                })
+            return items
         for b in snap.get("buttons") or []:
             items.append({"kind": "button", "name": b.get("text") or (b.get("selector") or {}).get("name") or "", "selector": b.get("selector") or {}})
         for l in snap.get("links") or []:
@@ -138,10 +151,15 @@ class SelfRepairEngine:
             session.goto(target)
             if session.is_login_page() and (creds.get("username") or creds.get("password")):
                 res = session.login(portal, creds, selectors=meta.get("selectors") or {})
-                if res.storage_state:
+                if res.storage_state and res.ok:
                     self.vault.set_storage_state(portal_id, res.storage_state)
-                if res.captcha:
-                    return {"ok": False, "captcha": True, "message": res.message}
+                if res.requires_admin or res.captcha or res.challenge:
+                    ch = res.challenge or {"kind": res.challenge_kind or ("captcha" if res.captcha else "mfa"), "message": res.message, "url": res.url, "title": res.title}
+                    saved = self.auth_manager.create_or_update(portal_id, ch, requested_by="self_repair", message=res.message)
+                    meta["auth_challenge"] = {"id": saved.get("id"), "kind": saved.get("kind"), "status": saved.get("status"), "message": saved.get("message"), "url": saved.get("url")}
+                    meta["needs_discovery"] = True
+                    self.db.update_portal(portal_id, status="needs_admin_auth", metadata=meta, updated_at=now_iso())
+                    return {"ok": False, "captcha": bool(res.captcha), "requires_admin": True, "auth_challenge": saved, "message": res.message}
             if element_ref:
                 elements = [e for e in self.db.list_elements(portal_id) if e["id"] == element_ref or (e.get("name") or "").lower() == element_ref.lower()]
                 if not elements:

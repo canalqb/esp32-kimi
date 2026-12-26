@@ -82,6 +82,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_disc.add_argument("--max-depth", type=int, default=None)
     p_disc.add_argument("--no-screenshots", action="store_true")
     p_disc.add_argument("--safe-clicks", action="store_true")
+    p_disc.add_argument("--no-explore-dynamic", action="store_true")
+    p_disc.add_argument("--max-safe-clicks", type=int, default=3)
     p_disc.add_argument("--no-login", action="store_true")
     p_disc.add_argument("--sync-drive", action="store_true")
     p_disc.add_argument("--refresh", action="store_true")
@@ -101,9 +103,50 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_ex = sub.add_parser("execute", help="Executa uma acao estruturada")
     p_ex.add_argument("portal")
-    p_ex.add_argument("action", choices=["navigate", "read", "search", "click", "fill_form", "download", "upload", "execute_workflow", "verify", "refresh_knowledge", "analyze"])
+    p_ex.add_argument("action", choices=[
+        "navigate", "read", "search", "click", "fill_form", "fill", "select", "download", "upload",
+        "execute_workflow", "verify", "refresh_knowledge", "discover", "analyze", "inspect",
+        "elements", "list_elements", "act", "perform", "check", "uncheck", "radio", "hover",
+        "press_key", "scroll", "wait", "drag_and_drop", "dialog", "tab", "extract", "screenshot",
+        "evaluate", "sequence", "auth_list", "auth_status", "auth_challenges", "auth_approve",
+        "auth_reject",
+    ])
     p_ex.add_argument("--params", default="{}", help="JSON de parametros")
     p_ex.add_argument("--confirm", action="store_true")
+
+    p_ins = sub.add_parser("inspect", help="Inspeciona ao vivo o catalogo universal de elementos")
+    p_ins.add_argument("portal")
+    p_ins.add_argument("--url", default=None)
+    p_ins.add_argument("--limit", type=int, default=500)
+    p_ins.add_argument("--save", action="store_true")
+
+    p_els = sub.add_parser("elements", help="Lista/filtra elementos aprendidos do portal")
+    p_els.add_argument("portal")
+    p_els.add_argument("--kind", default=None)
+    p_els.add_argument("--q", default=None)
+    p_els.add_argument("--page-id", default=None)
+    p_els.add_argument("--limit", type=int, default=200)
+    p_els.add_argument("--offset", type=int, default=0)
+
+    p_ac = sub.add_parser("auth-challenges", help="Lista desafios de autenticacao (admin)")
+    p_ac.add_argument("portal", nargs="?", default=None)
+    p_ac.add_argument("--status", default=None)
+    p_ac.add_argument("--limit", type=int, default=100)
+
+    p_aa = sub.add_parser("auth-approve", help="Admin aprova desafio de autenticacao e revalida")
+    p_aa.add_argument("challenge_id")
+    p_aa.add_argument("--code", default=None)
+    p_aa.add_argument("--pin", default=None)
+    p_aa.add_argument("--token", default=None)
+    p_aa.add_argument("--link", default=None)
+    p_aa.add_argument("--note", default="")
+    p_aa.add_argument("--no-revalidate", action="store_true")
+    p_aa.add_argument("--max-pages", type=int, default=None)
+    p_aa.add_argument("--max-depth", type=int, default=None)
+
+    p_ar = sub.add_parser("auth-reject", help="Admin rejeita desafio de autenticacao")
+    p_ar.add_argument("challenge_id")
+    p_ar.add_argument("--note", default="")
 
     p_req = sub.add_parser("request", help="Executa um pedido em linguagem natural")
     p_req.add_argument("portal")
@@ -193,8 +236,33 @@ def main(argv: Optional[List[str]] = None) -> int:
             _print(engine.discover_portal(
                 args.portal, max_pages=args.max_pages, max_depth=args.max_depth,
                 include_screenshots=not args.no_screenshots, allow_safe_clicks=args.safe_clicks,
+                explore_dynamic=not args.no_explore_dynamic, max_safe_clicks=args.max_safe_clicks,
                 login=not args.no_login, sync_drive=args.sync_drive, refresh=args.refresh,
             ))
+        elif cmd == "inspect":
+            params: Dict[str, Any] = {"limit": args.limit, "save": bool(args.save)}
+            if args.url:
+                params["url"] = args.url
+            _print(engine.inspect_portal(args.portal, params))
+        elif cmd == "elements":
+            _print(engine.elements(
+                args.portal, kind=args.kind, q=args.q, page_id=args.page_id,
+                limit=args.limit, offset=args.offset,
+            ))
+        elif cmd == "auth-challenges":
+            _print({"ok": True, "challenges": engine.auth_challenges(args.portal, status=args.status, limit=args.limit)})
+        elif cmd == "auth-approve":
+            params = {"revalidate": not args.no_revalidate, "note": args.note}
+            for k in ("code", "pin", "token", "link"):
+                if getattr(args, k):
+                    params[k] = getattr(args, k)
+            if args.max_pages is not None:
+                params["max_pages"] = args.max_pages
+            if args.max_depth is not None:
+                params["max_depth"] = args.max_depth
+            _print(engine.approve_auth_challenge(args.challenge_id, params, via="cli", actor="admin"))
+        elif cmd == "auth-reject":
+            _print(engine.reject_auth_challenge(args.challenge_id, note=args.note, via="cli", actor="admin"))
         elif cmd == "analyze":
             _print(engine.analyze_portal(args.portal, use_model=not args.no_model))
         elif cmd == "knowledge":

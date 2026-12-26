@@ -75,6 +75,8 @@ class AutoSettings:
     max_depth: Optional[int] = None
     include_screenshots: bool = True
     allow_safe_clicks: bool = False
+    explore_dynamic: bool = True
+    max_safe_clicks: int = 3
 
     def public(self) -> Dict[str, Any]:
         return asdict(self)
@@ -102,6 +104,7 @@ class AutoState:
         self.next_discover_at: Optional[str] = None
         self.errors: List[Dict[str, Any]] = []
         self.portals: Dict[str, Dict[str, Any]] = {}
+        self.auth_challenges: List[Dict[str, Any]] = []
 
     def add_error(self, where: str, message: str) -> None:
         with self._lock:
@@ -129,6 +132,7 @@ class AutoState:
                 "next_discover_at": self.next_discover_at,
                 "errors": list(self.errors),
                 "portals": dict(self.portals),
+                "auth_challenges": list(self.auth_challenges),
             }
 
 
@@ -252,12 +256,43 @@ class AutoWorker:
                 self.state.sync_count += 1
             if not res.get("ok"):
                 self.state.add_error("sync", str(res.get("error") or "sincronizacao parcial"))
+            self._refresh_auth_challenges()
             self.log.info(
                 "sync concluido: portals_imported=%s portals_updated=%s drive_authorized=%s",
                 len(((res.get("portals_sync") or {}).get("imported") or [])),
                 len(((res.get("portals_sync") or {}).get("updated") or [])),
                 bool((res.get("drive_sync") or {}).get("authorized")),
             )
+            if self.state.settings.auto_discover and res.get("ok"):
+                ps = res.get("portals_sync") or {}
+                pending_ids: List[str] = []
+                for raw in list(ps.get("imported") or []) + list(ps.get("updated") or []):
+                    pid = raw.get("id") if isinstance(raw, dict) else str(raw)
+                    if not pid or pid in pending_ids:
+                        continue
+                    portal = self.engine.db.get_portal(pid)
+                    if portal and (portal.get("metadata") or {}).get("needs_discovery"):
+                        pending_ids.append(pid)
+                if pending_ids:
+                    res["discovery_portals"] = pending_ids
+                    thread_alive = bool(self._thread and self._thread.is_alive())
+                    if thread_alive:
+                        self.trigger_discover(pending_ids[0] if len(pending_ids) == 1 else None)
+                        res["discovery_queued"] = True
+                    else:
+                        summaries = []
+                        for pid in pending_ids:
+                            d = self.discover_now(
+                                pid, refresh=bool(self.engine.db.list_pages(pid)),
+                                sync_drive=False, trigger="sync",
+                            )
+                            summaries.append({
+                                k: d.get(k) for k in (
+                                    "ok", "portal_id", "pages_discovered", "blocked",
+                                    "requires_admin", "status", "auth_challenge", "error",
+                                )
+                            })
+                        res["discovery"] = summaries
             return res
         except Exception as exc:
             res = {"ok": False, "error": _safe_error(exc)}
@@ -358,6 +393,20 @@ class AutoWorker:
                 self.state.current_stage = ""
             self._drive_lock.release()
 
+    def _refresh_auth_challenges(self) -> List[Dict[str, Any]]:
+        try:
+            items = self.engine.auth.list(status="pending", limit=200)
+        except Exception:
+            items = []
+        safe_items = [{
+            "id": c.get("id"), "portal_id": c.get("portal_id"), "kind": c.get("kind"),
+            "status": c.get("status"), "message": c.get("message"), "url": c.get("url"),
+            "created_at": c.get("created_at"), "expires_at": c.get("expires_at"),
+        } for c in items]
+        with self.state._lock:
+            self.state.auth_challenges = safe_items
+        return safe_items
+
     def _portal_needs_discovery(self, portal: Dict[str, Any], force: bool = False) -> bool:
         if force:
             return True
@@ -367,7 +416,7 @@ class AutoWorker:
         perms = normalize_permissions(portal.get("permissions"))
         if perms.get("max_level") == "none":
             return False
-        if portal.get("status") == "blocked":
+        if portal.get("status") in {"blocked", "needs_admin_auth", "auth_rejected"}:
             return False
         pages = self.engine.db.list_pages(portal["id"])
         if meta.get("needs_discovery") or not pages:
@@ -399,6 +448,8 @@ class AutoWorker:
         max_depth: Optional[int] = None,
         include_screenshots: Optional[bool] = None,
         allow_safe_clicks: Optional[bool] = None,
+        explore_dynamic: Optional[bool] = None,
+        max_safe_clicks: Optional[int] = None,
         login: bool = True,
         trigger: str = "manual",
     ) -> Dict[str, Any]:
@@ -419,6 +470,8 @@ class AutoWorker:
                 max_depth=max_depth if max_depth is not None else settings.max_depth,
                 include_screenshots=settings.include_screenshots if include_screenshots is None else bool(include_screenshots),
                 allow_safe_clicks=settings.allow_safe_clicks if allow_safe_clicks is None else bool(allow_safe_clicks),
+                explore_dynamic=settings.explore_dynamic if explore_dynamic is None else bool(explore_dynamic),
+                max_safe_clicks=settings.max_safe_clicks if max_safe_clicks is None else int(max_safe_clicks),
                 login=login,
                 sync_drive=False,
                 refresh=refresh,
@@ -427,10 +480,18 @@ class AutoWorker:
             meta = dict(fresh.get("metadata") or {})
             ok = bool(res.get("ok"))
             blocked = bool(res.get("blocked"))
-            meta["needs_discovery"] = not (ok or blocked)
+            requires_admin = bool(res.get("requires_admin"))
+            challenge = res.get("auth_challenge")
+            meta["needs_discovery"] = not (ok or blocked or requires_admin)
+            if requires_admin or challenge:
+                meta["auth_challenge"] = challenge
+            else:
+                meta.pop("auth_challenge", None)
             meta["last_auto_discovery"] = {
                 "at": now_iso(), "ok": ok, "blocked": blocked,
+                "requires_admin": requires_admin,
                 "pages": res.get("pages_discovered", 0), "trigger": trigger,
+                "auth_challenge_id": (challenge or {}).get("id") if isinstance(challenge, dict) else None,
             }
             self.engine.db.update_portal(portal_id, metadata=meta, updated_at=now_iso())
 
@@ -454,6 +515,8 @@ class AutoWorker:
                 "confidence": res.get("confidence"),
                 "model_used": res.get("model_used") or "",
                 "blocked": blocked,
+                "requires_admin": requires_admin,
+                "auth_challenge": challenge,
                 "status": res.get("status") or "",
                 "login_ok": bool(login_info.get("ok")),
                 "login_message": str(login_info.get("message") or "")[:200],
@@ -466,13 +529,18 @@ class AutoWorker:
                 self.state.portals[portal_id] = {
                     "last_discover_at": self.state.last_discover_at,
                     "last_result": summary,
+                    "requires_admin": requires_admin,
+                    "auth_challenge": challenge,
                     "error": summary["error"],
                 }
-            if not ok:
+            self._refresh_auth_challenges()
+            if requires_admin:
+                self.state.add_error(f"discover:{portal_id}", summary["error"] or "aprovacao do admin necessaria")
+            elif not ok:
                 self.state.add_error(f"discover:{portal_id}", summary["error"] or ("login bloqueado" if blocked else "descoberta falhou"))
             self.log.info(
-                "descoberta portal=%s ok=%s pages=%s new=%s updated=%s blocked=%s",
-                portal_id, ok, summary["pages_discovered"], summary["pages_new"], summary["pages_updated"], blocked,
+                "descoberta portal=%s ok=%s pages=%s new=%s updated=%s blocked=%s requires_admin=%s",
+                portal_id, ok, summary["pages_discovered"], summary["pages_new"], summary["pages_updated"], blocked, requires_admin,
             )
             return res
         except Exception as exc:
@@ -485,6 +553,7 @@ class AutoWorker:
             self.log.warning("descoberta portal=%s falhou: %s", portal_id, err)
             return {"ok": False, "portal_id": portal_id, "error": err}
         finally:
+            self._refresh_auth_challenges()
             with self.state._lock:
                 self.state.discovering = False
                 self.state.current_portal = None
@@ -504,10 +573,11 @@ class AutoWorker:
             "at": now_iso(),
             "sync": self.state.snapshot().get("last_sync"),
             "discovered": [
-                {k: d.get(k) for k in ("ok", "portal_id", "pages_discovered", "pages_new", "pages_updated", "blocked", "status", "error")}
+                {k: d.get(k) for k in ("ok", "portal_id", "pages_discovered", "pages_new", "pages_updated", "blocked", "requires_admin", "auth_challenge", "status", "error")}
                 for d in discovered
             ],
             "drive": drive_res,
+            "auth_challenges": self._refresh_auth_challenges(),
             "status": self.engine.status(),
         }
 
@@ -828,6 +898,8 @@ def run_service(config: Config, args: argparse.Namespace) -> int:
         max_depth=getattr(args, "max_depth", None),
         include_screenshots=not getattr(args, "no_screenshots", False),
         allow_safe_clicks=bool(getattr(args, "safe_clicks", False)),
+        explore_dynamic=not getattr(args, "no_explore_dynamic", False),
+        max_safe_clicks=int(getattr(args, "max_safe_clicks", 3) or 3),
     )
     logger = _setup_logging(config)
     engine = PortalEngine(config)
@@ -902,6 +974,8 @@ def add_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
     parser.add_argument("--max-depth", type=int, default=None)
     parser.add_argument("--no-screenshots", action="store_true")
     parser.add_argument("--safe-clicks", action="store_true")
+    parser.add_argument("--no-explore-dynamic", action="store_true", help="Desativa exploracao dinamica (abas, acordeoes, comboboxes, scroll)")
+    parser.add_argument("--max-safe-clicks", type=int, default=3, help="Maximo de cliques seguros por pagina na exploracao dinamica")
     parser.add_argument("--once", action="store_true", help="Executa sync (e descoberta com --discover) e sai")
     parser.add_argument("--discover", action="store_true", help="Com --once: tambem aprende portais pendentes")
     parser.add_argument("--install-autostart", action="store_true")

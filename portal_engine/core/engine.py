@@ -15,6 +15,7 @@ from ..memory.sqlite_manager import Database
 from ..memory.version_manager import VersionManager
 from ..security.audit_logger import AuditLogger
 from ..security.credential_vault import CredentialVault
+from .auth_challenge_manager import AuthChallengeManager
 from .discovery_engine import DiscoveryEngine
 from .execution_engine import ExecutionEngine
 from .intelligence_engine import IntelligenceEngine
@@ -39,16 +40,18 @@ class PortalEngine:
         self.model_router = ModelRouter(self.config)
         self.drive_client = drive_client if drive_client is not None else build_drive_client(self.config, self.vault)
         self.portals = PortalManager(self.db, self.vault, self.config)
+        self.auth = AuthChallengeManager(self.db, self.vault)
         self.intelligence = IntelligenceEngine(self.db, self.knowledge, self.versions, self.model_router)
-        self.verification = VerificationEngine(self.db, self.vault, self.config)
-        self.self_repair = SelfRepairEngine(self.db, self.vault, self.config)
+        self.verification = VerificationEngine(self.db, self.vault, self.config, auth_manager=self.auth)
+        self.self_repair = SelfRepairEngine(self.db, self.vault, self.config, auth_manager=self.auth)
         self.discovery = DiscoveryEngine(
             self.db, self.knowledge, self.versions, self.vault, self.config,
             self.model_router, intelligence=self.intelligence, drive_client=self.drive_client,
+            auth_manager=self.auth,
         )
         self.execution = ExecutionEngine(
             self.db, self.vault, self.config, self.audit, self.verification, self.self_repair,
-            discovery=self.discovery, intelligence=self.intelligence,
+            discovery=self.discovery, intelligence=self.intelligence, auth_manager=self.auth,
         )
 
     def close(self) -> None:
@@ -100,6 +103,48 @@ class PortalEngine:
         portal = self.portals.get(ref)
         return self.db.list_elements(portal["id"], kind=kind)
 
+    def elements(self, ref: str, *, kind: Optional[str] = None, q: Optional[str] = None, page_id: Optional[str] = None, limit: int = 200, offset: int = 0) -> Dict[str, Any]:
+        portal = self.portals.get(ref)
+        params: Dict[str, Any] = {"limit": limit, "offset": offset}
+        if kind:
+            params["kind"] = kind
+        if q:
+            params["q"] = q
+        if page_id:
+            params["page_id"] = page_id
+        return self.execution._list_elements_result(portal["id"], params)
+
+    def inspect_portal(self, ref: str, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        portal = self.portals.get(ref)
+        return self.execution.execute(portal["id"], "inspect", params or {}, via="api", actor="agent")
+
+    # -- desafios de autenticacao (admin) --------------------------------
+    def auth_challenges(self, ref: Optional[str] = None, status: Optional[str] = None, limit: int = 100) -> List[Dict[str, Any]]:
+        portal_id = self.portals.get(ref)["id"] if ref else None
+        return self.auth.list(portal_id=portal_id, status=status, limit=limit)
+
+    def create_auth_challenge(self, ref: str, challenge: Dict[str, Any], message: Optional[str] = None) -> Dict[str, Any]:
+        portal = self.portals.get(ref)
+        return self.auth.create_or_update(portal["id"], challenge, message=message)
+
+    def approve_auth_challenge(self, challenge_id: str, params: Optional[Dict[str, Any]] = None, *, via: str = "api", actor: str = "admin") -> Dict[str, Any]:
+        challenge = self.auth.get(challenge_id)
+        if not challenge:
+            raise ValueError(f"Desafio nao encontrado: {challenge_id}")
+        payload = dict(params or {})
+        payload["challenge_id"] = challenge_id
+        return self.execution.execute(challenge["portal_id"], "auth_approve", payload, confirm=True, via=via, actor=actor)
+
+    def reject_auth_challenge(self, challenge_id: str, note: str = "", *, via: str = "api", actor: str = "admin") -> Dict[str, Any]:
+        challenge = self.auth.get(challenge_id)
+        if not challenge:
+            raise ValueError(f"Desafio nao encontrado: {challenge_id}")
+        return self.execution.execute(challenge["portal_id"], "auth_reject", {"challenge_id": challenge_id, "note": note}, confirm=True, via=via, actor=actor)
+
+    def complete_auth_challenge(self, challenge_id: str, note: str = "") -> Dict[str, Any]:
+        challenge = self.auth.complete(challenge_id, note=note)
+        return {"ok": True, "challenge": challenge}
+
     def history(self, ref: str, limit: int = 100) -> List[Dict[str, Any]]:
         portal = self.portals.get(ref)
         return self.db.list_history(portal["id"], limit=limit)
@@ -137,19 +182,7 @@ class PortalEngine:
         if action == "execute_workflow":
             wf_name = plan.get("workflow_name") or "read_portal"
             params["workflow"] = wf_name
-            result = self.execution.execute(portal_id, "execute_workflow", params, confirm=confirm, via=via, actor=actor, request=request)
-        elif action == "search":
-            result = self.execution.execute(portal_id, "search", params, confirm=confirm, via=via, actor=actor, request=request)
-        elif action == "click":
-            result = self.execution.execute(portal_id, "click", params, confirm=confirm, via=via, actor=actor, request=request)
-        elif action == "fill_form":
-            result = self.execution.execute(portal_id, "fill_form", params, confirm=confirm, via=via, actor=actor, request=request)
-        elif action == "download":
-            result = self.execution.execute(portal_id, "download", params, confirm=confirm, via=via, actor=actor, request=request)
-        elif action == "navigate":
-            result = self.execution.execute(portal_id, "navigate", params, confirm=confirm, via=via, actor=actor, request=request)
-        else:
-            result = self.execution.execute(portal_id, "read", params, confirm=confirm, via=via, actor=actor, request=request)
+        result = self.execution.execute(portal_id, action, params, confirm=confirm, via=via, actor=actor, request=request)
         result["plan"] = plan
         result["request"] = request
         return result
@@ -214,6 +247,7 @@ class PortalEngine:
             "pages_count": sum(len(self.db.list_pages(p["id"])) for p in portals),
             "elements_count": sum(len(self.db.list_elements(p["id"])) for p in portals),
             "workflows_count": sum(len(self.db.list_workflows(p["id"])) for p in portals),
+            "auth_challenges_pending": len(self.auth.list(status="pending", limit=500)),
             "vault_items": len(self.vault.keys()),
             "db_path": str(self.config.db_path),
         }

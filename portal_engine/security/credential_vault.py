@@ -139,3 +139,28 @@ class CredentialVault:
 
     def delete_drive_token(self) -> bool:
         return self.delete_secret("drive:oauth")
+
+    # -- aprovacao de desafio de autenticacao (2FA/OAuth/PIN/codigo/link) --
+    def set_auth_secret(self, portal_id: str, data: Dict[str, Any], expires_at: Optional[float] = None) -> None:
+        payload = {"value": dict(data or {}), "expires_at": expires_at}
+        self.set_secret(f"auth:{portal_id}", payload)
+
+    def get_auth_secret(self, portal_id: str, now: Optional[float] = None) -> Optional[Dict[str, Any]]:
+        raw = self.get_secret(f"auth:{portal_id}")
+        if not isinstance(raw, dict):
+            return None
+        if "value" in raw and isinstance(raw.get("value"), dict):
+            exp = raw.get("expires_at")
+            if exp is not None:
+                import time as _time
+                if (now if now is not None else _time.time()) > float(exp):
+                    self.delete_secret(f"auth:{portal_id}")
+                    return None
+            return raw.get("value") or {}
+        return raw
+
+    def delete_auth_secret(self, portal_id: str) -> bool:
+        return self.delete_secret(f"auth:{portal_id}")
+
+    def has_auth_secret(self, portal_id: str) -> bool:
+        return self.get_auth_secret(portal_id) is not None

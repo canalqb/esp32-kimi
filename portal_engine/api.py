@@ -19,7 +19,7 @@ def create_app(
     worker: Any = None,
 ) -> FastAPI:
     eng = engine or PortalEngine()
-    app = FastAPI(title="CanalQb Portal Engine", version="0.2.0")
+    app = FastAPI(title="CanalQb Portal Engine", version="0.3.0")
     app.state.engine = eng
     app.state.auto_state = auto_state
     app.state.worker = worker
@@ -52,6 +52,7 @@ def create_app(
     def portal_summary(portal: Dict[str, Any]) -> Dict[str, Any]:
         pid = portal["id"]
         meta = dict(portal.get("metadata") or {})
+        challenge = meta.get("auth_challenge") if isinstance(meta.get("auth_challenge"), dict) else None
         return {
             **portal,
             "pages_count": len(eng.db.list_pages(pid)),
@@ -64,6 +65,9 @@ def create_app(
             "auto_imported": bool(meta.get("auto_imported")),
             "auth_ok": meta.get("auth_ok"),
             "decrypt_error": meta.get("decrypt_error") or "",
+            "requires_admin": portal.get("status") == "needs_admin_auth",
+            "auth_challenge": challenge,
+            "auth_pending": bool(challenge and portal.get("status") == "needs_admin_auth"),
         }
 
     @app.get("/health")
@@ -71,7 +75,7 @@ def create_app(
         return {
             "ok": True,
             "service": "portal-engine",
-            "version": "0.2.0",
+            "version": "0.3.0",
             "auto": bool(auto_state is not None),
             "worker": bool(worker is not None),
         }
@@ -86,11 +90,38 @@ def create_app(
             return {"ok": False, "error": "servico automatico nao iniciado"}
         return {"ok": True, "auto": auto_state.snapshot(), "engine": run(eng.status)}
 
+    def _discover_after_sync(res: Dict[str, Any]) -> Dict[str, Any]:
+        if not isinstance(res, dict) or not res.get("ok"):
+            return res
+        ps = res.get("portals_sync") or {}
+        pending_ids = []
+        for raw in list(ps.get("imported") or []) + list(ps.get("updated") or []):
+            pid = raw.get("id") if isinstance(raw, dict) else str(raw)
+            if not pid or pid in pending_ids:
+                continue
+            portal = eng.db.get_portal(pid)
+            if portal and (portal.get("metadata") or {}).get("needs_discovery"):
+                pending_ids.append(pid)
+        if not pending_ids:
+            return res
+        summaries = []
+        for pid in pending_ids:
+            d = eng.discover_portal(pid, login=True, sync_drive=False, refresh=bool(eng.db.list_pages(pid)))
+            summaries.append({
+                k: d.get(k) for k in (
+                    "ok", "portal_id", "pages_discovered", "blocked",
+                    "requires_admin", "status", "auth_challenge", "error",
+                )
+            })
+        res["discovery"] = summaries
+        res["discovery_portals"] = pending_ids
+        return res
+
     @app.post("/auto/sync")
     def auto_sync() -> Dict[str, Any]:
         if worker is not None:
             return run(worker.sync_now)
-        return run(lambda: SupabaseSync(eng.config).sync_all(eng))
+        return run(lambda: _discover_after_sync(SupabaseSync(eng.config).sync_all(eng)))
 
     @app.post("/auto/sync-drive")
     def auto_sync_drive() -> Dict[str, Any]:
@@ -112,6 +143,8 @@ def create_app(
                     max_depth=data.get("max_depth"),
                     include_screenshots=data.get("include_screenshots"),
                     allow_safe_clicks=data.get("allow_safe_clicks"),
+                    explore_dynamic=data.get("explore_dynamic"),
+                    max_safe_clicks=data.get("max_safe_clicks"),
                     login=bool(data.get("login", True)),
                     trigger="api",
                 ))
@@ -119,6 +152,8 @@ def create_app(
                 portal_id, max_pages=data.get("max_pages"), max_depth=data.get("max_depth"),
                 include_screenshots=bool(data.get("include_screenshots", True)),
                 allow_safe_clicks=bool(data.get("allow_safe_clicks", False)),
+                explore_dynamic=bool(data.get("explore_dynamic", True)),
+                max_safe_clicks=data.get("max_safe_clicks"),
                 login=bool(data.get("login", True)), sync_drive=bool(data.get("sync_drive", False)),
                 refresh=bool(data.get("refresh", False)),
             ))
@@ -140,14 +175,21 @@ def create_app(
 
     @app.post("/portals")
     def register_portal(payload: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
-        return run(lambda: {"ok": True, "portal": eng.register_portal(
-            payload.get("name", ""), payload.get("url", ""),
-            username=payload.get("username"), password=payload.get("password"),
-            kind=payload.get("kind", "auto"), description=payload.get("description", ""),
-            allow_self_signed=bool(payload.get("allow_self_signed")),
-            permissions=payload.get("permissions"), login_url=payload.get("login_url"),
-            selectors=payload.get("selectors"),
-        )})
+        def _go():
+            portal = eng.register_portal(
+                payload.get("name", ""), payload.get("url", ""),
+                username=payload.get("username"), password=payload.get("password"),
+                kind=payload.get("kind", "auto"), description=payload.get("description", ""),
+                allow_self_signed=bool(payload.get("allow_self_signed")),
+                permissions=payload.get("permissions"), login_url=payload.get("login_url"),
+                selectors=payload.get("selectors"),
+            )
+            queued = False
+            if worker is not None and auto_state is not None and auto_state.settings.auto_discover:
+                worker.trigger_discover(portal["id"])
+                queued = True
+            return {"ok": True, "portal": portal, "discovery_queued": queued}
+        return run(_go)
 
     @app.get("/resolve")
     def resolve(q: str = Query("")) -> Dict[str, Any]:
@@ -193,6 +235,8 @@ def create_app(
                 max_pages=data.get("max_pages"), max_depth=data.get("max_depth"),
                 include_screenshots=data.get("include_screenshots"),
                 allow_safe_clicks=data.get("allow_safe_clicks"),
+                explore_dynamic=data.get("explore_dynamic"),
+                max_safe_clicks=data.get("max_safe_clicks"),
                 login=bool(data.get("login", True)),
                 sync_drive=bool(data.get("sync_drive", False)),
                 refresh=bool(data.get("refresh", False)),
@@ -202,6 +246,8 @@ def create_app(
             portal_id, max_pages=data.get("max_pages"), max_depth=data.get("max_depth"),
             include_screenshots=bool(data.get("include_screenshots", True)),
             allow_safe_clicks=bool(data.get("allow_safe_clicks", False)),
+            explore_dynamic=bool(data.get("explore_dynamic", True)),
+            max_safe_clicks=data.get("max_safe_clicks"),
             login=bool(data.get("login", True)), sync_drive=bool(data.get("sync_drive", False)),
             refresh=bool(data.get("refresh", False)),
         ))
@@ -265,5 +311,62 @@ def create_app(
     def auth_drive(payload: Optional[Dict[str, Any]] = Body(default=None)) -> Dict[str, Any]:
         data = payload or {}
         return run(lambda: eng.auth_drive(port=int(data.get("port", 8765)), open_browser=bool(data.get("open_browser", True)), timeout=int(data.get("timeout", 300))))
+
+    # -- catalogo universal de elementos ---------------------------------
+    @app.get("/portals/{portal_id}/elements")
+    def portal_elements(
+        portal_id: str,
+        kind: Optional[str] = Query(default=None),
+        q: Optional[str] = Query(default=None),
+        page_id: Optional[str] = Query(default=None),
+        limit: int = Query(default=200),
+        offset: int = Query(default=0),
+    ) -> Dict[str, Any]:
+        return run(lambda: eng.elements(portal_id, kind=kind, q=q, page_id=page_id, limit=limit, offset=offset))
+
+    @app.post("/portals/{portal_id}/inspect")
+    def portal_inspect(portal_id: str, payload: Optional[Dict[str, Any]] = Body(default=None)) -> Dict[str, Any]:
+        data = payload or {}
+        return run(lambda: eng.inspect_portal(portal_id, data))
+
+    # -- desafios de autenticacao (admin) --------------------------------
+    @app.get("/auth-challenges")
+    def list_auth_challenges(
+        status: Optional[str] = Query(default=None),
+        portal_id: Optional[str] = Query(default=None),
+        limit: int = Query(default=100),
+    ) -> Dict[str, Any]:
+        return run(lambda: {"ok": True, "challenges": eng.auth_challenges(portal_id, status=status, limit=limit)})
+
+    @app.get("/portals/{portal_id}/auth-challenges")
+    def portal_auth_challenges(
+        portal_id: str,
+        status: Optional[str] = Query(default=None),
+        limit: int = Query(default=100),
+    ) -> Dict[str, Any]:
+        return run(lambda: {"ok": True, "challenges": eng.auth_challenges(portal_id, status=status, limit=limit)})
+
+    @app.post("/portals/{portal_id}/auth-challenges")
+    def create_portal_auth_challenge(portal_id: str, payload: Optional[Dict[str, Any]] = Body(default=None)) -> Dict[str, Any]:
+        data = payload or {}
+        challenge = data.get("challenge") if isinstance(data.get("challenge"), dict) else data
+        return run(lambda: {"ok": True, "challenge": eng.create_auth_challenge(portal_id, challenge, message=data.get("message"))})
+
+    @app.post("/auth-challenges/{challenge_id}/approve")
+    def approve_auth_challenge(challenge_id: str, payload: Optional[Dict[str, Any]] = Body(default=None)) -> Dict[str, Any]:
+        data = payload or {}
+        actor = str(data.get("approved_by") or "admin")
+        return run(lambda: eng.approve_auth_challenge(challenge_id, data, via="api", actor=actor))
+
+    @app.post("/auth-challenges/{challenge_id}/reject")
+    def reject_auth_challenge(challenge_id: str, payload: Optional[Dict[str, Any]] = Body(default=None)) -> Dict[str, Any]:
+        data = payload or {}
+        actor = str(data.get("rejected_by") or "admin")
+        return run(lambda: eng.reject_auth_challenge(challenge_id, note=str(data.get("note") or ""), via="api", actor=actor))
+
+    @app.post("/auth-challenges/{challenge_id}/complete")
+    def complete_auth_challenge(challenge_id: str, payload: Optional[Dict[str, Any]] = Body(default=None)) -> Dict[str, Any]:
+        data = payload or {}
+        return run(lambda: eng.complete_auth_challenge(challenge_id, note=str(data.get("note") or "")))
 
     return app

@@ -6843,7 +6843,7 @@ function portalFmtSize(n){
   return v.toFixed(v>=10||i===0?0:1)+' '+u[i];
 }
 const PORTAL_ENGINE_BASE='http://127.0.0.1:8790';
-let portalEngine={online:false,checked:false,status:null,auto:null,portals:[],error:''};
+let portalEngine={online:false,checked:false,status:null,auto:null,portals:[],authChallenges:[],error:''};
 async function peFetch(path,opt,timeoutMs){
   const ctl=new AbortController();
   const to=setTimeout(()=>{try{ctl.abort()}catch(e){}},timeoutMs||8000);
@@ -6901,8 +6901,18 @@ function renderPortalEngineBox(){
   if(a.last_discover_at)parts.push('ultimo aprendizado: '+peFmtDate(a.last_discover_at));
   if(a.discovering)parts.push('<b style="color:#2563eb">aprendendo '+(a.current_portal?esc(a.current_portal):'...')+'</b>');
   if(a.last_sync&&a.last_sync.portals){const lp=a.last_sync.portals;parts.push('importados: '+((lp.imported||[]).length)+' | atualizados: '+((lp.updated||[]).length));}
+  const chs=portalEngine.authChallenges||[];
+  if(chs.length)parts.push('<b style="color:#b45309">desafios de acesso pendentes: '+chs.length+'</b>');
   if(a.errors&&a.errors.length)parts.push('<span style="color:#b45309">avisos: '+a.errors.length+'</span>');
-  info.innerHTML=parts.join(' &middot; ');
+  info.innerHTML=parts.join(' &middot; ')+(chs.length?'<br><span style="color:#b45309">Aprove ou rejeite os desafios de acesso (2FA/OAuth/PIN/codigo/link/CAPTCHA) nos botoes abaixo de cada portal.</span>':'');
+}
+async function peAuthList(portalId,status){
+  const qs='?limit=100'+(status?('&status='+encodeURIComponent(status)):'');
+  const path=portalId?('/portals/'+encodeURIComponent(portalId)+'/auth-challenges'+qs):('/auth-challenges'+qs);
+  const j=await peFetch(path,{method:'GET'},10000);
+  const rows=(j&&Array.isArray(j.challenges))?j.challenges:[];
+  if(!status||status==='pending')portalEngine.authChallenges=rows.filter(c=>c.status==='pending');
+  return {ok:!!(j&&j.ok),challenges:rows,error:(j&&j.error)||''};
 }
 async function peCheck(showToast){
   try{
@@ -6910,15 +6920,17 @@ async function peCheck(showToast){
     if(!h||!h.ok)throw new Error((h&&h.error)||'motor offline');
     const st=await peFetch('/auto/status',{method:'GET'},6000);
     const ps=await peFetch('/portals',{method:'GET'},6000);
+    const ch=await peAuthList('','pending');
     portalEngine.online=true;
     portalEngine.checked=true;
     portalEngine.status=(st&&st.engine)?st.engine:null;
     portalEngine.auto=(st&&st.auto)?st.auto:null;
     portalEngine.portals=(ps&&Array.isArray(ps.portals))?ps.portals:[];
+    if(!ch.challenges.length&&st&&st.auto&&Array.isArray(st.auto.auth_challenges))portalEngine.authChallenges=st.auto.auth_challenges;
     portalEngine.error='';
     if(showToast)toast('Motor de Portais online');
   }catch(e){
-    portalEngine.online=false;portalEngine.checked=true;portalEngine.status=null;portalEngine.auto=null;portalEngine.portals=[];
+    portalEngine.online=false;portalEngine.checked=true;portalEngine.status=null;portalEngine.auto=null;portalEngine.portals=[];portalEngine.authChallenges=[];
     portalEngine.error=String(e&&e.message?e.message:e);
     if(showToast)toast('Motor de Portais offline (127.0.0.1:8790). Rode portal_engine\\iniciar-portal-engine.bat');
   }
@@ -6926,16 +6938,33 @@ async function peCheck(showToast){
   renderPortals(portalsMeta);
   return portalEngine.online;
 }
-async function peSync(){
-  if(!await peCheck(false)){toast('Motor de Portais offline');return}
-  toast('Sincronizando portais do CanalQb...');
+function peDiscoverySummaryLines(j){
+  const out=[];
+  const list=Array.isArray(j&&j.discovery_portals)?j.discovery_portals:((j&&j.discovery)?[j.discovery]:[]);
+  list.forEach(d=>{
+    if(!d)return;
+    if(d.ok)out.push('- Aprendizado automatico ('+d.portal_id+'): '+(d.pages_discovered||0)+' pagina(s), '+(d.elements_catalog||d.elements||0)+' elemento(s), '+(d.workflows||0)+' workflow(s)');
+    else if(d.requires_admin)out.push('- Aprendizado automatico ('+d.portal_id+'): requer admin - '+((d.auth_challenge&&d.auth_challenge.kind)||'autenticacao')+' ('+((d.auth_challenge&&d.auth_challenge.message)||d.message||'')+')');
+    else if(d.blocked)out.push('- Aprendizado automatico ('+d.portal_id+'): bloqueado - '+(d.error||d.message||'acesso bloqueado'));
+    else out.push('- Aprendizado automatico ('+d.portal_id+'): falha - '+(d.error||d.message||'erro'));
+  });
+  if(j&&j.discovery_queued)out.push('- Aprendizado automatico agendado em segundo plano');
+  return out;
+}
+async function peSync(silent){
+  if(!await peCheck(false)){if(!silent)toast('Motor de Portais offline');return null}
+  if(!silent)toast('Sincronizando portais do CanalQb...');
   const j=await peFetch('/auto/sync',{method:'POST',body:'{}'},60000);
   if(j&&j.ok){
     const ps=j.portals_sync||{};const ds=j.drive_sync||{};
-    toast('Sync OK: '+((ps.imported||[]).length)+' importado(s), '+((ps.updated||[]).length)+' atualizado(s)');
-    add('bot','**Motor de Portais - sincronizacao CanalQb**\\n- Portais: '+((ps.imported||[]).length)+' importado(s), '+((ps.updated||[]).length)+' atualizado(s), '+(ps.unchanged||0)+' sem mudanca\\n- Drive: '+(ds.authorized?'autorizado':'nao autorizado')+(ds.error?' ('+ds.error+')':''));
-  }else toast('Falha no sync: '+((j&&j.error)||'erro'));
+    const extra=peDiscoverySummaryLines(j);
+    if(!silent){
+      toast('Sync OK: '+((ps.imported||[]).length)+' importado(s), '+((ps.updated||[]).length)+' atualizado(s)'+(extra.length?' | aprendizado automatico':''));
+      add('bot','**Motor de Portais - sincronizacao CanalQb**\\n- Portais: '+((ps.imported||[]).length)+' importado(s), '+((ps.updated||[]).length)+' atualizado(s), '+(ps.unchanged||0)+' sem mudanca\\n- Drive: '+(ds.authorized?'autorizado':'nao autorizado')+(ds.error?' ('+ds.error+')':'')+(extra.length?'\\n'+extra.join('\\n'):''));
+    }
+  }else if(!silent)toast('Falha no sync: '+((j&&j.error)||'erro'));
   await peCheck(false);
+  return j;
 }
 async function peSyncDrive(){
   if(!await peCheck(false)){toast('Motor de Portais offline');return}
@@ -6956,10 +6985,97 @@ async function peDiscover(engineId){
   if(!engineId){toast('Portal nao encontrado no motor');return}
   toast('Aprendendo portal no motor (pode levar alguns minutos)...');
   add('bot','**Motor de Portais**\\n- Aprendendo portal `'+engineId+'`...');
-  const j=await peFetch('/portals/'+encodeURIComponent(engineId)+'/discover',{method:'POST',body:JSON.stringify({sync_drive:true,refresh:true,max_pages:10,max_depth:2})},300000);
+  const j=await peFetch('/portals/'+encodeURIComponent(engineId)+'/discover',{method:'POST',body:JSON.stringify({sync_drive:true,refresh:true,max_pages:10,max_depth:2,explore_dynamic:true})},300000);
   if(j&&j.ok){
-    add('bot','**Motor de Portais - aprendizado concluido**\\n- Portal: '+engineId+'\\n- Paginas: '+(j.pages_discovered||0)+' (novas '+(j.pages_new||0)+', atualizadas '+(j.pages_updated||0)+')\\n- Elementos: '+(j.elements||0)+' | Workflows: '+(j.workflows||0)+' | Regras: '+(j.rules||0)+'\\n- Login: '+((j.login&&j.login.ok)?'OK':'nao confirmado')+((j.login&&j.login.message)?' ('+j.login.message+')':'')+'\\n- Drive: '+(j.drive_synced?'sincronizado':'nao sincronizado'));
-  }else add('bot','**Motor de Portais - falha**\\n- '+((j&&j.error)||'erro desconhecido'));
+    add('bot','**Motor de Portais - aprendizado concluido**\\n- Portal: '+engineId+'\\n- Paginas: '+(j.pages_discovered||0)+' (novas '+(j.pages_new||0)+', atualizadas '+(j.pages_updated||0)+')\\n- Elementos: '+(j.elements_catalog||j.elements||0)+' | Workflows: '+(j.workflows||0)+' | Regras: '+(j.rules||0)+'\\n- Login: '+((j.login&&j.login.ok)?'OK':'nao confirmado')+((j.login&&j.login.message)?' ('+j.login.message+')':'')+'\\n- Drive: '+(j.drive_synced?'sincronizado':'nao sincronizado'));
+  }else if(j&&j.requires_admin){
+    const ch=j.auth_challenge||{};
+    add('bot','**Motor de Portais - acesso requer admin**\\n- Portal: '+engineId+'\\n- Desafio: '+(ch.kind||'autenticacao')+' ('+(ch.status||'pending')+')\\n- Mensagem: '+(ch.message||j.message||j.error||'')+'\\n- Informe codigo/PIN/link ou aprove o desafio no painel Portais e Credenciais.');
+    toast('Portal exige '+(ch.kind||'autenticacao')+': aprovacao do admin necessaria');
+  }else{
+    add('bot','**Motor de Portais - falha**\\n- '+((j&&j.error)||'erro desconhecido')+(j&&j.blocked?' (bloqueado)':''));
+  }
+  await peCheck(false);
+}
+async function peInspect(engineId){
+  if(!engineId){toast('Portal nao encontrado no motor');return}
+  toast('Inspecionando elementos do portal...');
+  const ty=add('bot typing','inspecionando elementos do portal...');
+  let j=null;
+  try{j=await peFetch('/portals/'+encodeURIComponent(engineId)+'/inspect',{method:'POST',body:JSON.stringify({limit:120,save:true})},180000);}
+  catch(e){j={ok:false,error:String(e)}}
+  finally{if(ty&&ty.remove)ty.remove()}
+  if(j&&j.ok){
+    const counts=j.element_counts||j.counts||{};
+    const kinds=Object.keys(counts).sort((a,b)=>counts[b]-counts[a]).slice(0,18).map(k=>k+': '+counts[k]).join(', ');
+    const lines=['**Motor de Portais - inspecao de elementos**','- Portal: '+engineId,'- URL: '+(j.url||'-'),'- Elementos: '+(j.elements_total||0)+' (DOM total: '+(j.total_dom_elements||0)+')','- Tipos: '+(kinds||'-'),'- Frames: '+((j.frames||[]).length)+' | Shadow hosts: '+((j.shadow_hosts||[]).length)+' | Abas: '+((j.tabs||[]).length)+' | Menus: '+((j.menus||[]).length),'- Salvos no catalogo: '+((j.saved_elements!==undefined)?j.saved_elements:'nao')];
+    const sample=(j.elements||[]).slice(0,12).map(e=>'  - '+(e.kind||'?')+': '+String(e.name||e.text||'').slice(0,60)+((e.frame_path&&e.frame_path.length)?' [iframe]':'')+((e.shadow_path&&e.shadow_path.length)?' [shadow]':''));
+    if(sample.length)lines.push('- Amostra:',...sample);
+    add('bot',lines.join('\\n'));
+    toast('Inspecao OK: '+(j.elements_total||0)+' elementos');
+  }else{
+    add('bot','**Motor de Portais - inspecao falhou**\\n- '+((j&&j.error)||'erro desconhecido'));
+    toast('Falha na inspecao: '+((j&&j.error)||'erro'));
+  }
+  await peCheck(false);
+}
+async function peApproveChallenge(challengeId,portalId){
+  if(!isAdminUser()){toast('Acesso restrito ao administrador');return}
+  const ch=(portalEngine.authChallenges||[]).find(c=>c.id===challengeId)||{};
+  const kind=String(ch.kind||'auth');
+  const payload={approved_by:(drv&&drv.email)||'admin',revalidate:true};
+  if(kind==='pin'){
+    const pin=window.prompt('Informe o PIN do desafio de acesso:','');
+    if(pin===null)return;
+    if(pin)payload.pin=pin;
+  }else if(kind==='email_link'||kind==='magic_link'||kind==='link'){
+    const link=window.prompt('Cole o link recebido por e-mail/SMS:','');
+    if(link===null)return;
+    if(link)payload.link=link;
+  }else if(kind==='oauth'){
+    const token=window.prompt('Cole o codigo/link OAuth aprovado (ou deixe vazio para revalidar a sessao salva):','');
+    if(token===null)return;
+    if(token)payload.token=token;
+  }else if(kind==='captcha'){
+    const ok=await qConfirm('O CAPTCHA foi resolvido manualmente pelo admin no navegador?','Aprovar CAPTCHA',false);
+    if(!ok)return;
+    payload.token='captcha_resolvido_pelo_admin';
+  }else{
+    const code=window.prompt('Informe o codigo/OTP recebido por e-mail ou SMS:','');
+    if(code===null)return;
+    if(code)payload.code=code;
+  }
+  toast('Aprovando e revalidando acesso...');
+  const ty=add('bot typing','aprovando desafio '+challengeId+' e revalidando acesso...');
+  let j=null;
+  try{j=await peFetch('/auth-challenges/'+encodeURIComponent(challengeId)+'/approve',{method:'POST',body:JSON.stringify(payload)},300000);}
+  catch(e){j={ok:false,error:String(e)}}
+  finally{if(ty&&ty.remove)ty.remove()}
+  const rv=(j&&j.discovery)||{};
+  if(j&&j.ok){
+    const lines=['**Motor de Portais - desafio aprovado**','- Desafio: '+challengeId+' ('+kind+')','- Status: '+((j.challenge&&j.challenge.status)||'approved'),'- Revalidado: '+(j.revalidated?'sim':'nao')];
+    if(rv&&Object.keys(rv).length){
+      lines.push('- Paginas: '+(rv.pages_discovered||0)+' | Elementos: '+(rv.elements_catalog||rv.elements||0)+' | Workflows: '+(rv.workflows||0));
+      if(rv.login&&rv.login.message)lines.push('- Login: '+(rv.login.ok?'OK':'nao confirmado')+' ('+rv.login.message+')');
+    }
+    add('bot',lines.join('\\n'));
+    toast('Desafio aprovado e acesso revalidado');
+  }else{
+    const lines=['**Motor de Portais - desafio nao concluido**','- Desafio: '+challengeId+' ('+kind+')','- Motivo: '+((j&&(j.message||j.error))||'erro desconhecido')];
+    if(j&&j.requires_admin)lines.push('- O portal ainda exige aprovacao/novo codigo do admin.');
+    add('bot',lines.join('\\n'));
+    toast('Desafio nao concluido: '+((j&&(j.message||j.error))||'erro'));
+  }
+  await peCheck(false);
+}
+async function peRejectChallenge(challengeId,portalId){
+  if(!isAdminUser()){toast('Acesso restrito ao administrador');return}
+  if(!await qConfirm('Rejeitar o desafio de acesso '+challengeId+'? O portal ficara com acesso rejeitado.','Rejeitar desafio',true))return;
+  let j=null;
+  try{j=await peFetch('/auth-challenges/'+encodeURIComponent(challengeId)+'/reject',{method:'POST',body:JSON.stringify({rejected_by:(drv&&drv.email)||'admin',note:'Rejeitado pelo admin no painel'})},15000);}
+  catch(e){j={ok:false,error:String(e)}}
+  if(j&&j.ok){toast('Desafio rejeitado');add('bot','**Motor de Portais**\\n- Desafio '+challengeId+' rejeitado pelo admin.');}
+  else toast('Falha ao rejeitar: '+((j&&j.error)||'erro'));
   await peCheck(false);
 }
 function renderPortals(meta){
@@ -6991,8 +7107,21 @@ function renderPortals(meta){
         const pages=Number(ep.pages_count||0);
         const learned=ep.last_discovered_at?('aprendido '+peFmtDate(ep.last_discovered_at)):'nao aprendido';
         const drive=ep.drive_synced_at?('Drive '+peFmtDate(ep.drive_synced_at)):'Drive pendente';
-        peLine='<br><span style="color:#2563eb">Motor: '+esc(ep.id)+' &middot; '+pages+' pagina(s) &middot; '+learned+' &middot; '+drive+(ep.needs_discovery?' &middot; pendente':'')+'</span>';
-        peBtn='<button class="act ghost" type="button" onclick="peDiscover(\''+esc(ep.id)+'\')">Aprender no motor</button>';
+        const pending=(portalEngine.authChallenges||[]).find(c=>c.portal_id===ep.id&&c.status==='pending')||null;
+        const ch=ep.auth_challenge||null;
+        const needsAuth=!!(ep.requires_admin||ep.status==='needs_admin_auth'||pending);
+        let statusTxt='';
+        if(needsAuth)statusTxt=' &middot; <b style="color:#b45309">requer admin: '+esc((pending&&pending.kind)||(ch&&ch.kind)||'autenticacao')+'</b>';
+        else if(ep.status==='auth_rejected')statusTxt=' &middot; <b style="color:#b91c1c">acesso rejeitado</b>';
+        peLine='<br><span style="color:#2563eb">Motor: '+esc(ep.id)+' &middot; '+pages+' pagina(s) &middot; '+learned+' &middot; '+drive+(ep.needs_discovery?' &middot; pendente':'')+statusTxt+'</span>';
+        if(needsAuth){const chMsg=(pending&&pending.message)||(ch&&ch.message)||'';if(chMsg)peLine+='<br><span style="color:#b45309">Desafio: '+esc(chMsg)+'</span>';}
+        peBtn='<button class="act ghost" type="button" onclick="peDiscover(\''+esc(ep.id)+'\')">Aprender no motor</button><button class="act ghost" type="button" onclick="peInspect(\''+esc(ep.id)+'\')">Inspecionar elementos</button>';
+        if(isAdmin&&pending){
+          peBtn+='<button class="act" type="button" onclick="peApproveChallenge(\''+esc(pending.id)+'\',\''+esc(ep.id)+'\')">Aprovar acesso</button>';
+          peBtn+='<button class="act danger" type="button" onclick="peRejectChallenge(\''+esc(pending.id)+'\',\''+esc(ep.id)+'\')">Rejeitar</button>';
+        }else if(isAdmin&&needsAuth&&ch&&ch.id){
+          peBtn+='<button class="act ghost" type="button" onclick="peApproveChallenge(\''+esc(ch.id)+'\',\''+esc(ep.id)+'\')">Aprovar acesso</button>';
+        }
       }else{
         peLine='<br><span style="color:#b45309">Motor: ainda nao importado (use Sincronizar CanalQb)</span>';
       }
@@ -7048,6 +7177,13 @@ async function savePortal(){
       portalMsg(j.message||'Portal salvo com sucesso.',true);
       toast('Portal salvo no banco (senha criptografada)');
       await loadPortals(true);
+      if(portalEngine.online){
+        try{
+          const sj=await peSync(true);
+          const extra=peDiscoverySummaryLines(sj);
+          if(extra.length)add('bot','**Motor de Portais - portal salvo**\\n'+extra.join('\\n'));
+        }catch(e){}
+      }
     }else{
       portalMsg('Erro: '+(j.error||'falha ao salvar'),false);
       toast('Erro: '+(j.error||'falha ao salvar'));
@@ -16282,6 +16418,22 @@ async function portalContextForPrompt(text){
           if(rules.length)lines.push('  - Regras: '+rules.slice(0,8).map(r=>String(r.description||r.kind||'').slice(0,120)).join('; '));
         }
       }catch(e){}
+      try{
+        const els=await peFetch('/portals/'+encodeURIComponent(ep.id)+'/elements?limit=60',{method:'GET'},6000);
+        if(els&&els.ok){
+          const bk=els.by_kind||{};
+          const kinds=Object.keys(bk).sort((a,b)=>bk[b]-bk[a]).slice(0,14).map(k=>k+':'+bk[k]).join(', ');
+          lines.push('  - Motor universal: '+(els.total||0)+' elemento(s) aprendido(s) | tipos: '+(kinds||'-'));
+          if(Array.isArray(els.elements)&&els.elements.length){
+            const sample=els.elements.slice(0,25).map(e=>(e.kind||'?')+':'+String(e.name||e.text||'').slice(0,45));
+            lines.push('  - Elementos (amostra): '+sample.join('; '));
+          }
+        }
+      }catch(e){}
+      if(ep.requires_admin||ep.status==='needs_admin_auth'){
+        const ch=ep.auth_challenge||{};
+        lines.push('  - ATENCAO: acesso do motor requer aprovacao do admin ('+(ch.kind||'autenticacao')+': '+(ch.message||'')+').');
+      }
     }
   }
   const head='\n\n---\nContexto dos portais cadastrados (login e navegacao feitos pelo servidor com as credenciais protegidas; a senha nunca e exibida). Use como evidencia primaria: usuario autenticado, empresa/grupo, projetos, clientes, permissoes, funcoes/menu, consultas disponiveis e dados retornados. Responda com base nesses dados; se faltar algum dado, diga o que falta ou oriente o comando adequado. Nunca peca a senha do portal no chat:\n';
@@ -16299,6 +16451,7 @@ async function setPortalAccess(id,active){
         if(techubTicketState&&techubTicketState.portalId===id)techubTicketState=null;
       }
       await loadPortals(true);
+      if(active&&portalEngine.online){try{await peSync(true)}catch(e){}}
       toast(j.message||(active?'Acesso externo ativado':'Acesso externo desativado'));
       return true;
     }
@@ -16381,6 +16534,13 @@ function portalEngineCommand(text){
     if(/^(status|estado|info|informacoes)$/.test(low))return {action:'status'};
     if(/^(sincronizar|sync|atualizar)$/.test(low))return {action:'sync'};
     if(/^(drive|google drive|sincronizar drive)$/.test(low))return {action:'drive'};
+    if(/^(?:desafios|auth|autenticacao|pendencias)(?:\s+(.*))?$/.test(low))return {action:'auth_list',target:((low.match(/^(?:desafios|auth|autenticacao|pendencias)\s+(.*)$/)||[])[1]||'').trim()};
+    const am=rest.match(/^(?:aprovar|aprove)\s+(\S+)(?:\s+(.+))?$/i);
+    if(am){const out={action:'auth_approve',challenge_id:am[1].trim()};const restA=(am[2]||'').trim();if(restA){const cm=restA.match(/^(?:codigo|code|pin|token|otp)\s*[:=]?\s*(.+)$/i);if(cm){const val=cm[1].trim();if(/^pin$/i.test((restA.split(/\s+/)[0]||'')))out.pin=val;else out.code=val;}else if(/^https?:\/\//i.test(restA))out.link=restA;else out.code=restA;}return out;}
+    const rm=rest.match(/^(?:rejeitar|recusar)\s+(\S+)(?:\s+(.*))?$/i);
+    if(rm)return {action:'auth_reject',challenge_id:rm[1].trim(),note:(rm[2]||'').trim()};
+    const im=rest.match(/^(?:inspecionar|inspecione|mapear|mapeie|elementos|inspect)(?:\s+(.*))?$/i);
+    if(im)return {action:(/^elementos$/i.test((rest.split(/\s+/)[0]||''))?'elements':'inspect'),target:(im[1]||'').trim()};
     const dm=rest.match(/^(?:aprender|descobrir|ensinar)(?:\s+(.*))?$/i);
     if(dm)return {action:'discover',target:(dm[1]||'').trim()};
     const pm=rest.match(/^(?:pedir|executar|request|fazer)\s+(.+)$/i);
@@ -16391,6 +16551,17 @@ function portalEngineCommand(text){
   }
   m=raw.match(/^(?:aprender|aprende|descobrir|descubra|ensinar|ensine)\s+(?:o\s+|a\s+)?(?:portal\s+)?(.+)$/i);
   if(m)return {action:'discover',target:m[1].trim()};
+  const nraw=ticketNorm(raw);
+  m=nraw.match(/^(?:inspecionar|inspecione|mapear|mapeie)\s+(?:os\s+|todos\s+os\s+)?(?:elementos|componentes)\s+(?:d[oa]\s+)?(?:portal\s+)?(.+)$/);
+  if(m)return {action:'inspect',target:m[1].trim()};
+  m=nraw.match(/^(?:listar|liste|mostrar|mostre|ver|veja)\s+(?:os\s+)?elementos\s+(?:aprendidos\s+|cadastrados\s+|conhecidos\s+)?(?:d[oa]\s+)?(?:portal\s+)?(.+)$/);
+  if(m)return {action:'elements',target:m[1].trim()};
+  m=nraw.match(/^(?:desafios|pendencias)\s+(?:de\s+)?(?:autenticacao|acesso)(?:\s+(?:d[oa]\s+)?(?:portal\s+)?(.+))?$/);
+  if(m)return {action:'auth_list',target:(m[1]||'').trim()};
+  m=nraw.match(/^(?:aprovar|aprove)\s+(?:desafio|acesso)\s+(\S+)(?:\s+(.+))?$/);
+  if(m){const out={action:'auth_approve',challenge_id:m[1].trim()};const restA=(m[2]||'').trim();if(restA){const cm=restA.match(/^(?:codigo|code|pin|token|otp)\s*[:=]?\s*(.+)$/);if(cm){const val=cm[1].trim();if(/^pin$/i.test((restA.split(/\s+/)[0]||'')))out.pin=val;else out.code=val;}else if(/^https?:\/\//i.test(restA))out.link=restA;else out.code=restA;}return out;}
+  m=nraw.match(/^(?:rejeitar|recusar)\s+(?:desafio|acesso)\s+(\S+)(?:\s+(.*))?$/);
+  if(m)return {action:'auth_reject',challenge_id:m[1].trim(),note:(m[2]||'').trim()};
   if(/^(?:sincronizar|sincronize|atualizar)\s+(?:o\s+)?(?:motor|portal engine)(?:\s+(?:com\s+o\s+)?(?:canalqb|supabase))?$/i.test(raw))return {action:'sync'};
   if(/^(?:sincronizar|sincronize|atualizar)\s+(?:o\s+)?(?:drive|google drive)(?:\s+do\s+motor)?$/i.test(raw))return {action:'drive'};
   m=raw.match(/^(?:motor|portal engine)\s+(?:do\s+|da\s+|no\s+|na\s+)?(?:portal\s+)?(.+?)\s*[:,-]\s*(.+)$/i);
@@ -16402,25 +16573,84 @@ async function runPortalEngineCommand(text){
   if(!await peCheck(false)){add('bot','**Motor de Portais offline.** Execute `portal_engine\\iniciar-portal-engine.bat` no PC para iniciar o servico automatico (porta 8790).');return;}
   if(cmd.action==='status'){
     const st=portalEngine.status||{};const a=portalEngine.auto||{};
-    const lines=['**Motor de Portais**','- Online em '+PORTAL_ENGINE_BASE,'- Portais: '+(st.portals_count||0)+' | Paginas: '+(st.pages_count||0)+' | Elementos: '+(st.elements_count||0)+' | Workflows: '+(st.workflows_count||0),'- Drive: '+((st.drive&&st.drive.authorized)?('autorizado ('+(st.drive.account_email||'')+')'):'nao autorizado'),'- Ultimo sync CanalQb: '+peFmtDate(a.last_sync_at),'- Ultimo aprendizado: '+peFmtDate(a.last_discover_at),'- Ciclos: '+(a.sync_count||0)+' sync, '+(a.discover_count||0)+' aprendizado(s)'];
+    const chs=portalEngine.authChallenges||[];
+    const lines=['**Motor de Portais**','- Online em '+PORTAL_ENGINE_BASE,'- Portais: '+(st.portals_count||0)+' | Paginas: '+(st.pages_count||0)+' | Elementos: '+(st.elements_count||0)+' | Workflows: '+(st.workflows_count||0),'- Drive: '+((st.drive&&st.drive.authorized)?('autorizado ('+(st.drive.account_email||'')+')'):'nao autorizado'),'- Ultimo sync CanalQb: '+peFmtDate(a.last_sync_at),'- Ultimo aprendizado: '+peFmtDate(a.last_discover_at),'- Ciclos: '+(a.sync_count||0)+' sync, '+(a.discover_count||0)+' aprendizado(s)','- Desafios de acesso pendentes: '+chs.length];
     if(a.discovering)lines.push('- Aprendendo agora: '+(a.current_portal||'...'));
     if(a.errors&&a.errors.length)lines.push('- Ultimos avisos: '+a.errors.slice(-3).map(e=>e.where+': '+e.error).join('; '));
-    lines.push('- Portais no motor: '+(portalEngine.portals||[]).map(p=>p.name+' ('+p.id+', '+(p.pages_count||0)+' pag.)').join('; '));
-    add('bot',lines.join('\n'));return;
+    if(chs.length)lines.push('- Desafios: '+chs.map(c=>(c.id+' ['+c.portal_id+'] '+c.kind+' - '+(c.message||''))).join('; '));
+    lines.push('- Portais no motor: '+(portalEngine.portals||[]).map(p=>p.name+' ('+p.id+', '+(p.pages_count||0)+' pag.'+(p.requires_admin?', requer admin':'')+')').join('; '));
+    add('bot',lines.join('\\n'));return;
   }
   if(cmd.action==='sync'){await peSync();return;}
   if(cmd.action==='drive'){await peSyncDrive();return;}
+  if(cmd.action==='auth_list'){
+    let j=null;
+    if(cmd.target){const ep=peResolveTarget(cmd.target);if(!ep){add('bot','Portal \"'+cmd.target+'\" nao encontrado no motor.');return;}j=await peFetch('/portals/'+encodeURIComponent(ep.id)+'/auth-challenges?limit=100',{method:'GET'},10000);}
+    else j=await peFetch('/auth-challenges?limit=100',{method:'GET'},10000);
+    const rows=(j&&Array.isArray(j.challenges))?j.challenges:[];
+    if(!rows.length){add('bot','**Motor de Portais - desafios de autenticacao**\\n- Nenhum desafio registrado.');return;}
+    add('bot','**Motor de Portais - desafios de autenticacao ('+rows.length+')**\\n'+rows.map(c=>'- '+c.id+' | portal '+c.portal_id+' | '+c.kind+' | '+c.status+(c.message?' | '+c.message:'')+(c.expires_at?' | expira '+peFmtDate(c.expires_at):'')).join('\\n'));
+    return;
+  }
+  if(cmd.action==='auth_approve'){
+    if(!isAdminUser()){add('bot','Aprovacao de desafio de acesso restrita ao administrador.');return;}
+    const payload={approved_by:(drv&&drv.email)||'admin',revalidate:true};
+    if(cmd.code)payload.code=cmd.code;
+    if(cmd.pin)payload.pin=cmd.pin;
+    if(cmd.token)payload.token=cmd.token;
+    if(cmd.link)payload.link=cmd.link;
+    const ty=add('bot typing','aprovando desafio '+cmd.challenge_id+'...');
+    let j=null;
+    try{j=await peFetch('/auth-challenges/'+encodeURIComponent(cmd.challenge_id)+'/approve',{method:'POST',body:JSON.stringify(payload)},300000);}
+    catch(e){j={ok:false,error:String(e)}}
+    finally{if(ty&&ty.remove)ty.remove()}
+    const rv=(j&&j.discovery)||{};
+    if(j&&j.ok){
+      const lines=['**Motor de Portais - desafio aprovado**','- Desafio: '+cmd.challenge_id,'- Status: '+((j.challenge&&j.challenge.status)||'approved'),'- Revalidado: '+(j.revalidated?'sim':'nao')];
+      if(rv&&Object.keys(rv).length)lines.push('- Paginas: '+(rv.pages_discovered||0)+' | Elementos: '+(rv.elements_catalog||rv.elements||0)+' | Workflows: '+(rv.workflows||0));
+      add('bot',lines.join('\\n'));
+    }else add('bot','**Motor de Portais - desafio nao concluido**\\n- '+((j&&(j.message||j.error))||'erro desconhecido'));
+    await peCheck(false);return;
+  }
+  if(cmd.action==='auth_reject'){
+    if(!isAdminUser()){add('bot','Rejeicao de desafio de acesso restrita ao administrador.');return;}
+    let j=null;
+    try{j=await peFetch('/auth-challenges/'+encodeURIComponent(cmd.challenge_id)+'/reject',{method:'POST',body:JSON.stringify({rejected_by:(drv&&drv.email)||'admin',note:cmd.note||'Rejeitado pelo admin no chat'})},15000);}
+    catch(e){j={ok:false,error:String(e)}}
+    if(j&&j.ok)add('bot','**Motor de Portais**\\n- Desafio '+cmd.challenge_id+' rejeitado.');
+    else add('bot','**Motor de Portais - falha ao rejeitar**\\n- '+((j&&j.error)||'erro'));
+    await peCheck(false);return;
+  }
+  if(cmd.action==='inspect'){
+    if(!cmd.target){add('bot','Informe o portal para inspecionar. Ex.: `/motor inspecionar <portal>`.');return;}
+    const ep=peResolveTarget(cmd.target);
+    if(!ep){add('bot','Portal \"'+cmd.target+'\" nao encontrado no motor. Portais: '+(portalEngine.portals||[]).map(p=>p.name+' ('+p.slug+')').join(', '));return;}
+    await peInspect(ep.id);return;
+  }
+  if(cmd.action==='elements'){
+    if(!cmd.target){add('bot','Informe o portal para listar elementos. Ex.: `/motor elementos <portal>`.');return;}
+    const ep=peResolveTarget(cmd.target);
+    if(!ep){add('bot','Portal \"'+cmd.target+'\" nao encontrado no motor. Portais: '+(portalEngine.portals||[]).map(p=>p.name+' ('+p.slug+')').join(', '));return;}
+    const j=await peFetch('/portals/'+encodeURIComponent(ep.id)+'/elements?limit=80',{method:'GET'},15000);
+    if(j&&j.ok){
+      const bk=j.by_kind||{};
+      const kinds=Object.keys(bk).sort((a,b)=>bk[b]-bk[a]).map(k=>k+': '+bk[k]).join(', ');
+      const sample=(j.elements||[]).slice(0,25).map(e=>'  - '+(e.kind||'?')+': '+String(e.name||e.text||'').slice(0,60));
+      add('bot','**Motor de Portais - elementos aprendidos ('+ep.name+')**\\n- Total: '+(j.total||0)+' | Exibindo: '+(j.count||0)+'\\n- Tipos: '+(kinds||'-')+(sample.length?'\\n- Amostra:\\n'+sample.join('\\n'):''));
+    }else add('bot','**Motor de Portais - falha ao listar elementos**\\n- '+((j&&j.error)||'erro'));
+    return;
+  }
   if(cmd.action==='discover'){
     if(!cmd.target){await peRunAll();return;}
     const ep=peResolveTarget(cmd.target);
-    if(!ep){add('bot','Portal "'+cmd.target+'" nao encontrado no motor. Portais: '+(portalEngine.portals||[]).map(p=>p.name+' ('+p.slug+')').join(', '));return;}
+    if(!ep){add('bot','Portal \"'+cmd.target+'\" nao encontrado no motor. Portais: '+(portalEngine.portals||[]).map(p=>p.name+' ('+p.slug+')').join(', '));return;}
     const ty=add('bot typing','aprendendo '+ep.name+' no motor...');
     try{await peDiscover(ep.id)}finally{if(ty&&ty.remove)ty.remove()}
     return;
   }
   if(cmd.action==='request'){
     const ep=peResolveTarget(cmd.target);
-    if(!ep){add('bot','Portal "'+cmd.target+'" nao encontrado no motor. Portais: '+(portalEngine.portals||[]).map(p=>p.name+' ('+p.slug+')').join(', '));return;}
+    if(!ep){add('bot','Portal \"'+cmd.target+'\" nao encontrado no motor. Portais: '+(portalEngine.portals||[]).map(p=>p.name+' ('+p.slug+')').join(', '));return;}
     if(!cmd.request){add('bot','Informe o pedido para o portal '+ep.name+'. Ex.: `/motor '+ep.slug+' ler o conteudo do portal`.');return;}
     const ty=add('bot typing','executando no motor: '+ep.name+'...');
     let j=null;
@@ -16430,13 +16660,16 @@ async function runPortalEngineCommand(text){
     if(j&&j.ok){
       const lines=['**Motor de Portais - '+ep.name+'**','- Pedido: '+cmd.request];
       if(j.plan)lines.push('- Plano: '+(j.plan.action||'-')+(j.plan.workflow_name?' ('+j.plan.workflow_name+')':''));
+      if(j.elements_total!==undefined)lines.push('- Elementos mapeados: '+j.elements_total);
       if(j.text)lines.push('- Conteudo: '+String(j.text).slice(0,1800));
       if(Array.isArray(j.tables)&&j.tables.length)lines.push('- Tabelas: '+j.tables.length+' ('+j.tables.slice(0,2).map(t=>(t.headers||[]).slice(0,6).join(' | ')).join(' ; ')+')');
       if(j.url)lines.push('- URL: '+j.url);
       if(j.requires_confirmation)lines.push('- Atencao: a acao exige confirmacao explicita (permissao de alteracao).');
-      add('bot',lines.join('\n'));
+      add('bot',lines.join('\\n'));
     }else{
-      add('bot','**Motor de Portais - '+ep.name+'**\n- Falha: '+((j&&j.error)||'erro desconhecido')+(j&&j.requires_confirmation?' (exige confirmacao)':''));
+      const lines=['**Motor de Portais - '+ep.name+'**','- Falha: '+((j&&j.error)||'erro desconhecido')+(j&&j.requires_confirmation?' (exige confirmacao)':'')];
+      if(j&&j.requires_admin)lines.push('- Acesso requer admin: '+((j.auth_challenge&&j.auth_challenge.kind)||'autenticacao')+' ('+((j.auth_challenge&&j.auth_challenge.message)||j.message||'')+')');
+      add('bot',lines.join('\\n'));
     }
     return;
   }

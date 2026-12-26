@@ -251,7 +251,14 @@ class PortalManager:
         portal_id = portal["id"]
         self.vault.delete_portal_credentials(portal_id)
         self.vault.delete_storage_state(portal_id)
-        for table in ("pages", "elements", "workflows", "rules", "tests"):
-            self.db.execute(f"DELETE FROM {table} WHERE portal_id=?", (portal_id,))
+        try:
+            self.vault.delete_auth_secret(portal_id)
+        except Exception:
+            pass
+        for table in ("pages", "elements", "workflows", "rules", "tests", "auth_challenges"):
+            try:
+                self.db.execute(f"DELETE FROM {table} WHERE portal_id=?", (portal_id,))
+            except Exception:
+                pass
         self.db.delete_portal(portal_id)
         return {"ok": True, "deleted": portal_id}

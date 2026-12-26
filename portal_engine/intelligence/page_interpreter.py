@@ -34,14 +34,31 @@ def _detect_purpose(name: str, kind: str, href: str = "") -> tuple[str, str]:
             return purpose, risk
     if kind == "link":
         return "navigation", "interact"
-    if kind == "input":
+    if kind in {"input", "search", "textarea", "select", "combobox", "listbox", "checkbox", "radio", "switch", "range", "color", "date", "contenteditable"}:
         if any(k in low for k in ("senha", "password")):
             return "credential", "interact"
+        if kind == "search":
+            return "search", "read"
         return "form_field", "interact"
+    if kind == "file":
+        return "upload", "change"
     if kind == "form":
         return "form", "change"
     if kind == "table":
         return "data_display", "read"
+    if kind in {"tab", "menuitem", "menuitemcheckbox", "menuitemradio", "pagination"}:
+        return "navigation", "interact"
+    if kind == "dialog":
+        return "modal", "interact"
+    if kind == "cookies_banner":
+        return "consent", "interact"
+    if kind in {"iframe", "shadow_host"}:
+        return "embedded", "read"
+    if kind in {"validation", "alert", "status"}:
+        return "feedback", "read"
+    if kind in {"custom", "element", "clickable"}:
+        risk, _ = classify_click_text(name, kind="button", href=href)
+        return "action", risk
     risk, _ = classify_click_text(name, kind=kind, href=href)
     return "action", risk
 
@@ -81,6 +98,22 @@ def heuristic_page_analysis(portal: Dict[str, Any], page: Dict[str, Any]) -> Dic
 
     elements: List[Dict[str, Any]] = []
     seen = set()
+    catalog = page.get("elements_catalog") or []
+    if catalog:
+        for item in catalog[:300]:
+            if not isinstance(item, dict):
+                continue
+            name = item.get("name") or item.get("label") or item.get("text") or item.get("tag") or item.get("kind") or ""
+            kind = item.get("kind") or "element"
+            key = f"{kind}:{name}"
+            if not name or key in seen:
+                continue
+            seen.add(key)
+            purpose, risk = _detect_purpose(name, kind, item.get("href") or "")
+            elements.append({
+                "name": name, "kind": kind, "purpose": purpose, "risk": risk, "confidence": 0.68,
+                "frame_path": item.get("frame_path") or [], "shadow_path": item.get("shadow_path") or [],
+            })
     for b in buttons:
         name = b.get("text") or (b.get("selector") or {}).get("name") or ""
         if not name or name in seen:
@@ -97,8 +130,9 @@ def heuristic_page_analysis(portal: Dict[str, Any], page: Dict[str, Any]) -> Dic
         elements.append({"name": name, "kind": "link", "purpose": purpose, "risk": risk, "confidence": 0.7})
     for i in inputs:
         name = i.get("name") or i.get("label") or (i.get("selector") or {}).get("name") or ""
-        if not name:
+        if not name or name in seen:
             continue
+        seen.add(name)
         purpose, risk = _detect_purpose(name, "input")
         elements.append({"name": name, "kind": "input", "purpose": f"{purpose} ({i.get('type') or 'text'})", "risk": risk, "confidence": 0.68})
 
@@ -115,6 +149,18 @@ def heuristic_page_analysis(portal: Dict[str, Any], page: Dict[str, Any]) -> Dic
         rules.append({"kind": "permission", "description": "Area autenticada/painel; verificar sessao antes de executar acoes.", "condition": {"path_contains": path}, "action": {"requires_auth": True}, "confidence": 0.75})
     if any("excluir" in _norm(b.get("text")) or "delete" in _norm(b.get("text")) for b in buttons):
         rules.append({"kind": "permission", "description": "Pagina contem acoes destrutivas; exigem permissao critical e confirmacao.", "condition": {"has_destructive": True}, "action": {"risk": "critical", "requires_confirmation": True}, "confidence": 0.9})
+    if page.get("frames"):
+        rules.append({"kind": "structure", "description": "Pagina contem iframes; elementos internos sao acessados por frame_path.", "condition": {"has_frames": True}, "action": {"supports_frames": True}, "confidence": 0.8})
+    if page.get("shadow_hosts"):
+        rules.append({"kind": "structure", "description": "Pagina contem Shadow DOM aberto; elementos sao acessiveis por shadow_path.", "condition": {"has_shadow": True}, "action": {"supports_shadow": True}, "confidence": 0.8})
+    if page.get("tabs"):
+        rules.append({"kind": "interaction", "description": "Pagina contem abas; clicar em cada aba revela paineis adicionais.", "condition": {"has_tabs": True}, "action": {"action": "click", "kind": "tab"}, "confidence": 0.75})
+    if page.get("validation"):
+        rules.append({"kind": "form", "description": "Pagina possui campos com validacao/obrigatoriedade.", "condition": {"has_validation": True}, "action": {"check_validation": True}, "confidence": 0.8})
+    if page.get("cookies_banner"):
+        rules.append({"kind": "consent", "description": "Banner de cookies/LGPD detectado; pode exigir aceite antes de interagir.", "condition": {"has_cookies_banner": True}, "action": {"action": "click", "kind": "cookies_banner"}, "confidence": 0.7})
+    if page.get("pagination"):
+        rules.append({"kind": "navigation", "description": "Paginacao detectada; usar links/botoes de proxima pagina para percorrer resultados.", "condition": {"has_pagination": True}, "action": {"action": "click", "kind": "pagination"}, "confidence": 0.75})
 
     workflows: List[Dict[str, Any]] = []
     if page_type != "login":
@@ -155,7 +201,7 @@ def heuristic_page_analysis(portal: Dict[str, Any], page: Dict[str, Any]) -> Dic
         "summary": summary,
         "page_type": page_type,
         "key_content": heading_texts or ([text[:240]] if text else []),
-        "element_purposes": elements[:120],
+        "element_purposes": elements[:200],
         "rules": rules,
         "workflows": workflows,
         "api_endpoints": api_endpoints,

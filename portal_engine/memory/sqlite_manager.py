@@ -11,7 +11,38 @@ JSON_FIELDS = {
     "permissions", "metadata", "headings", "links", "buttons", "inputs", "forms", "tables",
     "navs", "dialogs", "api_hints", "selector", "steps", "condition", "action", "before",
     "after", "params", "result", "expected", "signals",
+    "elements_catalog", "frames", "shadow_hosts", "network", "console", "tabs", "menus",
+    "media", "custom_elements", "landmarks", "scroll_containers", "pagination", "validation",
+    "cookies_banner", "alerts", "route_hints", "element_counts", "dom_counts", "details",
 }
+
+PAGE_LIST_FIELDS = {
+    "headings", "links", "buttons", "inputs", "forms", "tables", "navs", "dialogs", "api_hints",
+    "elements_catalog", "frames", "shadow_hosts", "tabs", "menus", "media", "custom_elements",
+    "landmarks", "scroll_containers", "pagination", "validation", "cookies_banner", "alerts",
+    "route_hints",
+}
+
+PAGE_EXTRA_COLUMNS = [
+    ("elements_catalog", "TEXT DEFAULT '[]'"),
+    ("frames", "TEXT DEFAULT '[]'"),
+    ("shadow_hosts", "TEXT DEFAULT '[]'"),
+    ("network", "TEXT DEFAULT '{}'"),
+    ("console", "TEXT DEFAULT '{}'"),
+    ("tabs", "TEXT DEFAULT '[]'"),
+    ("menus", "TEXT DEFAULT '[]'"),
+    ("media", "TEXT DEFAULT '[]'"),
+    ("custom_elements", "TEXT DEFAULT '[]'"),
+    ("landmarks", "TEXT DEFAULT '[]'"),
+    ("scroll_containers", "TEXT DEFAULT '[]'"),
+    ("pagination", "TEXT DEFAULT '[]'"),
+    ("validation", "TEXT DEFAULT '[]'"),
+    ("cookies_banner", "TEXT DEFAULT '[]'"),
+    ("alerts", "TEXT DEFAULT '[]'"),
+    ("route_hints", "TEXT DEFAULT '[]'"),
+    ("element_counts", "TEXT DEFAULT '{}'"),
+    ("dom_counts", "TEXT DEFAULT '{}'"),
+]
 
 
 def _dumps(value: Any) -> str:
@@ -33,7 +64,12 @@ def _row_dict(row: Optional[sqlite3.Row]) -> Optional[Dict[str, Any]]:
     if row is None:
         return None
     out: Dict[str, Any] = {}
-    list_fields = {"headings", "links", "buttons", "inputs", "forms", "tables", "navs", "dialogs", "api_hints", "steps", "signals"}
+    list_fields = {
+        "headings", "links", "buttons", "inputs", "forms", "tables", "navs", "dialogs", "api_hints",
+        "steps", "signals", "elements_catalog", "frames", "shadow_hosts", "tabs", "menus", "media",
+        "custom_elements", "landmarks", "scroll_containers", "pagination", "validation",
+        "cookies_banner", "alerts", "route_hints",
+    }
     for key in row.keys():
         value = row[key]
         if key in JSON_FIELDS and isinstance(value, str):
@@ -85,6 +121,24 @@ CREATE TABLE IF NOT EXISTS pages (
     navs TEXT DEFAULT '[]',
     dialogs TEXT DEFAULT '[]',
     api_hints TEXT DEFAULT '[]',
+    elements_catalog TEXT DEFAULT '[]',
+    frames TEXT DEFAULT '[]',
+    shadow_hosts TEXT DEFAULT '[]',
+    network TEXT DEFAULT '{}',
+    console TEXT DEFAULT '{}',
+    tabs TEXT DEFAULT '[]',
+    menus TEXT DEFAULT '[]',
+    media TEXT DEFAULT '[]',
+    custom_elements TEXT DEFAULT '[]',
+    landmarks TEXT DEFAULT '[]',
+    scroll_containers TEXT DEFAULT '[]',
+    pagination TEXT DEFAULT '[]',
+    validation TEXT DEFAULT '[]',
+    cookies_banner TEXT DEFAULT '[]',
+    alerts TEXT DEFAULT '[]',
+    route_hints TEXT DEFAULT '[]',
+    element_counts TEXT DEFAULT '{}',
+    dom_counts TEXT DEFAULT '{}',
     screenshot_path TEXT DEFAULT '',
     aria_snapshot TEXT DEFAULT '',
     content_hash TEXT DEFAULT '',
@@ -215,6 +269,25 @@ CREATE TABLE IF NOT EXISTS audit_logs (
     created_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_audit_portal ON audit_logs(portal_id);
+CREATE TABLE IF NOT EXISTS auth_challenges (
+    id TEXT PRIMARY KEY,
+    portal_id TEXT NOT NULL,
+    kind TEXT DEFAULT 'mfa',
+    status TEXT DEFAULT 'pending',
+    message TEXT DEFAULT '',
+    url TEXT DEFAULT '',
+    details TEXT DEFAULT '{}',
+    requested_by TEXT DEFAULT 'portal_engine',
+    resolved_by TEXT DEFAULT '',
+    resolution_note TEXT DEFAULT '',
+    attempts INTEGER DEFAULT 0,
+    last_error TEXT DEFAULT '',
+    created_at TEXT,
+    updated_at TEXT,
+    expires_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_auth_challenges_portal ON auth_challenges(portal_id);
+CREATE INDEX IF NOT EXISTS idx_auth_challenges_status ON auth_challenges(status);
 """
 
 
@@ -229,7 +302,17 @@ class Database:
             self._conn.execute("PRAGMA journal_mode=WAL")
             self._conn.execute("PRAGMA foreign_keys=ON")
             self._conn.executescript(SCHEMA)
+            self._migrate()
             self._conn.commit()
+
+    def _migrate(self) -> None:
+        try:
+            cols = {row[1] for row in self._conn.execute("PRAGMA table_info(pages)").fetchall()}
+            for name, definition in PAGE_EXTRA_COLUMNS:
+                if name not in cols:
+                    self._conn.execute(f"ALTER TABLE pages ADD COLUMN {name} {definition}")
+        except Exception:
+            pass
 
     def close(self) -> None:
         with self._lock:
@@ -319,14 +402,17 @@ class Database:
         fields = [
             "id", "portal_id", "url", "path", "title", "status_code", "depth", "page_type",
             "summary", "content_text", "headings", "links", "buttons", "inputs", "forms",
-            "tables", "navs", "dialogs", "api_hints", "screenshot_path", "aria_snapshot",
+            "tables", "navs", "dialogs", "api_hints", "elements_catalog", "frames", "shadow_hosts",
+            "network", "console", "tabs", "menus", "media", "custom_elements", "landmarks",
+            "scroll_containers", "pagination", "validation", "cookies_banner", "alerts",
+            "route_hints", "element_counts", "dom_counts", "screenshot_path", "aria_snapshot",
             "content_hash", "discovered_at", "updated_at", "last_verified_at", "confidence", "metadata",
         ]
         values = []
         for key in fields:
             value = data.get(key)
             if key in JSON_FIELDS and not isinstance(value, str):
-                value = _dumps(value if value is not None else ([] if key in {"headings", "links", "buttons", "inputs", "forms", "tables", "navs", "dialogs", "api_hints"} else {}))
+                value = _dumps(value if value is not None else ([] if key in PAGE_LIST_FIELDS else {}))
             values.append(value)
         placeholders = ",".join("?" for _ in fields)
         updates = ",".join(f"{k}=excluded.{k}" for k in fields if k != "id")
@@ -349,7 +435,10 @@ class Database:
         allowed = {
             "url", "path", "title", "status_code", "depth", "page_type", "summary", "content_text",
             "headings", "links", "buttons", "inputs", "forms", "tables", "navs", "dialogs",
-            "api_hints", "screenshot_path", "aria_snapshot", "content_hash", "discovered_at",
+            "api_hints", "elements_catalog", "frames", "shadow_hosts", "network", "console", "tabs",
+            "menus", "media", "custom_elements", "landmarks", "scroll_containers", "pagination",
+            "validation", "cookies_banner", "alerts", "route_hints", "element_counts", "dom_counts",
+            "screenshot_path", "aria_snapshot", "content_hash", "discovered_at",
             "updated_at", "last_verified_at", "confidence", "metadata",
         }
         sets, values = [], []
@@ -642,3 +731,68 @@ class Database:
         if portal_id:
             return self.query("SELECT * FROM audit_logs WHERE portal_id=? ORDER BY id DESC LIMIT ?", (portal_id, int(limit)))
         return self.query("SELECT * FROM audit_logs ORDER BY id DESC LIMIT ?", (int(limit),))
+
+    # -- desafios de autenticacao (admin) --------------------------------
+    AUTH_CHALLENGE_FIELDS = [
+        "id", "portal_id", "kind", "status", "message", "url", "details", "requested_by",
+        "resolved_by", "resolution_note", "attempts", "last_error", "created_at", "updated_at", "expires_at",
+    ]
+
+    def upsert_auth_challenge(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        fields = self.AUTH_CHALLENGE_FIELDS
+        values = []
+        for key in fields:
+            value = data.get(key)
+            if key == "details" and not isinstance(value, str):
+                value = _dumps(value if value is not None else {})
+            values.append(value)
+        placeholders = ",".join("?" for _ in fields)
+        updates = ",".join(f"{k}=excluded.{k}" for k in fields if k != "id")
+        self.execute(
+            f"INSERT INTO auth_challenges ({','.join(fields)}) VALUES ({placeholders}) ON CONFLICT(id) DO UPDATE SET {updates}",
+            values,
+        )
+        return self.get_auth_challenge(data["id"]) or {}
+
+    def get_auth_challenge(self, challenge_id: str) -> Optional[Dict[str, Any]]:
+        return self.query_one("SELECT * FROM auth_challenges WHERE id=?", (challenge_id,))
+
+    def list_auth_challenges(
+        self,
+        portal_id: Optional[str] = None,
+        status: Optional[str] = None,
+        limit: int = 100,
+    ) -> List[Dict[str, Any]]:
+        sql = "SELECT * FROM auth_challenges WHERE 1=1"
+        params: List[Any] = []
+        if portal_id:
+            sql += " AND portal_id=?"
+            params.append(portal_id)
+        if status:
+            sql += " AND status=?"
+            params.append(status)
+        sql += " ORDER BY created_at DESC LIMIT ?"
+        params.append(int(limit))
+        return self.query(sql, params)
+
+    def update_auth_challenge(self, challenge_id: str, **fields: Any) -> Optional[Dict[str, Any]]:
+        allowed = {
+            "kind", "status", "message", "url", "details", "requested_by", "resolved_by",
+            "resolution_note", "attempts", "last_error", "updated_at", "expires_at",
+        }
+        sets, values = [], []
+        for key, value in fields.items():
+            if key not in allowed:
+                continue
+            if key == "details" and not isinstance(value, str):
+                value = _dumps(value if value is not None else {})
+            sets.append(f"{key}=?")
+            values.append(value)
+        if not sets:
+            return self.get_auth_challenge(challenge_id)
+        values.append(challenge_id)
+        self.execute(f"UPDATE auth_challenges SET {','.join(sets)} WHERE id=?", values)
+        return self.get_auth_challenge(challenge_id)
+
+    def delete_auth_challenges(self, portal_id: str) -> None:
+        self.execute("DELETE FROM auth_challenges WHERE portal_id=?", (portal_id,))

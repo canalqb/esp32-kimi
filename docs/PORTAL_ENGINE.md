@@ -14,6 +14,19 @@ na versao 0.2.0, tambem roda como **servico automatico** no PC: importa os porta
 Google Drive ja cadastrados no CanalQb (Supabase), aprende os portais ativos sozinho, sincroniza
 o conhecimento com o Drive e expoe API/MCP para o chat e a UI do CanalQb.
 
+Na **versao 0.3.0** o motor passa a ser **universal**: captura, aprende e opera 100% dos
+elementos dos sites cadastrados em **Portais e Credenciais** (inclusive Shadow DOM aberto, iframes
+same/cross-origin, widgets ARIA, abas, acordeoes, combobox/listbox, menus, modais, tabelas,
+paginacao, midia, canvas/SVG, custom elements e containers com scroll), executa acoes universais
+(clique simples/duplo/direito/forcado/modificadores, hover, preenchimento, selecao nativa/custom,
+check/uncheck/radio/switch, contenteditable, teclado/hotkey, scroll, wait, upload/file chooser,
+download, drag&drop, dialogs, popups/abas, voltar/avancar/reload, screenshot, evaluate seguro e
+extracao de tabela/texto/atributos) e **aprende automaticamente todo portal novo** assim que ele e
+inserido/sincronizado. Quando o acesso exige **2FA, OAuth, PIN, codigo/link por e-mail/SMS ou
+CAPTCHA**, o motor nao contorna: registra um **desafio de autenticacao**, solicita aprovacao
+explicita do administrador (codigo/PIN/link/token/sessao), guarda o segredo no cofre criptografado
+e revalida o acesso.
+
 ---
 
 ## 1. Arquitetura
@@ -29,36 +42,39 @@ portal_engine/
   mcp/server.py             Servidor MCP (stdio, SSE, Streamable HTTP)
   core/
     portal_manager.py       Cadastro, resolucao por id/slug/nome/host, permissoes, cofre
-    discovery_engine.py     Navegacao BFS, login, DOM/ARIA/screenshots, cliques seguros opcionais
+    auth_challenge_manager.py  Desafios de autenticacao (2FA/OAuth/PIN/codigo/link/CAPTCHA) para aprovacao do admin
+    discovery_engine.py     Navegacao BFS, login, DOM/ARIA/screenshots, exploracao dinamica (abas/acordeoes/combobox/modal/scroll), cliques seguros
     intelligence_engine.py  Analise de paginas, elementos, regras e workflows
     verification_engine.py  Checagens de resultado e deteccao de mudanca de pagina
     self_repair_engine.py   Reencontro de elementos e atualizacao de seletores
-    execution_engine.py     Execucao de acoes e workflows com permissoes/confirmacao/auditoria
+    execution_engine.py     Execucao de acoes universais e workflows com permissoes/confirmacao/auditoria
     engine.py               Fachada PortalEngine
   browser/
-    playwright_driver.py    Sessao Chrome/Chromium, login assistido, download/upload, storage_state
-    dom_analyzer.py         Extracao de texto, titulos, links, botoes, inputs, forms, tabelas, dialogs, API hints
+    playwright_driver.py    Sessao Chrome/Chromium, login assistido, desafios de auth, download/upload, storage_state, abas/popups
+    dom_analyzer.py         Catalogo universal de elementos (tipos, ARIA, shadow DOM, iframes, bbox, seletores, tabelas, midia, canvas/SVG, custom elements)
     accessibility_analyzer.py  Snapshot ARIA
     visual_analyzer.py      Screenshots + OCR opcional (Tesseract)
-    interaction_handler.py  Resolve seletores estruturados e executa clique/preenchimento/selecao
+    interaction_handler.py  Resolve seletores estruturados (inclusive frame_path/shadow_path) e executa acoes universais
   intelligence/
     model_router.py         Roteador OpenAI-compatible (Ollama local/cloud, Gemini, OpenRouter, etc.)
     page_interpreter.py     Interpretacao heuristica + modelo instalado
-    workflow_planner.py     Geracao de workflows e plano para pedidos em linguagem natural
+    workflow_planner.py     Geracao de workflows e plano para pedidos em linguagem natural (inspect/elements/auth/acoes universais)
     prompt_builder.py       Prompts (paginas tratadas como dados; protecao contra prompt injection)
     confidence_manager.py   Confianca/status do conhecimento
   memory/
-    sqlite_manager.py       SQLite (WAL): portals, pages, elements, workflows, rules, history, executions, tests, audit
+    sqlite_manager.py       SQLite (WAL): portals, pages, elements, workflows, rules, history, executions, auth_challenges, tests, audit
     knowledge_manager.py    Exportacao/importacao JSON, sanitizacao, busca e indice global
     version_manager.py      Snapshots versionados e checksum
     google_drive.py         OAuth 2.0 + Drive API v3, sincronizacao de arquivos permitidos
   security/
-    credential_vault.py     Cofre local criptografado (Fernet) para credenciais, storage_state e token Drive
+    credential_vault.py     Cofre local criptografado (Fernet) para credenciais, storage_state, segredo de auth e token Drive
     permission_manager.py   Niveis none/read/interact/change/critical e confirmacao
     action_validator.py     Validacao de URL, classificacao de risco, termos destrutivos
     audit_logger.py         Auditoria SQLite + JSONL com redacao de segredos
   tests/test_portal_engine.py  Testes ponta a ponta com portal mock local + Chrome headless
   tests/test_auto_service.py   Testes de sincronizacao automatica, worker, API e CORS
+  tests/test_universal_elements.py  Testes do catalogo/acoes universais (shadow DOM, iframes, ARIA, dialogs, popups, drag&drop, upload, MCP)
+  tests/test_auth_challenges.py     Testes de 2FA/PIN/OAuth/e-mail/SMS/link/CAPTCHA, aprovacao/rejeicao e auto-descoberta
   requirements.txt
   iniciar-portal-engine.bat            Instala autostart e inicia o servico automatico
   instalar-autostart-portal-engine.bat So instala o autostart do Windows
@@ -124,8 +140,86 @@ python -m portal_engine service --once --discover      # sync + aprender pendent
 python -m portal_engine service --status               # status/API
 python -m portal_engine service --stop                 # para o servico
 python -m portal_engine service --no-auto-discover     # inicia sem descoberta automatica
+python -m portal_engine service --no-explore-dynamic   # desativa exploracao dinamica (abas/acordeoes/combobox)
+python -m portal_engine service --max-safe-clicks 3    # limite de interacoes seguras por pagina
 python -m portal_engine service --uninstall-autostart  # remove o autostart
 ```
+
+---
+
+## 1.1 Motor universal 0.3.0 — 100% dos elementos e desafios de autenticacao
+
+### Catalogo universal de elementos
+
+`browser/dom_analyzer.py` percorre a pagina inteira (incluindo Shadow DOM aberto e iframes
+same/cross-origin, com `frame_path`/`shadow_path` e seletores robustos) e classifica cada elemento
+em tipos como: `heading`, `nav`, `link`, `button`, `clickable`, `input`, `hidden_input`, `checkbox`,
+`radio`, `switch`, `range`, `color`, `date`, `time`, `file`, `search`, `select`, `textarea`,
+`contenteditable`, `form`, `label`, `combobox`, `listbox`, `option`, `tab`, `tabpanel`, `menu`,
+`menuitem`, `details`, `summary`, `table` (com cabecalho, linhas e acoes), `dialog`,
+`cookies_banner`, `scroll_container`, `pagination`, `video`, `audio`, `canvas`, `svg`, `custom`,
+`iframe`, `alert`, `status` e `element`. Cada item guarda `name`, `text`, `purpose`, `visible`,
+`disabled`, `bbox`, `attributes`, `aria`, `selector` (`css`/`xpath`/`text`/`role`/`label`/`testid`),
+`frame_path` e `shadow_path`. O snapshot ainda inclui `frames`, `shadow_hosts`, `tabs` (abas ARIA da
+pagina), `browser_tabs` (abas do navegador), `menus`, `media`, `custom_elements`, `landmarks`,
+`scroll_containers`, `pagination`, `validation`, `cookies_banner`, `alerts`, `route_hints`,
+`network`, `console`, `dom_counts` e `total_dom_elements`.
+
+### Exploracao dinamica na descoberta
+
+`discovery_engine.discover` (padrao `explore_dynamic=True`, `max_safe_clicks=3`) rola a pagina para
+carregar conteudo lazy, interage com abas nao selecionadas, acordeoes (`details`/`summary`),
+comboboxes e botoes seguros de revelacao (abrir modal/menu/filtro), mescla os novos elementos/textos
+no snapshot, fecha modais abertos e retorna a pagina original quando a URL muda. O resultado inclui
+`elements_catalog` (total), `page_record.elements_catalog`, `frames`, `shadow_hosts`, `tabs`,
+`browser_tabs`, `menus`, `media`, `custom_elements`, `landmarks`, `scroll_containers`, `pagination`,
+`validation`, `cookies_banner`, `alerts`, `route_hints`, `element_counts`, `dom_counts` e
+`metadata.interactions`.
+
+### Acoes universais
+
+`execution_engine.execute` e `_run_step` aceitam, alem das acoes legadas: `inspect` (mapeia todos os
+elementos sem alterar estado), `elements`/`list_elements` (consulta o catalogo salvo com filtros
+`kind`/`q`/`page_id`/`limit`/`offset`), `act`/`perform` (delega para acao interna com `params`
+aninhado), `click` (simples, duplo, direito, forcado, modificadores, `no_wait`), `hover`, `fill`,
+`type`, `clear`, `press_sequentially`, `select` (nativo e custom), `check`/`uncheck`/`radio`/`switch`,
+`contenteditable`, `press_key`/`hotkey`, `scroll`, `wait`, `drag_and_drop`, `dialog`
+(accept/dismiss/prompt), `tab` (list/new/switch/close), `upload` (input ou file chooser),
+`download`, `extract` (tabela/texto/atributos), `screenshot` (pagina/elemento), `evaluate` seguro
+(bloqueia `fetch`, `localStorage`, `document.cookie`, `.click(` etc.), `sequence` (varias acoes) e
+`auth_list`/`auth_approve`/`auth_reject`. Todas respeitam permissoes, confirmacao e auditoria.
+
+### Auto-descoberta ao inserir portal
+
+- `POST /portals` (API) agenda `trigger_discover` automaticamente quando o worker esta ativo e
+  `auto_discover` esta ligado (`discovery_queued: true`).
+- `POST /auto/sync` (servico/API) coleta `imported`/`updated` com `metadata.needs_discovery` e
+  agenda/executa a descoberta automaticamente.
+- Na UI (`firmware/web/agent.html`), salvar um portal em **Portais e Credenciais** chama `peSync(true)`
+  e ativar o acesso externo tambem sincroniza; o chat exibe o resumo do aprendizado automatico.
+- Portais com status `blocked`, `needs_admin_auth` ou `auth_rejected` nao entram em loop de
+  descoberta ate o admin aprovar/rejeitar o desafio.
+
+### Desafios de autenticacao (admin)
+
+Quando o login/descoberta detecta **2FA/MFA, OAuth, PIN, codigo por e-mail/SMS, link magico ou
+CAPTCHA** (`detect_auth_challenge` em `playwright_driver.py`), o motor:
+
+1. Marca o portal como `needs_admin_auth` e cria/reaproveita um registro em `auth_challenges`
+   (`core/auth_challenge_manager.py`) com `kind`, `message`, `url`, `status`, `created_at`,
+   `expires_at` (sem segredos).
+2. Exibe o desafio em `/auth-challenges`, `/auto/status` (`auth_challenges`), `/portals`
+   (`requires_admin`, `auth_challenge`, `auth_pending`), no painel **Portais e Credenciais** (botoes
+   **Aprovar acesso** / **Rejeitar**) e nos comandos `/motor auth`, `/motor aprovar <id> <codigo>`,
+   `/motor rejeitar <id>`.
+3. Ao aprovar (`POST /auth-challenges/{id}/approve` ou `portal_auth_approve`), o segredo informado
+   (`code`/`pin`/`token`/`otp`/`link`/`url`/`cookies`/`storage_state`) vai para o cofre criptografado
+   (`vault.set_auth_secret`), o portal volta para `registered` e a descoberta e **revalidada**
+   (`revalidate=true` por padrao). Se o portal ainda exigir outro fator, o desafio permanece
+   `pending` com `last_error`.
+4. Ao rejeitar (`POST /auth-challenges/{id}/reject`), o segredo e apagado, o portal fica
+   `auth_rejected` e `needs_discovery=false`.
+5. CAPTCHA nunca e contornado: o admin resolve manualmente no navegador e confirma a aprovacao.
 
 ---
 
@@ -240,7 +334,12 @@ modelo), `PORTAL_ENGINE_DATA_DIR`, `PORTAL_ENGINE_VAULT_DIR`, `PORTAL_ENGINE_HEA
 - **Prompt injection**: HTML/texto de paginas sao tratados como dados nos prompts; o modelo e
   instruido a nao seguir instrucoes contidas na pagina.
 - **Discovery**: por padrao nao clica em nada; cliques seguros (`allow_safe_clicks=true`) so ocorrem
-  em botoes sem risco de alteracao/destruicao, com limite por pagina.
+  em botoes sem risco de alteracao/destruicao, com limite por pagina. Na versao 0.3.0 a exploracao
+  dinamica interage apenas com abas/acordeoes/comboboxes/botoes de revelacao classificados como
+  `interact` (sem risco de alteracao/destruicao), com limite por pagina.
+- **Desafios de autenticacao**: 2FA/OAuth/PIN/codigo/link/CAPTCHA nunca sao contornados; o motor
+  registra o desafio, solicita aprovacao explicita do admin e guarda o segredo no cofre local
+  criptografado (nunca em SQLite, JSON, Drive ou logs).
 
 ---
 
@@ -272,6 +371,17 @@ Servidor em `portal_engine/mcp/server.py`, usando `MCPServer` do SDK oficial `mc
 | `portal_execute_request` | Pedido em linguagem natural (com confirmacao para alteracoes) |
 | `portal_sync_drive` | Sincroniza conhecimento com Google Drive |
 | `portal_status` | Status geral, modelo, Drive e contagens |
+| `portal_inspect` | Inspeciona todos os elementos da pagina/portal (catalogo universal, frames, shadow DOM, abas, menus, midia, rede, console) |
+| `portal_elements` | Consulta o catalogo universal salvo com filtros `kind`, `q`, `page_id`, `limit`, `offset` |
+| `portal_act` | Acao universal (`click`, `dblclick`, `right_click`, `fill`, `type`, `select`, `check`, `uncheck`, `hover`, `press_key`, `scroll`, `wait`, `drag_and_drop`, `dialog`, `tab`, `extract`, `screenshot`, `evaluate`, `sequence`) |
+| `portal_check` / `portal_hover` / `portal_press_key` / `portal_scroll` / `portal_wait` / `portal_drag` / `portal_dialog` / `portal_tab` | Atalhos para acoes universais especificas |
+| `portal_extract` | Extrai tabela, texto ou atributos de um elemento |
+| `portal_screenshot` | Captura screenshot da pagina ou de um elemento |
+| `portal_evaluate` | Executa JavaScript seguro (bloqueia `fetch`, `localStorage`, `document.cookie`, `.click(` etc.) |
+| `portal_sequence` | Executa uma sequencia de acoes universais em uma sessao |
+| `portal_auth_challenges` | Lista desafios de autenticacao (2FA/OAuth/PIN/codigo/link/CAPTCHA) |
+| `portal_auth_approve` | Aprova um desafio com `code`/`pin`/`token`/`otp`/`link`/`cookies`/`storage_state` e revalida o acesso |
+| `portal_auth_reject` | Rejeita um desafio de autenticacao |
 
 ### Como conectar
 
@@ -357,6 +467,14 @@ CORS liberado para `https://esp32.canalqb.com.br`, `192.168.*`, `10.*`, `localho
 | POST | `/sync-drive` | Sincroniza tudo |
 | GET | `/drive/status` | Status do Drive |
 | POST | `/auth-drive` | Inicia OAuth loopback |
+| GET | `/portals/{id}/elements` | Catalogo universal salvo (`kind`, `q`, `page_id`, `limit`, `offset`) |
+| POST | `/portals/{id}/inspect` | Inspeciona elementos ao vivo (`url`, `limit`, `save`) |
+| GET | `/auth-challenges` | Lista desafios de autenticacao (`status`, `portal_id`, `limit`) |
+| GET | `/portals/{id}/auth-challenges` | Desafios de um portal |
+| POST | `/portals/{id}/auth-challenges` | Cria/atualiza desafio manualmente |
+| POST | `/auth-challenges/{cid}/approve` | Aprova desafio com segredo do admin e revalida (`revalidate`) |
+| POST | `/auth-challenges/{cid}/reject` | Rejeita desafio |
+| POST | `/auth-challenges/{cid}/complete` | Marca desafio como concluido |
 
 ---
 
@@ -366,7 +484,12 @@ CORS liberado para `https://esp32.canalqb.com.br`, `192.168.*`, `10.*`, `localho
 python -m portal_engine init
 python -m portal_engine register --name "Meu Portal" --url https://exemplo.com --username usuario --ask-password --permission read
 python -m portal_engine list
-python -m portal_engine discover portal_001 --max-pages 25 --max-depth 2
+python -m portal_engine discover portal_001 --max-pages 25 --max-depth 2 --max-safe-clicks 3
+python -m portal_engine inspect portal_001 --limit 200 --save
+python -m portal_engine elements portal_001 --kind button --q abrir --limit 50
+python -m portal_engine auth-challenges --status pending
+python -m portal_engine auth-approve chal_xxx --code 123456 --note "codigo recebido pelo admin"
+python -m portal_engine auth-reject chal_xxx --note "acesso nao autorizado"
 python -m portal_engine knowledge portal_001
 python -m portal_engine search portal_001 "produtos"
 python -m portal_engine request portal_001 "ler o conteudo do portal"
@@ -399,13 +522,27 @@ Suite ponta a ponta com servidor HTTP mock local e Chrome headless:
 $env:PORTAL_ENGINE_MODEL = "heuristic"
 python -m unittest portal_engine.tests.test_portal_engine -v
 python -m unittest portal_engine.tests.test_auto_service -v
+python -m unittest portal_engine.tests.test_universal_elements -v
+python -m unittest portal_engine.tests.test_auth_challenges -v
+# ou toda a suite:
+python -m unittest discover -s portal_engine/tests -v
 ```
 
 Cobertura: descoberta com login e multiplas paginas, extracao de botoes/links/formularios/tabelas,
 geracao de regras/workflows, leitura, pesquisa, verificacao, bloqueio por permissao, confirmacao de
 alteracao, envio de formulario, download, upload, autorreparo de seletor, deteccao de mudanca de
 pagina com preservacao de historico, cofre criptografado sem texto puro, sincronizacao com Drive
-fake sem segredos, ferramentas MCP e endpoints da API.
+fake sem segredos, ferramentas MCP e endpoints da API; catalogo universal (40+ tipos de elementos,
+shadow DOM, iframes same/cross-origin, ARIA, abas, acordeoes, combobox/listbox, menus, modais,
+paginacao, midia, canvas/SVG, custom elements, scroll containers, cookies banner, validacao, rotas
+SPA), acoes universais (click/hover/fill/contenteditable/select/check/switch/radio/scroll/wait/
+dialog/popup+abas/drag&drop/upload file chooser/extract/screenshot/evaluate/sequence), auto-descoberta
+ao inserir portal, desafios de 2FA/PIN/OAuth/e-mail/SMS/link/CAPTCHA com aprovacao/rejeicao e
+revalidacao, e endpoints/ferramentas MCP novas.
+
+Resultado verificado nesta entrega (2026-12-26):
+
+- `python -m unittest discover -s portal_engine/tests -v`: **26/26 testes OK** em 220,8 s (10 de `test_portal_engine`, 4 de `test_auto_service`, 7 de `test_universal_elements` e 5 de `test_auth_challenges`).
 
 Resultado verificado nesta entrega (2026-12-24):
 
@@ -433,7 +570,8 @@ Resultado verificado nesta entrega (2026-12-24):
 - **SPA/hash routes**: rotas `#/...` sao preservadas na normalizacao, mas a descoberta depende dos
   links renderizados no DOM; para SPAs complexas pode ser necessario aumentar `max_depth` ou
   cadastrar URLs/paginas manualmente.
-- **CAPTCHA/MFA**: nao ha bypass; o portal fica marcado como `blocked` ate resolucao manual.
+- **CAPTCHA/MFA**: nao ha bypass; o portal fica marcado como `blocked`/`needs_admin_auth` e gera um
+  desafio de autenticacao para o admin aprovar/rejeitar no painel ou via API/chat.
 - **OCR**: opcional (`PORTAL_ENGINE_OCR=1`) e depende do Tesseract instalado.
 - **Modelo**: quando nenhum provedor responde, a analise e heuristica (mais simples, porem
   deterministica). O roteador nao faz streaming.
