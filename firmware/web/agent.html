@@ -3212,7 +3212,7 @@ function showSec(id){
   if(id==='vocal')loadVoiceEngine();
   if(id==='portais')loadPortals();
   if(id==='whatsapp')loadWhatsapp();
-  if(id==='mcp')loadMcp();
+  if(id==='mcp'&&!mcpOAuthSkipLoad)loadMcp();
   if(id==='extensoes'&&drv&&drv.connected)loadMcp(true);
 }
 function soon(n){toast(n+' depende de recurso ainda n\u00e3o ativado')}
@@ -5625,6 +5625,7 @@ async function waLogDeleteSelected(){
   else toast(okCount===1?'Mensagem exclu\u00edda':('Mensagens exclu\u00eddas ('+okCount+')'));
 }
 /* ===== MCP (Model Context Protocol) ===== */
+let mcpOAuthSkipLoad=false,mcpOAuthLastTs=0,mcpOAuthLastKey='',mcpOAuthLastAt=0;
 const MCP_LOCAL_RELAY_REDIRECT='http://127.0.0.1:8787/oauth/callback';
 const MCP_ESP32_REDIRECT='https://esp32.canalqb.com.br/mcp/oauth/callback';
 const MCP_PRESETS={
@@ -5824,13 +5825,37 @@ function mcpFillForm(s){
   try{const sec=document.getElementById('cs-mcp');if(sec&&sec.scrollIntoView)sec.scrollIntoView({behavior:'smooth',block:'start'});}catch(e){}
   toast('Editando servidor MCP: '+(s.nome||s.id));
 }
-async function mcpOpenAuth(url){
-  if(!url){toast('O provedor n\u00e3o retornou a URL de autoriza\u00e7\u00e3o');return;}
+function mcpReturnUrl(){
+  try{return location.origin+location.pathname;}catch(e){return location.href.split('#')[0];}
+}
+function mcpPreopenAuthWindow(){
+  let w=null;
+  try{w=window.open('about:blank','qb_mcp_oauth','popup=yes,width=560,height=720');}catch(e){w=null;}
+  if(!w){try{w=window.open('about:blank','_blank');}catch(e){w=null;}}
+  if(w){
+    try{
+      w.document.title='Autoriza\u00e7\u00e3o MCP';
+      w.document.body.innerHTML='<p style="font-family:system-ui,sans-serif;padding:24px;color:#1f2937">Abrindo autoriza\u00e7\u00e3o MCP...</p>';
+    }catch(e){}
+  }
+  return w;
+}
+function mcpClosePreopen(w){
+  if(!w)return;
+  try{if(!w.closed)w.close();}catch(e){}
+}
+async function mcpOpenAuth(url,prewin){
+  if(!url){toast('O provedor n\u00e3o retornou a URL de autoriza\u00e7\u00e3o');mcpClosePreopen(prewin);return false;}
   let u=null;try{u=new URL(url,location.href);}catch(e){}
-  if(!u||u.protocol!=='https:'){toast('URL de autoriza\u00e7\u00e3o bloqueada (sem HTTPS)');return;}
+  if(!u||u.protocol!=='https:'){toast('URL de autoriza\u00e7\u00e3o bloqueada (sem HTTPS)');mcpClosePreopen(prewin);return false;}
   mcpLastAuthUrl=u.href;
   const ab=$('mcpAuthOpenBtn');if(ab)ab.style.display='';
   const redir=u.searchParams.get('redirect_uri')||'';
+  let w=prewin||null;
+  if(w&&!w.closed){try{w.location.href=u.href;}catch(e){w=null;}}
+  if(!w){try{w=window.open(u.href,'qb_mcp_oauth','popup=yes,width=560,height=720');}catch(e){w=null;}}
+  if(!w){try{w=window.open(u.href,'_blank');}catch(e){w=null;}}
+  const opened=!!w;
   let relayOk=true;
   if(redir&&mcpIsLocalRedirect(redir)){
     relayOk=await mcpRelayReachable(redir);
@@ -5838,23 +5863,21 @@ async function mcpOpenAuth(url){
       mcpMsg('O Base44 s\u00f3 aceita retorno em 127.0.0.1/localhost, que \u00e9 o aparelho com o navegador (n\u00e3o o ESP32). O relay local n\u00e3o respondeu em '+redir+'. Abra a autoriza\u00e7\u00e3o, fa\u00e7a login e copie a URL da p\u00e1gina de erro (127.0.0.1) para colar em "Concluir OAuth pelo ESP32".',false);
     }
   }
-  let w=null;
-  try{w=window.open(u.href,'qb_mcp_oauth','width=560,height=720');}catch(e){w=null;}
-  if(!w){
-    if(redir&&mcpIsLocalRedirect(redir)&&!relayOk){
-      mcpMsg('O navegador bloqueou a janela de autoriza\u00e7\u00e3o. Toque em "Abrir autoriza\u00e7\u00e3o em nova aba" abaixo; depois do login, copie a URL da p\u00e1gina de erro (127.0.0.1) e cole em "Concluir OAuth pelo ESP32".',false);
-      toast('Toque em "Abrir autoriza\u00e7\u00e3o em nova aba"');
-      return;
-    }
-    mcpMsg('Abrindo autoriza\u00e7\u00e3o na mesma aba...',null);location.href=u.href;
+  if(opened)return true;
+  if(redir&&mcpIsLocalRedirect(redir)&&!relayOk){
+    mcpMsg('O navegador bloqueou a janela de autoriza\u00e7\u00e3o. Toque em "Abrir autoriza\u00e7\u00e3o em nova aba" abaixo; depois do login, copie a URL da p\u00e1gina de erro (127.0.0.1) e cole em "Concluir OAuth pelo ESP32".',false);
+    toast('Toque em "Abrir autoriza\u00e7\u00e3o em nova aba"');
+    return false;
   }
+  mcpMsg('Abrindo autoriza\u00e7\u00e3o na mesma aba...',null);
+  location.href=u.href;
+  return false;
 }
-function mcpOpenLastAuth(){
+async function mcpOpenLastAuth(){
   const url=mcpLastAuthUrl||'';
   if(!url){toast('Nenhuma autoriza\u00e7\u00e3o pendente');return;}
-  let w=null;
-  try{w=window.open(url,'qb_mcp_oauth','width=560,height=720');}catch(e){w=null;}
-  if(!w){location.href=url;}
+  const w=mcpPreopenAuthWindow();
+  await mcpOpenAuth(url,w);
 }
 async function mcpClipboardText(){
   try{
@@ -5931,16 +5954,87 @@ function mcpOpenEsp32Callback(){
   const u=mcpEsp32CallbackUrl(raw);
   if(!u){setMsg('URL inv\u00e1lida: n\u00e3o encontrei code/error e state.',false);return;}
   setMsg('Abrindo o retorno pelo ESP32...',null);
-  let w=null;
-  try{w=window.open(u,'qb_mcp_oauth_cb','width=560,height=720');}catch(e){w=null;}
-  if(!w){location.href=u;}
+  const w=mcpPreopenAuthWindow();
+  if(w&&!w.closed){try{w.location.href=u;return;}catch(e){}}
+  let w2=null;
+  try{w2=window.open(u,'_blank');}catch(e){w2=null;}
+  if(!w2){location.href=u;}
 }
-async function mcpHandleOAuthResult(ok,serverId,error){
-  toast(ok?'MCP autorizado. Atualizando servidor...':('Autoriza\u00e7\u00e3o MCP falhou: '+(error||'erro')));
+async function mcpHandleOAuthResult(ok,serverId,error,opts){
+  const o=opts||{};
+  if(!o.silentToast)toast(ok?'MCP autorizado. Atualizando servidor...':('Autoriza\u00e7\u00e3o MCP falhou: '+(error||'erro')));
+  if(!o.skipPanel){
+    try{
+      if(drv&&drv.connected){
+        mcpOAuthSkipLoad=true;
+        try{openCfg('mcp');}finally{mcpOAuthSkipLoad=false;}
+      }
+    }catch(e){}
+  }
   await loadMcp(true);
   if(ok)mcpMsg('Servidor MCP autorizado e conectado.',true);
   else if(/Redirect URI not allowed/i.test(String(error||'')))mcpMsg('Autoriza\u00e7\u00e3o MCP falhou: '+(error||'erro')+' - o Base44 s\u00f3 aceita retorno em localhost/127.0.0.1 (o aparelho com o navegador, n\u00e3o o ESP32) para ferramentas de terceiros e recusa HTTPS do ESP32. No PC com o relay local a conclus\u00e3o \u00e9 autom\u00e1tica; no celular/outro aparelho, copie a URL da p\u00e1gina de erro (127.0.0.1) e use "Concluir OAuth pelo ESP32" (bot\u00e3o "Colar e abrir pelo ESP32").',false);
   else mcpMsg('Autoriza\u00e7\u00e3o MCP falhou: '+(error||'erro'),false);
+}
+function mcpOAuthShouldSkip(ok,serverId,error,ts){
+  const n=Number(ts||0);
+  if(n&&n===mcpOAuthLastTs)return true;
+  const key=(ok?'1':'0')+'|'+String(serverId||'')+'|'+String(error||'');
+  const now=Date.now();
+  if(!n&&key===mcpOAuthLastKey&&(now-mcpOAuthLastAt)<2500)return true;
+  if(n)mcpOAuthLastTs=n;
+  mcpOAuthLastKey=key;mcpOAuthLastAt=now;
+  return false;
+}
+function mcpOAuthNotify(ok,serverId,error){
+  const payload={type:'mcp_oauth',ok:!!ok,server_id:String(serverId||''),error:String(error||'').slice(0,300),origin:location.origin,ts:Date.now()};
+  try{
+    if(window.opener&&!window.opener.closed)window.opener.postMessage(payload,location.origin);
+  }catch(e){}
+  try{
+    if(window.BroadcastChannel){
+      const bc=new BroadcastChannel('qb_oauth');
+      bc.postMessage(payload);
+      setTimeout(function(){try{bc.close();}catch(e){}},300);
+    }
+  }catch(e){}
+  try{localStorage.setItem('qb_mcp_oauth_result',JSON.stringify(payload));}catch(e){}
+}
+function mcpOpenPanelAfterOAuth(attempt,ok,serverId,error){
+  const n=Number(attempt||0);
+  try{
+    if(drv&&drv.connected){
+      mcpOAuthSkipLoad=true;
+      try{openCfg('mcp');}finally{mcpOAuthSkipLoad=false;}
+      mcpHandleOAuthResult(ok,serverId,error,{silentToast:true,skipPanel:true});
+      return true;
+    }
+  }catch(e){}
+  if(n<15)setTimeout(function(){mcpOpenPanelAfterOAuth(n+1,ok,serverId,error);},400);
+  return false;
+}
+async function mcpHandleOAuthReturn(){
+  let mok=false,msrv='',merr='';
+  try{
+    const sp=new URLSearchParams(location.search);
+    if(!sp.get('mcp_oauth'))return false;
+    mok=sp.get('mcp_oauth')==='ok';
+    msrv=sp.get('mcp_server')||'';
+    merr=sp.get('mcp_error')||'';
+    sp.delete('mcp_oauth');sp.delete('mcp_server');sp.delete('mcp_error');
+    const qs=sp.toString();
+    try{history.replaceState(null,'',location.pathname+(qs?('?'+qs):'')+location.hash);}catch(e){}
+  }catch(e){return false;}
+  let isPopup=false;
+  try{isPopup=!!(window.opener&&!window.opener.closed);}catch(e){}
+  mcpOAuthNotify(mok,msrv,merr);
+  if(isPopup){
+    setTimeout(function(){try{window.close();}catch(e){}},900);
+    return true;
+  }
+  try{await mcpHandleOAuthResult(mok,msrv,merr);}catch(e){}
+  try{if(!(drv&&drv.connected))mcpOpenPanelAfterOAuth(0,mok,msrv,merr);}catch(e){}
+  return true;
 }
 function renderMcp(errMsg){
   const meta=mcpMeta||{};
@@ -6047,24 +6141,28 @@ async function mcpConnectUrl(){
   if(!url){mcpMsg('Informe a URL HTTPS do servidor MCP',false);return;}
   const isB44=mcpIsBase44Url(url);
   mcpMsg(isB44?'Conectando ao Base44 (OAuth via relay local 127.0.0.1:8787 no PC; no celular use a conclus\u00e3o pelo ESP32)...':'Conectando ao servidor MCP (OAuth via ESP32)...',null);
+  const authWin=mcpPreopenAuthWindow();
   try{
-    const payload={action:'save_server',url:url,nome:nome,transporte:'auto',auth:'auto',return_url:location.href.split('#')[0]};
+    const payload={action:'save_server',url:url,nome:nome,transporte:'auto',auth:'auto',return_url:mcpReturnUrl()};
     if(isB44)payload.oauth_redirect_url=MCP_LOCAL_RELAY_REDIRECT;
     const j=await mcpApi(payload);
-    if(!(j&&j.ok)){mcpMsg('Erro: '+((j&&j.error)||'falha ao salvar servidor'),false);return;}
+    if(!(j&&j.ok)){mcpClosePreopen(authWin);mcpMsg('Erro: '+((j&&j.error)||'falha ao salvar servidor'),false);return;}
     if($('mcpUrl'))$('mcpUrl').value='';
     if($('mcpNome'))$('mcpNome').value='';
     if(j.status==='autorizar'&&j.auth_url){
       mcpMsg(j.warning?j.warning:(isB44?'Base44 exige retorno OAuth em localhost/127.0.0.1 (o aparelho com o navegador, n\u00e3o o ESP32) e recusa HTTPS. Abrindo a autoriza\u00e7\u00e3o; se o retorno falhar, copie a URL da p\u00e1gina de erro e use "Concluir OAuth pelo ESP32" ("Colar e abrir pelo ESP32").':'O provedor pediu autoriza\u00e7\u00e3o. Abrindo a tela de login...'),j.warning?false:true);
-      await mcpOpenAuth(j.auth_url);
-    }else if(j.status==='personalizar'){
-      mcpMsg('N\u00e3o foi poss\u00edvel configurar automaticamente: '+(j.erro||j.message||'ajuste no modo personalizado'),false);
-      if(j.server)mcpFillForm(j.server);
+      await mcpOpenAuth(j.auth_url,authWin);
     }else{
-      mcpMsg(j.message||'Servidor MCP conectado',true);
+      mcpClosePreopen(authWin);
+      if(j.status==='personalizar'){
+        mcpMsg('N\u00e3o foi poss\u00edvel configurar automaticamente: '+(j.erro||j.message||'ajuste no modo personalizado'),false);
+        if(j.server)mcpFillForm(j.server);
+      }else{
+        mcpMsg(j.message||'Servidor MCP conectado',true);
+      }
     }
     await loadMcp(true);
-  }catch(e){mcpMsg('Falha ao conectar servidor MCP',false);}
+  }catch(e){mcpClosePreopen(authWin);mcpMsg('Falha ao conectar servidor MCP',false);}
 }
 async function mcpSaveCustom(){
   const url=($('mcpFUrl')?$('mcpFUrl').value:'').trim();
@@ -6078,7 +6176,7 @@ async function mcpSaveCustom(){
     auth:($('mcpFAuth')?$('mcpFAuth').value:'auto'),
     timeout:Number(($('mcpFTimeout')?$('mcpFTimeout').value:'30000'))||30000,
     ativo:!!($('mcpFActive')&&$('mcpFActive').checked),
-    return_url:location.href.split('#')[0]
+    return_url:mcpReturnUrl()
   };
   const token=($('mcpFToken')?$('mcpFToken').value:'').trim();
   if(token)payload.token=token;
@@ -6098,20 +6196,24 @@ async function mcpSaveCustom(){
   if(!oauthRedirect&&mcpIsBase44Url(url))oauthRedirect=MCP_LOCAL_RELAY_REDIRECT;
   payload.oauth_redirect_url=oauthRedirect;
   mcpMsg('Salvando e conectando...',null);
+  const authWin=mcpPreopenAuthWindow();
   try{
     const j=await mcpApi(payload);
-    if(!(j&&j.ok)){mcpMsg('Erro: '+((j&&j.error)||'falha ao salvar servidor'),false);return;}
+    if(!(j&&j.ok)){mcpClosePreopen(authWin);mcpMsg('Erro: '+((j&&j.error)||'falha ao salvar servidor'),false);return;}
     if(j.status==='autorizar'&&j.auth_url){
       mcpMsg(j.warning?j.warning:'Servidor salvo. Abrindo autoriza\u00e7\u00e3o OAuth...',j.warning?false:true);
-      await mcpOpenAuth(j.auth_url);
-    }else if(j.status==='personalizar'){
-      mcpMsg('Servidor salvo, mas a conex\u00e3o falhou: '+(j.erro||j.message||'verifique os dados'),false);
+      await mcpOpenAuth(j.auth_url,authWin);
     }else{
-      mcpMsg(j.message||'Servidor MCP salvo e conectado',true);
+      mcpClosePreopen(authWin);
+      if(j.status==='personalizar'){
+        mcpMsg('Servidor salvo, mas a conex\u00e3o falhou: '+(j.erro||j.message||'verifique os dados'),false);
+      }else{
+        mcpMsg(j.message||'Servidor MCP salvo e conectado',true);
+      }
     }
     mcpResetForm();
     await loadMcp(true);
-  }catch(e){mcpMsg('Falha ao salvar servidor MCP',false);}
+  }catch(e){mcpClosePreopen(authWin);mcpMsg('Falha ao salvar servidor MCP',false);}
 }
 function mcpEdit(id){
   const s=mcpFindServer(id);
@@ -6122,21 +6224,25 @@ async function mcpReconnect(id){
   const s0=mcpFindServer(id);
   const needB44Relay=!!(s0&&mcpIsBase44Url(s0.url)&&!(s0.oauth_redirect_url&&mcpIsLocalRedirect(s0.oauth_redirect_url)));
   mcpMsg(needB44Relay?'Base44: ativando relay local 127.0.0.1:8787 (no PC) e reconectando...':'Reconectando servidor MCP...',null);
+  const authWin=mcpPreopenAuthWindow();
   try{
-    const payload=needB44Relay?{action:'save_server',id:id,oauth_redirect_url:MCP_LOCAL_RELAY_REDIRECT,return_url:location.href.split('#')[0]}:{action:'connect',id:id,return_url:location.href.split('#')[0]};
+    const payload=needB44Relay?{action:'save_server',id:id,oauth_redirect_url:MCP_LOCAL_RELAY_REDIRECT,return_url:mcpReturnUrl()}:{action:'connect',id:id,return_url:mcpReturnUrl()};
     const j=await mcpApi(payload);
-    if(!(j&&j.ok)){mcpMsg('Erro: '+((j&&j.error)||'falha ao conectar'),false);return;}
+    if(!(j&&j.ok)){mcpClosePreopen(authWin);mcpMsg('Erro: '+((j&&j.error)||'falha ao conectar'),false);return;}
     if(j.status==='autorizar'&&j.auth_url){
       mcpMsg(j.warning?j.warning:'Abrindo autoriza\u00e7\u00e3o OAuth...',j.warning?false:true);
-      await mcpOpenAuth(j.auth_url);
-    }else if(j.status==='personalizar'){
-      mcpMsg('Conex\u00e3o falhou: '+(j.erro||j.message||'ajuste no modo personalizado'),false);
-      if(j.server)mcpFillForm(j.server);
+      await mcpOpenAuth(j.auth_url,authWin);
     }else{
-      mcpMsg(j.message||'Servidor reconectado',true);
+      mcpClosePreopen(authWin);
+      if(j.status==='personalizar'){
+        mcpMsg('Conex\u00e3o falhou: '+(j.erro||j.message||'ajuste no modo personalizado'),false);
+        if(j.server)mcpFillForm(j.server);
+      }else{
+        mcpMsg(j.message||'Servidor reconectado',true);
+      }
     }
     await loadMcp(true);
-  }catch(e){mcpMsg('Falha ao reconectar servidor MCP',false);}
+  }catch(e){mcpClosePreopen(authWin);mcpMsg('Falha ao reconectar servidor MCP',false);}
 }
 async function mcpOAuthStart(id){
   await mcpReconnect(id);
@@ -18219,6 +18325,8 @@ window.addEventListener('message',function(ev){
 const d=ev.data||{};
 if(d.type==='mcp_oauth'){
   if(String(d.origin||'')!==location.origin)return;
+  if(ev.origin&&ev.origin!==location.origin)return;
+  if(mcpOAuthShouldSkip(!!d.ok,d.server_id||'',d.error||'',d.ts))return;
   mcpHandleOAuthResult(!!d.ok,d.server_id||'',d.error||'');
   return;
 }
@@ -18227,10 +18335,14 @@ if(d.type!=='drive-oauth')return;
 oauthComplete(!!d.ok,d.err||'',d.ts);
 });
 window.addEventListener('storage',function(ev){
+if(ev.key==='qb_mcp_oauth_result'&&ev.newValue){
+  try{const d=JSON.parse(ev.newValue);if(d&&d.type==='mcp_oauth'){if(!mcpOAuthShouldSkip(!!d.ok,d.server_id||'',d.error||'',d.ts))mcpHandleOAuthResult(!!d.ok,d.server_id||'',d.error||'');}}catch(e){}
+  return;
+}
 if(ev.key!=='qb_oauth_result'||!ev.newValue)return;
 try{const d=JSON.parse(ev.newValue);if(d&&d.type==='drive-oauth')oauthComplete(!!d.ok,d.err||'',d.ts);}catch(e){}
 });
-try{if(window.BroadcastChannel){const bc=new BroadcastChannel('qb_oauth');bc.onmessage=function(ev){const d=ev.data||{};if(d.type==='drive-oauth')oauthComplete(!!d.ok,d.err||'',d.ts);};}}catch(e){}
+try{if(window.BroadcastChannel){const bc=new BroadcastChannel('qb_oauth');bc.onmessage=function(ev){const d=ev.data||{};if(d.type==='mcp_oauth'){if(!mcpOAuthShouldSkip(!!d.ok,d.server_id||'',d.error||'',d.ts))mcpHandleOAuthResult(!!d.ok,d.server_id||'',d.error||'');return;}if(d.type==='drive-oauth')oauthComplete(!!d.ok,d.err||'',d.ts);};}}catch(e){}
 async function boot(){
 // 1. Carrega o template principal imediatamente (0 ms), sem nunca bloquear o funcionamento do ESP32.
 try{
@@ -18260,15 +18372,7 @@ syncToolbar();
 if(location.search.includes('cfg=1'))openCfg('geral');
 try{
 const sp=new URLSearchParams(location.search);
-if(sp.get('mcp_oauth')){
-  const mok=sp.get('mcp_oauth')==='ok';
-  const msrv=sp.get('mcp_server')||'';
-  const merr=sp.get('mcp_error')||'';
-  sp.delete('mcp_oauth');sp.delete('mcp_server');sp.delete('mcp_error');
-  const qs=sp.toString();
-  try{history.replaceState(null,'',location.pathname+(qs?('?'+qs):'')+location.hash);}catch(e){}
-  setTimeout(function(){try{if(drv&&drv.connected)openCfg('mcp');}catch(e){}mcpHandleOAuthResult(mok,msrv,merr);},600);
-}
+if(sp.get('mcp_oauth'))setTimeout(function(){try{mcpHandleOAuthReturn();}catch(e){}},250);
 }catch(e){}
 }catch(e){console.error('[boot-ui]',e)}
 // 2. Consulta status do ESP32 e verifica/renova o Google Drive em segundo plano sem travar a interface.

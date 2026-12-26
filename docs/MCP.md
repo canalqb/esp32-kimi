@@ -51,9 +51,10 @@ O que foi adicionado para produção:
 1. O usuário cola a URL HTTPS em **Configurações → MCP → Conexão rápida** (ou usa o modo personalizado).
 2. `save_server` valida a URL (HTTPS, DNS público, sem credenciais na URL), cifra os segredos e salva no Drive.
 3. O backend tenta conectar com `@modelcontextprotocol/client@2.5.0` (`versionNegotiation: auto`), primeiro Streamable HTTP e depois SSE quando `transporte=auto`.
-4. Se o servidor pedir OAuth, o backend devolve `auth_url`; o frontend abre a autorização (popup ou mesma aba). O retorno vai para `/functions/v1/mcp/oauth/callback`.
-5. No retorno, o backend decifra o `state`, confere o nonce pendente no Drive, troca o código por tokens (PKCE), salva os tokens cifrados e descobre as ferramentas.
-6. Ferramentas novas ou com schema/descrição alterados entram `habilitada=false` e `exigeAprovacao=true`.
+4. Se o servidor pedir OAuth, o backend devolve `auth_url`; o frontend **pré-abre um popup no clique** (`mcpPreopenAuthWindow`) antes de chamar a API (preserva o gesto do usuário) e navega esse popup para a autorização. Se o popup for bloqueado, tenta uma nova aba (`_blank`) e só então a mesma aba. O retorno vai para `/functions/v1/mcp/oauth/callback`.
+5. No retorno, o backend decifra o `state`, confere o nonce pendente no Drive, troca o código por tokens (PKCE), salva os tokens cifrados e descobre as ferramentas. A resposta padrão é **HTTP 302** para `return_url` sanitizado (ou `https://esp32.canalqb.com.br/`) com `mcp_oauth=ok|error&mcp_server=...&mcp_error=...`; `format=json` devolve JSON e `format=html`/`redirect=0` devolvem a página HTML de resultado.
+6. Ao abrir o app com `mcp_oauth`, o `boot()` chama `mcpHandleOAuthReturn()`: limpa os parâmetros da URL, notifica a janela principal (`postMessage`, `BroadcastChannel('qb_oauth')` e `localStorage['qb_mcp_oauth_result']`), abre **Configurações → MCP**, atualiza a lista (`loadMcp(true)`) e mostra a mensagem em `#mcpMsg`. Se o retorno ocorreu em popup/nova aba, a janela se fecha após notificar; se ocorreu na mesma aba, o painel MCP permanece aberto.
+7. Ferramentas novas ou com schema/descrição alterados entram `habilitada=false` e `exigeAprovacao=true`.
 
 ### Modelo de aprovação
 
@@ -72,8 +73,9 @@ O `ai-router` só envia ao modelo ferramentas de servidores `ativo=true` e `stat
 ### Callback OAuth (sem JWT)
 
 - `GET /functions/v1/mcp/oauth/callback?state=...&code=...` (ou `GET /functions/v1/mcp?action=oauth_callback&...`)
-- Retorna uma página HTML que envia `postMessage({ type: 'mcp_oauth', ok, server_id, error, origin })` para a janela do app ou redireciona para `return_url` com `mcp_oauth=ok|error&mcp_server=...&mcp_error=...`.
-- `format=json` retorna o resultado em JSON.
+- Resposta padrão: **HTTP 302** para `return_url` sanitizado (allowlist de `sanitizeReturnUrl`; fallback `https://esp32.canalqb.com.br/`) com `mcp_oauth=ok|error`, `mcp_server=...` e, em erro, `mcp_error=...`. O redirecionamento evita depender de `<script>` inline, que o Supabase bloqueia com `Content-Security-Policy: default-src 'none'; sandbox` em respostas HTML.
+- `format=json` retorna o resultado em JSON (`200`/`400`); `format=html` ou `redirect=0` retornam a página HTML de resultado (com `postMessage` para a janela do app, `meta refresh` e link manual "Voltar ao CanalQb" já com os parâmetros `mcp_oauth`).
+- No app, `mcpHandleOAuthReturn()` abre **Configurações → MCP**, atualiza a lista, notifica a janela principal (`postMessage`/`BroadcastChannel`/`localStorage`, com deduplicação por `ts`) e fecha o popup quando o retorno ocorreu em janela separada.
 
 ### Ações autenticadas (`POST`, `Authorization: Bearer <token do dispositivo>`)
 
@@ -178,7 +180,7 @@ No firmware, o proxy é `POST /api/mcp` (limite de 4 KB no corpo do ESP32). Em `
 1. Conecte o Google Drive no ESP32.
 2. Abra **Configurações → MCP**.
 3. Em **Conexão rápida**, cole a URL HTTPS do servidor MCP (ex.: `https://mcp.deepwiki.com/mcp`) e clique em **Conectar**.
-4. Se o provedor pedir OAuth, conclua a autorização na janela aberta; o retorno atualiza o servidor automaticamente.
+4. Se o provedor pedir OAuth, conclua a autorização no popup/nova aba aberto; ao retornar para `https://esp32.canalqb.com.br/`, o painel **Configurações → MCP** abre automaticamente, a lista é atualizada e o popup é fechado.
 5. Se a conexão automática falhar, o modo personalizado abre com os campos de transporte, autenticação, token, headers e OAuth client.
 6. Na lista de ferramentas do servidor, marque **Habilitada** e decida se **Exige aprovação** deve ficar marcado.
 7. Use **Executar** para testar manualmente com argumentos JSON e confirmação.
@@ -209,8 +211,8 @@ O Base44 aceita `http://127.0.0.1:8787/oauth/callback` quando esse endereço é 
 
 1. No computador, execute `ferramentas\iniciar-mcp-relay.bat` e mantenha a janela aberta.
 2. No CanalQb, abra **Configurações → MCP** e cole `https://app.base44.com/mcp` em **Conexão rápida** (ou use o modo personalizado com **Redirect URI OAuth** = `http://127.0.0.1:8787/oauth/callback`).
-3. Clique em **Conectar** e conclua o login/consentimento do Base44 na janela aberta (é necessário plano Builder ou superior no Base44).
-4. O Base44 redireciona para `http://127.0.0.1:8787/oauth/callback`; o relay encaminha para o callback do Supabase, que troca o código (PKCE), salva os tokens cifrados no Drive e descobre as ferramentas.
+3. Clique em **Conectar** e conclua o login/consentimento do Base44 no popup/nova aba aberto (é necessário plano Builder ou superior no Base44).
+4. O Base44 redireciona para `http://127.0.0.1:8787/oauth/callback`; o relay encaminha para o callback do Supabase, que troca o código (PKCE), salva os tokens cifrados no Drive, descobre as ferramentas e responde **HTTP 302** de volta para o painel MCP no ESP32 (`?mcp_oauth=ok|error&mcp_server=...`).
 5. Marque **Habilitada** / **Exige aprovação** conforme necessário.
 
 > O relay não contorna nenhuma restrição do Base44: usa o fluxo OAuth padrão com um `redirect_uri` em localhost que o próprio Base44 aceita. Se o Base44 passar a exigir aprovação explícita para o CanalQb, solicite suporte ao Customer Care do Base44.
@@ -266,6 +268,7 @@ Com o Google Drive conectado, a sidebar (`<aside class="side" id="side">`) exibe
 - **Base44 (2026-12-24):** diagnóstico ao vivo confirmou que o `/oauth/authorize` do Base44 rejeita o callback do Supabase (`Redirect URI not allowed for this client`) e aceita `http://127.0.0.1:8787/oauth/callback` registrado via DCR (302 para consentimento). Testes unitários Deno (7/7, incluindo `normalizeOAuthRedirectUrl`, `resolveMcpRedirectUrl` e aviso Base44) e testes do relay Python (`/health`, `/oauth/callback`, descarte de parâmetros e CORS) OK. O login completo no Base44 depende das credenciais/consentimento do usuário e não foi automatizado nos testes.
 - **Item MCP na sidebar e sessões vinculadas (FW 0.8.86, 2026-12-26):** teste Node `test_mcp_sessions_0_8_86.mjs` (47 verificações: sidebar `navMcp`/`branchMcp`/`mcpSessBar`, `startMcpSession`, `renderMcpBranch`, `syncMcpSessionBar`, `mcp_server_id` no payload do chat e no `saveTurnToSession`, `openSession`, selo MCP, `sanitizeMcpServerId`/`buildAiRouterPlan`/`callAgent`/`streamAgentToHttps` no `main.cpp`, filtro em `getMcpToolsForChat`, nota `[Vinculo MCP]` no `ai-router` e campos em `drive-sessions`), `esbuild` nos TS alterados, `build_web.py` (ASCII puro + JS validado), `security-check.py` (0 críticos / 10 avisos conhecidos), deploy das Edge Functions `ai-router`, `drive-sessions` e `mcp`, build PlatformIO, OTA 0.8.86 e verificação do HTML live.
 - **Resposta compacta de `list` e guarda de JSON truncado (FW 0.8.88, 2026-12-26):** `esbuild` do `mcp/index.ts` OK; deploy da Edge Function `mcp`; `POST /api/mcp` live (`action:list`) retornou HTTP 200 com JSON válido de 17.874 bytes (3 servidores, 72 ferramentas, 15 entradas de auditoria), eliminando o erro `Servidor respondeu HTTP 200 (ESP32 reiniciando ou ocupado; tente novamente)`; `build_web.py`, `security-check.py`, build PlatformIO, OTA 0.8.88 e HTML live verificados.
+- **OAuth MCP em popup e retorno via 302 ao painel MCP (FW 0.8.89, 2026-12-26):** o callback padrão passou a responder `HTTP 302` para `https://esp32.canalqb.com.br/?mcp_oauth=error&mcp_server=&mcp_error=state+invalido+ou+expirado` (sem HTML/CSP sandbox); `format=json` retornou `HTTP 400` JSON; `format=html` e `redirect=0` mantiveram a página HTML. Teste Node `test_mcp_oauth_0_8_89.mjs` 44/44 (popup pré-aberto antes do `await`, fallback `_blank`/mesma aba, notificação `postMessage`+`BroadcastChannel`+`localStorage`, deduplicação por `ts`, abertura de **Configurações → MCP** com `mcpOAuthSkipLoad`, `loadMcp(true)` e `mcpMsg`); `build_web.py`, `security-check.py`, build PlatformIO, OTA 0.8.89 e HTML live verificados.
 
 > Provedores externos como Base44, Hugging Face, fal.ai e Replicate não foram testados individualmente ao vivo; o fluxo OAuth/DCR e o modo personalizado foram validados por testes mockados e o servidor público DeepWiki validou o caminho real sem autenticação.
 

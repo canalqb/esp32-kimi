@@ -22,6 +22,7 @@ import {
   MCP_DRIVE_PATH,
   mcpRedirectUrl,
   oauthResultHtml,
+  oauthReturnTarget,
   saveServer,
   setTool,
   startOAuth,
@@ -66,20 +67,37 @@ Deno.serve(async (req) => {
   }
 
   // Retorno do provedor OAuth (sem JWT do Supabase): valida state cifrado + nonce no Drive.
+  // Padrao: 302 para return_url sanitizado (ou https://esp32.canalqb.com.br/) com
+  // mcp_oauth=ok|error&mcp_server=...&mcp_error=...; evita HTML bloqueado por CSP sandbox.
   if (isCallbackRequest(req, u)) {
+    const fmt = String(u.searchParams.get('format') || '').toLowerCase();
+    const noRedirect = String(u.searchParams.get('redirect') || '').toLowerCase() === '0';
+    const wantsHtml = fmt === 'html' || noRedirect;
     try {
       const res = await finishOAuth(u.searchParams);
-      if (String(u.searchParams.get('format') || '').toLowerCase() === 'json') {
-        return json(res, res.ok ? 200 : 400);
-      }
-      return oauthResultHtml(res);
+      if (fmt === 'json') return json(res, res.ok ? 200 : 400);
+      if (wantsHtml) return oauthResultHtml(res);
+      return new Response(null, {
+        status: 302,
+        headers: {
+          Location: oauthReturnTarget(res),
+          'Cache-Control': 'no-store',
+          'Referrer-Policy': 'no-referrer',
+        },
+      });
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       const res = { ok: false, error: msg.slice(0, 300), server_id: '', return_url: '' };
-      if (String(u.searchParams.get('format') || '').toLowerCase() === 'json') {
-        return json(res, 500);
-      }
-      return oauthResultHtml(res);
+      if (fmt === 'json') return json(res, 500);
+      if (wantsHtml) return oauthResultHtml(res);
+      return new Response(null, {
+        status: 302,
+        headers: {
+          Location: oauthReturnTarget(res),
+          'Cache-Control': 'no-store',
+          'Referrer-Policy': 'no-referrer',
+        },
+      });
     }
   }
 

@@ -2,6 +2,21 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.89] — 2026-12-26
+### Corrigido
+- **OAuth MCP retornando preso no Supabase e abrindo na mesma aba (`firmware/web/agent.html`, `supabase/functions/mcp/index.ts`, `supabase/functions/_shared/mcp.ts`):**
+  - **Causa raiz 1 (retorno preso):** o callback da Edge Function `mcp` respondia HTML com `<script>` inline para `postMessage`/`location.replace`, mas o Supabase envia `Content-Security-Policy: default-src 'none'; sandbox` em respostas HTML, bloqueando o script (console: `Blocked script execution ... because the document's frame is sandboxed and the 'allow-scripts' permission is not set`). O usuário ficava na página "MCP autorizado" do Supabase e, ao clicar em "Voltar ao CanalQb", caía na raiz sem retomar o painel MCP.
+  - **Causa raiz 2 (mesma aba):** `mcpOpenAuth` abria `window.open` depois de `await mcpApi(...)`/`await mcpRelayReachable(...)`, perdendo o gesto do usuário; o popup blocker retornava `null` e o código caía em `location.href` (mesma aba). O Base44 tentava fechar a aba com `window.close()` e o navegador bloqueava (`Scripts may close only the windows that were opened by them`).
+  - **Backend (`supabase/functions/_shared/mcp.ts`, `supabase/functions/mcp/index.ts`):** novo `oauthReturnTarget(res)` sanitiza `return_url` (allowlist de `sanitizeReturnUrl`, fallback `https://esp32.canalqb.com.br/`) e monta `?mcp_oauth=ok|error&mcp_server=...&mcp_error=...`. O callback padrão agora responde **HTTP 302** `Location` para esse destino (sem script inline); `format=json` continua devolvendo JSON (`200`/`400`) e `format=html`/`redirect=0` mantêm a página HTML, agora com `meta refresh` e link "Voltar ao CanalQb" já com os parâmetros `mcp_oauth`.
+  - **UI (`firmware/web/agent.html`):** `mcpPreopenAuthWindow()` pré-abre um popup `about:blank` (`qb_mcp_oauth`) **no clique**, antes de `await mcpApi(...)`, preservando o gesto do usuário; `mcpOpenAuth(url, prewin)` navega esse popup para a `auth_url` e, se bloqueado, tenta `window.open(url, '_blank')` (nova aba) antes de cair para a mesma aba. `mcpOpenLastAuth()` e `mcpOpenEsp32Callback()` usam o mesmo fluxo; popups pré-abertos são fechados quando a conexão não precisa de OAuth ou falha.
+  - **Retorno ao painel MCP:** `mcpHandleOAuthReturn()` (chamado no `boot()` quando a URL tem `mcp_oauth`) limpa os parâmetros via `history.replaceState`, notifica a janela principal por `postMessage`, `BroadcastChannel('qb_oauth')` e `localStorage['qb_mcp_oauth_result']` (com deduplicação por `ts`), abre **Configurações → MCP** (com `mcpOAuthSkipLoad` para não duplicar `loadMcp`), executa `loadMcp(true)` e exibe a mensagem em `#mcpMsg`. Em popup/nova aba, fecha a janela após 900 ms; na mesma aba, permanece no painel MCP. `mcpConnectUrl`, `mcpSaveCustom` e `mcpReconnect` enviam `return_url` limpo (`origin + pathname`).
+- **Documentação:** `docs/MCP.md` (fluxo OAuth em popup, callback 302, `format=json`/`format=html`/`redirect=0` e verificação), `CHANGELOG.md` e `referencias_solicitacoes.md` (#138).
+- **Firmware (`firmware/platformio.ini`):** `FW_VERSION` 0.8.89; HTML embutido reconstruído (`agent_html.h`).
+### Verificação
+- `esbuild` do `supabase/functions/mcp/index.ts` OK; deploy da Edge Function `mcp` em produção; callback live `GET .../mcp/oauth/callback?state=bad&code=bad` → `HTTP 302` `Location: https://esp32.canalqb.com.br/?mcp_oauth=error&mcp_server=&mcp_error=state+invalido+ou+expirado`; `format=json` → `HTTP 400` JSON; `format=html`/`redirect=0` → `HTTP 200` HTML.
+- Teste Node `test_mcp_oauth_0_8_89.mjs` 44/44 (popup pré-aberto, fallback nova aba/mesma aba, notificação/deduplicação, abertura do painel MCP, `loadMcp(true)`, `mcpMsg`); `test_mcp_callback_js.js` OK.
+- `python firmware/scripts/build_web.py` (ASCII puro, LF, JS validado); `python ferramentas/security-check.py` (0 críticos / 10 avisos conhecidos); build PlatformIO `esp32s3`; OTA 0.8.89 aplicada e verificada; HTML live com marcadores; release GitHub v0.8.89 publicada.
+
 ## [0.8.88] — 2026-12-26
 ### Corrigido
 - **Erro `Servidor respondeu HTTP 200 (ESP32 reiniciando ou ocupado; tente novamente)` em Configurações → MCP (`mcpMsg`):**

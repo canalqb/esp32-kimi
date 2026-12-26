@@ -1579,6 +1579,31 @@ export async function getMcpToolsForChat(deviceId: string, cid: string, serverId
 
 /* ============================ Pagina de retorno OAuth ============================ */
 
+export const MCP_DEFAULT_RETURN_URL = 'https://esp32.canalqb.com.br/';
+
+/**
+ * Monta a URL de retorno do app com o resultado do OAuth MCP.
+ * Usa apenas return_url sanitizado (allowlist) e cai para o dominio do ESP32.
+ */
+export function oauthReturnTarget(res: { ok: boolean; server_id?: string; error?: string; return_url?: string }): string {
+  const safeReturn = sanitizeReturnUrl(res.return_url || '');
+  let dest: URL;
+  try {
+    dest = new URL(safeReturn || MCP_DEFAULT_RETURN_URL);
+  } catch (_) {
+    dest = new URL(MCP_DEFAULT_RETURN_URL);
+  }
+  dest.searchParams.set('mcp_oauth', res.ok ? 'ok' : 'error');
+  dest.searchParams.set('mcp_server', String(res.server_id || '').slice(0, 80));
+  if (!res.ok) {
+    const err = String(res.error || 'erro desconhecido').slice(0, 300);
+    if (err) dest.searchParams.set('mcp_error', err);
+  } else {
+    dest.searchParams.delete('mcp_error');
+  }
+  return dest.toString();
+}
+
 function escHtml(s: string): string {
   return String(s)
     .replace(/&/g, '&amp;')
@@ -1593,13 +1618,11 @@ function jsJson(v: unknown): string {
 }
 
 export function oauthResultHtml(res: { ok: boolean; server_id?: string; error?: string; return_url?: string }) {
-  const safeReturn = sanitizeReturnUrl(res.return_url || '');
+  const dest = oauthReturnTarget(res);
   let origin = '';
-  if (safeReturn) {
-    try {
-      origin = new URL(safeReturn).origin;
-    } catch (_) { /* ignora */ }
-  }
+  try {
+    origin = new URL(dest).origin;
+  } catch (_) { /* ignora */ }
   const payload = {
     type: 'mcp_oauth',
     ok: !!res.ok,
@@ -1611,9 +1634,9 @@ export function oauthResultHtml(res: { ok: boolean; server_id?: string; error?: 
   const msg = res.ok
     ? 'Servidor MCP autorizado e conectado. Voce ja pode fechar esta aba e voltar para o CanalQb.'
     : `Nao foi possivel concluir: ${String(res.error || 'erro desconhecido')}`;
-  const href = safeReturn ? escHtml(safeReturn) : '';
-  const script = `(function(){var p=${jsJson(payload)};var target=${jsJson(origin || '*')};var ret=${jsJson(safeReturn)};try{if(window.opener&&!window.opener.closed){window.opener.postMessage(p,target);setTimeout(function(){try{window.close();}catch(e){}},250);return;}}catch(e){}if(ret){try{var u=new URL(ret);u.searchParams.set('mcp_oauth',p.ok?'ok':'error');u.searchParams.set('mcp_server',p.server_id);if(p.error)u.searchParams.set('mcp_error',p.error);setTimeout(function(){location.replace(u.toString());},500);}catch(e){}}})();`;
-  const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escHtml(title)}</title><style>body{font-family:system-ui,sans-serif;background:#0b1220;color:#e5edf8;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}main{max-width:460px;padding:28px;border:1px solid #24344d;border-radius:14px;background:#111b2e;text-align:center}h1{font-size:20px;margin:0 0 12px}p{font-size:14px;line-height:1.5;color:#b8c7dc;word-break:break-word}a{display:inline-block;margin-top:18px;padding:10px 16px;border-radius:9px;background:#2563eb;color:#fff;text-decoration:none;font-size:14px}</style></head><body><main><h1>${escHtml(title)}</h1><p>${escHtml(msg)}</p>${href ? `<a href="${href}">Voltar ao CanalQb</a>` : ''}</main><script>${script}</script></body></html>`;
+  const href = escHtml(dest);
+  const script = `(function(){var p=${jsJson(payload)};var target=${jsJson(origin || '*')};var ret=${jsJson(dest)};try{if(window.opener&&!window.opener.closed){window.opener.postMessage(p,target);setTimeout(function(){try{window.close();}catch(e){}},250);return;}}catch(e){}if(ret){setTimeout(function(){location.replace(ret);},500);}})();`;
+  const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="1;url=${href}"><title>${escHtml(title)}</title><style>body{font-family:system-ui,sans-serif;background:#0b1220;color:#e5edf8;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}main{max-width:460px;padding:28px;border:1px solid #24344d;border-radius:14px;background:#111b2e;text-align:center}h1{font-size:20px;margin:0 0 12px}p{font-size:14px;line-height:1.5;color:#b8c7dc;word-break:break-word}a{display:inline-block;margin-top:18px;padding:10px 16px;border-radius:9px;background:#2563eb;color:#fff;text-decoration:none;font-size:14px}</style></head><body><main><h1>${escHtml(title)}</h1><p>${escHtml(msg)}</p><a href="${href}">Voltar ao CanalQb</a></main><script>${script}</script></body></html>`;
   return new Response(html, {
     status: 200,
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
