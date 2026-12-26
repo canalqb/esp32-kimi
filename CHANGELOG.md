@@ -2,6 +2,19 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.83] — 2026-12-25
+### Adicionado
+- **Auditoria do WhatsApp agrupada por telefone e exclusão em lote (`firmware/web/agent.html`, `firmware/src/agent_html.h`):**
+  - As mensagens de **Suas últimas mensagens recebidas (auditoria)** agora são agrupadas por número de telefone, exibindo o nome/apelido como está (`waLabelForPhone` → `sender_name` → telefone) e o telefone ao lado; mensagens de grupo ficam agrupadas pelo grupo com o nome do remetente em cada subitem.
+  - Cada conversa entra como subnível do grupo em ordem decrescente (`created_at` mais recente primeiro), e os grupos são ordenados pela mensagem mais recente. Cada sublista mostra 4 linhas por vez (`max-height:264px`, linhas de 66 px) com barra de rolagem para o restante.
+  - Nova barra de ferramentas com **Selecionar** (ativa/desativa o modo de seleção com checkboxes), **Selecionar todos**/**Desmarcar todos** e **Excluir selecionados** (com contagem e confirmação). A exclusão em lote reutiliza a ação `delete_message` para cada item selecionado (até 20 itens de `recent_messages`), atualiza `waLogs` a cada resposta, informa progresso no botão e mantém selecionados os itens que falharem.
+  - Funções novas: `waLogTs`, `waLogSelectableIds`, `waLogPruneSel`, `waLogResetSel`, `waLogGroups`, `waLogSelStats`, `waLogSyncSelUi`, `waLogApplySelDom`, `waLogToggleSelMode`, `waLogToggleSelect`, `waLogSelectAll` e `waLogDeleteSelected`; estado `waLogSelMode`/`waLogSelIds`/`waLogDeleting` limpo ao desconectar/sair.
+- **Firmware (`firmware/platformio.ini`):** `FW_VERSION` 0.8.83; HTML embutido reconstruído (`agent_html.h`).
+- **Documentação:** `docs/WHATSAPP.md` e `CHANGELOG.md`.
+### Verificação
+- Teste Node (`scratch/test_wa_log_ui_0_8_83.mjs`): 32 verificações OK (agrupamento por telefone, nome como está, ordenação decrescente de grupos e mensagens, seleção múltipla, selecionar/desmarcar todos, exclusão em lote com sucesso e com falha parcial).
+- `python firmware/scripts/build_web.py` (HTML ASCII/JS validado); `python ferramentas/security-check.py` sem críticos; build PlatformIO `esp32s3`; OTA `ver=0.8.83` aplicada no dispositivo; HTML ao vivo verificado; release GitHub v0.8.83 publicada.
+
 ## [0.8.82] — 2026-12-25
 ### Adicionado
 - **Auto-salvamento na Biblioteca e data/hora no nome da sessao (`firmware/web/agent.html`, `firmware/src/agent_html.h`, `supabase/functions/drive-sessions/index.ts`):**

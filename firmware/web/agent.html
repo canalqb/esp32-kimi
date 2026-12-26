@@ -286,6 +286,31 @@ button.send:disabled{opacity:.55;cursor:not-allowed}
 .frow .fc{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .frow.col{flex-direction:column;align-items:stretch}
 .frow.col .fc{width:100%}
+.wa-log-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.wa-log-tools .act{padding:6px 10px;font-size:11.5px;border-radius:8px}
+.wa-log-tools .wselcnt{font-size:11px;color:var(--mut)}
+.wa-log-group{border:1px solid var(--line);border-radius:11px;margin-bottom:10px;background:var(--bg);overflow:hidden}
+.wa-log-group:last-child{margin-bottom:0}
+.wa-log-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 11px;background:rgba(37,99,235,.06);border-bottom:1px solid var(--line)}
+.wa-log-head .wnm{font-size:12.5px;font-weight:700;color:var(--txt)}
+.wa-log-head .wph{font-size:10.5px;color:var(--mut);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;margin-left:6px}
+.wa-log-head .wcnt{font-size:10.5px;color:var(--mut);white-space:nowrap}
+.wa-log-scroll{max-height:264px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#9aa9c2 transparent;margin-left:10px;border-left:2px solid rgba(37,99,235,.18)}
+.wa-log-scroll::-webkit-scrollbar{width:6px}
+.wa-log-scroll::-webkit-scrollbar-thumb{background:#9aa9c2;border-radius:4px}
+.wa-log-item{display:flex;align-items:flex-start;gap:8px;padding:7px 10px;border-bottom:1px solid var(--line);min-height:66px}
+.wa-log-item:last-child{border-bottom:0}
+.wa-log-item.sel{background:rgba(37,99,235,.07)}
+.wa-log-item .wa-log-chk{display:none;flex:0 0 auto;margin-top:2px;width:15px;height:15px;accent-color:var(--ac);cursor:pointer}
+#waLogList.selmode .wa-log-item .wa-log-chk{display:inline-block}
+.wa-log-item .wbody{flex:1;min-width:0}
+.wa-log-item .wtop{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:11.5px;line-height:1.3;margin-bottom:2px;color:var(--mut)}
+.wa-log-item .wtop b{color:var(--txt);font-size:12px;font-weight:700}
+.wa-log-item .wtop .wmeta{margin-left:auto;font-size:10px;color:var(--mut);white-space:nowrap}
+.wa-log-item .wsub{font-size:11px;color:var(--mut);line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
+.wa-log-item .wsub a{color:var(--ac)}
+.wa-log-item .wact{flex:0 0 auto;display:flex;gap:4px;align-items:center}
+.wa-log-item .wact .act{padding:4px 7px;font-size:10px;border-radius:7px}
 select,input.fi,textarea.fi{border:1px solid var(--line);background:var(--bg);color:var(--txt);border-radius:9px;padding:8px 10px;font-size:12.5px;font-family:inherit;outline:none}
 input.fi,textarea.fi{width:100%}
 input.fi.secret{-webkit-text-security:disc;-moz-text-security:disc;text-security:disc}
@@ -1958,6 +1983,7 @@ let gateChecking=false,gateCheckPending=0,silentOAuthBusy=false,silentOAuthTried
 let driveEpoch=0,manualLoggedOut=false;
 try{manualLoggedOut=sessionStorage.getItem('qb_manual_logout')==='1';}catch(e){}
 let st={},drv={},prefs={},toks=[],provs=[],portals=[],portalLastRef='',techubTicketState=null,portalsLoadedAt=0,portalEditId='',portalsMeta={ok:false,error:'',has_key:true},waCfg=null,waNumbers=[],waLogs=[],waReport=null,waRepFilter='',waRepSession=null,waRepSessionData=null,waRepLoading=false,waRepLoadedAt=0,sessions=[],projects=[],sharedProjects=[],netData={consent:false,devices:[],client_devices:[],client_network:null,client_last_scan_at:'',client_scan_count:0,client_last_scan_new:0,bluetooth:{pin:'1234',devices:[]}},netScanning=false,curSessId=null,curSessTitle='',curSessParent='',curSessSubIndex=0,curSessTitleManual=false,curProjId=null,curProjName='',curProjCtx='',curProjCtxKey='',curSharedProjId=null,curSharedLastId=0,sharedPollTimer=null,busy=false,modelDirty=false,gateOpen=false,oauthWin=null,oauthWatch=null,tickets=[],curTicketId=null,mcpServers=[],mcpMeta={owner_email:'',drive_path:'CanalQb_AI/config/config_mcp.json',audit:[]},mcpEditId='',mcpLoadedAt=0,mcpLastAuthUrl='',slashItems=[],slashRange=null,slashLoading=false,slashMcpTriedAt=0,mcpHelpItems=[],mcpHelpRange=null,mcpHelpServerFocus='';
+let waLogSelMode=false,waLogSelIds={},waLogDeleting=false;
 let apiQueue=Promise.resolve();
 let projEditTarget=null,projEditShared=false,projEditMembers=[];
 let chatHist=[],chatHistIdx=-1,chatHistDraft='';
@@ -3178,7 +3204,7 @@ function openGate(){gateOpen=true;$('gate').classList.remove('hide');showGateFor
 function syncAuthNav(){
   const on=!!(drv&&drv.connected);
   try{document.body.classList.toggle('logged-in',on);}catch(e){}
-  if(!on){try{portals=[];portalLastRef='';techubTicketState=null;portalsLoadedAt=0;portalsMeta={ok:false,error:'',has_key:true};waCfg=null;waNumbers=[];waLogs=[];waReport=null;waRepFilter='';waRepSession=null;waRepSessionData=null;waRepLoadedAt=0;mcpServers=[];mcpMeta={owner_email:'',drive_path:'CanalQb_AI/config/config_mcp.json',audit:[]};mcpEditId='';mcpLoadedAt=0;mcpLastAuthUrl='';}catch(e){}}
+  if(!on){try{waLogResetSel();portals=[];portalLastRef='';techubTicketState=null;portalsLoadedAt=0;portalsMeta={ok:false,error:'',has_key:true};waCfg=null;waNumbers=[];waLogs=[];waReport=null;waRepFilter='';waRepSession=null;waRepSessionData=null;waRepLoadedAt=0;mcpServers=[];mcpMeta={owner_email:'',drive_path:'CanalQb_AI/config/config_mcp.json',audit:[]};mcpEditId='';mcpLoadedAt=0;mcpLastAuthUrl='';}catch(e){}}
   ['navChamados','navProj','navNet','navWhats','openCfgBtn'].forEach(function(id){const el=$(id);if(el)el.style.display=on?'':'none';});
   ['branchChamados','branchProj','branchNet','branchWhats'].forEach(function(id){const el=$(id);if(el)el.style.display=on?'':'none';});
   if(!on){
@@ -3265,7 +3291,7 @@ function resetUiLoggedOut(){
   if(msgs)msgs.innerHTML='<div class="msg bot"><div class="rt"><p>Ol&aacute;! Sou o agente da <b>Intelig&ecirc;ncia CanalQb</b>. Envie uma mensagem que eu respondo com texto rico, c&oacute;digo para download, tabelas, gr&aacute;ficos, imagens e previews interativos.</p></div></div>';
   try{syncChatAd();}catch(e){}
   const srch=$('search');if(srch)srch.value='';
-  sessions=[];projects=[];sharedProjects=[];portals=[];portalLastRef='';techubTicketState=null;portalsLoadedAt=0;portalEditId='';portalsMeta={ok:false,error:'',has_key:true};waCfg=null;waNumbers=[];waLogs=[];waReport=null;waRepFilter='';waRepSession=null;waRepSessionData=null;waRepLoadedAt=0;
+  sessions=[];projects=[];sharedProjects=[];portals=[];portalLastRef='';techubTicketState=null;portalsLoadedAt=0;portalEditId='';portalsMeta={ok:false,error:'',has_key:true};waLogResetSel();waCfg=null;waNumbers=[];waLogs=[];waReport=null;waRepFilter='';waRepSession=null;waRepSessionData=null;waRepLoadedAt=0;
   libFiles=[];libFolderUrl='';
   curSessId=null;curSessTitle='';curSessParent='';curSessSubIndex=0;curSessTitleManual=false;
   curProjId=null;curProjName='';curSharedProjId=null;curSharedLastId=0;curTicketId=null;
@@ -5319,6 +5345,164 @@ function waLabelForPhone(phone){
   const hit=(waNumbers||[]).find(n=>String(n.phone_e164||'').replace(/\D+/g,'')===p);
   return hit&&hit.label?String(hit.label).trim():'';
 }
+function waLogTs(s){
+  if(!s)return 0;
+  const t=Date.parse(s);
+  return isNaN(t)?0:t;
+}
+function waLogSelectableIds(){
+  return (waLogs||[]).map(function(m){return String(m&&m.id||'')}).filter(Boolean);
+}
+function waLogPruneSel(){
+  const valid={};
+  waLogSelectableIds().forEach(function(id){if(waLogSelIds[id])valid[id]=true;});
+  waLogSelIds=valid;
+  if(!waLogSelMode)waLogSelIds={};
+  if(!waLogSelectableIds().length)waLogSelMode=false;
+}
+function waLogResetSel(){
+  waLogSelMode=false;waLogSelIds={};waLogDeleting=false;
+}
+function waLogGroups(){
+  const map=new Map();
+  (waLogs||[]).forEach(function(m,idx){
+    if(!m)return;
+    const isG=m.chat_type==='group';
+    const rawPhone=String(m.from_phone||m.chat_id||'').trim();
+    const phone=waDigits(rawPhone);
+    let key='',name='',phoneTxt='';
+    if(isG){
+      const gid=String(m.group_id||m.chat_id||m.from_phone||'').trim();
+      key=waChatKey('group',gid||'sem-grupo');
+      let glabel='';
+      const rep=(waReport&&Array.isArray(waReport.chat_report))?waReport.chat_report:null;
+      if(rep){
+        const hit=rep.find(function(c){return c&&c.key===key});
+        if(hit)glabel=String(hit.label||hit.chat_name||'').trim();
+      }
+      name=glabel||('Grupo '+(gid||'sem id'));
+      phoneTxt=gid;
+    }else{
+      key=waChatKey('direct',phone||rawPhone);
+      const lbl=waLabelForPhone(phone||rawPhone);
+      const sname=String(m.sender_name||'').trim();
+      name=lbl||sname||(phone||rawPhone||'Contato');
+      phoneTxt=phone||rawPhone;
+    }
+    let g=map.get(key);
+    if(!g){
+      g={key:key,isGroup:isG,name:name,phone:phoneTxt,items:[],latest:0};
+      map.set(key,g);
+    }else if(!g.name||g.name===g.phone){
+      if(name&&name!==g.phone)g.name=name;
+    }
+    g.items.push({m:m,idx:idx,ts:waLogTs(m.created_at)});
+  });
+  const groups=Array.from(map.values());
+  groups.forEach(function(g){
+    g.items.sort(function(a,b){return (b.ts-a.ts)||(a.idx-b.idx);});
+    g.latest=g.items.length?g.items[0].ts:0;
+  });
+  groups.sort(function(a,b){return (b.latest-a.latest)||String(a.name).localeCompare(String(b.name));});
+  return groups;
+}
+function waLogSelStats(){
+  const ids=waLogSelectableIds();
+  let sel=0;
+  ids.forEach(function(id){if(waLogSelIds[id])sel++;});
+  return {total:ids.length,sel:sel};
+}
+function waLogSyncSelUi(){
+  const st=waLogSelStats();
+  const selBtn=$('waLogSelModeBtn');
+  const allBtn=$('waLogSelAllBtn');
+  const delBtn=$('waLogDelSelBtn');
+  const cnt=$('waLogSelCount');
+  if(selBtn){selBtn.textContent=waLogSelMode?'Cancelar sele\u00e7\u00e3o':'Selecionar';selBtn.disabled=!!waLogDeleting;}
+  if(allBtn){allBtn.textContent=(st.total>0&&st.sel>=st.total)?'Desmarcar todos':'Selecionar todos';allBtn.disabled=!st.total||!!waLogDeleting;}
+  if(delBtn){delBtn.textContent=st.sel?('Excluir selecionados ('+st.sel+')'):'Excluir selecionados';delBtn.disabled=!st.sel||!!waLogDeleting;}
+  if(cnt)cnt.textContent=waLogSelMode?(st.sel+' selecionada(s)'):'';
+}
+function waLogApplySelDom(){
+  const ll=$('waLogList');
+  if(ll)ll.classList.toggle('selmode',!!waLogSelMode);
+  document.querySelectorAll('#waLogList .wa-log-chk').forEach(function(ck){
+    const id=String(ck.getAttribute('data-id')||'');
+    const on=!!(waLogSelMode&&waLogSelIds[id]);
+    ck.checked=on;
+    const row=ck.closest('.wa-log-item');
+    if(row)row.classList.toggle('sel',on);
+  });
+  waLogSyncSelUi();
+}
+function waLogToggleSelMode(){
+  if(waLogDeleting)return;
+  waLogSelMode=!waLogSelMode;
+  if(!waLogSelMode)waLogSelIds={};
+  waLogApplySelDom();
+}
+function waLogToggleSelect(id,checked){
+  if(waLogDeleting)return;
+  id=String(id||'');if(!id)return;
+  if(checked)waLogSelIds[id]=true;else delete waLogSelIds[id];
+  document.querySelectorAll('#waLogList .wa-log-chk').forEach(function(ck){
+    if(String(ck.getAttribute('data-id')||'')===id){
+      ck.checked=!!checked;
+      const row=ck.closest('.wa-log-item');
+      if(row)row.classList.toggle('sel',!!checked);
+    }
+  });
+  waLogSyncSelUi();
+}
+function waLogSelectAll(){
+  if(waLogDeleting)return;
+  const ids=waLogSelectableIds();
+  if(!ids.length)return;
+  const st=waLogSelStats();
+  const all=st.sel>=st.total;
+  waLogSelIds={};
+  if(!all){
+    ids.forEach(function(id){waLogSelIds[id]=true;});
+    waLogSelMode=true;
+  }
+  waLogApplySelDom();
+}
+async function waLogDeleteSelected(){
+  if(waLogDeleting)return;
+  if(!(drv&&drv.connected))return;
+  waLogPruneSel();
+  const ids=waLogSelectableIds().filter(function(id){return !!waLogSelIds[id]});
+  if(!ids.length){toast('Selecione ao menos uma mensagem');return;}
+  const msg=ids.length===1?'Excluir esta mensagem do hist\u00f3rico de auditoria do WhatsApp?':('Excluir '+ids.length+' mensagens selecionadas do hist\u00f3rico de auditoria do WhatsApp?');
+  if(!await qConfirm(msg,ids.length===1?'Excluir mensagem':'Excluir selecionadas',true))return;
+  waLogDeleting=true;
+  const selBtn=$('waLogSelModeBtn'),allBtn=$('waLogSelAllBtn'),delBtn=$('waLogDelSelBtn');
+  if(selBtn)selBtn.disabled=true;
+  if(allBtn)allBtn.disabled=true;
+  if(delBtn){delBtn.disabled=true;delBtn.textContent='Excluindo 0/'+ids.length+'...';}
+  let okCount=0,failCount=0,lastErr='';
+  for(let i=0;i<ids.length;i++){
+    const id=ids[i];
+    if(delBtn)delBtn.textContent='Excluindo '+(i+1)+'/'+ids.length+'...';
+    try{
+      const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete_message',client_id:CID,id:id})});
+      const j=await safeJson(r);
+      if(j&&j.ok){
+        okCount++;
+        waCfg=j.config||waCfg;
+        if(Array.isArray(j.allowed_numbers))waNumbers=j.allowed_numbers;
+        if(Array.isArray(j.recent_messages))waLogs=j.recent_messages;
+        delete waLogSelIds[id];
+      }else{failCount++;lastErr=(j&&j.error)||'falha';}
+    }catch(e){failCount++;lastErr=String(e&&e.message||e);}
+  }
+  waLogDeleting=false;
+  waLogPruneSel();
+  if(!failCount){waLogSelMode=false;waLogSelIds={};}
+  renderWhatsapp();
+  if(failCount)toast('Exclu\u00eddas '+okCount+'; falha em '+failCount+(lastErr?(' ('+lastErr+')'):''));
+  else toast(okCount===1?'Mensagem exclu\u00edda':('Mensagens exclu\u00eddas ('+okCount+')'));
+}
 /* ===== MCP (Model Context Protocol) ===== */
 const MCP_LOCAL_RELAY_REDIRECT='http://127.0.0.1:8787/oauth/callback';
 const MCP_ESP32_REDIRECT='https://esp32.canalqb.com.br/mcp/oauth/callback';
@@ -5814,24 +5998,56 @@ function renderWhatsapp(errMsg){
   }
   const ll=$('waLogList');
   if(ll){
+    waLogPruneSel();
     if(!waLogs.length){
+      waLogSelMode=false;waLogSelIds={};
+      ll.className='';
       ll.innerHTML='<p class="hint">Nenhuma mensagem registrada ainda.</p>';
     }else{
-      ll.innerHTML='';
-      waLogs.slice(0,12).forEach(m=>{
-        const d=document.createElement('div');d.className='frow';
-        const stMap={replied:'Respondida',session_closed:'Sess\u00e3o encerrada',registered_unauthorized:'Registrada (n\u00e3o autorizado)',ignored_unauthorized:'Registrada (n\u00e3o autorizado)',ignored_no_trigger:'Ignorada (sem gatilho)',ignored_no_mention:'Ignorada (sem @ no grupo)',ignored_group_disabled:'Ignorada (grupo desativado)',ignored_disabled:'Ignorada (desativado)',ignored_non_text:'Ignorada (n\u00e3o-texto)',error:'Erro'};
-        const stLbl=stMap[m.status]||m.status||'';
-        const tag=(m.chat_type==='group'?'[Grupo] ':'')+(m.reply_mode==='audio'?'[Audio] ':'')+(m.media_type==='image'?'[Imagem] ':'');
-        const lbl=waLabelForPhone(m.from_phone);
-        const driveLink=m.media_file_id?'<br><a href="https://drive.google.com/file/d/'+encodeURIComponent(m.media_file_id)+'/view" target="_blank" rel="noopener noreferrer">Abrir imagem no Drive</a>':'';
-        const sub=(m.body?('Msg: '+esc(m.body)):'')+(m.error?('<br>Erro: '+esc(m.error)):(m.reply?('<br>Resp: '+esc(m.reply)):''))+driveLink;
-        const ck=waChatKey(m.chat_type==='group'?'group':'direct',m.chat_type==='group'?(m.group_id||m.chat_id||m.from_phone):waDigits(m.chat_id||m.from_phone));
-        const sessBtn=m.session_id?'<button class="act ghost" type="button" onclick="openWhatsappSession(\''+waJsArg(ck)+'\',\''+waJsArg(m.session_id)+'\')">Sess\u00e3o</button>':'';
-        d.innerHTML='<div class="fl"><b>'+tag+esc(lbl||m.from_phone)+' &middot; '+esc(stLbl)+'</b><span>'+sub+'</span></div>'
-          +((m.id||m.session_id)?'<div class="fc" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">'+sessBtn+(m.id?'<button class="act danger" type="button" onclick="deleteWhatsappMessage(\''+esc(m.id)+'\')">Excluir</button>':'')+'</div>':'');
-        ll.appendChild(d);
+      const stMap={replied:'Respondida',session_closed:'Sess\u00e3o encerrada',registered_unauthorized:'Registrada (n\u00e3o autorizado)',ignored_unauthorized:'Registrada (n\u00e3o autorizado)',ignored_no_trigger:'Ignorada (sem gatilho)',ignored_no_mention:'Ignorada (sem @ no grupo)',ignored_group_disabled:'Ignorada (grupo desativado)',ignored_disabled:'Ignorada (desativado)',ignored_non_text:'Ignorada (n\u00e3o-texto)',error:'Erro'};
+      const groups=waLogGroups();
+      const stats=waLogSelStats();
+      let h='<div class="wa-log-tools">'
+        +'<button class="act ghost" type="button" id="waLogSelModeBtn" onclick="waLogToggleSelMode()">'+(waLogSelMode?'Cancelar sele\u00e7\u00e3o':'Selecionar')+'</button>'
+        +'<button class="act ghost" type="button" id="waLogSelAllBtn" onclick="waLogSelectAll()">'+((stats.total>0&&stats.sel>=stats.total)?'Desmarcar todos':'Selecionar todos')+'</button>'
+        +'<button class="act danger" type="button" id="waLogDelSelBtn" onclick="waLogDeleteSelected()"'+(stats.sel?'':' disabled')+'>'+(stats.sel?('Excluir selecionados ('+stats.sel+')'):'Excluir selecionados')+'</button>'
+        +'<span class="wselcnt" id="waLogSelCount">'+(waLogSelMode?(stats.sel+' selecionada(s)'):'')+'</span>'
+        +'</div>';
+      h+='<div id="waLogGroups">';
+      groups.forEach(function(g){
+        const gname=esc(g.name||'');
+        const gphone=String(g.phone||'');
+        const showPhone=gphone&&gphone!==String(g.name||'');
+        h+='<div class="wa-log-group"><div class="wa-log-head"><div><span class="wnm">'+gname+'</span>'+(showPhone?'<span class="wph">'+esc(gphone)+'</span>':'')+'</div><span class="wcnt">'+g.items.length+' msg(s)</span></div>';
+        h+='<div class="wa-log-scroll">';
+        g.items.forEach(function(it){
+          const m=it.m||{};
+          const stLbl=stMap[m.status]||m.status||'';
+          const tag=(m.reply_mode==='audio'?'[Audio] ':'')+(m.media_type==='image'?'[Imagem] ':'');
+          const who=g.isGroup?(String(m.sender_name||'').trim()||String(m.from_phone||'').trim()):'';
+          const driveLink=m.media_file_id?'<br><a href="https://drive.google.com/file/d/'+encodeURIComponent(m.media_file_id)+'/view" target="_blank" rel="noopener noreferrer">Abrir imagem no Drive</a>':'';
+          const sub=(m.body?('Msg: '+esc(m.body)):'')+(m.error?('<br>Erro: '+esc(m.error)):(m.reply?('<br>Resp: '+esc(m.reply)):''))+driveLink;
+          const titleTxt=(m.body?('Msg: '+m.body):'')+(m.error?('\nErro: '+m.error):(m.reply?('\nResp: '+m.reply):''));
+          const ck=waChatKey(g.isGroup?'group':'direct',g.isGroup?(m.group_id||m.chat_id||m.from_phone||''):waDigits(m.chat_id||m.from_phone));
+          const sessBtn=m.session_id?'<button class="act ghost" type="button" onclick="openWhatsappSession(\''+waJsArg(ck)+'\',\''+waJsArg(m.session_id)+'\')">Sess\u00e3o</button>':'';
+          const mid=String(m.id||'');
+          const checked=!!(waLogSelMode&&waLogSelIds[mid]);
+          const dt=waFmtDate(m.created_at);
+          h+='<div class="wa-log-item'+(checked?' sel':'')+'">';
+          if(mid)h+='<input class="wa-log-chk" type="checkbox" data-id="'+esc(mid)+'"'+(checked?' checked':'')+' onchange="waLogToggleSelect(\''+waJsArg(mid)+'\',this.checked)">';
+          h+='<div class="wbody"><div class="wtop">'+(who?('<b>'+esc(who)+'</b><span>\u00b7</span>'):'')+'<span>'+tag+esc(stLbl)+'</span>'+(dt&&dt!=='-'?'<span class="wmeta">'+esc(dt)+'</span>':'')+'</div>';
+          h+='<div class="wsub" title="'+esc(titleTxt)+'">'+(sub||'<span class="hint" style="margin:0">Sem conte\u00fado</span>')+'</div></div>';
+          if(m.id||m.session_id){
+            h+='<div class="wact">'+sessBtn+(m.id?'<button class="act danger" type="button" onclick="deleteWhatsappMessage(\''+waJsArg(mid)+'\')">Excluir</button>':'')+'</div>';
+          }
+          h+='</div>';
+        });
+        h+='</div></div>';
       });
+      h+='</div>';
+      ll.className=waLogSelMode?'selmode':'';
+      ll.innerHTML=h;
+      waLogSyncSelUi();
     }
   }
   try{if(!cfgHasPending('whatsapp'))cfgSaveQueue.lastSaved.whatsapp=JSON.stringify(collectWhatsappPayload(false));}catch(e){}
@@ -5985,12 +6201,17 @@ async function deleteWhatsappNumber(id){
 }
 async function deleteWhatsappMessage(id){
   if(!(drv&&drv.connected))return;
-  if(!id)return;
+  if(!id||waLogDeleting)return;
   if(!await qConfirm('Excluir esta mensagem do hist\u00f3rico de auditoria do WhatsApp?','Excluir mensagem',true))return;
   try{
     const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete_message',client_id:CID,id:id})});
     const j=await safeJson(r);
-    if(j&&j.ok){waCfg=j.config||waCfg;waNumbers=Array.isArray(j.allowed_numbers)?j.allowed_numbers:waNumbers;waLogs=Array.isArray(j.recent_messages)?j.recent_messages:waLogs;renderWhatsapp();toast('Mensagem exclu\u00edda');}
+    if(j&&j.ok){
+      waCfg=j.config||waCfg;waNumbers=Array.isArray(j.allowed_numbers)?j.allowed_numbers:waNumbers;waLogs=Array.isArray(j.recent_messages)?j.recent_messages:waLogs;
+      delete waLogSelIds[String(id)];
+      waLogPruneSel();
+      renderWhatsapp();toast('Mensagem exclu\u00edda');
+    }
     else toast('Erro: '+((j&&j.error)||'falha'));
   }catch(e){toast('Falha: '+e)}
 }
