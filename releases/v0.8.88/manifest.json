@@ -1,0 +1,38 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.88",
+  "tag": "v0.8.88",
+  "release_date": "2026-12-26",
+  "chip": "esp32s3",
+  "board": "esp32-s3-devkitc-1",
+  "flash_size": "4MB",
+  "flash_mode": "qio",
+  "partition_scheme": "min_spiffs.csv",
+  "fw_version": "0.8.88",
+  "files": [
+    {
+      "name": "bootloader.bin",
+      "offset": "0x0",
+      "size": 20096,
+      "sha256": "9e32220873b34107b3e49cfb9404c4380c7d6a5863cae337f6552bd619343062"
+    },
+    {
+      "name": "partitions.bin",
+      "offset": "0x8000",
+      "size": 3072,
+      "sha256": "0a8b5720e7b77ff11f1462458c3a509dee79224e5279898f26d6a2e3ae0517b7"
+    },
+    {
+      "name": "firmware.bin",
+      "offset": "0x10000",
+      "size": 1776048,
+      "sha256": "9d09e0627eaca00673a55d0361c16e7de5b583ccc40b74602b03e477e48807a8"
+    }
+  ],
+  "flash_command": "python -m esptool --chip esp32s3 --port COM3 --baud 460800 --no-stub write-flash --no-compress 0x0 bootloader.bin 0x8000 partitions.bin 0x10000 firmware.bin",
+  "source": {
+    "platformio_env": "esp32s3",
+    "git_commit": "5282c0ee501661d36b62eb64a02ae054a1c55d20",
+    "git_dirty": true
+  }
+}

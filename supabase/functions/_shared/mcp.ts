@@ -917,16 +917,23 @@ async function connectServer(
 
 /* ============================ API de gerenciamento ============================ */
 
-export function sanitizeServer(server: McpServer) {
+export function sanitizeServer(server: McpServer, opts: { includeSchema?: boolean; maxDesc?: number } = {}) {
+  const includeSchema = opts.includeSchema === true;
+  const maxDesc = includeSchema ? 1000 : Math.max(40, Math.min(500, Number(opts.maxDesc) || 120));
   const tools = Object.entries(server.ferramentas || {})
-    .map(([name, t]) => ({
-      name,
-      descricao: t.descricao || '',
-      schema: t.schema || null,
-      hash: t.hash || '',
-      habilitada: !!t.habilitada,
-      exigeAprovacao: t.exigeAprovacao !== false,
-    }))
+    .map(([name, t]) => {
+      const item: { name: string; descricao: string; habilitada: boolean; exigeAprovacao: boolean; schema?: unknown; hash?: string } = {
+        name,
+        descricao: String(t.descricao || '').slice(0, maxDesc),
+        habilitada: !!t.habilitada,
+        exigeAprovacao: t.exigeAprovacao !== false,
+      };
+      if (includeSchema) {
+        item.schema = t.schema || null;
+        item.hash = t.hash || '';
+      }
+      return item;
+    })
     .sort((a, b) => a.name.localeCompare(b.name));
   return {
     id: server.id,
@@ -949,9 +956,9 @@ export function sanitizeServer(server: McpServer) {
   };
 }
 
-export function listMcpServers(config: McpConfig) {
+export function listMcpServers(config: McpConfig, opts: { includeSchema?: boolean; maxDesc?: number } = {}) {
   return Object.values(config.servers || {})
-    .map(sanitizeServer)
+    .map((s) => sanitizeServer(s, opts))
     .sort((a, b) => String(a.nome || a.id).localeCompare(String(b.nome || b.id)));
 }
 
@@ -1152,7 +1159,12 @@ export async function setTool(
   return {
     ok: true,
     server: sanitizeServer(server),
-    tool: { name: toolName, ...tool },
+    tool: {
+      name: toolName,
+      descricao: String(tool.descricao || '').slice(0, 120),
+      habilitada: !!tool.habilitada,
+      exigeAprovacao: tool.exigeAprovacao !== false,
+    },
   };
 }
 

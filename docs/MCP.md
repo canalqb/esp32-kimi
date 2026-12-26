@@ -79,7 +79,7 @@ O `ai-router` só envia ao modelo ferramentas de servidores `ativo=true` e `stat
 
 | Ação | Campos principais | Retorno |
 |---|---|---|
-| `list` / `get` / `audit` | `client_id` | `{ ok, owner_email, drive_path, servers, audit, restored_from_drive }` |
+| `list` / `get` / `audit` | `client_id`, `include_schema?` (padrão `false`) | `{ ok, owner_email, drive_path, servers, audit, restored_from_drive }` — por padrão `servers[].tools[]` vem compacto (`name`, `descricao` até 120 chars, `habilitada`, `exigeAprovacao`), sem `schema`/`hash`, e `audit` traz as 15 entradas mais recentes; `include_schema: true` (ou `?include_schema=1` no GET) devolve `schema`/`hash` completos |
 | `save_server` | `id?`, `nome?`, `url`, `transporte` (`auto`/`http`/`sse`), `auth` (`auto`/`oauth`/`bearer`/`apikey`/`basic`/`none`), `timeout`, `ativo`, `token?`, `header_nome?`, `usuario?`, `senha?`, `client_id_oauth?`, `client_secret?`, `headers?`, `oauth_redirect_url?`, `return_url?` | `{ ok, server, status, auth_url?, warning?, erro?, tools_count?, drive_saved }` |
 | `connect` / `reconnect` / `discover` / `oauth_start` | `id`, `return_url?` | `{ ok, server, status, auth_url?, warning?, erro?, tools_count? }` |
 | `toggle_server` | `id`, `ativo` | `{ ok, server }` |
@@ -168,6 +168,8 @@ supabase functions deploy ai-router --project-ref ouwaaeiqemiguqdmwnib --no-veri
 > `mcp` usa `--no-verify-jwt` porque o callback OAuth chega do provedor sem JWT do Supabase. Todas as ações `POST` continuam autenticadas por `authDevice`; o callback é validado pelo `state` cifrado + nonce no Drive.
 
 No firmware, o proxy é `POST /api/mcp` (limite de 4 KB no corpo do ESP32). Em `execute`, o firmware usa timeout de 90 s e 1 tentativa para evitar execução duplicada de ferramentas com efeito colateral.
+
+> **Respostas grandes no ESP32 (FW 0.8.88):** a lista de MCP usa modo compacto por padrão (sem `schema`/`hash`, descrição de até 120 caracteres e 15 entradas de auditoria) para caber no buffer do proxy `/api/mcp` (ex.: 2 servidores Base44 com 72 ferramentas ≈ 17,9 KB válidos). O `schema` completo continua salvo no Drive e é usado pelo `ai-router`; a API só o devolve com `include_schema: true`. O firmware confere os delimitadores do JSON (`jsonResponseComplete`) e devolve `{ ok:false, error, truncated:true, bytes }` se a resposta vier cortada, em vez de repassar JSON inválido.
 
 ---
 
@@ -263,6 +265,7 @@ Com o Google Drive conectado, a sidebar (`<aside class="side" id="side">`) exibe
 - `python firmware/scripts/build_web.py` (ASCII puro + JS validado) e `python ferramentas/security-check.py` (0 crítico / 10 avisos conhecidos) — OK.
 - **Base44 (2026-12-24):** diagnóstico ao vivo confirmou que o `/oauth/authorize` do Base44 rejeita o callback do Supabase (`Redirect URI not allowed for this client`) e aceita `http://127.0.0.1:8787/oauth/callback` registrado via DCR (302 para consentimento). Testes unitários Deno (7/7, incluindo `normalizeOAuthRedirectUrl`, `resolveMcpRedirectUrl` e aviso Base44) e testes do relay Python (`/health`, `/oauth/callback`, descarte de parâmetros e CORS) OK. O login completo no Base44 depende das credenciais/consentimento do usuário e não foi automatizado nos testes.
 - **Item MCP na sidebar e sessões vinculadas (FW 0.8.86, 2026-12-26):** teste Node `test_mcp_sessions_0_8_86.mjs` (47 verificações: sidebar `navMcp`/`branchMcp`/`mcpSessBar`, `startMcpSession`, `renderMcpBranch`, `syncMcpSessionBar`, `mcp_server_id` no payload do chat e no `saveTurnToSession`, `openSession`, selo MCP, `sanitizeMcpServerId`/`buildAiRouterPlan`/`callAgent`/`streamAgentToHttps` no `main.cpp`, filtro em `getMcpToolsForChat`, nota `[Vinculo MCP]` no `ai-router` e campos em `drive-sessions`), `esbuild` nos TS alterados, `build_web.py` (ASCII puro + JS validado), `security-check.py` (0 críticos / 10 avisos conhecidos), deploy das Edge Functions `ai-router`, `drive-sessions` e `mcp`, build PlatformIO, OTA 0.8.86 e verificação do HTML live.
+- **Resposta compacta de `list` e guarda de JSON truncado (FW 0.8.88, 2026-12-26):** `esbuild` do `mcp/index.ts` OK; deploy da Edge Function `mcp`; `POST /api/mcp` live (`action:list`) retornou HTTP 200 com JSON válido de 17.874 bytes (3 servidores, 72 ferramentas, 15 entradas de auditoria), eliminando o erro `Servidor respondeu HTTP 200 (ESP32 reiniciando ou ocupado; tente novamente)`; `build_web.py`, `security-check.py`, build PlatformIO, OTA 0.8.88 e HTML live verificados.
 
 > Provedores externos como Base44, Hugging Face, fal.ai e Replicate não foram testados individualmente ao vivo; o fluxo OAuth/DCR e o modo personalizado foram validados por testes mockados e o servidor público DeepWiki validou o caminho real sem autenticação.
 
@@ -276,6 +279,7 @@ Com o Google Drive conectado, a sidebar (`<aside class="side" id="side">`) exibe
 - **Base44:** o OAuth só funciona com `redirect_uri` em localhost (relay local) enquanto o Base44 não aprovar o CanalQb como ferramenta suportada; o relay precisa estar rodando no computador do usuário durante a autorização. O Device Code Flow do Base44 não é utilizável por clientes próprios (o endpoint de device só aceita o client da CLI oficial) e o Personal Access Token não é documentado para o MCP.
 - O cache do `ai-router` para a configuração MCP é de 20 s; alterações feitas em **Configurações → MCP** podem levar até 20 s para valer em conversas já em andamento em outra instância.
 - Imagens MCP são limitadas a 8 MB em base64 por item e salvas em `CanalQb_AI/biblioteca/mcp/<servidor>/`.
+- **Tamanho da resposta de `list` no ESP32:** o modo compacto (sem `schema`/`hash`, descrição de 120 caracteres e auditoria de 15 entradas) deixa a resposta em ~17,9 KB para 2 servidores com 72 ferramentas; se o usuário adicionar muitos servidores/ferramentas, a resposta pode voltar a se aproximar do limite do buffer do ESP32. Nesse caso o firmware devolve erro claro com `truncated:true` e `bytes`; use `include_schema: true` apenas fora do ESP32 (ex.: chamadas diretas à Edge Function) e considere pausar/remover servidores não usados.
 
 ---
 

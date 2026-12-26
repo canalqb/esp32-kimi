@@ -12908,7 +12908,16 @@ async function newChat(){
 async function safeJson(r){
   const txt=await r.text();
   try{return JSON.parse(txt)}
-  catch(e){return{ok:false,error:'Servidor respondeu HTTP '+r.status+' (ESP32 reiniciando ou ocupado; tente novamente)'}}
+  catch(e){
+    const n=txt?txt.length:0;
+    const t=String(txt||'').trim();
+    let msg='Servidor respondeu HTTP '+r.status;
+    if(!n)msg+=' com resposta vazia (ESP32 reiniciando ou ocupado; tente novamente)';
+    else if(t.charAt(0)==='{'||t.charAt(0)==='[')msg+=' com JSON incompleto ('+n+' bytes; resposta grande demais para o ESP32 ou servidor ocupado; tente novamente)';
+    else if(t.charAt(0)==='<')msg+=' com pagina HTML inesperada (sessao expirada ou ESP32 reiniciando; recarregue e tente novamente)';
+    else msg+=' com resposta invalida ('+n+' bytes; ESP32 reiniciando ou ocupado; tente novamente)';
+    return{ok:false,error:msg};
+  }
 }
 let libFiles=[],libFolderUrl='';
 function openDriveFolder(){

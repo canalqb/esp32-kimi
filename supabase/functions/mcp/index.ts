@@ -92,14 +92,16 @@ Deno.serve(async (req) => {
       const cid = cleanClientId(u.searchParams.get('client_id') || req.headers.get('x-client-id'));
       const loaded = await loadMcpConfig(deviceId, cid);
       if (!loaded.ok) return json({ ok: false, error: loaded.error }, 403);
+      const inc = String(u.searchParams.get('include_schema') || '').toLowerCase();
+      const includeSchema = inc === '1' || inc === 'true' || inc === 'yes';
       return json({
         ok: true,
         owner_email: loaded.config.owner_email,
         drive_path: MCP_DRIVE_PATH,
         restored_from_drive: loaded.restored,
         oauth_redirect_url_default: mcpRedirectUrl(),
-        servers: listMcpServers(loaded.config),
-        audit: [...(loaded.config.audit || [])].slice(-50).reverse(),
+        servers: listMcpServers(loaded.config, { includeSchema }),
+        audit: [...(loaded.config.audit || [])].slice(-15).reverse(),
         has_key: true,
       });
     } catch (e) {
@@ -124,14 +126,15 @@ Deno.serve(async (req) => {
     if (action === 'list' || action === 'get' || action === 'audit') {
       const loaded = await loadMcpConfig(deviceId, cid);
       if (!loaded.ok) return json({ ok: false, error: loaded.error }, 403);
-      const audit = [...(loaded.config.audit || [])].slice(-50).reverse();
+      const audit = [...(loaded.config.audit || [])].slice(-15).reverse();
+      const includeSchema = body.include_schema === true || body.include_schema === '1' || body.include_schema === 'true';
       return json({
         ok: true,
         owner_email: loaded.config.owner_email,
         drive_path: MCP_DRIVE_PATH,
         restored_from_drive: loaded.restored,
         oauth_redirect_url_default: mcpRedirectUrl(),
-        servers: listMcpServers(loaded.config),
+        servers: listMcpServers(loaded.config, { includeSchema }),
         audit,
         has_key: true,
         message: loaded.restored

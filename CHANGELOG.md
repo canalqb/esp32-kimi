@@ -2,6 +2,19 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.88] — 2026-12-26
+### Corrigido
+- **Erro `Servidor respondeu HTTP 200 (ESP32 reiniciando ou ocupado; tente novamente)` em Configurações → MCP (`mcpMsg`):**
+  - **Causa raiz:** a ação `list` da Edge Function `mcp` devolvia todos os servidores com o `inputSchema` completo de cada ferramenta (72 ferramentas Base44 em 2 servidores ≈ 29–31 KB). O proxy `POST /api/mcp` do ESP32 (`firmware/src/main.cpp`) bufferiza a resposta em `String` e cortava o JSON em ~29–31 KB; o navegador recebia HTTP 200 com JSON truncado, `JSON.parse` falhava em `safeJson()` e a UI exibia a mensagem genérica de reinício/ocupação.
+  - **Backend (`supabase/functions/_shared/mcp.ts`, `supabase/functions/mcp/index.ts`):** `sanitizeServer`/`listMcpServers` agora retornam modo compacto por padrão (sem `schema`/`hash`, `descricao` limitada a 120 caracteres), usado por `list`/`get`/`audit`, `save_server`, `connect`/`reconnect`/`discover`/`oauth_start`, `toggle_server` e `set_tool` (o `setTool` devolve só `{name, descricao, habilitada, exigeAprovacao}`); `audit` limitado às 15 entradas mais recentes na resposta da API (o Drive continua guardando 50). O schema completo continua no Drive para o `ai-router` e pode ser pedido na API com `include_schema: true` (POST) ou `?include_schema=1` (GET). Resposta live de `list` caiu de ~29–31 KB truncados para **17.874 bytes válidos** (3 servidores, 72 ferramentas, 15 entradas de auditoria).
+  - **Firmware (`firmware/src/main.cpp`):** `jsonResponseComplete()` valida os delimitadores externos do JSON antes de repassar; se a resposta do Supabase vier vazia ou incompleta/inválida, `httpsMcpPostHandler` devolve JSON de erro claro (`truncated: true`, `bytes`) em vez de HTML/JSON cortado.
+  - **UI (`firmware/web/agent.html`, `firmware/src/agent_html.h`):** `safeJson()` diferencia resposta vazia, JSON incompleto (com tamanho em bytes), página HTML inesperada e resposta inválida, mantendo a orientação de tentar novamente.
+- **Documentação:** `docs/MCP.md` (modo compacto, `include_schema`, guarda do ESP32 e verificação), `CHANGELOG.md` e `referencias_solicitacoes.md` (#137).
+- **Firmware (`firmware/platformio.ini`):** `FW_VERSION` 0.8.88; HTML embutido reconstruído (`agent_html.h`).
+### Verificação
+- `esbuild` do `supabase/functions/mcp/index.ts` OK; deploy da Edge Function `mcp` em produção; `POST /api/mcp` live (`action:list`) retornou HTTP 200, JSON válido, 17.874 bytes, 3 servidores (`base44`, `base44_2`, `fal_ai`), 72 ferramentas e 15 entradas de auditoria.
+- `python firmware/scripts/build_web.py` (ASCII puro, LF, JS validado); `python ferramentas/security-check.py` (0 críticos / 10 avisos conhecidos); build PlatformIO `esp32s3`; OTA 0.8.88 aplicada e verificada; HTML live com marcadores; release GitHub v0.8.88 publicada.
+
 ## [0.8.87] — 2026-12-26
 ### Adicionado
 - **Portal Engine 0.3.0 — motor universal de 100% dos elementos (`portal_engine/`):**

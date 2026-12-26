@@ -1722,6 +1722,22 @@ esp_err_t sendHttpsJson(httpd_req_t* req, const String& s) {
   return httpd_resp_send(req, s.c_str(), s.length());
 }
 
+// Confere apenas os delimitadores externos do JSON: se a resposta do Supabase
+// vier cortada (heap/limite do ESP32), evita repassar JSON invalido ao navegador.
+static bool jsonResponseComplete(const String& s) {
+  int n = (int)s.length();
+  int i = 0;
+  while (i < n && (s[i] == ' ' || s[i] == '\r' || s[i] == '\n' || s[i] == '\t')) i++;
+  if (i >= n) return false;
+  char first = s[i];
+  if (first != '{' && first != '[') return false;
+  int j = n - 1;
+  while (j >= i && (s[j] == ' ' || s[j] == '\r' || s[j] == '\n' || s[j] == '\t')) j--;
+  if (j < i) return false;
+  char last = s[j];
+  return (first == '{' && last == '}') || (first == '[' && last == ']');
+}
+
 bool refreshDriveFromBackend() {
   if (!deviceToken.length() && !deviceAuth(false)) {
     driveState.lastError = "dispositivo nao autenticado no servidor";
@@ -2196,7 +2212,15 @@ esp_err_t httpsMcpPostHandler(httpd_req_t* req) {
   if (code == 404 && out.indexOf("\"ok\"") < 0) {
     return sendHttpsJson(req, "{\"ok\":false,\"error\":\"endpoint mcp ainda nao publicado no servidor (HTTP 404)\"}");
   }
-  return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
+  if (!out.length()) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"resposta vazia do servidor MCP\"}");
+  if (!jsonResponseComplete(out)) {
+    String ej = "{\"ok\":false,\"error\":\"resposta do servidor MCP incompleta ou invalida (";
+    ej += String((unsigned)out.length());
+    ej += " bytes; tente novamente ou reduza a lista de ferramentas)\",\"truncated\":true,\"bytes\":";
+    ej += String((unsigned)out.length()) + "}";
+    return sendHttpsJson(req, ej);
+  }
+  return sendHttpsJson(req, out);
 }
 
 // Motor de imagens (Edge Function image-engine): configuracao de fornecedores
