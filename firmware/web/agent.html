@@ -4889,7 +4889,10 @@ function imgProviderHtml(p,cfg){
   const def=isCust?{id:id,name:'Personalizado: '+id.replace(/^custom_/,''),kind:'generate',needsToken:false,freeTier:'Endpoint configurado por voce.',docsUrl:'',custom:true,models:[]}:p;
   const on=!!c.enabled;
   const hasTok=!!c.has_token;
-  const tokSt=def.needsToken?(hasTok?('token salvo: '+esc(c.token_hint||'ok')):'sem token configurado'):(isCust?(hasTok?'token salvo: '+esc(c.token_hint||'ok'):'sem token (opcional)'):'nao exige token');
+  const hasSec=!!c.has_secret;
+  const isUnsplash=id==='unsplash';
+  const appId=String(c.application_id||'');
+  const tokSt=isUnsplash?('Application ID: '+esc(appId||'nao informado')+' &middot; Access Key: '+(hasTok?('salva ('+esc(c.token_hint||'ok')+')'):'nao configurada')+' &middot; Secret key: '+(hasSec?('salva ('+esc(c.secret_hint||'ok')+')'):'nao informada (opcional para busca)')):(def.needsToken?(hasTok?('token salvo: '+esc(c.token_hint||'ok')):'sem token configurado'):(isCust?(hasTok?'token salvo: '+esc(c.token_hint||'ok'):'sem token (opcional)'):'nao exige token'));
   const docs=def.docsUrl?'<a href="'+esc(def.docsUrl)+'" target="_blank" rel="noopener noreferrer">Documentacao</a>':'';
   const signup=def.signupUrl?'<a href="'+esc(def.signupUrl)+'" target="_blank" rel="noopener noreferrer">Obter token</a>':'';
   let h='<div class="imgprov'+(on?' on':'')+'" id="imgp_'+esc(id)+'">';
@@ -4897,16 +4900,23 @@ function imgProviderHtml(p,cfg){
   h+='<div class="idesc">'+esc(def.freeTier||'')+(docs||signup?'<br>'+docs+(docs&&signup?' &middot; ':'')+signup:'')+'</div>';
   h+='<div class="idesc">Status: '+tokSt+(c.last_test_status?' &middot; Ultimo teste: '+esc(c.last_test_status):'')+'</div>';
   if(def.needsToken||isCust){
-    h+='<div class="irow"><input class="fi secret" id="imgTok_'+esc(id)+'" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" placeholder="'+(hasTok?'Cole um novo token para substituir':'Cole o token / API key')+'">';
-    if(def.kind==='generate'){
-      const models=def.models||[];
-      if(models.length){
-        h+='<select class="fi" id="imgModel_'+esc(id)+'">'+models.map(m=>'<option value="'+esc(m)+'"'+(m===(c.model||def.defaultModel)?' selected':'')+'>'+esc(m)+'</option>').join('')+'</select>';
-      }else{
-        h+='<input class="fi" id="imgModel_'+esc(id)+'" placeholder="Modelo" value="'+esc(c.model||'')+'">';
+    if(isUnsplash){
+      h+='<div class="irow"><input class="fi" id="imgAppId_'+esc(id)+'" type="text" inputmode="numeric" autocomplete="off" placeholder="Application ID (ex.: 1174380)" value="'+esc(appId)+'"></div>';
+      h+='<div class="irow"><input class="fi secret" id="imgTok_'+esc(id)+'" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" placeholder="'+(hasTok?'Cole uma nova Access Key para substituir':'Cole a Access Key (Client-ID)')+'"></div>';
+      h+='<div class="irow"><input class="fi secret" id="imgSecret_'+esc(id)+'" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" placeholder="'+(hasSec?'Cole uma nova Secret key para substituir':'Cole a Secret key (opcional para busca; fica cifrada)')+'">';
+      h+='<button class="act" type="button" onclick="imgSaveProvider(\''+esc(id)+'\')">Salvar credenciais</button></div>';
+    } else {
+      h+='<div class="irow"><input class="fi secret" id="imgTok_'+esc(id)+'" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" placeholder="'+(hasTok?'Cole um novo token para substituir':'Cole o token / API key')+'">';
+      if(def.kind==='generate'){
+        const models=def.models||[];
+        if(models.length){
+          h+='<select class="fi" id="imgModel_'+esc(id)+'">'+models.map(m=>'<option value="'+esc(m)+'"'+(m===(c.model||def.defaultModel)?' selected':'')+'>'+esc(m)+'</option>').join('')+'</select>';
+        }else{
+          h+='<input class="fi" id="imgModel_'+esc(id)+'" placeholder="Modelo" value="'+esc(c.model||'')+'">';
+        }
       }
+      h+='<button class="act" type="button" onclick="imgSaveProvider(\''+esc(id)+'\')">Salvar token</button></div>';
     }
-    h+='<button class="act" type="button" onclick="imgSaveProvider(\''+esc(id)+'\')">Salvar token</button></div>';
   }
   if(isCust){
     h+='<div class="irow"><input class="fi" id="imgEndpoint_'+esc(id)+'" placeholder="Endpoint HTTPS" value="'+esc(c.endpoint||'')+'"><select class="fi" id="imgMethod_'+esc(id)+'" style="max-width:110px"><option value="POST"'+(c.method!=='GET'?' selected':'')+'>POST</option><option value="GET"'+(c.method==='GET'?' selected':'')+'>GET</option></select></div>';
@@ -4916,7 +4926,7 @@ function imgProviderHtml(p,cfg){
   h+='<div class="irow">';
   h+='<button class="act ghost" type="button" onclick="imgToggleProvider(\''+esc(id)+'\','+(on?'false':'true')+')">'+(on?'Desabilitar':'Habilitar')+'</button>';
   h+='<button class="act ghost" type="button" onclick="imgTestProvider(\''+esc(id)+'\')">Testar conexao</button>';
-  if(hasTok||isCust||c.endpoint)h+='<button class="act ghost danger" type="button" onclick="imgDeleteProvider(\''+esc(id)+'\')">Remover</button>';
+  if(hasTok||hasSec||appId||isCust||c.endpoint)h+='<button class="act ghost danger" type="button" onclick="imgDeleteProvider(\''+esc(id)+'\')">Remover</button>';
   h+='</div></div>';
   return h;
 }
@@ -4965,16 +4975,18 @@ async function imgPost(payload,okMsg){
 }
 async function imgToggleSetting(key,val){await imgPost({action:'settings',settings:{[key]:val}},'Configuracao atualizada.');}
 async function imgSaveProvider(id){
-  const tokEl=$('imgTok_'+id),modelEl=$('imgModel_'+id),epEl=$('imgEndpoint_'+id),mEl=$('imgMethod_'+id),hEl=$('imgHeaders_'+id),plEl=$('imgPayload_'+id);
+  const appEl=$('imgAppId_'+id),tokEl=$('imgTok_'+id),secEl=$('imgSecret_'+id),modelEl=$('imgModel_'+id),epEl=$('imgEndpoint_'+id),mEl=$('imgMethod_'+id),hEl=$('imgHeaders_'+id),plEl=$('imgPayload_'+id);
   const payload={action:'save',provider:id,enabled:true};
+  if(appEl)payload.application_id=appEl.value.trim();
   if(tokEl&&tokEl.value.trim())payload.token=tokEl.value.trim();
+  if(secEl&&secEl.value.trim())payload.secret_key=secEl.value.trim();
   if(modelEl)payload.model=modelEl.value.trim();
   if(epEl)payload.endpoint=epEl.value.trim();
   if(mEl)payload.method=mEl.value;
   if(hEl&&hEl.value.trim()){try{payload.headers=JSON.parse(hEl.value);}catch(e){imgMsg('Headers JSON invalido.',false);return;}}
   if(plEl)payload.payload=plEl.value;
   const j=await imgPost(payload);
-  if(j.ok&&tokEl)tokEl.value='';
+  if(j.ok){if(tokEl)tokEl.value='';if(secEl)secEl.value='';}
 }
 async function imgToggleProvider(id,enabled){await imgPost({action:'save',provider:id,enabled:enabled},enabled?'Fornecedor habilitado.':'Fornecedor desabilitado.');}
 async function imgTestProvider(id){

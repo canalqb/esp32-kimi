@@ -32,7 +32,7 @@ Pesquisa:
 | ID | Nome | Token | Observação |
 |---|---|---|---|
 | `wikimedia` | Wikimedia Commons | não | Gratuito, habilitado por padrão; busca com hints em português (ex.: `papagaio` → `papagaio ave`) |
-| `unsplash` | Unsplash | sim (Access Key) | Plano gratuito com limites; intervalo mínimo de 80 s entre usos para evitar abusos; exige atribuição |
+| `unsplash` | Unsplash | sim (Application ID, Access Key e Secret key; a busca usa a Access Key) | Conta demo (não aprovada) tem limites reduzidos; intervalo mínimo de 80 s entre usos; exige atribuição |
 | `pixabay` | Pixabay | sim (API key) | Plano gratuito |
 | `brave` | Brave Search API | sim | Plano gratuito/baixo custo |
 | `serpapi` | SerpAPI | sim | Google Images via API |
@@ -55,6 +55,14 @@ Cada item do catálogo traz `docsUrl` e `signupUrl` exibidos no painel para faci
 - Antes de cada chamada à API da Unsplash (pesquisa ou teste), `claimUnsplashSlot` (`_shared/image_engine.ts`) reserva um horário na tabela `esp32.provider_rate_limits` (migração `0023_provider_rate_limits.sql`) usando um `UPDATE` condicional atômico (`last_used_at <= agora - 80 s`), com fallback em memória do worker se o banco estiver indisponível.
 - Se outra chamada ocorreu há menos de 80 s, a operação é recusada com `intervalo minimo de 80s entre usos da Unsplash; aguarde Xs` sem consumir a API.
 - O controle é por token (hash SHA-256 do token, sem armazenar o segredo) e vale para pesquisa e teste.
+
+### Credenciais da Unsplash (Application ID, Access Key e Secret key)
+
+- O portal Unsplash Developers não entrega uma única "API key": exibe **Application ID**, **Access Key** e **Secret key**.
+- A busca pública (`GET https://api.unsplash.com/search/photos`) usa apenas a **Access Key** no cabeçalho `Authorization: Client-ID <Access Key>`; a **Secret key** é usada somente em fluxos OAuth/autorização de usuário e fica salva cifrada para uso futuro.
+- O **Application ID** é um identificador público do aplicativo e fica salvo em claro junto à configuração; **Access Key** e **Secret key** são cifradas com AES-256-GCM (`enc:v1:`) e a API devolve apenas `has_token`/`token_hint` e `has_secret`/`secret_hint`.
+- Conta **demo (não aprovada)** funciona para busca com a Access Key, mas com limites reduzidos de requisições (ex.: cota horária de demonstração) e exigência de atribuição ao autor e ao Unsplash; a aprovação de produção depende da revisão do Unsplash.
+- No painel, o fornecedor Unsplash exibe três campos (**Application ID**, **Access Key** e **Secret key**) e o botão **Salvar credenciais**.
 
 ### Configuração por usuário
 
@@ -108,7 +116,7 @@ No ESP32, o painel chama `POST /api/images` (proxy HTTPS para `image-engine`, ti
 
 1. Abra **Configurações → Imagens e Geração** (exige Google Drive conectado).
 2. Ative **Pesquisa de imagens**, **Geração de imagens** e/ou **Modo automático**.
-3. Para cada fornecedor conhecido, cole apenas o token e clique em **Salvar token**; use **Testar conexão** para validar.
+3. Para cada fornecedor conhecido, cole o token e clique em **Salvar token**; use **Testar conexão** para validar. No caso da **Unsplash**, preencha **Application ID**, **Access Key** e **Secret key** e clique em **Salvar credenciais** (a Secret key é opcional para busca).
 4. Para um provedor próprio, preencha o formulário **Fornecedor personalizado** (nome, modelo, endpoint HTTPS, token, método, headers JSON e payload com `{{prompt}}`).
 5. Use os links de documentação/cadastro de cada fornecedor para obter o token gratuito.
 

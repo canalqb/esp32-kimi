@@ -2,6 +2,18 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.84] — 2026-12-25
+### Adicionado
+- **Unsplash com campos corretos e credenciais do admin (`supabase/functions/_shared/image_engine.ts`, `firmware/web/agent.html`, `firmware/src/agent_html.h`):**
+  - O fornecedor `unsplash` agora aceita e exibe três campos separados: **Application ID** (público), **Access Key** (usada na busca como `Authorization: Client-ID <Access Key>`) e **Secret key** (opcional para busca, usada em OAuth; salva cifrada). Novos campos em `ImageProviderConfig`: `application_id`, `secret_enc` e `secret_hint`; `sanitizeImageConfig` devolve `application_id`, `has_secret` e `secret_hint` sem expor segredos.
+  - `saveProviderConfig` aceita `application_id`/`app_id`, `access_key`/`token`/`api_key` e `secret_key`/`secret`/`secret_access_key`, cifrando Access Key e Secret key com AES-256-GCM (`enc:v1:`) e permitindo `clear_token`/`clear_secret`; `saveImageConfig` espelha `application_id`/`secret_enc`/`secret_hint` no JSON `configuration` do índice.
+  - `searchUnsplash` e `testImageProvider` usam a Access Key e retornam mensagens claras para Access Key ausente/recusada e limites de conta demo; o cooldown de 80 s permanece.
+  - Painel **Configurações → Imagens e Geração**: o cartão Unsplash exibe Application ID, Access Key e Secret key com botão **Salvar credenciais**, status mascarado de cada credencial e limpeza dos campos secretos após salvar; demais fornecedores mantêm o campo único de token.
+  - **Admin preenchido:** credenciais da Unsplash (Application ID, Access Key e Secret key) salvas cifradas no Drive `CanalQb_AI/config/config_imagens.json` e no índice `esp32.image_provider_configs` para o `client_id` admin `pc-m5e0o6b1my3f0pxp`; teste ao vivo retornou `Conexao OK (1 resultado(s))` (conta demo não aprovada, com limites reduzidos).
+- **Firmware e documentação:** `FW_VERSION` 0.8.84; `docs/IMAGENS.md` atualizado com os campos, modo demo e uso da Secret key.
+### Verificação
+- Teste Node `test_unsplash_fields_0_8_84.mjs`; `build_web.py` (ASCII/JS); Edge Function `image-engine` publicada em produção; `save`/`test`/`get` ao vivo via `/api/images` sem vazar segredos; build PlatformIO, OTA 0.8.84, HTML live e release GitHub v0.8.84.
+
 ## [0.8.83] — 2026-12-25
 ### Adicionado
 - **Auditoria do WhatsApp agrupada por telefone e exclusão em lote (`firmware/web/agent.html`, `firmware/src/agent_html.h`):**

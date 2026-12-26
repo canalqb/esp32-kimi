@@ -36,6 +36,8 @@ export interface ImageProviderDef {
   docsUrl: string;
   signupUrl?: string;
   tokenLabel?: string;
+  appIdLabel?: string;
+  secretLabel?: string;
   defaultModel?: string;
   models?: string[];
   custom?: boolean;
@@ -57,10 +59,12 @@ export const IMAGE_CATALOG: ImageProviderDef[] = [
     name: 'Unsplash API',
     kind: 'search',
     needsToken: true,
-    freeTier: 'Plano gratuito (limites conforme a modalidade); intervalo minimo de 80 segundos entre usos para evitar abusos; exige atribuicao ao autor e ao Unsplash.',
+    freeTier: 'Conta demo (nao aprovada) tem limites reduzidos de requisicoes; a busca usa a Access Key (Client-ID). Intervalo minimo de 80 segundos entre usos; exige atribuicao ao autor e ao Unsplash.',
     docsUrl: 'https://unsplash.com/documentation',
     signupUrl: 'https://unsplash.com/developers',
     tokenLabel: 'Access Key',
+    appIdLabel: 'Application ID',
+    secretLabel: 'Secret key',
   },
   {
     id: 'pixabay',
@@ -183,6 +187,9 @@ export interface ImageProviderConfig {
   priority: number;
   token_enc: string;
   token_hint: string;
+  application_id: string;
+  secret_enc: string;
+  secret_hint: string;
   endpoint: string;
   model: string;
   method: string;
@@ -226,6 +233,9 @@ function defaultProviderConfig(def: ImageProviderDef): ImageProviderConfig {
     priority: def.kind === 'search' ? (def.id === 'wikimedia' ? 10 : 100) : 100,
     token_enc: '',
     token_hint: '',
+    application_id: '',
+    secret_enc: '',
+    secret_hint: '',
     endpoint: '',
     model: def.defaultModel || '',
     method: def.kind === 'search' ? 'GET' : 'POST',
@@ -244,6 +254,9 @@ function normalizeProviderConfig(id: string, raw: any): ImageProviderConfig {
     priority: 100,
     token_enc: '',
     token_hint: '',
+    application_id: '',
+    secret_enc: '',
+    secret_hint: '',
     endpoint: '',
     model: '',
     method: 'POST',
@@ -266,6 +279,9 @@ function normalizeProviderConfig(id: string, raw: any): ImageProviderConfig {
     priority: Number.isFinite(Number(r.priority)) ? Math.max(1, Math.min(999, Math.round(Number(r.priority)))) : base.priority,
     token_enc: String(r.token_enc || ''),
     token_hint: String(r.token_hint || ''),
+    application_id: String(r.application_id || '').trim().slice(0, 80),
+    secret_enc: String(r.secret_enc || ''),
+    secret_hint: String(r.secret_hint || ''),
     endpoint: String(r.endpoint || '').trim().slice(0, 500),
     model: String(r.model || base.model || '').trim().slice(0, 160),
     method: String(r.method || base.method || 'POST').toUpperCase().slice(0, 8),
@@ -322,6 +338,9 @@ export function sanitizeImageConfig(cfg: ImageConfig) {
       kind: def?.kind || 'generate',
       has_token: !!p.token_enc,
       token_hint: p.token_hint || '',
+      application_id: p.application_id || '',
+      has_secret: !!p.secret_enc,
+      secret_hint: p.secret_hint || '',
       enabled: p.enabled,
       priority: p.priority,
       endpoint: p.endpoint,
@@ -441,6 +460,9 @@ export async function saveImageConfig(deviceId: string, clientId: string, cfg: I
           headers: p.headers,
           payload: p.payload,
           timeout_ms: p.timeout_ms,
+          application_id: p.application_id || '',
+          secret_enc: p.secret_enc || '',
+          secret_hint: p.secret_hint || '',
         },
         enabled: !!p.enabled,
         priority: p.priority || 100,
@@ -480,6 +502,9 @@ export async function saveProviderConfig(
   if (input.priority !== undefined && Number.isFinite(Number(input.priority))) {
     next.priority = Math.max(1, Math.min(999, Math.round(Number(input.priority))));
   }
+  if (input.application_id !== undefined || input.app_id !== undefined) {
+    next.application_id = String(input.application_id ?? input.app_id ?? '').trim().slice(0, 80);
+  }
   if (input.endpoint !== undefined) next.endpoint = String(input.endpoint || '').trim().slice(0, 500);
   if (input.model !== undefined) next.model = String(input.model || '').trim().slice(0, 160);
   if (input.method !== undefined) next.method = String(input.method || 'POST').toUpperCase().slice(0, 8);
@@ -495,7 +520,7 @@ export async function saveProviderConfig(
     }
     next.headers = headers;
   }
-  const token = String(input.token ?? input.api_key ?? '').trim();
+  const token = String(input.access_key ?? input.token ?? input.api_key ?? '').trim();
   if (token) {
     if (token.length < 6) return { ok: false as const, error: 'token muito curto' };
     try {
@@ -508,6 +533,20 @@ export async function saveProviderConfig(
   if (input.clear_token === true) {
     next.token_enc = '';
     next.token_hint = '';
+  }
+  const secret = String(input.secret_key ?? input.secret ?? input.secret_access_key ?? '').trim();
+  if (secret) {
+    if (secret.length < 6) return { ok: false as const, error: 'secret key muito curta' };
+    try {
+      next.secret_enc = await encryptUserSecret(secret);
+      next.secret_hint = maskToken(secret);
+    } catch (_) {
+      return { ok: false as const, error: 'falha ao criptografar secret key no servidor' };
+    }
+  }
+  if (input.clear_secret === true) {
+    next.secret_enc = '';
+    next.secret_hint = '';
   }
   next.updated_at = nowIso();
   cfg.providers[id] = next;
@@ -549,6 +588,15 @@ export async function decryptProviderToken(p: ImageProviderConfig): Promise<stri
   if (!p.token_enc) return '';
   try {
     return await decryptUserSecret(p.token_enc);
+  } catch (_) {
+    return '';
+  }
+}
+
+export async function decryptProviderSecret(p: ImageProviderConfig): Promise<string> {
+  if (!p.secret_enc) return '';
+  try {
+    return await decryptUserSecret(p.secret_enc);
   } catch (_) {
     return '';
   }
@@ -976,7 +1024,16 @@ async function claimUnsplashSlot(token: string): Promise<void> {
 async function searchUnsplash(query: string, token: string, limit: number, timeoutMs: number): Promise<ImageCandidate[]> {
   await claimUnsplashSlot(token);
   const url = `https://api.unsplash.com/search/photos?query=${encodeURIComponent(query)}&per_page=${Math.max(1, Math.min(8, limit))}&content_filter=high`;
-  const j = await fetchJson(url, { Authorization: `Client-ID ${token}`, 'Accept-Version': 'v1' }, timeoutMs);
+  let j: any;
+  try {
+    j = await fetchJson(url, { Authorization: `Client-ID ${token}`, 'Accept-Version': 'v1' }, timeoutMs);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (/HTTP 40[13]/.test(msg)) {
+      throw new Error(`Access Key da Unsplash recusada ou limite demo atingido: ${msg}`);
+    }
+    throw e;
+  }
   const out: ImageCandidate[] = [];
   for (const it of j?.results || []) {
     const u = String(it?.urls?.regular || it?.urls?.full || it?.urls?.small || '');
@@ -1636,7 +1693,9 @@ export async function testImageProvider(deviceId: string, clientId: string, prov
   if (!p) return { ok: false, error: 'fornecedor nao configurado' };
   const def = catalogById(id);
   const token = await decryptProviderToken(p);
-  if (def?.needsToken && !token) return { ok: false, error: 'token nao configurado' };
+  if (def?.needsToken && !token) {
+    return { ok: false, error: id === 'unsplash' ? 'Access Key nao configurada' : 'token nao configurado' };
+  }
   let status = '';
   try {
     if (def?.kind === 'search') {
@@ -1671,7 +1730,10 @@ export async function testImageProvider(deviceId: string, clientId: string, prov
     await saveImageConfig(deviceId, clientId, cfg);
     return { ok: true, status, message: status, provider: id };
   } catch (e) {
-    const err = e instanceof Error ? e.message : String(e);
+    let err = e instanceof Error ? e.message : String(e);
+    if (id === 'unsplash' && /HTTP 40[13]/.test(err)) {
+      err = `Access Key recusada pela Unsplash (conta demo tem limites e exige Access Key valida): ${err}`;
+    }
     p.last_test_status = `Erro: ${err.slice(0, 200)}`;
     await saveImageConfig(deviceId, clientId, cfg).catch(() => {});
     return { ok: false, error: err, provider: id };
