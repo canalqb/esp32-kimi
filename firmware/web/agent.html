@@ -2044,6 +2044,7 @@ function getCid(){
 const CID=getCid();
 let drvVerified=false,gateRetryPending=false;
 let sideLoadAllBusy=false,sideLoadAllAt=0,lastSessionsLoadAt=0,lastAuthNavState=null,sideRenderReady=false,mcpLastError='';
+let mcpLoading=false,portalsLoading=false,bgHeavyBusy=false,bgSyncBusy=false,bgSyncLastAt=0,bgSyncLastOk=0;
 let gateChecking=false,gateCheckPending=0,silentOAuthBusy=false,silentOAuthTried=false,silentOAuthFrame=null,silentOAuthTimer=null;
 let driveEpoch=0,manualLoggedOut=false;
 try{manualLoggedOut=sessionStorage.getItem('qb_manual_logout')==='1';}catch(e){}
@@ -3384,8 +3385,8 @@ function resetUiLoggedOut(){
   if(msgs)msgs.innerHTML='<div class="msg bot"><div class="rt"><p>Ol&aacute;! Sou o agente da <b>Intelig&ecirc;ncia CanalQb</b>. Envie uma mensagem que eu respondo com texto rico, c&oacute;digo para download, tabelas, gr&aacute;ficos, imagens e previews interativos.</p></div></div>';
   try{syncChatAd();}catch(e){}
   const srch=$('search');if(srch)srch.value='';
-  sessions=[];projects=[];sharedProjects=[];portals=[];portalLastRef='';techubTicketState=null;portalsLoadedAt=0;portalEditId='';portalsMeta={ok:false,error:'',has_key:true};waLogResetSel();waCfg=null;waNumbers=[];waLogs=[];waReport=null;waRepFilter='';waRepSession=null;waRepSessionData=null;waRepLoadedAt=0;mcpServers=[];mcpLoadedAt=0;curMcpServerId='';curMcpServerName='';sideLoadAllAt=0;lastSessionsLoadAt=0;
-  libFiles=[];libFolderUrl='';
+  sessions=[];projects=[];sharedProjects=[];portals=[];portalLastRef='';techubTicketState=null;portalsLoadedAt=0;portalEditId='';portalsMeta={ok:false,error:'',has_key:true};waLogResetSel();waCfg=null;waNumbers=[];waLogs=[];waReport=null;waRepFilter='';waRepSession=null;waRepSessionData=null;waRepLoadedAt=0;mcpServers=[];mcpMeta={owner_email:'',drive_path:'CanalQb_AI/config/config_mcp.json',audit:[]};mcpLoadedAt=0;curMcpServerId='';curMcpServerName='';sideLoadAllAt=0;lastSessionsLoadAt=0;bgSyncLastAt=0;bgSyncLastOk=0;
+  libFiles=[];libFolderUrl='';libLoadedAt=0;
   curSessId=null;curSessTitle='';curSessParent='';curSessSubIndex=0;curSessTitleManual=false;
   curProjId=null;curProjName='';curSharedProjId=null;curSharedLastId=0;curTicketId=null;
   try{tickets=loadLocalTickets();}catch(e){tickets=[];}
@@ -3482,7 +3483,7 @@ function enterAgent(){
   syncDriveBanner(false);
   fillCfgStatus();
   if(drv.connected&&drv.folder){
-    sideLoadAll(false);
+    sideLoadAll(false).then(function(){bgLoadHeavy(false).catch(function(){});}).catch(function(){});
     if(!libFiles.length)setTimeout(()=>{if(drv.connected&&!libFiles.length)loadLibrary()},1200);
   }else{
     loadTickets();
@@ -6184,6 +6185,8 @@ function renderMcp(errMsg){
 }
 async function loadMcp(silent){
   if(!(drv&&drv.connected)){renderMcp('Conecte o Google Drive primeiro');return;}
+  if(mcpLoading)return;
+  mcpLoading=true;
   if(!silent)mcpMsg('Carregando configura\u00e7\u00e3o MCP do Google Drive...',null);
   try{
     const j=await mcpApi({action:'list'});
@@ -6199,13 +6202,13 @@ async function loadMcp(silent){
     }else{
       const err=(j&&j.error)||'falha ao consultar MCP';
       mcpLastError=err;
-      renderMcp(err);
+      if(!mcpServers.length)renderMcp(err);
       if(!silent)mcpMsg('Erro: '+err,false);
     }
   }catch(e){
-    renderMcp('Falha ao consultar /api/mcp');
+    if(!mcpServers.length)renderMcp('Falha ao consultar /api/mcp');
     if(!silent)mcpMsg('Falha ao consultar /api/mcp',false);
-  }
+  }finally{mcpLoading=false;}
 }
 async function mcpConnectUrl(){
   const url=($('mcpUrl')?$('mcpUrl').value:'').trim();
@@ -6509,6 +6512,7 @@ async function loadWhatsapp(silent){
       waCfg=j.config||{};
       waNumbers=Array.isArray(j.allowed_numbers)?j.allowed_numbers:[];
       waLogs=Array.isArray(j.recent_messages)?j.recent_messages:[];
+      saveLocalTree();
       renderWhatsapp();
       if(!silent)waMsg(j.restored_from_drive?'Configura\u00e7\u00e3o restaurada do seu Google Drive.':'',true);
     }else{
@@ -6943,13 +6947,13 @@ async function loadWhatsReport(silent){
       const err=(j&&j.error)||'falha ao carregar relat\u00f3rio';
       waRepStatus('Erro: '+err,false);
       renderWhatsappBranch();
-      renderWhatsappReport(err);
+      if(!waReport)renderWhatsappReport(err);
       if(!silent)toast('Erro: '+err);
     }
   }catch(e){
     waRepStatus('Falha ao consultar /api/whatsapp',false);
     renderWhatsappBranch();
-    renderWhatsappReport('Falha ao consultar /api/whatsapp');
+    if(!waReport)renderWhatsappReport('Falha ao consultar /api/whatsapp');
   }finally{waRepLoading=false;}
 }
 function openWhatsappReport(key){
@@ -7358,6 +7362,8 @@ function renderPortals(meta){
 }
 async function loadPortals(silent){
   if(!(drv&&drv.connected))return;
+  if(portalsLoading)return;
+  portalsLoading=true;
   try{
     const j=await portalApiPost({action:'list',client_id:CID,include_inactive:!!drv.is_admin},2);
     if(!(drv&&drv.connected))return;
@@ -7365,6 +7371,7 @@ async function loadPortals(silent){
       portals=j.portals;
       portalsLoadedAt=Date.now();
       portalsMeta={ok:true,error:'',has_key:j.has_key!==false};
+      saveLocalTree();
       renderPortals(j);
       if(!silent&&$('ptMsg'))portalMsg('',true);
     }else{
@@ -7376,7 +7383,7 @@ async function loadPortals(silent){
     portalsMeta={ok:false,error:'Falha ao consultar /api/portals',has_key:true};
     if(!portals.length)renderPortals({error:'Falha ao consultar /api/portals'});
     if(!silent)portalMsg('Falha ao consultar /api/portals',false);
-  }
+  }finally{portalsLoading=false;}
   try{peCheck(false)}catch(e){}
 }
 async function savePortal(){
@@ -9031,17 +9038,78 @@ async function loadStatus(){
     if($('cfgModal').classList.contains('on'))fillCfgStatus();
   }catch(e){$('st').textContent='Sem conex\u00e3o'}
 }
+function waSafeCfg(c){
+  if(!c||typeof c!=='object')return null;
+  const o={};
+  Object.keys(c).forEach(function(k){
+    if(k==='access_token'||k==='app_secret'||k==='refresh_token'||k==='client_secret'||k==='password')return;
+    o[k]=c[k];
+  });
+  return o;
+}
 function saveLocalTree(){
   try{
-    const mcpCache=(mcpServers||[]).slice(0,30).map(function(s){
-      return {id:s.id,nome:s.nome,url:s.url,status:s.status,ativo:s.ativo,enabled_tool_count:s.enabled_tool_count||0,auto_tool_count:s.auto_tool_count||0};
-    });
-    const waCache=waReport&&Array.isArray(waReport.chat_report)?{
-      chat_report:waReport.chat_report.slice(0,40).map(function(c){
-        return {key:c.key,chat_type:c.chat_type,chat_id:c.chat_id,phone_e164:c.phone_e164,label:c.label,chat_name:c.chat_name,allowed:c.allowed,is_active:c.is_active,sent_count:c.sent_count||0,received_count:c.received_count||0,total_messages:c.total_messages||0,last_message_at:c.last_message_at||null,sessions:Array.isArray(c.sessions)?c.sessions.slice(0,10).map(function(s){return {id:s.id,title:s.title,status:s.status,started_at:s.started_at,message_count:s.message_count||0};}):[]};
-      })
-    }:null;
-    localStorage.setItem('qb_tree',JSON.stringify({cid:CID,sessions:sessions||[],projects:projects||[],sharedProjects:sharedProjects||[],network:(typeof netCompactData==='function'?netCompactData():(netData||{consent:false,devices:[]})),mcpServers:mcpCache,waReport:waCache,ts:Date.now()}));
+    let prev={};
+    try{const raw0=localStorage.getItem('qb_tree');if(raw0)prev=JSON.parse(raw0)||{};}catch(e0){prev={};}
+    if(prev&&prev.cid&&prev.cid!==CID)prev={};
+    const out={cid:CID,sessions:sessions||[],projects:projects||[],sharedProjects:sharedProjects||[],network:(typeof netCompactData==='function'?netCompactData():(netData||{consent:false,devices:[]})),ts:Date.now()};
+    if((mcpServers&&mcpServers.length)||mcpLoadedAt){
+      out.mcpServers=(mcpServers||[]).slice(0,20).map(function(s){
+        const tools=Array.isArray(s.tools)?s.tools.slice(0,120).map(function(t){
+          return {name:String((t&&t.name)||''),descricao:String((t&&t.descricao)||'').slice(0,160),habilitada:!!(t&&t.habilitada),exigeAprovacao:t?t.exigeAprovacao!==false:true};
+        }):[];
+        return {id:s.id,nome:s.nome,url:s.url,transporte:s.transporte||'auto',auth:s.auth||'auto',status:s.status,ativo:s.ativo,erro:s.erro||'',protocolo:s.protocolo||'',ultima_conexao:s.ultima_conexao||'',has_secrets:!!s.has_secrets,oauth_redirect_url:s.oauth_redirect_url||'',tool_count:Number(s.tool_count||tools.length),enabled_tool_count:Number(s.enabled_tool_count||0),auto_tool_count:Number(s.auto_tool_count||0),tools:tools};
+      });
+      const mm=mcpMeta||{};
+      out.mcpMeta={owner_email:mm.owner_email||'',drive_path:mm.drive_path||'CanalQb_AI/config/config_mcp.json',audit:Array.isArray(mm.audit)?mm.audit.slice(0,15):[]};
+      out.mcpTs=mcpLoadedAt||Date.now();
+    }else if(Array.isArray(prev.mcpServers)&&prev.mcpServers.length){
+      out.mcpServers=prev.mcpServers;out.mcpMeta=prev.mcpMeta||null;out.mcpTs=prev.mcpTs||0;
+    }
+    if(waReport&&Array.isArray(waReport.chat_report)){
+      out.waReport={ok:true,owner_email:waReport.owner_email||'',generated_at:waReport.generated_at||'',chat_report:waReport.chat_report.slice(0,60).map(function(c){
+        return {key:c.key,chat_type:c.chat_type,chat_id:c.chat_id,phone_e164:c.phone_e164,label:c.label,chat_name:c.chat_name,allowed:c.allowed,is_active:c.is_active,total_messages:Number(c.total_messages||0),received_count:Number(c.received_count||0),sent_count:Number(c.sent_count||0),replied_count:Number(c.replied_count||0),closed_count:Number(c.closed_count||0),audio_count:Number(c.audio_count||0),text_count:Number(c.text_count||0),error_count:Number(c.error_count||0),ignored_count:Number(c.ignored_count||0),session_count:Number(c.session_count||0),active_sessions:Number(c.active_sessions||0),last_message_at:c.last_message_at||null,last_sent_at:c.last_sent_at||null,sessions:Array.isArray(c.sessions)?c.sessions.slice(0,20).map(function(s){return {id:s.id,status:s.status,title:s.title,message_count:Number(s.message_count||0),started_at:s.started_at||null,last_message_at:s.last_message_at||null,closed_at:s.closed_at||null,closed_by:s.closed_by||''};}):[]};
+      })};
+      out.waTs=waRepLoadedAt||Date.now();
+    }else if(prev.waReport&&Array.isArray(prev.waReport.chat_report)){
+      out.waReport=prev.waReport;out.waTs=prev.waTs||0;
+    }
+    if(waCfg||(waNumbers&&waNumbers.length)||(waLogs&&waLogs.length)){
+      out.waCfg=(typeof waSafeCfg==='function'?waSafeCfg(waCfg):waCfg);
+      out.waNumbers=(waNumbers||[]).slice(0,100);
+      out.waLogs=(waLogs||[]).slice(0,80);
+    }else if(prev.waCfg||prev.waNumbers||prev.waLogs){
+      out.waCfg=(typeof waSafeCfg==='function'?waSafeCfg(prev.waCfg):prev.waCfg);out.waNumbers=prev.waNumbers||[];out.waLogs=prev.waLogs||[];
+    }
+    if((portals&&portals.length)||portalsLoadedAt){
+      out.portals=(portals||[]).slice(0,100).map(function(p){
+        return {id:p.id,name:p.name,url:p.url,username:p.username||'',has_password:!!p.has_password,password_hint:p.password_hint||'',allow_self_signed:!!p.allow_self_signed,is_active:p.is_active!==false,kind:p.kind||'auto',shared:!!p.shared,created_at:p.created_at||'',updated_at:p.updated_at||''};
+      });
+      out.portalsMeta=portalsMeta||null;
+      out.portalsTs=portalsLoadedAt||Date.now();
+    }else if(Array.isArray(prev.portals)&&prev.portals.length){
+      out.portals=prev.portals;out.portalsMeta=prev.portalsMeta||null;out.portalsTs=prev.portalsTs||0;
+    }
+    const hasLib=(typeof libFiles!=='undefined'&&libFiles&&libFiles.length)||(typeof libLoadedAt!=='undefined'&&libLoadedAt);
+    if(hasLib){
+      out.libFiles=(typeof libFiles!=='undefined'?(libFiles||[]):[]).slice(0,200).map(function(f){
+        return {id:f.id,name:f.name,mimeType:f.mimeType||f.mime||'',size:Number(f.size||0),modifiedTime:f.modifiedTime||f.updated_at||'',webViewLink:f.webViewLink||f.url||''};
+      });
+      out.libFolderUrl=(typeof libFolderUrl!=='undefined'?libFolderUrl:'')||'';
+      out.libTs=(typeof libLoadedAt!=='undefined'&&libLoadedAt)||Date.now();
+    }else if(Array.isArray(prev.libFiles)&&prev.libFiles.length){
+      out.libFiles=prev.libFiles;out.libFolderUrl=prev.libFolderUrl||'';out.libTs=prev.libTs||0;
+    }
+    try{localStorage.setItem('qb_tree',JSON.stringify(out));}
+    catch(e1){
+      try{
+        if(out.mcpServers)out.mcpServers=out.mcpServers.map(function(s){return {id:s.id,nome:s.nome,url:s.url,status:s.status,ativo:s.ativo,tool_count:s.tool_count,enabled_tool_count:s.enabled_tool_count,auto_tool_count:s.auto_tool_count,tools:[]};});
+        if(out.waReport&&Array.isArray(out.waReport.chat_report))out.waReport.chat_report=out.waReport.chat_report.slice(0,20).map(function(c){return Object.assign({},c,{sessions:[]});});
+        if(out.waLogs)out.waLogs=out.waLogs.slice(0,20);
+        if(out.libFiles)out.libFiles=out.libFiles.slice(0,50);
+        localStorage.setItem('qb_tree',JSON.stringify(out));
+      }catch(e2){}
+    }
   }catch(e){}
 }
 function loadLocalTree(){
@@ -9049,17 +9117,42 @@ function loadLocalTree(){
     const raw=localStorage.getItem('qb_tree');
     if(!raw)return;
     const d=JSON.parse(raw);
-    if(d&&(!d.cid||d.cid===CID)){
-      if(Array.isArray(d.sessions))sessions=d.sessions;
-      if(Array.isArray(d.projects))projects=d.projects;
-      if(Array.isArray(d.sharedProjects))sharedProjects=d.sharedProjects;
-      if(d.network&&Array.isArray(d.network.devices))netData=d.network;
-      if(Array.isArray(d.mcpServers)&&!mcpServers.length)mcpServers=d.mcpServers;
-      if(d.waReport&&Array.isArray(d.waReport.chat_report)&&!waReport)waReport=d.waReport;
-      netNormalize();
-      if(typeof netSanitizeForRole==='function')netSanitizeForRole();
-      renderSideAll();
+    if(!d||(d.cid&&d.cid!==CID))return;
+    if(Array.isArray(d.sessions))sessions=d.sessions;
+    if(Array.isArray(d.projects))projects=d.projects;
+    if(Array.isArray(d.sharedProjects))sharedProjects=d.sharedProjects;
+    if(d.network&&Array.isArray(d.network.devices))netData=d.network;
+    let rMcp=false,rWa=false,rWaCfg=false,rPortals=false,rLib=false;
+    if(Array.isArray(d.mcpServers)&&!mcpServers.length){
+      mcpServers=d.mcpServers;mcpLoadedAt=Number(d.mcpTs||0)||Date.now();
+      if(mcpServers.length)rMcp=true;
     }
+    if(d.mcpMeta&&typeof d.mcpMeta==='object'&&(!mcpMeta||!mcpMeta.owner_email)){
+      mcpMeta={owner_email:d.mcpMeta.owner_email||'',drive_path:d.mcpMeta.drive_path||'CanalQb_AI/config/config_mcp.json',audit:Array.isArray(d.mcpMeta.audit)?d.mcpMeta.audit:[]};
+    }
+    if(d.waReport&&Array.isArray(d.waReport.chat_report)&&!waReport){
+      waReport=d.waReport;waRepLoadedAt=Number(d.waTs||0)||Date.now();rWa=true;
+    }
+    if(d.waCfg&&typeof d.waCfg==='object'&&!waCfg){waCfg=(typeof waSafeCfg==='function'?waSafeCfg(d.waCfg):d.waCfg);rWaCfg=true;}
+    if(Array.isArray(d.waNumbers)&&!waNumbers.length&&d.waNumbers.length){waNumbers=d.waNumbers;rWaCfg=true;}
+    if(Array.isArray(d.waLogs)&&!waLogs.length&&d.waLogs.length){waLogs=d.waLogs;rWaCfg=true;}
+    if(Array.isArray(d.portals)&&!portals.length){
+      portals=d.portals;portalsLoadedAt=Number(d.portalsTs||0)||Date.now();
+      if(d.portalsMeta&&typeof d.portalsMeta==='object')portalsMeta=d.portalsMeta;
+      if(portals.length)rPortals=true;
+    }
+    if(Array.isArray(d.libFiles)&&!libFiles.length){
+      libFiles=d.libFiles;libFolderUrl=d.libFolderUrl||libFolderUrl;libLoadedAt=Number(d.libTs||0)||Date.now();
+      if(libFiles.length)rLib=true;
+    }
+    netNormalize();
+    if(typeof netSanitizeForRole==='function')netSanitizeForRole();
+    renderSideAll();
+    if(rMcp){try{renderMcp();}catch(e){}}
+    if(rWa){try{renderWhatsappReport();if($('waRepSt')&&waRepLoadedAt)waRepStatus('Relat\u00f3rio em cache ('+new Date(waRepLoadedAt).toLocaleString('pt-BR')+') - atualizando...',true);}catch(e){}}
+    if(rWaCfg){try{renderWhatsapp();}catch(e){}}
+    if(rPortals){try{renderPortals(portalsMeta);}catch(e){}}
+    if(rLib){try{renderLibrary();}catch(e){}}
   }catch(e){}
 }
 const SIDE_BRANCH_KEYS=['Chamados','Sess','Mcp','Proj','Net','Bt','Whats'];
@@ -9129,6 +9222,43 @@ async function sideLoadAll(force){
     sideLoadAllBusy=false;
     if($('cfgModal')&&$('cfgModal').classList.contains('on'))fillDriveCfg();
   }
+}
+async function bgLoadHeavy(force){
+  if(!(drv&&drv.connected))return false;
+  if(typeof sideLoadAllBusy!=='undefined'&&sideLoadAllBusy)return false;
+  if(bgHeavyBusy)return false;
+  bgHeavyBusy=true;
+  try{
+    const now=Date.now(),tasks=[];
+    if(force||!mcpLoadedAt||(now-mcpLoadedAt)>=60000)tasks.push(Promise.resolve(loadMcp(true)).catch(function(){}));
+    if(force||!waRepLoadedAt||(now-waRepLoadedAt)>=60000)tasks.push(Promise.resolve(loadWhatsReport(true)).catch(function(){}));
+    if(force||!portalsLoadedAt||(now-portalsLoadedAt)>=60000)tasks.push(Promise.resolve(loadPortals(true)).catch(function(){}));
+    if(force||!libFiles.length||!libLoadedAt||(now-libLoadedAt)>=60000)tasks.push(Promise.resolve(loadLibrary()).catch(function(){}));
+    if(tasks.length)await Promise.all(tasks);
+    if(drv&&drv.connected)saveLocalTree();
+    return true;
+  }catch(e){return false;}
+  finally{bgHeavyBusy=false;}
+}
+async function bgSyncTick(force){
+  if(bgSyncBusy)return false;
+  if(typeof busy!=='undefined'&&busy)return false;
+  bgSyncBusy=true;
+  try{
+    await checkGate();
+    if(!(drv&&drv.connected))return false;
+    let waited=false;
+    if(typeof sideLoadAllBusy!=='undefined'&&sideLoadAllBusy){
+      waited=true;
+      const t0=Date.now();
+      while(sideLoadAllBusy&&(Date.now()-t0)<15000){await new Promise(function(r){setTimeout(r,250);});}
+    }
+    const ok=await bgLoadHeavy(waited?false:force);
+    bgSyncLastAt=Date.now();
+    if(ok)bgSyncLastOk=bgSyncLastAt;
+    return ok;
+  }catch(e){return false;}
+  finally{bgSyncBusy=false;}
 }
 function toggleBranch(kind){
   const btn=$('nav'+kind),box=$('branch'+kind);
@@ -13301,7 +13431,7 @@ async function safeJson(r){
     return{ok:false,error:msg};
   }
 }
-let libFiles=[],libFolderUrl='';
+let libFiles=[],libFolderUrl='',libLoadedAt=0,libLoading=false;
 function openDriveFolder(){
   const u=drv.folder_url||(drv.folder?'https://drive.google.com/drive/folders/'+drv.folder:'https://drive.google.com/');
   window.open(u,'_blank','noopener');
@@ -13523,6 +13653,8 @@ function renderLibraryInto(p){
 }
 async function loadLibrary(){
   if(!drv.connected)return;
+  if(libLoading)return;
+  libLoading=true;
   libInitEvents();
   ['lib','ilib'].forEach(p=>{const c=libEl(p,'count');if(c&&!libFiles.length)c.textContent='Carregando biblioteca do Google Drive...'});
   try{
@@ -13531,11 +13663,15 @@ async function loadLibrary(){
     if(!drv.connected)return;
     if(j.ok){
       if(j.folder_url)libFolderUrl=j.folder_url;
+      libLoadedAt=Date.now();
       renderLibrary(Array.isArray(j.files)?j.files:[]);
+      saveLocalTree();
     }else{
-      ['lib','ilib'].forEach(p=>{const c=libEl(p,'count');if(c)c.textContent='Erro: '+(j.error||'falha')});
+      if(!libFiles.length)['lib','ilib'].forEach(p=>{const c=libEl(p,'count');if(c)c.textContent='Erro: '+(j.error||'falha')});
     }
-  }catch(e){['lib','ilib'].forEach(p=>{const c=libEl(p,'count');if(c)c.textContent='Falha ao listar biblioteca'});}
+  }catch(e){
+    if(!libFiles.length)['lib','ilib'].forEach(p=>{const c=libEl(p,'count');if(c)c.textContent='Falha ao listar biblioteca'});
+  }finally{libLoading=false;}
 }
 function fmtBytes(n){
   const b=Number(n||0);
@@ -13561,6 +13697,7 @@ async function handleLibUpload(inp){
       const j=await safeJson(r);
       if(!j.ok)throw new Error(j.error||'falha ao enviar');
       libFiles=Array.isArray(j.files)?j.files:[];if(j.folder_url)libFolderUrl=j.folder_url;
+      libLoadedAt=Date.now();saveLocalTree();
       renderLibrary();toast('Enviado para o Drive: '+f.name);return;
     }
     // Arquivos maiores (imagens, PDFs, binarios): upload resumable direto do
@@ -13637,7 +13774,7 @@ async function autoSaveArtifactsToLibrary(arts){
       try{console.warn('[biblioteca] falha ao salvar arquivo do edge:',e);}catch(_){}
     }
   }
-  if(saved.length){try{renderLibrary();}catch(e){}}
+  if(saved.length){libLoadedAt=Date.now();saveLocalTree();try{renderLibrary();}catch(e){}}
   if(firstErr){try{toast('Nao foi possivel salvar arquivo na biblioteca: '+firstErr);}catch(e){}}
   return saved;
 }
@@ -13646,7 +13783,7 @@ async function deleteLibFile(fid){
   try{
     const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete_library',client_id:CID,file_id:fid})});
     const j=await safeJson(r);
-    if(j.ok){libFiles=j.files||[];renderLibrary();toast('Arquivo removido');}
+    if(j.ok){libFiles=j.files||[];libLoadedAt=Date.now();saveLocalTree();renderLibrary();toast('Arquivo removido');}
   }catch(e){toast('Falha ao remover')}
 }
 function closeInlineLibrary(){
@@ -18666,7 +18803,7 @@ if(sp.get('mcp_oauth'))setTimeout(function(){try{mcpHandleOAuthReturn();}catch(e
 }catch(e){console.error('[boot-ui]',e)}
 // 2. Consulta status do ESP32 e verifica/renova o Google Drive em segundo plano sem travar a interface.
 loadStatus();
-checkGate();
+bgSyncTick(true);
 // Contexto de rede do usuario (IP de quem acessa) antes de qualquer varredura.
 loadNetContext(true).then(()=>renderNetwork()).catch(()=>{});
 setTimeout(()=>{if(!netScanning)autoDiscover()},6000);
@@ -18675,8 +18812,12 @@ boot();
 setInterval(()=>{if(!busy&&!document.hidden)loadStatus()},12000);
 // Mantem a conexao do Google Drive renovada enquanto o login do usuario estiver ativo (evita expiracao).
 setInterval(()=>{keepDriveAlive()},600000);
+setInterval(()=>{bgSyncTick(false)},60000);
 document.addEventListener('visibilitychange',()=>{
-if(!document.hidden&&drv.connected&&(Date.now()-lastDriveCheckAt)>180000)keepDriveAlive();
+if(!document.hidden){
+  if((Date.now()-bgSyncLastAt)>=60000)bgSyncTick(false);
+  else if(drv.connected&&(Date.now()-lastDriveCheckAt)>180000)keepDriveAlive();
+}
 });
 (function(){try{var ok=window.CSS&&CSS.supports&&(CSS.supports('-webkit-text-security','disc')||CSS.supports('text-security','disc'));if(!ok){document.querySelectorAll('input.fi.secret').forEach(function(el){el.type='password'})}}catch(e){}})();
 </script>
