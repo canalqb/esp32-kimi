@@ -1533,13 +1533,14 @@ export async function mcpFunctionName(serverId: string, toolName: string): Promi
   return `${raw.slice(0, 55)}_${h}`;
 }
 
-export async function getMcpToolsForChat(deviceId: string, cid: string): Promise<McpToolBinding[]> {
+export async function getMcpToolsForChat(deviceId: string, cid: string, serverId?: string): Promise<McpToolBinding[]> {
   const loaded = await getMcpConfigForChat(deviceId, cid);
   if (!loaded) return [];
   const out: McpToolBinding[] = [];
   const used = new Set<string>();
+  const wantedServer = String(serverId || '').trim();
   const servers = Object.values(loaded.config.servers)
-    .filter((s) => s.ativo !== false && s.status === 'conectado')
+    .filter((s) => (!wantedServer || s.id === wantedServer) && s.ativo !== false && s.status === 'conectado')
     .slice(0, 8);
   for (const s of servers) {
     const entries = Object.entries(s.ferramentas || {})

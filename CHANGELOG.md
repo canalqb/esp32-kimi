@@ -2,6 +2,22 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.86] — 2026-12-26
+### Adicionado
+- **Item MCP na sidebar com sessões por servidor MCP (`firmware/web/agent.html`, `firmware/src/agent_html.h`):**
+  - Novo item **MCP** (`#navMcp`, `toggleBranch('Mcp')`, `#branchMcp`) na sidebar, visível com Google Drive conectado, listando cada servidor MCP cadastrado (`mcpServers`) com nome, estado (**Conectado**, **Aguardando autorização**, **Pausado** etc.) e contagem de ferramentas.
+  - Clicar no servidor cria uma nova sessão vinculada àquele MCP (`startMcpSession`): limpa o chat, define `curMcpServerId`/`curMcpServerName`, exibe a barra `#mcpSessBar` (com **Configurar MCP** e **Sair do MCP**) e mostra mensagem inicial (avisa se o servidor não está conectado).
+  - Sessões salvas vinculadas a cada servidor aparecem como subitens indentados abaixo dele (`renderMcpBranch`); sessões de servidores removidos ficam no grupo **Sessões MCP de servidores removidos**. A lista **Sessões** e a sidebar exibem o selo **MCP**.
+  - `openSession` restaura o vínculo `mcp_server_id`/`mcp_server_name` (completando o nome via `mcpFindServer`); `send()` e `saveTurnToSession` enviam/gravam os campos; `newChat`, `deleteSession` e exclusões em lote limpam o vínculo e atualizam a barra/branch.
+- **Persistência e restrição de ferramentas no backend (`supabase/functions/drive-sessions/index.ts`, `supabase/functions/_shared/mcp.ts`, `supabase/functions/ai-router/index.ts`, `firmware/src/main.cpp`):**
+  - `drive-sessions`: `mcp_server_id`/`mcp_server_name` em `mapSessionFile`, `load`, `append` (sanitização do id `[a-zA-Z0-9_.-]`, 64 chars; nome 120 bytes; PATCH de `appProperties` também quando só faltam essas props) e `rename` (preserva/retorna os campos).
+  - `_shared/mcp.ts`: `getMcpToolsForChat(deviceId, cid, serverId?)` filtra os servidores para apenas o `serverId` informado (mantendo `ativo !== false && status === 'conectado'`).
+  - `ai-router`: lê `mcp_server_id`/`mcp_server_name` do corpo, passa `mcpServerId || undefined` ao `getMcpToolsForChat` e injeta a nota `[Vinculo MCP]` no system prompt (ou avisa que o servidor não está conectado/sem ferramentas automáticas).
+  - Firmware: `sanitizeMcpServerId`, `buildAiRouterPlan` emite `mcp_server_id`/`mcp_server_name`; `callAgent` e `streamAgentToHttps` repassam os campos; `handleChat` (LAN) e `httpsChatHandler` (HTTPS) extraem e validam os campos. `FW_VERSION` 0.8.86.
+- **Documentação:** `docs/MCP.md` (seção "Item MCP na sidebar e sessões vinculadas" e verificação), `CHANGELOG.md` e `referencias_solicitacoes.md` (#135).
+### Verificação
+- Teste Node `test_mcp_sessions_0_8_86.mjs` (47 verificações), `esbuild` nos TS alterados, `python firmware/scripts/build_web.py` (ASCII puro + JS validado), `python ferramentas/security-check.py` (0 críticos / 10 avisos conhecidos), deploy das Edge Functions `ai-router`, `drive-sessions` e `mcp`, build PlatformIO, OTA 0.8.86, HTML live e release GitHub v0.8.86.
+
 ## [0.8.85] — 2026-12-25
 ### Adicionado
 - **Tokens do admin compartilhados (`supabase/functions/_shared/image_engine.ts`):**

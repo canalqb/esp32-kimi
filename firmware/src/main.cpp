@@ -463,13 +463,24 @@ public:
   size_t write(uint8_t) override { return 0; }
 };
 
+static String sanitizeMcpServerId(const String& raw) {
+  String out;
+  for (size_t i = 0; i < raw.length() && out.length() < 64; i++) {
+    char c = raw[i];
+    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.') out += c;
+  }
+  return out;
+}
+
 // Monta o plano do JSON do /ai-router. systemIsRaw=true quando systemContent
 // ja e o conteudo escapado de uma string JSON (system_prompt do chatBuf).
 static bool buildAiRouterPlan(BodyPlan& plan,
                               const char* message, size_t msgLen,
                               const char* clientId, size_t cidLen,
                               const char* systemContent, size_t sysLen, bool systemIsRaw,
-                              bool useHistory, int maxTokens, bool longTask, bool stream) {
+                              bool useHistory, int maxTokens, bool longTask, bool stream,
+                              const char* mcpServerId = nullptr, size_t mcpSidLen = 0,
+                              const char* mcpServerName = nullptr, size_t mcpSnameLen = 0) {
   plan.addLit("{\"messages\":[{\"role\":\"system\",\"content\":\"");
   if (systemIsRaw) plan.addRaw(systemContent, sysLen);
   else plan.addEsc(systemContent, sysLen);
@@ -495,6 +506,16 @@ static bool buildAiRouterPlan(BodyPlan& plan,
   if (cidLen) {
     plan.addLit(",\"client_id\":\"");
     plan.addEsc(clientId, cidLen);
+    plan.addLit("\"");
+  }
+  if (mcpSidLen) {
+    plan.addLit(",\"mcp_server_id\":\"");
+    plan.addEsc(mcpServerId, mcpSidLen);
+    plan.addLit("\"");
+  }
+  if (mcpSnameLen) {
+    plan.addLit(",\"mcp_server_name\":\"");
+    plan.addEsc(mcpServerName, mcpSnameLen);
     plan.addLit("\"");
   }
   plan.addLit(",\"max_tokens\":");
@@ -870,7 +891,7 @@ bool fetchDeviceConfig() {
 bool lastReplyPartial = false;
 String lastFinishReason;
 
-String callAgent(const String& message, const String& clientId = "", String customSystem = "", bool useHistory = true, bool saveHistory = true, int maxTokens = 3200, bool longTask = false, const char* rawRequestJson = nullptr) {
+String callAgent(const String& message, const String& clientId = "", String customSystem = "", bool useHistory = true, bool saveHistory = true, int maxTokens = 3200, bool longTask = false, const char* rawRequestJson = nullptr, const String& mcpServerId = "", const String& mcpServerName = "") {
   agentBusy = true;
   lastReplyPartial = false;
   lastFinishReason = "";
@@ -913,7 +934,8 @@ String callAgent(const String& message, const String& clientId = "", String cust
   }
   BodyPlan plan;
   if (!buildAiRouterPlan(plan, message.c_str(), message.length(), clientId.c_str(), clientId.length(),
-                         sysPtr, sysLen, sysIsRaw, useHistory, maxTokens, longTask, false)) {
+                         sysPtr, sysLen, sysIsRaw, useHistory, maxTokens, longTask, false,
+                         mcpServerId.c_str(), mcpServerId.length(), mcpServerName.c_str(), mcpServerName.length())) {
     releaseString(sysBuilt);
     releaseString(customSystem);
     agentBusy = false;
@@ -1203,7 +1225,7 @@ static int pumpSseStream(WiFiClient* c, SseForwardStream& fwd, uint32_t idleMs) 
   return 1;
 }
 
-esp_err_t streamAgentToHttps(httpd_req_t* req, const String& message, const String& clientId, const char* rawRequestJson, bool useHistory, bool saveHistory, int maxTokens, bool longTask) {
+esp_err_t streamAgentToHttps(httpd_req_t* req, const String& message, const String& clientId, const char* rawRequestJson, bool useHistory, bool saveHistory, int maxTokens, bool longTask, const String& mcpServerId = "", const String& mcpServerName = "") {
   agentBusy = true;
   lastReplyPartial = false;
   lastFinishReason = "";
@@ -1260,7 +1282,8 @@ esp_err_t streamAgentToHttps(httpd_req_t* req, const String& message, const Stri
   }
   BodyPlan plan;
   if (!buildAiRouterPlan(plan, message.c_str(), message.length(), clientId.c_str(), clientId.length(),
-                         sysPtr, sysLen, sysIsRaw, useHistory, maxTokens, longTask, true)) {
+                         sysPtr, sysLen, sysIsRaw, useHistory, maxTokens, longTask, true,
+                         mcpServerId.c_str(), mcpServerId.length(), mcpServerName.c_str(), mcpServerName.length())) {
     releaseString(sysBuilt);
     agentBusy = false;
     queueLog("error", "ai-router stream: corpo grande demais");
@@ -1460,6 +1483,8 @@ void handleChat() {
   }
   Serial.printf("[AGENTE] pergunta: %s\n", msg.c_str());
   String cid = doc["client_id"] | "";
+  String mcpSid = sanitizeMcpServerId(doc["mcp_server_id"] | "");
+  String mcpSname = trimUtf8Safe(doc["mcp_server_name"] | "", 120);
   String csys = doc["system_prompt"] | "";
   bool ephemeral = doc["ephemeral"] | false;
   bool longTask = doc["long_task"] | false;
@@ -1467,7 +1492,7 @@ void handleChat() {
   if (maxTok < 64) maxTok = 64;
   if (maxTok > 8192) maxTok = 8192;
   doc.clear();
-  String reply = callAgent(msg, cid, std::move(csys), !ephemeral, !ephemeral, maxTok, longTask);
+  String reply = callAgent(msg, cid, std::move(csys), !ephemeral, !ephemeral, maxTok, longTask, nullptr, mcpSid, mcpSname);
   bool ok = !reply.startsWith("ERRO:");
   Serial.printf("[AGENTE] resposta (%s): %s\n", ok ? "ok" : "erro", reply.substring(0, 140).c_str());
   JsonDocument r;
@@ -2624,6 +2649,11 @@ esp_err_t httpsChatHandler(httpd_req_t* req) {
   }
   Serial.printf("[AGENTE] pergunta (https): %s\n", msg.c_str());
   jsonExtractString(buf, "client_id", cid, 96);
+  String mcpSid, mcpSname;
+  jsonExtractString(buf, "mcp_server_id", mcpSid, 64);
+  jsonExtractString(buf, "mcp_server_name", mcpSname, 160);
+  mcpSid = sanitizeMcpServerId(mcpSid);
+  mcpSname = trimUtf8Safe(mcpSname, 120);
   bool ephemeral = jsonExtractBool(buf, "ephemeral", false);
   bool longTask = jsonExtractBool(buf, "long_task", false);
   bool wantStream = jsonExtractBool(buf, "stream", false);
@@ -2631,10 +2661,10 @@ esp_err_t httpsChatHandler(httpd_req_t* req) {
   if (maxTok < 64) maxTok = 64;
   if (maxTok > 8192) maxTok = 8192;
   if (wantStream) {
-    return streamAgentToHttps(req, msg, cid, buf, !ephemeral, !ephemeral, maxTok, longTask);
+    return streamAgentToHttps(req, msg, cid, buf, !ephemeral, !ephemeral, maxTok, longTask, mcpSid, mcpSname);
   }
   httpd_resp_set_hdr(req, "Connection", "close");
-  String reply = callAgent(msg, cid, "", !ephemeral, !ephemeral, maxTok, longTask, buf);
+  String reply = callAgent(msg, cid, "", !ephemeral, !ephemeral, maxTok, longTask, buf, mcpSid, mcpSname);
   bool ok = !reply.startsWith("ERRO:");
   Serial.printf("[AGENTE] resposta (%s): %s\n", ok ? "ok" : "erro", reply.substring(0, 140).c_str());
   String out;

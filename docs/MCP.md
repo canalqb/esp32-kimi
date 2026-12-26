@@ -240,6 +240,17 @@ Ao clicar em um comando:
 
 A entrada **Ajuda de comandos.** nunca insere texto no prompt: ela abre o modal **Ajuda de comandos MCP**, que lista todos os comandos das ferramentas MCP agrupados por servidor (com descrição; comandos desabilitados ou que exigem aprovação aparecem em cinza e não podem ser inseridos). Ao clicar em um comando no modal, ele é inserido no prompt na posição em que o cursor estava quando o modal foi aberto. O menu carrega a configuração MCP do Drive automaticamente (cache em memória de 60 s).
 
+### Item MCP na sidebar e sessões vinculadas (FW 0.8.86)
+
+Com o Google Drive conectado, a sidebar (`<aside class="side" id="side">`) exibe o item **MCP** (`#navMcp`, branch `#branchMcp`) listando cada servidor MCP cadastrado em **Configurações → MCP**:
+
+- Cada servidor aparece como subitem com nome, estado (**Conectado**, **Aguardando autorização**, **Pausado** etc.) e contagem de ferramentas.
+- **Clicar no servidor cria uma nova sessão vinculada àquele MCP** (`startMcpSession`): o chat é limpo, a barra `#mcpSessBar` mostra o servidor ativo (botões **Configurar MCP** e **Sair do MCP**) e a primeira mensagem salva a sessão no Drive com `mcp_server_id` e `mcp_server_name`.
+- As sessões já salvas vinculadas a cada servidor aparecem como subitens indentados abaixo dele (clique abre a sessão); sessões de servidores removidos ficam no grupo **Sessões MCP de servidores removidos**. A lista **Sessões** e a sidebar mostram o selo **MCP**.
+- O vínculo é persistido em `CanalQb_AI/sessoes/` (`appProperties` + linha `meta` do arquivo da sessão) e reaplicado ao reabrir a sessão (`openSession`).
+- O chat envia `mcp_server_id`/`mcp_server_name` ao `/api/chat` → firmware (`buildAiRouterPlan`) → `/ai-router`. O `ai-router` restringe as ferramentas ao servidor vinculado (`getMcpToolsForChat(device.id, cid, mcpServerId)`) e injeta uma nota `[Vinculo MCP]` no system prompt; se o servidor não estiver conectado ou sem ferramentas automáticas, o modelo é avisado para informar o usuário com honestidade.
+- Sessões sem vínculo continuam usando todos os servidores MCP ativos e conectados, como antes.
+
 ---
 
 ## 7. Verificação realizada
@@ -251,6 +262,7 @@ A entrada **Ajuda de comandos.** nunca insere texto no prompt: ela abre o modal 
 - Servidor público real **DeepWiki** (`https://mcp.deepwiki.com/mcp`): conexão, descoberta de 3 ferramentas, execução manual de `read_wiki_structure` (`facebook/react`, ~0,5 s) e chamada automática pelo chat via `ai-router` (`mcp_tools` com `ok:true`, resposta final em português) — OK. O `ai-router` preserva `thought_signature` quando o provedor envia e, na rodada final sem ferramentas, achata o histórico de `tool_calls` em texto para garantir a resposta mesmo no Gemini 2.5 (endpoint OpenAI-compat).
 - `python firmware/scripts/build_web.py` (ASCII puro + JS validado) e `python ferramentas/security-check.py` (0 crítico / 10 avisos conhecidos) — OK.
 - **Base44 (2026-12-24):** diagnóstico ao vivo confirmou que o `/oauth/authorize` do Base44 rejeita o callback do Supabase (`Redirect URI not allowed for this client`) e aceita `http://127.0.0.1:8787/oauth/callback` registrado via DCR (302 para consentimento). Testes unitários Deno (7/7, incluindo `normalizeOAuthRedirectUrl`, `resolveMcpRedirectUrl` e aviso Base44) e testes do relay Python (`/health`, `/oauth/callback`, descarte de parâmetros e CORS) OK. O login completo no Base44 depende das credenciais/consentimento do usuário e não foi automatizado nos testes.
+- **Item MCP na sidebar e sessões vinculadas (FW 0.8.86, 2026-12-26):** teste Node `test_mcp_sessions_0_8_86.mjs` (47 verificações: sidebar `navMcp`/`branchMcp`/`mcpSessBar`, `startMcpSession`, `renderMcpBranch`, `syncMcpSessionBar`, `mcp_server_id` no payload do chat e no `saveTurnToSession`, `openSession`, selo MCP, `sanitizeMcpServerId`/`buildAiRouterPlan`/`callAgent`/`streamAgentToHttps` no `main.cpp`, filtro em `getMcpToolsForChat`, nota `[Vinculo MCP]` no `ai-router` e campos em `drive-sessions`), `esbuild` nos TS alterados, `build_web.py` (ASCII puro + JS validado), `security-check.py` (0 críticos / 10 avisos conhecidos), deploy das Edge Functions `ai-router`, `drive-sessions` e `mcp`, build PlatformIO, OTA 0.8.86 e verificação do HTML live.
 
 > Provedores externos como Base44, Hugging Face, fal.ai e Replicate não foram testados individualmente ao vivo; o fluxo OAuth/DCR e o modo personalizado foram validados por testes mockados e o servidor público DeepWiki validou o caminho real sem autenticação.
 

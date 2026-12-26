@@ -782,6 +782,8 @@ Deno.serve(async (req) => {
   const idleMs = isLong ? 40000 : 30000;
 
   const cid = String(body.client_id || 'default').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'default';
+  const mcpServerId = String(body.mcp_server_id || '').trim().replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 64);
+  const mcpServerName = String(body.mcp_server_name || '').trim().slice(0, 120);
   const { data: providers } = await db.from('ai_providers').select('*').eq('is_active', true);
   const { data: models } = await db.from('ai_models').select('*').eq('status', 'active');
   const { data: userCreds } = await db
@@ -870,7 +872,7 @@ Deno.serve(async (req) => {
   let mcpBindings: McpToolBinding[] = [];
   if (toolsAllowed) {
     try {
-      mcpBindings = await getMcpToolsForChat(device.id, cid);
+      mcpBindings = await getMcpToolsForChat(device.id, cid, mcpServerId || undefined);
     } catch (_) {
       mcpBindings = [];
     }
@@ -883,6 +885,20 @@ Deno.serve(async (req) => {
       parameters: b.parameters && typeof b.parameters === 'object' ? b.parameters : { type: 'object', properties: {} },
     },
   }));
+
+  if (mcpServerId) {
+    const label = mcpServerName || mcpServerId;
+    let note = `\n\n[Vinculo MCP] Esta sessao foi criada a partir do servidor MCP "${label}" (id: ${mcpServerId}). Use somente as ferramentas desse servidor MCP; se a ferramenta necessaria nao estiver disponivel, informe o usuario com honestidade.`;
+    if (!mcpBindings.length) {
+      note += ' No momento este servidor nao esta conectado ou nao possui ferramentas automaticas habilitadas; avise o usuario para reconectar em Configuracoes > MCP.';
+    }
+    const sysIdx = messages.findIndex((m: any) => m?.role === 'system');
+    if (sysIdx >= 0 && typeof messages[sysIdx].content === 'string') {
+      messages[sysIdx] = { ...messages[sysIdx], content: messages[sysIdx].content + note };
+    } else {
+      messages.unshift({ role: 'system', content: note.trim() });
+    }
+  }
 
   const started = Date.now();
   const deadline = started + totalBudgetMs;

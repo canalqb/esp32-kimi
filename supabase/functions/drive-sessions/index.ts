@@ -291,6 +291,8 @@ function mapSessionFile(f: any) {
     source: String(ap.source || ''),
     base44_app_id: String(ap.base44_app_id || ''),
     base44_app_name: String(ap.base44_app_name || ''),
+    mcp_server_id: String(ap.mcp_server_id || ''),
+    mcp_server_name: String(ap.mcp_server_name || ''),
   };
 }
 
@@ -2357,6 +2359,8 @@ Deno.serve(async (req) => {
     let source = String(ap.source || '');
     let base44AppId = String(ap.base44_app_id || '');
     let base44AppName = String(ap.base44_app_name || '');
+    let mcpServerId = String(ap.mcp_server_id || '');
+    let mcpServerName = String(ap.mcp_server_name || '');
     const messages: Array<{ role: string; content: string; model?: string; ts?: string }> = [];
     for (const line of raw.split(/\r?\n/)) {
       const s = line.trim();
@@ -2374,13 +2378,15 @@ Deno.serve(async (req) => {
           if (!source && o.source) source = String(o.source);
           if (!base44AppId && o.base44_app_id) base44AppId = String(o.base44_app_id);
           if (!base44AppName && o.base44_app_name) base44AppName = String(o.base44_app_name);
+          if (!mcpServerId && o.mcp_server_id) mcpServerId = String(o.mcp_server_id);
+          if (!mcpServerName && o.mcp_server_name) mcpServerName = String(o.mcp_server_name);
         } else if (o.role && typeof o.content === 'string') {
           messages.push({ role: String(o.role), content: o.content, model: o.model || '', ts: o.ts || '' });
         }
       } catch (_) { /* ignora linha corrompida */ }
     }
     if (!title) title = String(allowed.description || '').trim() || titleFromFilename(allowed.name || '') || 'Sessao';
-    return json({ ok: true, session: { id: sid, title, messages, parent_id: parentId, subsession_index: subIndex, title_source: titleSource, project_id: projectId, project_name: projectName, project_drive_folder_id: projectDriveFolderId, source, base44_app_id: base44AppId, base44_app_name: base44AppName } });
+    return json({ ok: true, session: { id: sid, title, messages, parent_id: parentId, subsession_index: subIndex, title_source: titleSource, project_id: projectId, project_name: projectName, project_drive_folder_id: projectDriveFolderId, source, base44_app_id: base44AppId, base44_app_name: base44AppName, mcp_server_id: mcpServerId, mcp_server_name: mcpServerName } });
   }
 
   if (action === 'append') {
@@ -2395,9 +2401,15 @@ Deno.serve(async (req) => {
     lines.push(JSON.stringify({ role: 'user', content: userMsg, ts: now }));
     if (botMsg) lines.push(JSON.stringify({ role: 'assistant', content: botMsg, model, ts: now }));
     const projProps: Record<string, string> = {};
-    for (const k of ['project_id', 'project_name', 'project_drive_folder_id', 'source', 'base44_app_id', 'base44_app_name']) {
+    for (const k of ['project_id', 'project_name', 'project_drive_folder_id', 'source', 'base44_app_id', 'base44_app_name', 'mcp_server_id', 'mcp_server_name']) {
       const v = String(body[k] || '').trim();
-      if (v) projProps[k] = k === 'project_name' || k === 'base44_app_name' ? truncBytes(v, 120) : v;
+      if (!v) continue;
+      if (k === 'mcp_server_id') {
+        const clean = v.replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 64);
+        if (clean) projProps[k] = clean;
+      } else {
+        projProps[k] = k === 'project_name' || k === 'base44_app_name' || k === 'mcp_server_name' ? truncBytes(v, 120) : v;
+      }
     }
 
     if (!sid) {
@@ -2430,6 +2442,8 @@ Deno.serve(async (req) => {
           source: projProps.source || '',
           base44_app_id: projProps.base44_app_id || '',
           base44_app_name: projProps.base44_app_name || '',
+          mcp_server_id: projProps.mcp_server_id || '',
+          mcp_server_name: projProps.mcp_server_name || '',
         },
       });
     }
@@ -2462,8 +2476,11 @@ Deno.serve(async (req) => {
     const patched = await patchTextFile(drv, sid, next);
     if (!patched?.id) return json({ ok: false, error: 'falha ao atualizar sessao no Google Drive' }, 502);
     const mergedProps: Record<string, string> = { ...ap };
-    for (const k of Object.keys(projProps)) if (!mergedProps[k]) mergedProps[k] = projProps[k];
-    if (Object.keys(projProps).length && !ap.project_drive_folder_id) {
+    let missingProps = false;
+    for (const k of Object.keys(projProps)) {
+      if (!mergedProps[k]) { mergedProps[k] = projProps[k]; missingProps = true; }
+    }
+    if (missingProps) {
       await driveFetch(drv, `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(sid)}?fields=id,name,modifiedTime,description,appProperties`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -2485,6 +2502,8 @@ Deno.serve(async (req) => {
         source: mergedProps.source || '',
         base44_app_id: mergedProps.base44_app_id || '',
         base44_app_name: mergedProps.base44_app_name || '',
+        mcp_server_id: mergedProps.mcp_server_id || '',
+        mcp_server_name: mergedProps.mcp_server_name || '',
       },
     });
   }
@@ -2504,6 +2523,8 @@ Deno.serve(async (req) => {
     let curParent = String(ap.parent_id || '');
     let curSub = Math.max(0, parseInt(String(ap.subsession_index || 0), 10) || 0);
     let curSource = String(ap.title_source || '');
+    let curMcpId = String(ap.mcp_server_id || '');
+    let curMcpName = String(ap.mcp_server_name || '');
     let origMeta: any = null;
     const outLines: string[] = [];
     for (const line of prev.split(/\r?\n/)) {
@@ -2516,6 +2537,8 @@ Deno.serve(async (req) => {
         if (!curParent && parsed.parent_id) curParent = String(parsed.parent_id);
         if (!curSub && parsed.subsession_index) curSub = Math.max(0, Number(parsed.subsession_index) || 0);
         if (!curSource && parsed.title_source) curSource = String(parsed.title_source);
+        if (!curMcpId && parsed.mcp_server_id) curMcpId = String(parsed.mcp_server_id);
+        if (!curMcpName && parsed.mcp_server_name) curMcpName = String(parsed.mcp_server_name);
         continue;
       }
       outLines.push(line);
@@ -2548,15 +2571,20 @@ Deno.serve(async (req) => {
       || String(allowed.description || '') !== newTitle
       || String(ap.parent_id || '') !== parentId
       || String(ap.subsession_index || '0') !== String(subIndex)
-      || String(ap.title_source || '') !== titleSource;
+      || String(ap.title_source || '') !== titleSource
+      || (!!curMcpId && String(ap.mcp_server_id || '') !== curMcpId)
+      || (!!curMcpName && String(ap.mcp_server_name || '') !== curMcpName);
     if (needMeta) {
+      const metaProps: Record<string, string> = { parent_id: parentId, subsession_index: String(subIndex), title_source: titleSource };
+      if (curMcpId) metaProps.mcp_server_id = curMcpId;
+      if (curMcpName) metaProps.mcp_server_name = curMcpName;
       const metaRes = await driveFetch(drv, `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(sid)}?fields=id,name,modifiedTime,description,appProperties`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: newName,
           description: newTitle,
-          appProperties: { parent_id: parentId, subsession_index: String(subIndex), title_source: titleSource } }) });
+          appProperties: metaProps }) });
       if (!metaRes.ok) return json({ ok: false, error: 'falha ao renomear sessao no Google Drive' }, 502);
       const renamed = await metaRes.json().catch(() => ({}));
       if (renamed?.name) finalName = renamed.name;
@@ -2568,6 +2596,7 @@ Deno.serve(async (req) => {
       session: {
         id: sid, name: finalName, title: newTitle, updated_at: updatedAt,
         parent_id: parentId, subsession_index: subIndex, title_source: titleSource,
+        mcp_server_id: curMcpId, mcp_server_name: curMcpName,
       },
     });
   }
