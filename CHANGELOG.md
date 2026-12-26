@@ -2,6 +2,27 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.90] — 2026-12-26
+### Melhorado
+- **Menu lateral (`#side`) sempre carregado com itens e subitens (`firmware/web/agent.html`, `firmware/src/agent_html.h`):**
+  - Todos os itens do menu lateral (`Chamados`, `Sessões`, `MCP`, `Projetos`, `Rede`, `Bluetooth`, `Biblioteca`, `WhatsApp`) permanecem sempre visíveis desde o `boot()` (removido o `display:none` inicial e a regra CSS/JS que escondia itens e ramos antes/sem login do Drive).
+  - `Chamados` agora usa `toggleBranch('Chamados')` com botão rápido `Abrir painel de chamados` no cabeçalho do ramo, alinhado aos demais itens com subitens.
+  - Novo carregamento centralizado `sideLoadAll(force)` e `renderSideAll()` acionados automaticamente no `enterAgent()`, sincronizando Sessões, Projetos, MCP, Chamados, WhatsApp e Rede sem exigir que o usuário clique em cada ramo para carregar os contadores e subitens.
+  - Cache local `qb_tree` expandido para incluir servidores `mcpServers` e resumo de contatos/sessões `waReport`, restaurados imediatamente em 0 ms no `boot()` via `loadLocalTree()`.
+  - Estado dos ramos abertos persistido em `localStorage` (`qb_side_branches`) via `sideSaveBranches()`/`sideRestoreBranches()`.
+  - Quando desconectado do Google Drive, abrir qualquer ramo continua funcionando e exibe ação direta `Conectar Google Drive` (`openCfg('drive')`) junto aos dados locais disponíveis.
+- **Acesso rápido e lógico às configurações do Google Drive (`firmware/web/agent.html`, `firmware/src/agent_html.h`):**
+  - Nova aba dedicada **Google Drive** (`#cs-drive`) em Configurações (primeira aba do menu `#cMenu`), abrindo instantaneamente sem aguardar `checkGate()`.
+  - Botão dedicado **Google Drive** no rodapé do menu lateral (`#openDriveCfgBtn`) sempre visível, com badge de status ao vivo (`conectado`, `definir pasta`, `verificando...`, `desconectado`) atualizado por `syncSideDrivePill()`.
+  - Tag da conta no cabeçalho de Configurações (`#cfgDriveTag`) clicável para abrir direto a aba Google Drive; `openCfg()` (e `Ctrl+,`/`?cfg=1`) abre `Google Drive` quando desconectado e `Geral` quando conectado (`?cfg=drive` abre direto `Google Drive`).
+  - Abas dependentes do Drive (`portais`, `whatsapp`, `mcp`, `imagens`, `vocal`) e `openChamados()` sem Drive agora direcionam diretamente para a aba **Google Drive**.
+  - Ações centralizadas em `#cs-drive`: status, conta, badge Admin, pasta raiz (`Abrir no Drive`, `Alterar pasta` e campo inline `saveDriveFolderCfg()`), cota, última verificação (`driveRefreshNow()`), conectar/trocar conta, sair, assistente passo a passo (`openGate()`) e botão `Recarregar menu lateral` (`sideLoadAll(true)`).
+- **Firmware (`firmware/platformio.ini`):** `FW_VERSION` 0.8.90; HTML embutido reconstruído (`agent_html.h`).
+### Verificação
+- `python firmware/scripts/build_web.py` OK (`agent_html.h` gzip 298.936 B / HTML 1.098.501 B, ASCII puro, LF, JS validado).
+- Testes Node: `test_side_drive_0_8_90.mjs` **38/38 PASS** e `test_mcp_oauth_0_8_89.mjs` **44/44 PASS**; `python ferramentas/security-check.py` (0 críticos / 10 avisos conhecidos).
+- Build PlatformIO `esp32s3`, OTA 0.8.90 aplicada e verificada ao vivo (`/api/status` e HTML live com marcadores), release GitHub `v0.8.90`.
+
 ## [0.8.89] — 2026-12-26
 ### Corrigido
 - **OAuth MCP retornando preso no Supabase e abrindo na mesma aba (`firmware/web/agent.html`, `supabase/functions/mcp/index.ts`, `supabase/functions/_shared/mcp.ts`):**

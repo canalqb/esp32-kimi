@@ -67,6 +67,11 @@ nav{display:flex;flex-direction:column;gap:2px;overflow-y:auto;flex:1;min-height
 .sfoot{padding:8px 2px 0;border-top:1px solid #22314f;display:flex;flex-direction:column;gap:6px;flex:0 0 auto}
 .cfgbtn{display:flex;align-items:center;gap:9px;padding:10px 11px;border-radius:10px;border:1px solid #2b3f68;background:#1a2b4c;color:#fff;font-size:13px;font-weight:600;cursor:pointer;width:100%;text-align:left;font-family:inherit}
 .cfgbtn:hover{background:#243860}
+.cfgbtn.drive{border-color:#2b5a8f;background:#17325a}
+.cfgbtn.drive:hover{background:#1e3d6b}
+.sdrv{margin-left:auto;font-size:9.5px;font-weight:700;padding:1px 6px;border-radius:999px;background:#223458;color:#b8c7e0;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sdrv.ok{background:#0f9d76;color:#fff}
+#cfgDriveTag{cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}
 .smeta{font-size:10px;color:#7f92b2;padding:0 4px;line-height:1.45}
 main{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
 .shell{flex:1;display:flex;min-height:0;min-width:0;overflow:hidden}
@@ -415,7 +420,6 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
 .gate.hide,.hide{display:none!important}
 body:not(.is-admin) .admin-only{display:none!important}
 body:not(.logged-in) .auth-only{display:none!important}
-body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged-in) #navNet,body:not(.logged-in) #openCfgBtn,body:not(.logged-in) #branchChamados,body:not(.logged-in) #branchProj,body:not(.logged-in) #branchNet{display:none!important}
 .gwrap{max-width:740px;width:100%;margin:16px auto;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px 20px;box-shadow:0 22px 60px rgba(10,20,40,.38)}
 .gtop{display:flex;align-items:center;gap:10px;margin-bottom:18px}
 .gstep{display:flex;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
@@ -623,24 +627,25 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
   <input class="srch" id="search" placeholder="Pesquisar na conversa" oninput="filterMsgs()">
   <nav>
     <button class="it on" data-p="chat" onclick="goChat()"><span class="ic">&#128172;</span> Chat</button>
-    <button class="it" id="navChamados" data-p="pChamados" onclick="openChamados()" style="display:none"><span class="ic">&#128203;</span> Chamados<span class="cnt" id="cntChamados">0</span><span class="chev">&#9656;</span></button>
+    <button class="it" id="navChamados" data-p="pChamados" onclick="toggleBranch('Chamados')"><span class="ic">&#128203;</span> Chamados<span class="cnt" id="cntChamados">0</span><span class="chev">&#9656;</span></button>
     <div class="sbranch" id="branchChamados"></div>
     <button class="it" id="navSess" data-p="pSessoes" onclick="toggleBranch('Sess')"><span class="ic">&#128220;</span> Sess&otilde;es<span class="cnt" id="cntSess">0</span><span class="chev">&#9656;</span></button>
     <div class="sbranch" id="branchSess"></div>
-    <button class="it" id="navMcp" data-p="pMcp" onclick="toggleBranch('Mcp')" style="display:none"><span class="ic">&#128268;</span> MCP<span class="cnt" id="cntMcp">0</span><span class="chev">&#9656;</span></button>
+    <button class="it" id="navMcp" data-p="pMcp" onclick="toggleBranch('Mcp')"><span class="ic">&#128268;</span> MCP<span class="cnt" id="cntMcp">0</span><span class="chev">&#9656;</span></button>
     <div class="sbranch" id="branchMcp"></div>
-    <button class="it" id="navProj" data-p="pProjetos" onclick="toggleBranch('Proj')" style="display:none"><span class="ic">&#128193;</span> Projetos<span class="cnt" id="cntProj">0</span><span class="chev">&#9656;</span></button>
+    <button class="it" id="navProj" data-p="pProjetos" onclick="toggleBranch('Proj')"><span class="ic">&#128193;</span> Projetos<span class="cnt" id="cntProj">0</span><span class="chev">&#9656;</span></button>
     <div class="sbranch" id="branchProj"></div>
-    <button class="it" id="navNet" data-p="pRede" onclick="toggleBranch('Net')" style="display:none"><span class="ic">&#127760;</span> Rede<span class="cnt" id="cntNet">0</span><span class="chev">&#9656;</span></button>
+    <button class="it" id="navNet" data-p="pRede" onclick="toggleBranch('Net')"><span class="ic">&#127760;</span> Rede<span class="cnt" id="cntNet">0</span><span class="chev">&#9656;</span></button>
     <div class="sbranch" id="branchNet"></div>
     <button class="it" id="navBt" data-p="pBluetooth" onclick="toggleBranch('Bt')"><span class="ic">&#5842;</span> Bluetooth<span class="cnt" id="cntBt">0</span><span class="chev">&#9656;</span></button>
     <div class="sbranch" id="branchBt"></div>
     <button class="it" data-p="pBiblioteca" onclick="openPanel('pBiblioteca')"><span class="ic">&#128218;</span> Biblioteca</button>
-    <button class="it" id="navWhats" data-p="pWhatsapp" onclick="toggleBranch('Whats')" style="display:none"><span class="ic">&#128241;</span> WhatsApp<span class="cnt" id="cntWhats">0</span><span class="chev">&#9656;</span></button>
+    <button class="it" id="navWhats" data-p="pWhatsapp" onclick="toggleBranch('Whats')"><span class="ic">&#128241;</span> WhatsApp<span class="cnt" id="cntWhats">0</span><span class="chev">&#9656;</span></button>
     <div class="sbranch" id="branchWhats"></div>
   </nav>
   <div class="sfoot">
-    <button class="cfgbtn auth-only" id="openCfgBtn" onclick="openCfg('geral')"><span>&#9881;</span> Configura&ccedil;&otilde;es</button>
+    <button class="cfgbtn drive" id="openDriveCfgBtn" onclick="openCfg('drive')"><span>&#9729;</span> Google Drive<span class="sdrv" id="sideDrvState">desconectado</span></button>
+    <button class="cfgbtn" id="openCfgBtn" onclick="openCfg()"><span>&#9881;</span> Configura&ccedil;&otilde;es</button>
     <button class="cfgbtn" id="logoutOAuthBtn" onclick="logoutGoogleOAuth()" style="display:none"><span>&#8617;</span> Sair (Google)</button>
     <div class="smeta" id="sfw">fw -</div>
   </div>
@@ -653,7 +658,7 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
     <span id="drvBannerTxt"><b>Google Drive n&atilde;o conectado:</b> conecte sua conta para sincronizar sess&otilde;es, projetos, chaves e configura&ccedil;&otilde;es.</span>
     <div class="bacts" id="drvBannerActs">
       <button type="button" class="pri" onclick="startOAuth()">Conectar Google Drive</button>
-      <button type="button" onclick="openGate()">Configurar pasta</button>
+      <button type="button" onclick="openCfg('drive')">Configura&ccedil;&otilde;es do Drive</button>
     </div>
   </div>
 
@@ -755,12 +760,46 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
 <div class="mask" id="mask" onclick="if(event.target===this)closeModal()">
   <!-- Modal de Configuracoes (menu a direita) -->
   <div class="cmodal" id="cfgModal" role="dialog" aria-modal="true" aria-label="Configuracoes">
-    <div class="ph"><b>Configura&ccedil;&otilde;es</b><span class="sub" id="cfgDriveTag"></span><span class="sub" id="cfgSaveSt" aria-live="polite" style="margin-left:6px"></span><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar">&times;</button></div>
+    <div class="ph"><b>Configura&ccedil;&otilde;es</b><span class="sub" id="cfgDriveTag" onclick="showSec('drive')" title="Abrir configura&ccedil;&otilde;es do Google Drive"></span><span class="sub" id="cfgSaveSt" aria-live="polite" style="margin-left:6px"></span><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar">&times;</button></div>
     <div class="cbody">
       <div class="ccontent" id="cContent">
 
+        <!-- 0. GOOGLE DRIVE -->
+        <section class="csec on" id="cs-drive">
+          <h2>Google Drive</h2>
+          <p class="lead">Conta Google vinculada neste computador, pasta raiz <code>CanalQb_AI/</code>, cota e sincroniza&ccedil;&atilde;o de sess&otilde;es, projetos, MCP, chamados e WhatsApp.</p>
+          <div class="st" id="cDrvSt"><span class="dot"></span>Google Drive n&atilde;o conectado</div>
+          <div class="grp">
+            <div class="frow"><div class="fl"><b>Conta Google</b><span>Cada computador conecta &agrave; pr&oacute;pria conta Google Drive.</span></div><div class="fc"><b id="cDrvAcct">-</b><span class="pill" id="cDrvAdminPill" style="display:none">Admin</span></div></div>
+            <div class="frow"><div class="fl"><b>Pasta raiz no Drive</b><span>Onde ficam <code>config/</code>, <code>sessoes/</code>, <code>projetos/</code>, <code>chamados/</code> e <code>whatsapp/</code>.</span></div><div class="fc"><b id="cDrvFolder">-</b><button class="act ghost" type="button" onclick="openDriveFolder()">Abrir no Drive</button><button class="act ghost" type="button" onclick="changeSessionsFolder()">Alterar pasta</button></div></div>
+            <div class="frow"><div class="fl"><b>Espa&ccedil;o usado no Google Drive</b><span>Calculado via API <code>about?fields=storageQuota</code></span></div><div class="fc"><b id="cQuota">conecte o Drive para consultar</b></div></div>
+            <div class="frow"><div class="fl"><b>&Uacute;ltima verifica&ccedil;&atilde;o</b><span>Status da conex&atilde;o e dados do menu lateral.</span></div><div class="fc"><b id="cDrvLast">-</b><button class="act ghost" type="button" onclick="driveRefreshNow()">Verificar agora</button></div></div>
+          </div>
+          <div class="grp" style="padding:12px">
+            <b style="font-size:13px;display:block;margin-bottom:8px">Conectar ou trocar de conta</b>
+            <div class="btnrow" style="margin:0">
+              <button class="act" id="driveConnectBtn" type="button" onclick="startOAuth()">Conectar Google Drive</button>
+              <button class="act ghost" id="driveLogoutBtn" type="button" onclick="logoutGoogleOAuth()">Sair (Google)</button>
+              <button class="act ghost" type="button" onclick="openGate()">Assistente passo a passo</button>
+            </div>
+            <p class="hint" id="driveCfgMsg" style="margin:8px 0 0"></p>
+          </div>
+          <div class="grp" style="padding:12px">
+            <b style="font-size:13px;display:block;margin-bottom:8px">Pasta raiz personalizada</b>
+            <div class="frow col" style="padding:0;border:0">
+              <div class="fl"><b>Link ou ID da pasta</b><span>Cole o link/ID da pasta ou deixe em branco para criar <code>CanalQb_AI/</code> automaticamente no seu Drive.</span></div>
+              <div class="fc"><input class="fi" id="driveFolderInput" style="flex:1;min-width:220px" placeholder="https://drive.google.com/drive/folders/... (ou deixe vazio)"><button class="act" type="button" onclick="saveDriveFolderCfg()">Salvar pasta</button></div>
+              <div class="gmsg" id="driveFolderMsg"></div>
+            </div>
+          </div>
+          <div class="grp" style="padding:12px">
+            <b style="font-size:13px;display:block;margin-bottom:8px">Dados sincronizados no menu lateral</b>
+            <div class="frow" style="padding:0;border:0"><div class="fl"><b>Sess&otilde;es, projetos, MCP, chamados e WhatsApp</b><span id="driveSideHint">Carregados automaticamente ao conectar o Drive.</span></div><div class="fc"><button class="act ghost" type="button" onclick="sideLoadAll(true)">Recarregar menu lateral</button></div></div>
+          </div>
+        </section>
+
         <!-- 1. GERAL -->
-        <section class="csec on" id="cs-geral">
+        <section class="csec" id="cs-geral">
           <h2>Geral</h2>
           <p class="lead">Idioma do agente, comportamento da tecla Enter e vari&aacute;veis globais do prompt mestre.</p>
           <div class="grp">
@@ -1136,16 +1175,14 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
         <section class="csec" id="cs-chats">
           <h2>Chats (Sess&otilde;es)</h2>
           <p class="lead">Chat &eacute; o mesmo que sess&atilde;o. Sess&otilde;es arquivadas e o c&aacute;lculo de espa&ccedil;o usam a cota do seu Google Drive.</p>
-          <div class="st" id="cDrvSt"><span class="dot"></span>Google Drive n&atilde;o conectado</div>
           <div class="grp">
+            <div class="frow"><div class="fl"><b>Google Drive e pasta de sess&otilde;es</b><span>Conta conectada, pasta raiz <code>CanalQb_AI/</code>, cota e sincroniza&ccedil;&atilde;o ficam na aba <b>Google Drive</b>.</span></div><div class="fc"><button class="act" type="button" onclick="showSec('drive')">Abrir Google Drive</button></div></div>
             <div class="frow"><div class="fl"><b>Conversa atual na RAM do ESP32</b><span>Contexto curto enviado ao servidor</span></div><div class="fc"><b id="cTurns">0/6 turnos</b></div></div>
-            <div class="frow"><div class="fl"><b>Pasta de sess&otilde;es no Drive</b><span><code style="cursor:pointer;text-decoration:underline" onclick="changeSessionsFolder()" title="Clique para trocar a pasta raiz no Google Drive">CanalQb_AI/sessoes/</code> (clique para alterar a pasta raiz)</span></div><div class="fc"><b id="cDrvFolder">-</b></div></div>
-            <div class="frow"><div class="fl"><b>Espa&ccedil;o usado no Google Drive</b><span>Calculado via API <code>about?fields=storageQuota</code></span></div><div class="fc"><b id="cQuota">conecte o Drive para consultar</b></div></div>
             <div class="frow"><div class="fl"><b>Chats arquivados</b><span>Consulte ou restaure sess&otilde;es arquivadas em <code>CanalQb_AI/sessoes/arquivados/</code></span></div><div class="fc"><button class="act ghost" type="button" onclick="openDriveFolder()">Abrir no Drive</button></div></div>
           </div>
           <div class="btnrow">
             <button class="act ghost" onclick="newChat()">Limpar conversa atual</button>
-            <button class="act" onclick="openGate()">Gerenciar Google Drive</button>
+            <button class="act" onclick="showSec('drive')">Configura&ccedil;&otilde;es do Google Drive</button>
           </div>
         </section>
 
@@ -1561,7 +1598,8 @@ body:not(.logged-in) #navChamados,body:not(.logged-in) #navProj,body:not(.logged
 
       <!-- Menu a direita conforme refazer.txt -->
       <aside class="cmenu" id="cMenu" aria-label="Secoes de configuracao">
-        <button class="cmi on" data-s="geral" onclick="showSec('geral')">Geral</button>
+        <button class="cmi on" data-s="drive" onclick="showSec('drive')">Google Drive</button>
+        <button class="cmi" data-s="geral" onclick="showSec('geral')">Geral</button>
         <button class="cmi" data-s="aparencia" onclick="showSec('aparencia')">Apar&ecirc;ncia</button>
         <button class="cmi" data-s="notif" onclick="showSec('notif')">Notifica&ccedil;&otilde;es</button>
         <button class="cmi" data-s="voz" onclick="showSec('voz')">Voz</button>
@@ -2005,6 +2043,7 @@ function getCid(){
 }
 const CID=getCid();
 let drvVerified=false,gateRetryPending=false;
+let sideLoadAllBusy=false,sideLoadAllAt=0,lastSessionsLoadAt=0,lastAuthNavState=null,sideRenderReady=false,mcpLastError='';
 let gateChecking=false,gateCheckPending=0,silentOAuthBusy=false,silentOAuthTried=false,silentOAuthFrame=null,silentOAuthTimer=null;
 let driveEpoch=0,manualLoggedOut=false;
 try{manualLoggedOut=sessionStorage.getItem('qb_manual_logout')==='1';}catch(e){}
@@ -3194,19 +3233,21 @@ function openPanel(id){
 function openCfg(sec){
   closeSide();
   hideAllModals();
+  const target=sec||(drv&&drv.connected?'geral':'drive');
   $('cfgModal').classList.add('on');$('mask').classList.add('on');
-  showSec(sec||'geral');
+  showSec(target);
   fillCfgStatus();
-  if(sec==='tokens')loadProvKeys();
+  if(target==='tokens')loadProvKeys();
 }
 function closeModal(){closeSide();$('mask').classList.remove('on');hideAllModals();navOn('chat')}
 function goChat(){closeModal();const q=$('q');if(q)setTimeout(()=>{try{q.focus()}catch(e){}},60)}
 function showSec(id){
   if(id==='ext'&&!drv.is_admin){toast('Acesso restrito ao administrador');id='geral';}
-  if((id==='portais'||id==='whatsapp'||id==='mcp'||id==='imagens'||id==='vocal')&&!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');id='geral';}
+  if((id==='portais'||id==='whatsapp'||id==='mcp'||id==='imagens'||id==='vocal')&&!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');id='drive';}
   document.querySelectorAll('.csec').forEach(s=>s.classList.toggle('on',s.id==='cs-'+id));
   document.querySelectorAll('.cmi').forEach(b=>b.classList.toggle('on',b.getAttribute('data-s')===id));
   $('cContent').scrollTop=0;
+  if(id==='drive')fillDriveCfg();
   if(id==='tokens')loadProvKeys();
   if(id==='imagens')loadImageEngine();
   if(id==='vocal')loadVoiceEngine();
@@ -3227,24 +3268,49 @@ function closeGate(){
   syncDriveBanner(false);
 }
 function openGate(){gateOpen=true;$('gate').classList.remove('hide');showGateForm();gateChecking=true;renderGate();checkGate()}
+function syncSideDrivePill(checking){
+  const pill=$('sideDrvState'),btn=$('openDriveCfgBtn');
+  if(!pill)return;
+  const ok=!!(drv&&drv.connected),hasFol=!!(drv&&drv.folder);
+  if(ok&&hasFol){
+    pill.textContent='conectado';
+    pill.className='sdrv ok';
+    if(btn)btn.title='Google Drive conectado: '+(drv.account||'conta Google')+(drv.folder?' ('+drv.folder+')':'');
+  }else if(ok){
+    pill.textContent='definir pasta';
+    pill.className='sdrv';
+    if(btn)btn.title='Google Drive conectado ('+(drv.account||'')+'), falta configurar a pasta CanalQb_AI';
+  }else if(checking||gateChecking){
+    pill.textContent='verificando...';
+    pill.className='sdrv';
+    if(btn)btn.title='Verificando conex\u00e3o com o Google Drive';
+  }else{
+    pill.textContent='desconectado';
+    pill.className='sdrv';
+    if(btn)btn.title='Clique para conectar ou configurar o Google Drive';
+  }
+}
 function syncAuthNav(){
   const on=!!(drv&&drv.connected);
+  const wasOn=lastAuthNavState===true;
+  lastAuthNavState=on;
   try{document.body.classList.toggle('logged-in',on);}catch(e){}
-  if(!on){try{waLogResetSel();portals=[];portalLastRef='';techubTicketState=null;portalsLoadedAt=0;portalsMeta={ok:false,error:'',has_key:true};waCfg=null;waNumbers=[];waLogs=[];waReport=null;waRepFilter='';waRepSession=null;waRepSessionData=null;waRepLoadedAt=0;curMcpServerId='';curMcpServerName='';mcpServers=[];mcpMeta={owner_email:'',drive_path:'CanalQb_AI/config/config_mcp.json',audit:[]};mcpEditId='';mcpLoadedAt=0;mcpLastAuthUrl='';}catch(e){}}
-  ['navChamados','navProj','navNet','navWhats','navMcp','openCfgBtn'].forEach(function(id){const el=$(id);if(el)el.style.display=on?'':'none';});
-  ['branchChamados','branchProj','branchNet','branchWhats','branchMcp'].forEach(function(id){const el=$(id);if(el)el.style.display=on?'':'none';});
+  if(wasOn&&!on){try{waLogResetSel();portals=[];portalLastRef='';techubTicketState=null;portalsLoadedAt=0;portalsMeta={ok:false,error:'',has_key:true};waCfg=null;waNumbers=[];waLogs=[];waReport=null;waRepFilter='';waRepSession=null;waRepSessionData=null;waRepLoadedAt=0;curMcpServerId='';curMcpServerName='';mcpServers=[];mcpMeta={owner_email:'',drive_path:'CanalQb_AI/config/config_mcp.json',audit:[]};mcpEditId='';mcpLoadedAt=0;mcpLastAuthUrl='';}catch(e){}}
   if(!on){
     const openRestricted=['pChamados','pProjetos','pRede','pWhatsapp'].some(function(id){const p=$(id);return !!(p&&p.classList&&p.classList.contains('on'));});
     if(openRestricted&&$('mask')&&$('mask').classList.contains('on'))closeModal();
   }
-  try{renderWhatsappBranch();}catch(e){}
-  try{syncMcpSessionBar();renderMcpBranch();}catch(e){}
+  syncSideDrivePill(false);
+  try{syncMcpSessionBar();}catch(e){}
+  try{renderSideAll();}catch(e){}
 }
 function syncDriveBanner(checking){
   syncAuthNav();
+  syncSideDrivePill(checking);
   const b=$('drvBanner'),txt=$('drvBannerTxt'),acts=$('drvBannerActs');
   if(!b)return;
   const lo=$('logoutOAuthBtn');if(lo)lo.style.display=(drv&&drv.connected)?'':'none';
+  if($('cfgModal')&&$('cfgModal').classList.contains('on'))fillDriveCfg();
   if(drv.connected&&drv.folder){
     b.className='banner';
     return;
@@ -3255,7 +3321,7 @@ function syncDriveBanner(checking){
     if(acts)acts.style.display='none';
   }else if(drv&&drv.connected){
     b.className='banner on';
-    if(txt)txt.innerHTML='<b>Google Drive conectado, mas a pasta CanalQb_AI ainda n&atilde;o foi configurada:</b> clique em Configurar pasta para concluir.';
+    if(txt)txt.innerHTML='<b>Google Drive conectado, mas a pasta CanalQb_AI ainda n&atilde;o foi configurada:</b> abra Configura&ccedil;&otilde;es do Drive para concluir.';
     if(acts)acts.style.display='';
   }else{
     b.className='banner on';
@@ -3318,15 +3384,13 @@ function resetUiLoggedOut(){
   if(msgs)msgs.innerHTML='<div class="msg bot"><div class="rt"><p>Ol&aacute;! Sou o agente da <b>Intelig&ecirc;ncia CanalQb</b>. Envie uma mensagem que eu respondo com texto rico, c&oacute;digo para download, tabelas, gr&aacute;ficos, imagens e previews interativos.</p></div></div>';
   try{syncChatAd();}catch(e){}
   const srch=$('search');if(srch)srch.value='';
-  sessions=[];projects=[];sharedProjects=[];portals=[];portalLastRef='';techubTicketState=null;portalsLoadedAt=0;portalEditId='';portalsMeta={ok:false,error:'',has_key:true};waLogResetSel();waCfg=null;waNumbers=[];waLogs=[];waReport=null;waRepFilter='';waRepSession=null;waRepSessionData=null;waRepLoadedAt=0;
+  sessions=[];projects=[];sharedProjects=[];portals=[];portalLastRef='';techubTicketState=null;portalsLoadedAt=0;portalEditId='';portalsMeta={ok:false,error:'',has_key:true};waLogResetSel();waCfg=null;waNumbers=[];waLogs=[];waReport=null;waRepFilter='';waRepSession=null;waRepSessionData=null;waRepLoadedAt=0;mcpServers=[];mcpLoadedAt=0;curMcpServerId='';curMcpServerName='';sideLoadAllAt=0;lastSessionsLoadAt=0;
   libFiles=[];libFolderUrl='';
   curSessId=null;curSessTitle='';curSessParent='';curSessSubIndex=0;curSessTitleManual=false;
   curProjId=null;curProjName='';curSharedProjId=null;curSharedLastId=0;curTicketId=null;
   try{tickets=loadLocalTickets();}catch(e){tickets=[];}
   try{localStorage.removeItem('qb_tree');}catch(e){}
-  try{renderSessions();}catch(e){}
-  try{renderProjects();}catch(e){}
-  try{renderTickets();}catch(e){}
+  try{renderSideAll();}catch(e){}
   try{closeInlineLibrary();}catch(e){}
   try{clearPendingImgs();}catch(e){}
   try{renderLibrary([]);}catch(e){}
@@ -3418,10 +3482,12 @@ function enterAgent(){
   syncDriveBanner(false);
   fillCfgStatus();
   if(drv.connected&&drv.folder){
-    loadSessions();loadMcp(true);
+    sideLoadAll(false);
     if(!libFiles.length)setTimeout(()=>{if(drv.connected&&!libFiles.length)loadLibrary()},1200);
+  }else{
+    loadTickets();
+    renderSideAll();
   }
-  loadTickets();
   loadPortals(true);
   syncToolbar();
   if(st.fw)$('sfw').textContent='fw '+st.fw+' | '+(drv.account||'-');
@@ -5706,8 +5772,11 @@ function renderMcpBranch(){
   mgr.onclick=function(){try{closeSide();}catch(e){}openCfg('mcp');};
   head.appendChild(mgr);
   if(!(drv&&drv.connected)){
-    const emp=document.createElement('div');emp.className='smeta';emp.style.padding='4px 8px';emp.textContent='Conecte o Google Drive para usar MCP';
-    list.appendChild(emp);return;
+    const cbtn=document.createElement('button');
+    cbtn.className='sadd';cbtn.type='button';cbtn.innerHTML='<span>&#9729; Conectar Google Drive</span>';
+    cbtn.onclick=function(){openCfg('drive');};
+    list.appendChild(cbtn);
+    return;
   }
   if(!servers.length){
     const emp=document.createElement('div');emp.className='smeta';emp.style.padding='4px 8px';
@@ -6122,11 +6191,14 @@ async function loadMcp(silent){
     if(j&&j.ok){
       mcpServers=Array.isArray(j.servers)?j.servers:[];
       mcpMeta={owner_email:j.owner_email||'',drive_path:j.drive_path||'CanalQb_AI/config/config_mcp.json',audit:Array.isArray(j.audit)?j.audit:[]};
-      mcpLoadedAt=Date.now();
+      mcpLoadedAt=Date.now();mcpLastError='';
+      saveLocalTree();
       renderMcp();
+      if($('cfgModal')&&$('cfgModal').classList.contains('on'))fillDriveCfg();
       if(!silent)mcpMsg(j.message||'',true);
     }else{
       const err=(j&&j.error)||'falha ao consultar MCP';
+      mcpLastError=err;
       renderMcp(err);
       if(!silent)mcpMsg('Erro: '+err,false);
     }
@@ -6662,8 +6734,15 @@ function renderWhatsappBranch(){
   allBtn.onclick=()=>openWhatsappReport('');
   head.appendChild(allBtn);
   if(!contacts.length){
+    if(!(drv&&drv.connected)){
+      const cbtn=document.createElement('button');
+      cbtn.className='sadd';cbtn.type='button';cbtn.innerHTML='<span>&#9729; Conectar Google Drive</span>';
+      cbtn.onclick=function(){openCfg('drive');};
+      list.appendChild(cbtn);
+      return;
+    }
     const emp=document.createElement('div');emp.className='smeta';emp.style.padding='4px 8px';
-    emp.textContent='Nenhum contato ou grupo com atividade';
+    emp.textContent=waRepLoadedAt?'Nenhum contato ou grupo com atividade':'Carregando contatos do WhatsApp...';
     list.appendChild(emp);
     return;
   }
@@ -6852,9 +6931,11 @@ async function loadWhatsReport(silent){
       if(j.config)waCfg=j.config;
       if(Array.isArray(j.allowed_numbers))waNumbers=j.allowed_numbers;
       if(Array.isArray(j.recent_messages))waLogs=j.recent_messages;
+      saveLocalTree();
       waRepStatus('Relat\u00f3rio atualizado em '+new Date().toLocaleString('pt-BR'),true);
       renderWhatsappBranch();
       renderWhatsappReport();
+      if($('cfgModal')&&$('cfgModal').classList.contains('on'))fillDriveCfg();
       if(!silent)toast('Relat\u00f3rio do WhatsApp atualizado');
     }else{
       const err=(j&&j.error)||'falha ao carregar relat\u00f3rio';
@@ -8718,12 +8799,69 @@ function saveCloudflare(silent){
   const payload=collectCloudflarePayload();
   return cfgSaveEnqueue({kind:'cloudflare',payload:payload,snap:JSON.stringify(payload),silent:!!silent,mergeable:true});
 }
-function fillCfgStatus(){
+function fillDriveCfg(){
   setDrvEl('cDrvSt');
+  const ok=!!(drv&&drv.connected);
+  const acct=$('cDrvAcct');if(acct)acct.textContent=ok?(drv.account||'Conta Google conectada'):'Nenhuma conta conectada';
+  const adm=$('cDrvAdminPill');if(adm)adm.style.display=(ok&&drv.is_admin)?'':'none';
+  const fol=$('cDrvFolder');if(fol)fol.textContent=drv.folder||'-';
+  const q=$('cQuota');if(q)q.textContent=drv.quota||(ok?'Consultando cota...':'conecte o Drive para consultar');
+  const lst=$('cDrvLast');if(lst)lst.textContent=lastDriveCheckAt?new Date(lastDriveCheckAt).toLocaleTimeString('pt-BR'):'Ainda n\u00e3o verificado';
+  const cbtn=$('driveConnectBtn');if(cbtn)cbtn.textContent=ok?'Trocar conta Google':'Conectar Google Drive';
+  const lbtn=$('driveLogoutBtn');if(lbtn)lbtn.style.display=ok?'':'none';
+  const inp=$('driveFolderInput');if(inp&&document.activeElement!==inp&&drv.folder&&!inp.value)inp.value=drv.folder;
+  const sh=$('driveSideHint');
+  if(sh){
+    if(!ok){
+      sh.textContent='Conecte o Google Drive para sincronizar sess\u00f5es, projetos, MCP, chamados e WhatsApp no menu lateral.';
+    }else{
+      const waCnt=(waReportContacts().length||waFallbackContacts().length);
+      const prjCnt=(sharedProjects||[]).length+(projects||[]).length;
+      sh.textContent=(sessions||[]).length+' sess\u00e3o(\u00f5es) \u00b7 '+prjCnt+' projeto(s) \u00b7 '+(mcpServers||[]).length+' MCP \u00b7 '+(tickets||[]).length+' chamado(s) \u00b7 '+waCnt+' WhatsApp'+(sideLoadAllBusy?' (atualizando...)':'');
+    }
+  }
+}
+async function driveRefreshNow(){
+  const m=$('driveCfgMsg');
+  if(m)m.textContent='Verificando conex\u00e3o com o Google Drive...';
+  await checkGate();
+  fillCfgStatus();
+  if(drv&&drv.connected){
+    if(m)m.textContent='Conex\u00e3o verificada: '+(drv.account||'Google Drive')+(drv.folder?' \u00b7 pasta '+drv.folder:'')+'.';
+    await sideLoadAll(true);
+  }else if(m){
+    m.textContent=drv.error?('Erro: '+drv.error):'Google Drive n\u00e3o conectado neste computador.';
+  }
+}
+async function saveDriveFolderCfg(){
+  if(!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');return false;}
+  const inp=$('driveFolderInput');
+  const v=inp?inp.value.trim():'';
+  gMsg('driveFolderMsg','Validando e configurando pasta CanalQb_AI/ no Google Drive...',true);
+  try{
+    const r=await qFetch('/api/drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'setup_folder',client_id:CID,folder_id:v})});
+    const j=await safeJson(r);
+    if(j&&j.ok){
+      setManualLoggedOut(false);
+      drv=j;drvVerified=true;
+      saveLocalDrive(drv);
+      if(drv.is_admin&&!st.ip){loadStatus();loadNetContext(true).then(()=>{renderNetwork();renderNetCtx();}).catch(()=>{});}
+      if(j.config&&typeof j.config==='object'){fillPrefs(j.config);saveLocalPrefs(j.config);}
+      if(inp&&j.folder)inp.value=j.folder;
+      gMsg('driveFolderMsg','Pasta CanalQb_AI pronta: '+(j.folder||v)+(j.note?' - '+j.note:''),true);
+      renderGate();fillCfgStatus();applyAdminUi();syncDriveBanner(false);
+      sideLoadAll(true);
+      toast('Pasta do Google Drive atualizada');
+      return true;
+    }
+    gMsg('driveFolderMsg','N\u00e3o salvou: '+((j&&j.error)||'erro'),false);
+  }catch(e){gMsg('driveFolderMsg','Falha: '+e,false);}
+  return false;
+}
+function fillCfgStatus(){
+  fillDriveCfg();
   $('cfgDriveTag').textContent=drv.connected?((drv.account||'Drive conectado')+(drv.is_admin?' (Admin)':'')):'Drive desconectado';
   $('cTurns').textContent=(st.turns||0)+'/6 turnos';
-  $('cDrvFolder').textContent=drv.folder||'-';
-  $('cQuota').textContent=drv.quota||'conecte o Drive para consultar';
   $('eIp').textContent=isAdminUser()?(st.ip||'-'):'Restrito ao administrador';
   $('eSsid').textContent=isAdminUser()?((st.ssid||'-')+(st.rssi?' ('+st.rssi+' dBm)':'')):'Restrito ao administrador';
   $('eHost').textContent=isAdminUser()?(st.ip||'192.168.0.15'):'restrito';
@@ -8855,7 +8993,17 @@ async function loadStatus(){
   }catch(e){$('st').textContent='Sem conex\u00e3o'}
 }
 function saveLocalTree(){
-  try{localStorage.setItem('qb_tree',JSON.stringify({cid:CID,sessions:sessions||[],projects:projects||[],sharedProjects:sharedProjects||[],network:(typeof netCompactData==='function'?netCompactData():(netData||{consent:false,devices:[]})),ts:Date.now()}))}catch(e){}
+  try{
+    const mcpCache=(mcpServers||[]).slice(0,30).map(function(s){
+      return {id:s.id,nome:s.nome,url:s.url,status:s.status,ativo:s.ativo,enabled_tool_count:s.enabled_tool_count||0,auto_tool_count:s.auto_tool_count||0};
+    });
+    const waCache=waReport&&Array.isArray(waReport.chat_report)?{
+      chat_report:waReport.chat_report.slice(0,40).map(function(c){
+        return {key:c.key,chat_type:c.chat_type,chat_id:c.chat_id,phone_e164:c.phone_e164,label:c.label,chat_name:c.chat_name,allowed:c.allowed,is_active:c.is_active,sent_count:c.sent_count||0,received_count:c.received_count||0,total_messages:c.total_messages||0,last_message_at:c.last_message_at||null,sessions:Array.isArray(c.sessions)?c.sessions.slice(0,10).map(function(s){return {id:s.id,title:s.title,status:s.status,started_at:s.started_at,message_count:s.message_count||0};}):[]};
+      })
+    }:null;
+    localStorage.setItem('qb_tree',JSON.stringify({cid:CID,sessions:sessions||[],projects:projects||[],sharedProjects:sharedProjects||[],network:(typeof netCompactData==='function'?netCompactData():(netData||{consent:false,devices:[]})),mcpServers:mcpCache,waReport:waCache,ts:Date.now()}));
+  }catch(e){}
 }
 function loadLocalTree(){
   try{
@@ -8867,23 +9015,97 @@ function loadLocalTree(){
       if(Array.isArray(d.projects))projects=d.projects;
       if(Array.isArray(d.sharedProjects))sharedProjects=d.sharedProjects;
       if(d.network&&Array.isArray(d.network.devices))netData=d.network;
+      if(Array.isArray(d.mcpServers)&&!mcpServers.length)mcpServers=d.mcpServers;
+      if(d.waReport&&Array.isArray(d.waReport.chat_report)&&!waReport)waReport=d.waReport;
       netNormalize();
       if(typeof netSanitizeForRole==='function')netSanitizeForRole();
-      renderSessions();renderProjects();renderNetwork();renderBluetooth();renderMcpBranch();
+      renderSideAll();
     }
   }catch(e){}
 }
+const SIDE_BRANCH_KEYS=['Chamados','Sess','Mcp','Proj','Net','Bt','Whats'];
+const SIDE_BRANCH_KEY='qb_side_branches';
+function sideSaveBranches(){
+  try{
+    const open=[];
+    SIDE_BRANCH_KEYS.forEach(function(k){
+      const b=$('branch'+k);
+      if(b&&b.classList&&b.classList.contains('open'))open.push(k);
+    });
+    localStorage.setItem(SIDE_BRANCH_KEY,JSON.stringify(open));
+  }catch(e){}
+}
+function sideRestoreBranches(){
+  try{
+    const raw=localStorage.getItem(SIDE_BRANCH_KEY);
+    if(!raw)return;
+    const arr=JSON.parse(raw);
+    if(!Array.isArray(arr))return;
+    arr.forEach(function(k){
+      if(SIDE_BRANCH_KEYS.indexOf(k)<0)return;
+      const btn=$('nav'+k),box=$('branch'+k);
+      if(box&&box.classList)box.classList.add('open');
+      if(btn&&btn.classList)btn.classList.add('exp');
+    });
+  }catch(e){}
+}
+function renderSideAll(){
+  try{renderTickets();}catch(e){}
+  try{renderSessions();}catch(e){}
+  try{renderMcpBranch();}catch(e){}
+  try{renderProjects();}catch(e){}
+  try{renderNetwork();}catch(e){}
+  try{renderBluetooth();}catch(e){}
+  try{renderWhatsappBranch();}catch(e){}
+  sideRenderReady=true;
+  try{if($('cfgModal')&&$('cfgModal').classList.contains('on'))fillDriveCfg();}catch(e){}
+}
+async function sideLoadAll(force){
+  renderSideAll();
+  if(!(drv&&drv.connected)){
+    if(force)toast('Conecte o Google Drive para sincronizar o menu lateral');
+    return false;
+  }
+  if(sideLoadAllBusy)return false;
+  if(!force&&sideLoadAllAt&&(Date.now()-sideLoadAllAt)<15000)return true;
+  sideLoadAllBusy=true;
+  if($('cfgModal')&&$('cfgModal').classList.contains('on'))fillDriveCfg();
+  try{
+    await loadSessions();
+    if(!(drv&&drv.connected))return false;
+    await loadMcp(true);
+    if(!(drv&&drv.connected))return false;
+    await loadWhatsReport(true);
+    if(!(drv&&drv.connected))return false;
+    if(!ticketsLastSync.at||(force&&(Date.now()-ticketsLastSync.at)>5000))await loadTickets();
+    await loadNetContext(false);
+    sideLoadAllAt=Date.now();
+    saveLocalTree();
+    renderSideAll();
+    if(force)toast('Menu lateral atualizado');
+    return true;
+  }catch(e){
+    return false;
+  }finally{
+    sideLoadAllBusy=false;
+    if($('cfgModal')&&$('cfgModal').classList.contains('on'))fillDriveCfg();
+  }
+}
 function toggleBranch(kind){
-  if(!(drv&&drv.connected)&&(kind==='Chamados'||kind==='Proj'||kind==='Net'||kind==='Whats'||kind==='Mcp'))return;
   const btn=$('nav'+kind),box=$('branch'+kind);
   if(!btn||!box)return;
   const open=box.classList.toggle('open');
   btn.classList.toggle('exp',open);
+  sideSaveBranches();
   if(open){
-    if(kind==='Chamados'){loadTickets();return;}
-    if(kind==='Mcp'){renderMcpBranch();if(!mcpLoadedAt||Date.now()-mcpLoadedAt>60000)loadMcp(true);if(drv&&drv.connected&&!sessions.length)loadSessions();return;}
-    if(kind==='Whats'){renderWhatsappBranch();if(!waReport||(Date.now()-waRepLoadedAt)>60000)loadWhatsReport(true);return;}
-    if(drv.connected&&((kind==='Sess'&&!sessions.length)||(kind==='Proj'&&!projects.length)||(kind==='Net'&&!netActiveDevices().length)||(kind==='Bt'&&!((netData.bluetooth&&netData.bluetooth.devices)||[]).length))){
+    if(kind==='Chamados'){renderTickets();if(drv&&drv.connected)loadTickets();return;}
+    if(kind==='Mcp'){renderMcpBranch();if(drv&&drv.connected&&(!mcpLoadedAt||Date.now()-mcpLoadedAt>60000))loadMcp(true);if(drv&&drv.connected&&!sessions.length)loadSessions();return;}
+    if(kind==='Whats'){renderWhatsappBranch();if(drv&&drv.connected&&(!waReport||(Date.now()-waRepLoadedAt)>60000))loadWhatsReport(true);return;}
+    if(kind==='Sess')renderSessions();
+    if(kind==='Proj')renderProjects();
+    if(kind==='Net')renderNetwork();
+    if(kind==='Bt')renderBluetooth();
+    if(drv&&drv.connected&&((kind==='Sess'&&(!sessions.length||!lastSessionsLoadAt))||(kind==='Proj'&&!projects.length)||(kind==='Net'&&!netActiveDevices().length)||(kind==='Bt'&&!((netData.bluetooth&&netData.bluetooth.devices)||[]).length))){
       loadSessions();
     }
   }
@@ -8976,7 +9198,15 @@ function renderSessions(){
   if(box){
     const blist=sbranchList(box,true);
     if(!rows.length){
-      blist.innerHTML='<div class="smeta" style="padding:6px 8px">Nenhuma sess\u00e3o salva</div>';
+      if(!(drv&&drv.connected)){
+        const cbtn=document.createElement('button');
+        cbtn.className='sadd';cbtn.type='button';cbtn.innerHTML='<span>&#9729; Conectar Google Drive</span>';
+        cbtn.onclick=function(){openCfg('drive');};
+        blist.appendChild(cbtn);
+      }
+      const emp=document.createElement('div');emp.className='smeta';emp.style.padding='6px 8px';
+      emp.textContent=(drv&&drv.connected)?'Nenhuma sess\u00e3o salva':'Conecte o Drive para listar sess\u00f5es';
+      blist.appendChild(emp);
     }else{
       rows.forEach(it=>{
         const s=it.session;
@@ -9040,8 +9270,14 @@ function renderProjects(){
   addBtn.onclick=createProjectPrompt;
   head.appendChild(addBtn);
   if(!total){
+    if(!(drv&&drv.connected)){
+      const cbtn=document.createElement('button');
+      cbtn.className='sadd';cbtn.type='button';cbtn.innerHTML='<span>&#9729; Conectar Google Drive</span>';
+      cbtn.onclick=function(){openCfg('drive');};
+      list.appendChild(cbtn);
+    }
     const emp=document.createElement('div');emp.className='smeta';emp.style.padding='4px 8px';
-    emp.textContent='Nenhum projeto no Drive';
+    emp.textContent=(drv&&drv.connected)?'Nenhum projeto no Drive':'Conecte o Drive para ver projetos';
     list.appendChild(emp);
     return;
   }
@@ -9320,15 +9556,16 @@ async function loadSessions(){
     const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'list_all',client_id:CID})});
     const j=await r.json();
     if(!drv.connected)return;
-    if(j.ok){
+      if(j.ok){
+      lastSessionsLoadAt=Date.now();
       if(Array.isArray(j.sessions))sessions=j.sessions;
       if(Array.isArray(j.projects))projects=j.projects;
       if(Array.isArray(j.shared_projects))sharedProjects=j.shared_projects;
       if(j.network&&Array.isArray(j.network.devices))netData=j.network;
-      if(Array.isArray(j.tickets)){tickets=mergeTicketLists(tickets,j.tickets);saveLocalTickets(tickets);renderTickets();}
+      if(Array.isArray(j.tickets)){tickets=mergeTicketLists(tickets,j.tickets);saveLocalTickets(tickets);}
       netNormalize();
       if(typeof netSanitizeForRole==='function')netSanitizeForRole();
-      saveLocalTree();renderSessions();renderProjects();renderNetwork();renderBluetooth();renderMcpBranch();renderTickets();
+      saveLocalTree();renderSideAll();
     }
   }catch(e){}
 }
@@ -10827,17 +11064,17 @@ function renderBluetooth(){
   aBtn.onclick=()=>openBtModal();
   head.appendChild(aBtn);
   const cBtn=document.createElement('button');
-  cBtn.className='sadd auth-only';cBtn.type='button';
+  cBtn.className='sadd';cBtn.type='button';
   cBtn.innerHTML='<span>&#128279; Autoconectar pareados</span>';
   cBtn.onclick=autoConnectBt;
   head.appendChild(cBtn);
   const eBtn=document.createElement('button');
-  eBtn.className='sadd auth-only';eBtn.type='button';
+  eBtn.className='sadd';eBtn.type='button';
   eBtn.innerHTML='<span>&#128269; Explorador GATT / Dispositivos</span>';
   eBtn.onclick=()=>openBtExplorer('devices');
   head.appendChild(eBtn);
   const mBtn=document.createElement('button');
-  mBtn.className='sadd auth-only';mBtn.type='button';
+  mBtn.className='sadd';mBtn.type='button';
   mBtn.innerHTML='<span>&#129513; M&oacute;dulos e perif&eacute;ricos</span>';
   mBtn.onclick=()=>openBtExplorer('modules');
   head.appendChild(mBtn);
@@ -14716,9 +14953,20 @@ function renderTickets(){
   if(cnt)cnt.textContent=String((tickets||[]).length);
   if(typeof document==='undefined')return;
   const box=$('branchChamados');
-  if(box&&typeof sbranchList==='function'){
-    const blist=sbranchList(box,true);
-    if(blist){
+  if(box&&typeof sbranchParts==='function'){
+    const parts=sbranchParts(box,true);
+    if(parts){
+      const openBtn=document.createElement('button');
+      openBtn.className='sadd';openBtn.type='button';openBtn.innerHTML='<span>&#128203; Abrir painel de chamados</span>';
+      openBtn.onclick=()=>openChamados();
+      parts.head.appendChild(openBtn);
+      if(!(drv&&drv.connected)){
+        const cbtn=document.createElement('button');
+        cbtn.className='sadd';cbtn.type='button';cbtn.innerHTML='<span>&#9729; Conectar Google Drive</span>';
+        cbtn.onclick=function(){openCfg('drive');};
+        parts.head.appendChild(cbtn);
+      }
+      const blist=parts.list;
       if(!tickets.length){
         blist.innerHTML='<div class="smeta" style="padding:6px 8px">Nenhum chamado salvo</div>';
       }else{
@@ -15252,10 +15500,10 @@ function toggleTicketScript(id){
   if(el)el.style.display=(el.style.display==='none'||!el.style.display)?'table-row':'none';
 }
 function openChamados(id){
-  if(!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');return;}
+  if(!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');openCfg('drive');return;}
   if(id)curTicketId=String(id);
   const btn=$('navChamados'),box=$('branchChamados');
-  if(box&&box.classList&&!box.classList.contains('open')){box.classList.add('open');if(btn&&btn.classList)btn.classList.add('exp');}
+  if(box&&box.classList&&!box.classList.contains('open')){box.classList.add('open');if(btn&&btn.classList)btn.classList.add('exp');try{sideSaveBranches();}catch(e){}}
   openPanel('pChamados');
 }
 function ticketSerialValid(s){
@@ -18319,7 +18567,7 @@ this.style.height='auto';this.style.height=Math.min(this.scrollHeight,140)+'px';
 $('q').addEventListener('blur',function(){setTimeout(()=>{const m=$('atMenu');if(m)m.classList.remove('on');const s=$('slashMenu');if(s)s.classList.remove('on')},150)});
 document.addEventListener('keydown',function(e){
 if(e.key==='Escape'){if($('mask').classList.contains('on'))closeModal();if(gateOpen)closeGate();const sm=$('slashMenu');if(sm)sm.classList.remove('on');}
-if((e.ctrlKey||e.metaKey)&&e.key===','){e.preventDefault();openCfg('geral')}
+if((e.ctrlKey||e.metaKey)&&e.key===','){e.preventDefault();openCfg()}
 });
 window.addEventListener('message',function(ev){
 const d=ev.data||{};
@@ -18352,9 +18600,9 @@ cfgAutoSaveInit();
 const cachedPrefs=loadLocalPrefs();
 if(cachedPrefs)fillPrefs(cachedPrefs);
 const cachedDrv=loadLocalDrive();
+loadLocalTree();
 if(cachedDrv){
 drv=cachedDrv;drvVerified=false;
-loadLocalTree();
 applyAdminUi();
 syncDriveBanner(false);
 setTimeout(function(){try{if(drv&&drv.connected)loadVoiceEngine(true);}catch(e){}},1500);
@@ -18365,11 +18613,13 @@ initChatAdObserver();
 initAdSense();
 initTips();
 sideInitResize();
-tickets=mergeTicketLists(loadLocalTickets(),tickets);renderTickets();
-renderSessions();renderProjects();renderNetwork();renderBluetooth();
+sideRestoreBranches();
+tickets=mergeTicketLists(loadLocalTickets(),tickets);
+renderSideAll();
 btInitAvailability();
 syncToolbar();
-if(location.search.includes('cfg=1'))openCfg('geral');
+if(location.search.includes('cfg=drive'))openCfg('drive');
+else if(location.search.includes('cfg=1'))openCfg();
 try{
 const sp=new URLSearchParams(location.search);
 if(sp.get('mcp_oauth'))setTimeout(function(){try{mcpHandleOAuthReturn();}catch(e){}},250);

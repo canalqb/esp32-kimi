@@ -1,0 +1,38 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.90",
+  "tag": "v0.8.90",
+  "release_date": "2026-12-26",
+  "chip": "esp32s3",
+  "board": "esp32-s3-devkitc-1",
+  "flash_size": "4MB",
+  "flash_mode": "qio",
+  "partition_scheme": "min_spiffs.csv",
+  "fw_version": "0.8.90",
+  "files": [
+    {
+      "name": "bootloader.bin",
+      "offset": "0x0",
+      "size": 20096,
+      "sha256": "9e32220873b34107b3e49cfb9404c4380c7d6a5863cae337f6552bd619343062"
+    },
+    {
+      "name": "partitions.bin",
+      "offset": "0x8000",
+      "size": 3072,
+      "sha256": "0a8b5720e7b77ff11f1462458c3a509dee79224e5279898f26d6a2e3ae0517b7"
+    },
+    {
+      "name": "firmware.bin",
+      "offset": "0x10000",
+      "size": 1779952,
+      "sha256": "f42b486f852f54a7f63204ef15097382c412ecac5271ce635e0d2caed817875b"
+    }
+  ],
+  "flash_command": "python -m esptool --chip esp32s3 --port COM3 --baud 460800 --no-stub write-flash --no-compress 0x0 bootloader.bin 0x8000 partitions.bin 0x10000 firmware.bin",
+  "source": {
+    "platformio_env": "esp32s3",
+    "git_commit": "b70a30c69c2bf866f4a464101596905bd2cd8130",
+    "git_dirty": true
+  }
+}
