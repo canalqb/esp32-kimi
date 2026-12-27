@@ -63,6 +63,8 @@ function audioResponse(
     singingMode?: string;
     stateLine?: string;
     note?: string;
+    durationMs?: number;
+    chars?: number;
   },
 ): Response {
   const dir = opts.direction || {};
@@ -72,13 +74,15 @@ function audioResponse(
     headers: {
       ...cors,
       'Access-Control-Expose-Headers':
-        'X-TTS-Voice, X-TTS-Provider, X-TTS-Model, X-TTS-Cache, X-Voice-Emotion, X-Voice-Emotion-Label, X-Voice-Delivery, X-Voice-Delivery-Label, X-Voice-Intensity, X-Voice-Segments, X-Voice-Applied, X-Voice-Approximate, X-Voice-Singing, X-Voice-Provider, X-Voice-Model, X-Voice-State, X-Voice-Note',
+        'X-TTS-Voice, X-TTS-Provider, X-TTS-Model, X-TTS-Cache, X-TTS-Duration-Ms, X-TTS-Chars, X-Voice-Emotion, X-Voice-Emotion-Label, X-Voice-Delivery, X-Voice-Delivery-Label, X-Voice-Intensity, X-Voice-Segments, X-Voice-Applied, X-Voice-Approximate, X-Voice-Singing, X-Voice-Provider, X-Voice-Model, X-Voice-State, X-Voice-Note',
       'Content-Type': mime || 'audio/mpeg',
       'Cache-Control': 'no-store',
       'X-TTS-Voice': opts.voice,
       'X-TTS-Provider': opts.provider,
       'X-TTS-Model': opts.model || opts.provider,
       'X-TTS-Cache': opts.cacheHit ? 'hit' : 'miss',
+      'X-TTS-Duration-Ms': String(Math.max(0, Math.round(opts.durationMs || 0))),
+      'X-TTS-Chars': String(Math.max(0, Math.round(opts.chars || 0))),
       'X-Voice-Emotion': String(dir.emotion || 'neutral'),
       'X-Voice-Emotion-Label': encHeader(String(dir.emotion_label || '')),
       'X-Voice-Delivery': String(dir.delivery || 'natural'),
@@ -111,6 +115,7 @@ async function handleRequest(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return json({ ok: false, error: 'use POST' }, 405);
 
+  const t0 = Date.now();
   let body: Record<string, any> = {};
   try {
     body = await req.json();
@@ -180,6 +185,8 @@ async function handleRequest(req: Request): Promise<Response> {
           singingMode: run.analysis.direction.delivery === 'singing' && resolved.applied === 'prompt' ? 'prompt' : '',
           stateLine,
           note: resolved.note || '',
+          durationMs: Date.now() - t0,
+          chars: run.analysis.cleanedText.length,
         });
       }
     }
@@ -247,5 +254,7 @@ async function handleRequest(req: Request): Promise<Response> {
     singingMode: res.singing_mode || '',
     stateLine: compactState(res.state),
     note: res.note || '',
+    durationMs: Date.now() - t0,
+    chars: run.analysis.cleanedText.length,
   });
 }

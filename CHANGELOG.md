@@ -2,6 +2,20 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.96] — 2026-12-27
+### Melhorado
+- **Melhorias do Motor TTS baseadas em `leitura/Plano_Implementacao_TTS_CanalQb.txt` (`supabase/functions/_shared/audio.ts`, `supabase/functions/_shared/voice/voice_audio_processor.ts`, `supabase/functions/_shared/voice/voice_config.ts`, `supabase/functions/_shared/voice/voice_orchestrator.ts`, `supabase/functions/tts/index.ts`, `ferramentas/tts-local-agent.py`):**
+  - **Pré-processamento de texto pt-BR (Fase 7):** `normalizeTextForSpeechPtBr` em `_shared/audio.ts` expande moedas (`R$`, `US$`, `€`), datas (`DD/MM/AAAA`), horas (`HH:MM`), porcentagens, unidades (`°C`, `km/h`, `kWh`, `GHz`, `MHz`, `GB`, `MB`, `KB`, `ms`), e-mails, URLs e siglas/termos comuns (`ESP32-S3`, `nº`, `etc.`, `ex.:`), evitando cortar palavras ao truncar.
+  - **Normalização segura de PCM (Fase 6):** `normalizePcmSafe` em `voice_audio_processor.ts` uniformiza o volume do PCM concatenado com ganho máximo seguro (9 dB) e soft-limiter suave acima de 0,92, sem amplificar silêncio.
+  - **Catálogo de modelos locais ampliado (Fases 1 e 3):** `VOICE_PROVIDER_CATALOG` e `LOCAL_OK_IDS` agora incluem `kokoro_local` (atualizado para `http://127.0.0.1:8782/v1/audio/speech`, links oficiais e vozes `pf_dora`/`pm_alex`/`pm_santa`), `piper_local`, `qwen3_tts_local`, `chatterbox_local` e `cosyvoice_local`, com licenças e limites honestos.
+  - **Métricas de síntese sem dados sensíveis (Fase 14):** `tts/index.ts` expõe `X-TTS-Duration-Ms` e `X-TTS-Chars` nos headers.
+  - **Motor TTS Local gratuito em CPU (`ferramentas/tts-local-agent.py`):** interface única `TtsBackend`, registro completo dos modelos, backends `kokoro` (ONNX), `piper` e fallback offline nativo `windows_sapi`, fila com concorrência 1, API local em `127.0.0.1:8782` (`/tts/health`, `/tts/models`, `/tts/voices`, `/tts/synthesize`, `/v1/audio/speech` compatível com OpenAI/CanalQb, `/tts/models/{id}/load|unload`), `--diagnose` e `--self-test` com os 12 casos pt-BR da Fase 13.
+- **Documentação:** criado `docs/TTS_LOCAL.md` e atualizado `README.md` com listas separadas de modelos na nuvem vs PC local (Fase 15).
+### Verificação
+- `python ferramentas/tts-local-agent.py --diagnose` e `--self-test`: **12/12 OK** no Windows 11 (12 CPUs, 15,7 GB RAM, RTF 0,18–0,722, WAVs de 260 KB a 952 KB).
+- Testes Node (`test_tts_plan_0_8_96.mjs`) + `esbuild` OK para `tts` (684,0 KB), `whatsapp-webhook` (244,5 KB) e `voice-config` (143,6 KB); `python ferramentas/security-check.py` (0 críticos / 10 avisos conhecidos); Edge Functions `tts`, `whatsapp-webhook` e `voice-config` republicadas em produção.
+- Correção/melhoria de backend e agente local Python (sem alteração de firmware ou HTML embutido).
+
 ## [0.8.95] — 2026-12-27
 ### Corrigido
 - **Fallback automático de geração de áudio (TTS) em cota excedida (`supabase/functions/_shared/audio.ts`, `supabase/functions/_shared/voice/voice_adapters.ts`, `supabase/functions/_shared/voice/voice_orchestrator.ts`, `supabase/functions/tts/index.ts`, `supabase/functions/whatsapp-webhook/index.ts`):**

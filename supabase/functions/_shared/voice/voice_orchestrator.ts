@@ -53,6 +53,7 @@ import {
 import {
   applyGainDb,
   concatPcmWithPauses,
+  normalizePcmSafe,
   pitchShiftResample,
   resamplePcm16Mono,
   whisperApprox,
@@ -65,7 +66,14 @@ import { verifyVoiceTicket } from './voice_ticket.ts';
 const SYNTH_ADAPTERS: ProviderAdapter[] = ['gemini', 'openai', 'elevenlabs', 'google_cloud'];
 const ALL_ADAPTERS: ProviderAdapter[] = ['gemini', 'openai', 'elevenlabs', 'google_cloud', 'music_custom'];
 const CATEGORIES: ProviderCategory[] = ['tts_conventional', 'tts_emotional', 'tts_cloning', 'music', 'audio_processing', 'stt'];
-const LOCAL_OK_IDS = new Set(['kokoro_local', 'xtts_local']);
+const LOCAL_OK_IDS = new Set([
+  'kokoro_local',
+  'piper_local',
+  'qwen3_tts_local',
+  'chatterbox_local',
+  'cosyvoice_local',
+  'xtts_local',
+]);
 
 function nowIso() {
   return new Date().toISOString();
@@ -1371,11 +1379,13 @@ async function synthesizeTtsSegments(
       enabled: config.enabled,
     };
   }
+  // Normalizacao segura com soft-limiter (Fase 6 do plano TTS): uniformiza o volume sem clipar.
+  const finalPcm = normalizePcmSafe(merged.pcm, 0.88, 9);
   let bytes: Uint8Array;
   try {
     bytes = format === 'ogg'
-      ? await encodePcmToOggOpus(merged.pcm, merged.rate || 24000, { bitrate: 24000 })
-      : pcmToMp3(merged.pcm, merged.rate || 24000, kbps);
+      ? await encodePcmToOggOpus(finalPcm, merged.rate || 24000, { bitrate: 24000 })
+      : pcmToMp3(finalPcm, merged.rate || 24000, kbps);
   } catch (e) {
     return {
       ok: false,

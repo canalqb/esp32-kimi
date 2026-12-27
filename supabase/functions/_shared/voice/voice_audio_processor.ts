@@ -117,6 +117,32 @@ export function whisperApprox(pcm: Uint8Array, rate: number): Uint8Array {
   return int16ToPcm(out);
 }
 
+/** Normaliza o pico do PCM com limite seguro de ganho e soft-limiter suave
+ *  (evita clipagem e uniformiza o volume entre segmentos e provedores). */
+export function normalizePcmSafe(pcm: Uint8Array, targetPeak = 0.88, maxGainDb = 9): Uint8Array {
+  if (!pcm.length) return pcm;
+  const s = pcmToInt16(pcm);
+  let peak = 0;
+  for (let i = 0; i < s.length; i++) {
+    const a = Math.abs(s[i]);
+    if (a > peak) peak = a;
+  }
+  if (peak < 64) return pcm; // silencio ou ruido muito baixo: nao amplifica ruido
+  const maxMul = Math.pow(10, Math.max(0, maxGainDb) / 20);
+  const desiredPeak = Math.max(0.2, Math.min(0.95, targetPeak)) * 32767;
+  const mul = Math.min(maxMul, desiredPeak / peak);
+  if (Math.abs(mul - 1) < 0.04) return pcm;
+  const out = new Int16Array(s.length);
+  for (let i = 0; i < s.length; i++) {
+    let v = (s[i] * mul) / 32767;
+    // Soft-limiter acima de 0.92 para evitar distorcao dura
+    if (v > 0.92) v = 0.92 + 0.08 * Math.tanh((v - 0.92) / 0.08);
+    else if (v < -0.92) v = -0.92 + 0.08 * Math.tanh((v + 0.92) / 0.08);
+    out[i] = Math.max(-32768, Math.min(32767, Math.round(v * 32767)));
+  }
+  return int16ToPcm(out);
+}
+
 export function concatPcmWithPauses(parts: PcmPart[]): { pcm: Uint8Array; rate: number } {
   const valid = parts.filter((p) => p && p.pcm && p.pcm.length);
   if (!valid.length) return { pcm: new Uint8Array(0), rate: 24000 };

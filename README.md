@@ -61,3 +61,9 @@ platformio run -d firmware -t upload   # porta COM3
 - Portais/credenciais do admin: [docs/PORTAL_CREDENTIALS.md](docs/PORTAL_CREDENTIALS.md).
 - Knowledge Agent local: [docs/KNOWLEDGE_AGENT.md](docs/KNOWLEDGE_AGENT.md).
 - Imagens (recebimento no chat, pesquisa, geração por IA e envio pelo WhatsApp): [docs/IMAGENS.md](docs/IMAGENS.md).
+- Motor TTS local e gratuito (CPU/offline) + arquitetura nuvem vs PC local: [docs/TTS_LOCAL.md](docs/TTS_LOCAL.md).
+
+## Voz e TTS (Nuvem vs PC Local)
+
+- **Nuvem (Supabase `tts`):** Gemini TTS (`3.8-flash-lite-tts` -> `3.8-flash-tts` -> `3.1-flash-tts-preview` -> `2.5-flash-preview-tts`, com rotação de chaves do dispositivo) -> provedores configurados (`openai`, `elevenlabs`, `groq`, `google_cloud`) -> fallback gratuito automático (`translate`, sem congelar o cache). Inclui pré-processamento pt-BR e normalização segura de PCM com soft-limiter.
+- **PC Local (`ferramentas/tts-local-agent.py`, porta `127.0.0.1:8782`):** Kokoro-82M (ONNX, principal CPU pt-BR), Piper TTS (reserva leve offline), Windows SAPI5/OneCore (fallback nativo offline imediato), além de registros opcionais para Qwen3-TTS, Chatterbox Multilingual pt-BR e CosyVoice. Nenhum modelo é baixado automaticamente sem consentimento. Veja instalação, licenças e resultados reais em [docs/TTS_LOCAL.md](docs/TTS_LOCAL.md).

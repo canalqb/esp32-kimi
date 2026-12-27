@@ -47,17 +47,106 @@ function base64ToBytes(b64: string): Uint8Array {
   return out;
 }
 
-/** Remove markdown/URLs para a fala ficar natural na sintese de voz. */
+const PT_MONTHS = [
+  '', 'janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho',
+  'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro',
+];
+
+/** Pre-processamento de texto pt-BR antes da sintese (Fase 7 do plano TTS):
+ *  expande moedas, datas, horas, porcentagens, unidades, e-mails e siglas comuns,
+ *  preservando pontuacao e acentuacao para uma pronuncia mais natural. */
+export function normalizeTextForSpeechPtBr(raw: string): string {
+  let s = String(raw || '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ');
+  // E-mails: usuario@dominio.com.br -> usuario arroba dominio ponto com ponto br
+  s = s.replace(/\b([a-zA-Z0-9._%+-]{1,64})@([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})\b/g, (_m, u, d) => {
+    const cleanU = String(u).replace(/\./g, ' ponto ').replace(/_/g, ' underline ').replace(/-/g, ' hifen ');
+    const cleanD = String(d).replace(/\./g, ' ponto ').replace(/-/g, ' hifen ');
+    return `${cleanU} arroba ${cleanD}`;
+  });
+  // URLs: remove para nao soletrar "h t t p s dois pontos barra barra"
+  s = s.replace(/https?:\/\/\S+/gi, ' ');
+  // Moedas: R$ 150,50 | US$ 10,25 | € 5
+  s = s.replace(/\bR\$\s*(\d{1,3}(?:\.\d{3})*|\d+)(?:,(\d{1,2}))?/g, (_m, intPart, decPart) => {
+    const n = String(intPart).replace(/\./g, '');
+    const dec = decPart ? String(decPart).padEnd(2, '0') : '';
+    const unit = n === '1' ? 'real' : 'reais';
+    if (dec && dec !== '00') {
+      const c = String(parseInt(dec, 10));
+      return `${n} ${unit} e ${c} ${c === '1' ? 'centavo' : 'centavos'}`;
+    }
+    return `${n} ${unit}`;
+  });
+  s = s.replace(/\bUS\$\s*(\d{1,3}(?:\.\d{3})*|\d+)(?:[.,](\d{1,2}))?/g, (_m, intPart, decPart) => {
+    const n = String(intPart).replace(/\./g, '');
+    const dec = decPart ? String(decPart).padEnd(2, '0') : '';
+    const unit = n === '1' ? 'dolar' : 'dolares';
+    if (dec && dec !== '00') {
+      const c = String(parseInt(dec, 10));
+      return `${n} ${unit} e ${c} ${c === '1' ? 'centavo' : 'centavos'}`;
+    }
+    return `${n} ${unit}`;
+  });
+  s = s.replace(/€\s*(\d{1,3}(?:\.\d{3})*|\d+)(?:,(\d{1,2}))?/g, (_m, intPart, decPart) => {
+    const n = String(intPart).replace(/\./g, '');
+    const unit = n === '1' ? 'euro' : 'euros';
+    if (decPart && decPart !== '00') return `${n} ${unit} e ${parseInt(decPart.padEnd(2, '0'), 10)} centavos`;
+    return `${n} ${unit}`;
+  });
+  // Datas DD/MM/AAAA
+  s = s.replace(/\b([0-3]?\d)\/([0-1]?\d)\/(\d{4})\b/g, (m, d, mo, y) => {
+    const day = parseInt(d, 10);
+    const mon = parseInt(mo, 10);
+    if (day < 1 || day > 31 || mon < 1 || mon > 12) return m;
+    return `${day} de ${PT_MONTHS[mon]} de ${y}`;
+  });
+  // Horas HH:MM (ex.: 14:30 -> 14 horas e 30 minutos; 08:00 -> 8 horas)
+  s = s.replace(/\b([0-2]?\d):([0-5]\d)(?:\s*h(?:rs?)?)?\b/gi, (m, h, mi) => {
+    const hh = parseInt(h, 10);
+    const mm = parseInt(mi, 10);
+    if (hh > 23) return m;
+    const hTxt = `${hh} ${hh === 1 ? 'hora' : 'horas'}`;
+    if (mm === 0) return hTxt;
+    return `${hTxt} e ${mm} ${mm === 1 ? 'minuto' : 'minutos'}`;
+  });
+  // Porcentagens (12,5% -> 12 virgula 5 por cento)
+  s = s.replace(/(\d+),(\d+)\s*%/g, '$1 virgula $2 por cento');
+  s = s.replace(/(\d+)\s*%/g, '$1 por cento');
+  // Unidades comuns
+  s = s.replace(/(\d+(?:[.,]\d+)?)\s*°\s*C\b/gi, '$1 graus Celsius');
+  s = s.replace(/(\d+(?:[.,]\d+)?)\s*km\/h\b/gi, '$1 quilometros por hora');
+  s = s.replace(/(\d+(?:[.,]\d+)?)\s*kWh\b/g, '$1 quilowatts hora');
+  s = s.replace(/(\d+(?:[.,]\d+)?)\s*GHz\b/g, '$1 giga hertz');
+  s = s.replace(/(\d+(?:[.,]\d+)?)\s*MHz\b/g, '$1 mega hertz');
+  s = s.replace(/(\d+(?:[.,]\d+)?)\s*GB\b/g, '$1 gigabytes');
+  s = s.replace(/(\d+(?:[.,]\d+)?)\s*MB\b/g, '$1 megabytes');
+  s = s.replace(/(\d+(?:[.,]\d+)?)\s*KB\b/g, '$1 quilobytes');
+  s = s.replace(/(\d+(?:[.,]\d+)?)\s*ms\b/g, '$1 milissegundos');
+  // Abreviacoes e termos tecnicos comuns em pt-BR
+  s = s.replace(/\bn[º°]\s*/gi, 'numero ');
+  s = s.replace(/\betc\.(?!\w)/gi, 'etcetera');
+  s = s.replace(/\bex\.:\s*/gi, 'por exemplo, ');
+  s = s.replace(/\bESP32-S3\b/gi, 'ESP 32 S 3');
+  s = s.replace(/\bESP32\b/gi, 'ESP 32');
+  s = s.replace(/\s+/g, ' ').trim();
+  return s;
+}
+
+/** Remove markdown/URLs e aplica normalizacao pt-BR para a fala ficar natural na sintese de voz. */
 export function stripForSpeech(text: string, maxLen = 1200): string {
   let s = cleanHumanReply(String(text || ''));
   s = s.replace(/```[\s\S]*?```/g, ' ');
   s = s.replace(/`([^`]*)`/g, '$1');
-  s = s.replace(/https?:\/\/\S+/gi, '');
-  s = s.replace(/[*_~#>|]+/g, ' ');
   s = s.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+  s = normalizeTextForSpeechPtBr(s);
+  s = s.replace(/[*_~#>|]+/g, ' ');
   s = s.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '');
   s = s.replace(/\s+/g, ' ').trim();
-  if (s.length > maxLen) s = s.slice(0, maxLen).trim();
+  if (s.length > maxLen) {
+    // Evita cortar palavra ao meio
+    const cut = s.slice(0, maxLen);
+    const lastSpace = cut.lastIndexOf(' ');
+    s = (lastSpace > maxLen * 0.7 ? cut.slice(0, lastSpace) : cut).trim();
+  }
   return s;
 }
 
