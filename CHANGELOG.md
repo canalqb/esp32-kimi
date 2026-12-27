@@ -2,6 +2,21 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.93] — 2026-12-26
+### Alterado
+- **Ícones Font Awesome Solid embutidos e botões icon-only (`firmware/web/agent.html`, `firmware/web/setup.html`, `firmware/src/agent_html.h`, `firmware/src/setup_html.h`, `referencias/biblioteca-explorer.html`):**
+  - Subset da fonte `fa-solid-900.ttf` (6.5.2) em **woff2 base64** dentro de `<style id="faCss">` com `@font-face`, `.fas` e apenas as classes `fa-*` usadas (128 no agente, 6 no setup e 22 no explorador de referência), sem CDN.
+  - Todos os botões de ação (estáticos e dinâmicos) passaram a exibir **apenas o ícone `fas`** com legenda em `data-tip`/`aria-label`/`title`: 223 botões estáticos + 3 links `.act` no `agent.html`, 6 no `setup.html` e 6 estáticos + 3 dinâmicos no `biblioteca-explorer.html`; símbolos/emojis/entidades antigas e SVGs inline foram removidos de `ICON_SVG`, `LIB_TYPES`, `qConfirm`/`qPrompt`, `netIcon`, `renderMcp`, `renderWhatsappReport`, `renderLibraryInto`, `renderNetIntel`, `renderBluetooth`, `renderTickets`, `renderQModList`, `renderModels`, `renderPortals`, `renderSessions`, `renderProjects`, `renderNetwork`, `renderWifiRoaming`, `renderTicketReportTable` e `ticketReportHtml` (relatório standalone com Font Awesome via CDN e botão imprimir icon-only).
+  - Sidebar com itens icon-only centralizados (`.it.ic-only`, `.cfgbtn.ic-only`, `.sadd`, `.cmi`, `.sdel`/`.sedit`) mantendo contadores/setas à direita; botões de conteúdo/lista (`.row`, `.qmod-it`, `.atitem`, `.ni-tab`, chips com contador) mantêm o texto ao lado do ícone. `textarea#q` ganhou padding à direita para o botão enviar icon-only e `#qModLabel` virou `sr-only`.
+- **Tooltip global com hover no desktop e long-press no mobile (`initTips` em `agent.html`, `setup.html` e `biblioteca-explorer.html`):**
+  - Desktop: `mouseover`/`mouseout` mostram/escondem `#qtip`/`.qtip` com clamp na viewport; `title` migra para `data-tip` e `aria-label` é fallback de legenda.
+  - Mobile: `pointerdown` (touch/pen) agenda o tooltip para **500 ms**; `pointermove` > 10 px, `pointercancel`, `scroll`, `blur` ou `pointerup`/`touchend` cancelam/escondem; `contextmenu` é bloqueado durante o press e o clique imediato após o long-press é suprimido por **900 ms** (`consumeClick` em captura); fallback para `touchstart`/`touchend`/`touchmove` sem `PointerEvent`.
+- **Firmware (`firmware/platformio.ini`):** `FW_VERSION` 0.8.93; HTML embutido reconstruído via `build_web.py` (`agent_html.h` gzip 321.531 bytes / HTML 1.168.344 bytes; `setup_html.h` gzip 7.931 bytes / HTML 20.223 bytes).
+### Verificação
+- `python firmware/scripts/build_web.py` OK (ASCII puro, LF, JS validado).
+- Testes Node: `test_fa_icons_0_8_93.mjs` **132/132 PASS**, `test_bg_sync_0_8_92.mjs` **98/98 PASS**, `test_whatsapp_auth_btn_0_8_91.mjs` **27/27 PASS**, `test_side_drive_0_8_90.mjs` **38/38 PASS** e `test_mcp_oauth_0_8_89.mjs` **44/44 PASS**; `python ferramentas/security-check.py` (0 críticos / 10 avisos conhecidos).
+- Build PlatformIO `esp32s3` OK (RAM 33,2%, Flash 90,4%, `firmware.bin` 1.802.544 bytes, sha256 `7b3431a83bf252be13818a93f2cd57b15cc714754fcb8151e2b490ab9e5c8ba3`); OTA 0.8.93 aplicada e verificada ao vivo (`/api/status` `fw=0.8.93`, `state=connected`, `selected_model=gemini-2.5-flash`, HTML live 34/34 marcadores, `non_ascii_bytes: 0`); release GitHub `v0.8.93`.
+
 ## [0.8.92] — 2026-12-26
 ### Melhorado
 - **Cache local dos recursos pesados em `localStorage['qb_tree']` (`firmware/web/agent.html`, `firmware/src/agent_html.h`):**
