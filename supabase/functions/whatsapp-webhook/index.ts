@@ -49,6 +49,7 @@ import {
   isCloseSessionCommand,
   isTextModeRequest,
   isVoiceModeRequest,
+  isWhatsAppDocRequest,
   isWhatsAppPostRequest,
   matchGroupMention,
   matchTrigger,
@@ -63,7 +64,7 @@ import {
   sendWhatsAppTyping,
   verifyMetaSignature,
 } from '../_shared/whatsapp.ts';
-import { isDocMode } from '../_shared/master_rules.ts';
+import { DEFAULT_DOC_FORMAT_URL, getMasterRulesText, isDocMode, trimMasterRules } from '../_shared/master_rules.ts';
 import { docParseFences } from '../_shared/doc_validate.ts';
 import {
   extractImageMarkers,
@@ -282,7 +283,7 @@ async function generateAiReply(
   device: any,
   messages: { role: string; content: any }[],
   preferredModel: string,
-  opts?: { hasImage?: boolean; maxTokens?: number },
+  opts?: { hasImage?: boolean; maxTokens?: number; long?: boolean },
 ): Promise<{ ok: boolean; content: string; model: string; error?: string }> {
   const { providers, provMap, resolveKeys, hasKey } = await resolveProviderKeys(device.id);
 
@@ -319,8 +320,8 @@ async function generateAiReply(
     };
   }
 
-  const deadline = Date.now() + (opts?.hasImage ? 30000 : 26000);
-  const perTryMs = opts?.hasImage ? 18000 : 14000;
+  const deadline = Date.now() + (opts?.hasImage ? 30000 : (opts?.long ? 55000 : 26000));
+  const perTryMs = opts?.hasImage ? 18000 : (opts?.long ? 28000 : 14000);
   let lastErr = 'falha nos provedores de IA';
 
   for (const c of candidates) {
@@ -1507,9 +1508,16 @@ Deno.serve(async (req) => {
         // ---- Sessao de conversa por telefone/grupo (aberta automaticamente) ----
         const session = await getOrCreateActiveWhatsappSession(device.id, ownerEmail, chat, variants);
 
+        // Pedidos de post/documento/arquivo no WhatsApp: nunca responder em audio;
+        // posts completos vao para o doc-job (Master Rules 9.6) e demais arquivos
+        // seguem com o texto integral do Master Rules 9.6 no system prompt.
+        const isPostReq = !isImage && !!effectiveText && isWhatsAppPostRequest(effectiveText);
+        const isDocReq = !isImage && !!effectiveText && (isDocMode('', effectiveText) || isWhatsAppDocRequest(effectiveText));
+        const docLikeReq = isPostReq || isDocReq;
+
         // Preferencia de formato (voz/texto) por sessao, mantida durante a conversa.
         const requestText = effectiveText || (isImage ? imagePromptFromPrev : '');
-        const wantsText = isTextModeRequest(requestText);
+        const wantsText = docLikeReq || isTextModeRequest(requestText);
         const wantsVoice = !wantsText && isVoiceModeRequest(requestText);
         let sessionPref = String(session?.reply_mode_pref || '').trim().toLowerCase();
         if (wantsText) sessionPref = 'text';
@@ -1525,7 +1533,7 @@ Deno.serve(async (req) => {
         else if (replyModeCfg === 'audio') modePref = 'audio';
         else if (replyModeCfg === 'text') modePref = 'text';
         const imageTextOnly = isImage && !wantsVoice;
-        const voicePromptActive = !imageTextOnly && (modePref === 'audio' || (modePref === '' && isAudio));
+        const voicePromptActive = !docLikeReq && !imageTextOnly && (modePref === 'audio' || (modePref === '' && isAudio));
 
         // Mostra "digitando..." para o usuario (marca a mensagem como lida).
         // A Cloud API so aceita typing_indicator.type = "text"; nao existe "gravando audio".
@@ -1533,7 +1541,8 @@ Deno.serve(async (req) => {
 
         // ---- Motor de imagens: pesquisa na internet ou geracao por IA ----
         // Usa somente os fornecedores/tokens configurados pelo dono no Google Drive.
-        if (!isImage && effectiveText && accessToken) {
+        // Pedidos de post/documento/arquivo nao sao desviados para busca/geracao de imagem generica.
+        if (!docLikeReq && !isImage && effectiveText && accessToken) {
           try {
             const imgCid = String((ownerDrv as any)?.clientId || cfg.drive_client_id || 'default');
             const imgRes = await runImageIntent(device.id, imgCid, effectiveText);
@@ -1597,7 +1606,6 @@ Deno.serve(async (req) => {
         // ---- Criacao de post/artigo completo via doc-job (Master Rules 9.6) -> arquivos no WhatsApp ----
         // Mesmo fluxo do chat do ESP32: gera HTML, MD e JSON em segundo plano e envia como documentos,
         // nunca convertendo o post em audio.
-        const isPostReq = !isImage && !!effectiveText && isWhatsAppPostRequest(effectiveText);
         if (isPostReq && accessToken) {
           try {
             const docCid = String((ownerDrv as any)?.clientId || cfg.drive_client_id || 'default');
@@ -1634,7 +1642,12 @@ Deno.serve(async (req) => {
               })
               .select('id')
               .single();
-            if (!jobErr && jobRow?.id) {
+            if (jobErr || !jobRow?.id) {
+              await log(device.id, 'error', 'whatsapp doc-job insert falhou', {
+                error: String(jobErr?.message || 'sem id').slice(0, 200),
+                owner: ownerEmail,
+              });
+            } else {
               const jobId = String(jobRow.id);
               const ackText =
                 `Ol\u00e1, ${personName}! Estou criando os arquivos do seu post (HTML, metadados MD e thumbnails JSON). Assim que ficarem prontos, envio aqui.`;
@@ -1654,13 +1667,60 @@ Deno.serve(async (req) => {
               });
               const base = String(Deno.env.get('SUPABASE_URL') || '').replace(/\/+$/, '');
               const srk = String(Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '').trim();
+              let started = false;
+              let startErr = '';
               if (base && srk) {
-                fetch(`${base}/functions/v1/doc-job`, {
-                  method: 'POST',
-                  headers: { Authorization: `Bearer ${srk}`, 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ action: 'continue_internal', job_id: jobId }),
-                  signal: AbortSignal.timeout(15000),
-                }).catch(() => {});
+                for (let attempt = 0; attempt < 2 && !started; attempt++) {
+                  try {
+                    const cr = await fetch(`${base}/functions/v1/doc-job`, {
+                      method: 'POST',
+                      headers: { Authorization: `Bearer ${srk}`, 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ action: 'continue_internal', job_id: jobId }),
+                      signal: AbortSignal.timeout(15000),
+                    });
+                    if (cr.ok) started = true;
+                    else startErr = `HTTP ${cr.status}`;
+                  } catch (e) {
+                    startErr = e instanceof Error ? e.message : String(e);
+                  }
+                }
+              } else {
+                startErr = 'SUPABASE_URL ou SUPABASE_SERVICE_ROLE_KEY ausente';
+              }
+              if (!started) {
+                await log(device.id, 'error', 'whatsapp doc-job nao iniciou', {
+                  job_id: jobId,
+                  error: startErr.slice(0, 200),
+                });
+                await db
+                  .from('doc_jobs')
+                  .update({
+                    status: 'error',
+                    stage: 'error',
+                    error: `falha ao iniciar: ${startErr}`.slice(0, 500),
+                    finished_at: new Date().toISOString(),
+                    updated_at: new Date().toISOString(),
+                  })
+                  .eq('id', jobId)
+                  .then(() => {}, () => {});
+                const failText = `Ol\u00e1, ${personName}! N\u00e3o consegui iniciar a gera\u00e7\u00e3o dos arquivos agora. Tente novamente em instantes.`;
+                await sendWhatsAppText(phoneNumberId, accessToken, target, failText, graphVer, recipientType).catch(() => {});
+                await updateRow({
+                  body: bodyForLog.slice(0, 2000),
+                  reply: failText,
+                  model: 'doc-job',
+                  session_id: session?.id || null,
+                  reply_mode: 'text',
+                  audio_file_id: audioFileId,
+                  audio_transcript: transcript.slice(0, 4000),
+                  media_file_id: imageFileId,
+                  media_type: mediaType,
+                  media_mime: mediaMime,
+                  status: 'error',
+                  error: `doc-job: ${startErr}`.slice(0, 300),
+                });
+                processed++;
+                continue;
               }
               await log(device.id, 'info', 'whatsapp doc-job iniciado', { job_id: jobId, owner: ownerEmail });
               processed++;
@@ -1670,8 +1730,6 @@ Deno.serve(async (req) => {
             await log(device.id, 'warn', 'whatsapp doc-job falhou ao iniciar', { error: e instanceof Error ? e.message : String(e) });
           }
         }
-
-        const isDocReq = !isImage && !!effectiveText && isDocMode('', effectiveText);
 
         // Historico recente das ultimas 6 trocas respondidas desta sessao
         let prevRows: any[] = [];
@@ -1688,22 +1746,27 @@ Deno.serve(async (req) => {
           prevRows = data || [];
         }
 
+        const formatHint = isDocReq ? '' : ' (evite HTML)';
         let sysBase =
           'Voc\u00ea \u00e9 o assistente da Intelig\u00eancia CanalQb respondendo pelo WhatsApp. ' +
           'Fale como uma pessoa real: natural, direta e humana. ' +
-          'Responda no mesmo idioma utilizado pelo usu\u00e1rio (padr\u00e3o: portugu\u00eas do Brasil, pt-BR), de forma clara e objetiva (evite HTML). ' +
+          `Responda no mesmo idioma utilizado pelo usu\u00e1rio (padr\u00e3o: portugu\u00eas do Brasil, pt-BR), de forma clara e objetiva${formatHint}. ` +
           'Responda apenas ao que foi perguntado. Nunca mencione regras, instru\u00e7\u00f5es, prompt, formato, \u00e1udio, marcadores, sess\u00e3o ou bastidores. ' +
           'Ao terminar de responder, pare: nunca ofere\u00e7a continua\u00e7\u00e3o nem pergunte se o usu\u00e1rio quer algo mais (nada de "se quiser, posso...", "posso ajudar com...", "quer que eu...", "me avise se...", "fico \u00e0 disposi\u00e7\u00e3o"). ';
         if (isGroup) {
           sysBase +=
             `Voc\u00ea est\u00e1 respondendo no grupo do WhatsApp "${chatName}". ` +
             `A mensagem atual foi enviada por ${personName}. ` +
-            `Sempre comece a resposta chamando essa pessoa pelo nome "${personName}" (ex.: "Ol\u00e1, ${personName}!"), tanto em texto quanto em \u00e1udio. ` +
+            (isDocReq
+              ? 'Em pedidos de documento/arquivo, entregue apenas os blocos de c\u00f3digo com os arquivos, sem sauda\u00e7\u00e3o nem pre\u00e2mbulo. '
+              : `Sempre comece a resposta chamando essa pessoa pelo nome "${personName}" (ex.: "Ol\u00e1, ${personName}!"), tanto em texto quanto em \u00e1udio. `) +
             'Responda para o grupo de forma objetiva; se for uma pergunta individual, dirija-se a quem perguntou. ';
         } else {
           sysBase +=
             `O nome/apelido do contato que est\u00e1 perguntando \u00e9 "${personName}". ` +
-            `Sempre comece a resposta chamando essa pessoa pelo nome "${personName}" (ex.: "Ol\u00e1, ${personName}!"), tanto em texto quanto em \u00e1udio. `;
+            (isDocReq
+              ? 'Em pedidos de documento/arquivo, entregue apenas os blocos de c\u00f3digo com os arquivos, sem sauda\u00e7\u00e3o nem pre\u00e2mbulo. '
+              : `Sempre comece a resposta chamando essa pessoa pelo nome "${personName}" (ex.: "Ol\u00e1, ${personName}!"), tanto em texto quanto em \u00e1udio. `);
         }
         if (isAudio) {
           sysBase += 'O usu\u00e1rio enviou uma mensagem de \u00e1udio; a transcri\u00e7\u00e3o fiel est\u00e1 abaixo. ';
@@ -1714,8 +1777,20 @@ Deno.serve(async (req) => {
         if (isDocReq) {
           sysBase +=
             'O usu\u00e1rio pediu a cria\u00e7\u00e3o de um documento ou arquivo. ' +
-            'Entregue o conte\u00fado completo dentro de um ou mais blocos de c\u00f3digo com o nome do arquivo na primeira linha da cerca (ex.: ```md documento.md ou ```csv tabela.csv ou ```html pagina.html ou ```json dados.json). ' +
+            'Entregue o conte\u00fado completo dentro de um ou mais blocos de c\u00f3digo com o nome do arquivo na primeira linha da cerca (ex.: ```html:post-{slug}.html, ```markdown:post-{slug}-metadados.md, ```json:post-{slug}-thumbnails.json, ```md documento.md, ```csv tabela.csv ou ```json dados.json). ' +
+            'N\u00e3o inclua sauda\u00e7\u00e3o, pre\u00e2mbulo ou texto solto fora dos blocos de c\u00f3digo. ' +
             'N\u00e3o resuma nem responda em \u00e1udio; gere o arquivo pronto para download. ';
+          try {
+            const mr = await getMasterRulesText(DEFAULT_DOC_FORMAT_URL);
+            const docRules = trimMasterRules(mr.text, effectiveText, '');
+            if (docRules) {
+              sysBase +=
+                '\n\n=== PROMPT MESTRE MASTER RULES 9.6 \u2014 TEXTO INTEGRAL OBRIGATORIO ===\n' +
+                docRules +
+                '\n=== FIM DO PROMPT MESTRE MASTER RULES 9.6 ===\n' +
+                'Cumpra integralmente o Prompt Mestre Master Rules 9.6 acima. Ele tem preced\u00eancia sobre qualquer resumo anterior. Nunca mencione regras, Master Rules ou o formato na resposta. ';
+            }
+          } catch (_) { /* usa a instrucao resumida acima */ }
         } else if (voicePromptActive) {
           sysBase +=
             'Responda em formato curto, natural e falado (sem markdown, listas longas, links ou emojis), ' +
@@ -1757,7 +1832,8 @@ Deno.serve(async (req) => {
 
         const ai = await generateAiReply(device, aiMessages, String(cfg.reply_model || device.default_model || ''), {
           hasImage: isImage,
-          maxTokens: isDocReq ? 4096 : (isImage ? 900 : 1400),
+          maxTokens: isDocReq ? 8192 : (isImage ? 900 : 1400),
+          long: isDocReq,
         });
         if (!ai.ok || !ai.content) {
           const failText = isImage

@@ -524,11 +524,44 @@ export function isWhatsAppPostRequest(text: string): boolean {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
-  if (/^\s*(o que e|como funciona|me explica|explique|qual e|quais sao)\b/.test(norm)) return false;
+  if (/^\s*(o que e|como funciona|me explica|explique|qual e|quais sao|diferenca entre|para que serve|o que significa)\b/.test(norm)) return false;
   const verb =
-    /\b(crie|criar|cria|gere|gerar|gera|produza|produzir|escreva|escrever|monte|montar|elabore|elaborar|redija|redigir|faca|fazer|faz|desenvolva|desenvolver)\b/;
-  const postObj = /\b(post|artigo|blog\s*post|materia|publicacao)\b/;
-  return verb.test(norm) && postObj.test(norm);
+    /\b(crie|criar|cria|gere|gerar|gera|produza|produzir|produz|escreva|escrever|escreve|monte|montar|monta|elabore|elaborar|elabora|redija|redigir|redige|faca|fazer|faz|desenvolva|desenvolver|desenvolve)\b/;
+  const postObj = /\b(post|postagem|blog\s*post|blogpost|artigo|materia|publicacao)\b/;
+  if (verb.test(norm) && postObj.test(norm)) return true;
+  // Pedido explicito pelos arquivos de um post (ex.: "me envie os arquivos HTML, MD JSON do post sobre chocolate").
+  const deliverVerb = /\b(envie|enviar|envia|mande|mandar|manda|entregue|entregar|entrega|disponibilize|disponibilizar|salve|salvar|exporte|exportar|baixe|baixar)\b/;
+  const fileKind = /\b(arquivo|arquivos|html|htm|md|markdown|json)\b/;
+  return deliverVerb.test(norm) && postObj.test(norm) && fileKind.test(norm);
+}
+
+/** Detecta pedido explicito de criacao/entrega de arquivo ou documento no WhatsApp
+ *  (HTML, MD, JSON, CSV, PDF, relatorio, planilha etc.), mesmo sem a palavra "post". */
+export function isWhatsAppDocRequest(text: string): boolean {
+  const s = String(text || '').trim();
+  if (!s) return false;
+  const norm = s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  if (/^\s*(o que e|como funciona|me explica|explique|qual e|quais sao|qual a diferenca|diferenca entre|para que serve|o que significa)\b/.test(norm)) return false;
+  const createVerb =
+    /\b(crie|criar|cria|gere|gerar|gera|produza|produzir|produz|escreva|escrever|escreve|monte|montar|monta|elabore|elaborar|elabora|redija|redigir|redige|faca|fazer|faz|desenvolva|desenvolver|desenvolve|envie|enviar|envia|mande|mandar|manda|entregue|entregar|entrega|disponibilize|disponibilizar|salve|salvar|exporte|exportar|baixe|baixar|converta|converter|transforme|transformar)\b/;
+  const askVerb =
+    /\b(quero|preciso|precisamos|gostaria|pode\s+me|pode\s+enviar|pode\s+mandar|me\s+de|me\s+da|me\s+envie|me\s+mande)\b/;
+  const fileObj =
+    /\b(arquivo|arquivos|documento|documentos|html|htm|markdown|md|json|csv|xml|pdf|docx|xlsx|txt|svg|planilha|relatorio|metadados|thumbnails?|post|postagem|blog\s*post|artigo|materia|publicacao|ebook|e-book|apresentacao|slide|slides|landing|pagina|paginas|widget|checklist|manual|roteiro)\b/;
+  const explicitFileObj =
+    /\b(arquivo|arquivos|documento|documentos|html|htm|markdown|md|json|csv|xml|pdf|docx|xlsx|txt|svg|planilha|relatorio|metadados|thumbnails?|planilha|post|postagem|artigo|ebook|e-book|apresentacao|slide|slides|landing|pagina|paginas|widget|checklist|manual|roteiro)\b/;
+  if (createVerb.test(norm) && fileObj.test(norm)) return true;
+  if (askVerb.test(norm) && explicitFileObj.test(norm)) {
+    // Evita confundir pedido de leitura/analise ("quero ler um artigo", "quero analisar o arquivo")
+    if (/\b(ler|leia|analise|analisar|analisa|resuma|resumir|explique|explicar|fale|falar|conte|contar)\b/.test(norm) && !createVerb.test(norm)) {
+      return false;
+    }
+    return true;
+  }
+  return false;
 }
 
 /** Mostra "digitando..." para o usuario e marca a mensagem recebida como lida.
@@ -774,13 +807,21 @@ export function isCloseSessionCommand(text: string): boolean {
 
 const TEXT_MODE_RE = new RegExp(
   [
-    '\\b(em\\s+texto|por\\s+texto|somente\\s+texto|so\\s+texto|apenas\\s+texto|texto\\s+por\\s+favor)\\b',
-    '\\b(responda|responde|responder|mande|envie|fale|fala|quero|prefiro)\\s+(em\\s+texto|por\\s+texto|por\\s+escrito|texto)\\b',
+    '\\b(em\\s+texto|por\\s+texto|no\\s+texto|somente\\s+texto|so\\s+texto|apenas\\s+texto|texto\\s+por\\s+favor|texto\\s+apenas|resposta\\s+em\\s+texto|resposta\\s+por\\s+escrito|resposta\\s+escrita)\\b',
+    '\\b(responda|responde|responder|me\\s+responda|me\\s+responder|fale|fala|falar|me\\s+fale|me\\s+fala)\\s+(em\\s+|por\\s+|no\\s+|com\\s+)?(texto|escrito)\\b',
+    '\\b(mande|manda|mandar|envie|envia|enviar|me\\s+mande|me\\s+envie)\\s+(em\\s+|por\\s+|no\\s+|com\\s+)(texto|escrito)\\b',
+    '\\b(quero|prefiro|prefere|pode\\s+ser|melhor|gosto|gostaria|pode|pode\\s+me|pode\\s+responder|pode\\s+me\\s+responder|pode\\s+mandar|pode\\s+enviar)\\s+(em\\s+|por\\s+|no\\s+)(texto|escrito)\\b',
     '\\b(em\\s+vez\\s+de|ao\\s+inves\\s+de)\\s+(audio|voz)\\b',
-    '\\b(sem\\s+audio|sem\\s+voz|nao\\s+quero\\s+audio|nao\\s+quero\\s+voz|nao\\s+quero\\s+ouvir|pare\\s+de\\s+(mandar\\s+|enviar\\s+)?audio|para\\s+de\\s+(mandar\\s+|enviar\\s+)?audio)\\b',
+    '\\b(sem|dispenso|dispensar|dispense|evite|evita|evitar|corta|chega|basta)\\s+(o\\s+|a\\s+|de\\s+|do\\s+|da\\s+|mais\\s+|mandar\\s+|enviar\\s+|responder\\s+|falar\\s+|gravar\\s+|em\\s+|por\\s+|com\\s+)*(audio|audios|voz|vozes|mensagem\\s+de\\s+voz|nota\\s+de\\s+voz|resposta\\s+falada|resposta\\s+em\\s+audio|resposta\\s+em\\s+voz|falando)\\b',
+    '\\b(nao\\s+(quero|queria|preciso|precisa|precisamos|gosto|curto|aguento|suporto|desejo|vou|vamos|pode|deve|mande|manda|mandar|envie|envia|enviar|fale|fala|falar|grave|grava|gravar|responda|responde|responder|me\\s+mande|me\\s+manda|me\\s+envie|me\\s+envia|me\\s+responda|me\\s+fale|me\\s+grave|me\\s+grava|me\\s+mandar|me\\s+enviar|me\\s+responder|me\\s+falar|me\\s+gravar))\\s+(me\\s+)?(de\\s+|do\\s+|da\\s+|o\\s+|a\\s+|os\\s+|as\\s+|em\\s+|por\\s+|com\\s+|mais\\s+|nenhum\\s+|nenhuma\\s+|ser\\s+|estar\\s+|ouvir\\s+|escutar\\s+|receber\\s+|mandar\\s+|enviar\\s+|responder\\s+|falar\\s+|gravar\\s+)*(audio|audios|voz|vozes|mensagem\\s+de\\s+voz|nota\\s+de\\s+voz|resposta\\s+falada|resposta\\s+em\\s+audio|resposta\\s+em\\s+voz|falando)\\b',
+    '\\b(nao\\s+(quero|queria|preciso|precisa|gosto|curto)\\s+(ouvir|escutar))\\b',
+    '\\b(nao\\s+(mande|manda|mandar|envie|envia|enviar|fale|fala|falar|grave|grava|gravar|responda|responde|responder|me\\s+mande|me\\s+envie|me\\s+responda|me\\s+fale)\\s+(mais\\s+)?(em\\s+|por\\s+|com\\s+|o\\s+|a\\s+|de\\s+|do\\s+|da\\s+)?(audio|voz|mensagem\\s+de\\s+voz|nota\\s+de\\s+voz|falando))\\b',
+    '\\b(nao\\s+audio|nao\\s+voz|audio\\s+nao|voz\\s+nao)\\b',
+    '\\b(pare|para|deixe|deixa)\\s+de\\s+(me\\s+)?(mandar|enviar|responder|falar|gravar)\\s+(em\\s+|por\\s+|com\\s+)?(audio|voz|falando)\\b',
     '\\b(volte|voltar|volta)\\s+(para\\s+|ao\\s+)?(o\\s+)?texto\\b',
-    '\\b(nao\\s+fale|nao\\s+responda\\s+falando|nao\\s+mande\\s+audio|nao\\s+envie\\s+audio)\\b',
-    '\\b(por\\s+escrito|responda\\s+escrevendo|responde\\s+escrevendo|responder\\s+escrevendo)\\b',
+    '\\b(por\\s+escrito|responda\\s+escrevendo|responde\\s+escrevendo|responder\\s+escrevendo|me\\s+responda\\s+escrevendo|me\\s+responda\\s+por\\s+escrito)\\b',
+    '\\b(responda|responde|responder|me\\s+responda|me\\s+responder)\\s+(com\\s+)?texto\\b',
+    '\\b(me\\s+envie|envie|mande|me\\s+mande|me\\s+responda|responda)\\s+(os\\s+|as\\s+|o\\s+|a\\s+)?(arquivos?|documentos?)\\b',
   ].join('|'),
   'i',
 );
@@ -789,14 +830,13 @@ const VOICE_MODE_RE = new RegExp(
   [
     '\\b(falar|fale|fala|falando)\\s+(comigo|com\\s+a\\s+gente|pra\\s+mim|para\\s+mim|em\\s+voz|por\\s+voz|em\\s+audio|no\\s+audio)\\b',
     '\\b(conversar|converse|conversa|conversando|bater\\s+um\\s+papo|vamos\\s+bater\\s+um\\s+papo|papo\\s+por\\s+voz|conversa\\s+por\\s+voz)\\b',
-    '\\b(responder|responda|responde|me\\s+responda|me\\s+responder|me\\s+diga|me\\s+diz|diga|manda|envie|me\\s+manda|me\\s+envie|quero|prefiro|prefere|pode|deve|precisa|utilize|use|usar|usando|obrigatorio|obrigatoria)\\b.{0,50}\\b(audio|voz|falando|falar|fale|fala|ouvir|escutar)\\b',
-    '\\b(quero|prefiro|gosto|pode|precisa|deve)\\b.{0,30}\\b(falar|conversar|ouvir|escutar|audio|voz)\\b',
-    '\\b(me\\s+ouca|me\\s+escute|quero\\s+ouvir|quero\\s+escutar|sua\\s+voz|sua\\s+resposta\\s+falada|resposta\\s+falada|resposta\\s+em\\s+voz|mensagem\\s+de\\s+voz|nota\\s+de\\s+voz)\\b',
+    '\\b(responder|responda|responde|me\\s+responda|me\\s+responder|me\\s+diga|me\\s+diz|diga|manda|mande|mandar|envie|envia|enviar|me\\s+manda|me\\s+mande|me\\s+envie|quero|prefiro|prefere|pode|deve|precisa|preciso|utilize|use|usar|usando|obrigatorio|obrigatoria|grave|grava|gravar|fale|fala|falar|conte|conta|contar|narre|narrar)\\b.{0,60}\\b(audio|voz|falando|falar|fale|fala|ouvir|escutar|gravacao|gravado)\\b',
+    '\\b(quero|prefiro|gosto|pode|precisa|preciso|deve|mande|envie|responda|fale|grave)\\b.{0,30}\\b(falar|conversar|ouvir|escutar|audio|voz)\\b',
+    '\\b(me\\s+ouca|me\\s+escute|quero\\s+ouvir|quero\\s+escutar|sua\\s+voz|sua\\s+resposta\\s+falada|resposta\\s+falada|resposta\\s+em\\s+voz|resposta\\s+em\\s+audio|mensagem\\s+de\\s+voz|nota\\s+de\\s+voz)\\b',
     '\\b(em\\s+vez\\s+de\\s+escrever|ao\\s+inves\\s+de\\s+escrever|em\\s+vez\\s+de\\s+texto|ao\\s+inves\\s+de\\s+texto|nao\\s+quero\\s+texto|sem\\s+texto|pare\\s+de\\s+escrever|para\\s+de\\s+escrever)\\b',
     '\\b(utilize|use|usar|usando)\\s+(a\\s+)?(sua\\s+)?voz\\b',
     '\\b(fletar|fleitar|flertar)\\b',
-    '\\b(audio|voz)\\b',
-    '^(falar|fale|fala|voz|audio|conversar|converse|conversa)$',
+    '^(audio|voz|em\\s+audio|em\\s+voz|por\\s+audio|por\\s+voz|falar|fale|fala|conversar|converse|conversa)$',
   ].join('|'),
   'i',
 );

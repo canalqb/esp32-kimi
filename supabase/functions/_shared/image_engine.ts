@@ -2173,6 +2173,7 @@ export interface ImageGenOptions {
   allowPaid?: boolean;
   bypassEnabledCheck?: boolean;
   saveTitle?: string;
+  timeoutMs?: number;
 }
 
 export interface ThumbnailPromptItem {
@@ -2339,6 +2340,9 @@ async function genAiHorde(
     apikey: apiKey,
     'Client-Agent': 'CanalQb-ESP32:1.0',
   };
+  const submitTimeout = Math.max(3000, Math.min(15000, timeoutMs));
+  const pollTimeout = Math.max(3000, Math.min(10000, timeoutMs));
+  const statusTimeout = Math.max(3000, Math.min(12000, timeoutMs));
   const submit = await fetch('https://aihorde.net/api/v2/generate/async', {
     method: 'POST',
     headers: hdrs,
@@ -2350,19 +2354,19 @@ async function genAiHorde(
       r2: true,
       models: [model],
     }),
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(submitTimeout),
   });
   const sj = await submit.json().catch(() => null);
   if (!submit.ok || !sj?.id) {
     throw new Error(`AI Horde HTTP ${submit.status}${sj?.message ? ' - ' + String(sj.message).slice(0, 160) : ''}`);
   }
   const jobId = String(sj.id);
-  const deadline = Date.now() + Math.min(45000, Math.max(20000, timeoutMs));
+  const deadline = Date.now() + Math.min(45000, Math.max(5000, timeoutMs));
   while (Date.now() < deadline) {
     await new Promise((res) => setTimeout(res, 2500));
     const chk = await fetch(`https://aihorde.net/api/v2/generate/check/${encodeURIComponent(jobId)}`, {
       headers: { 'Client-Agent': 'CanalQb-ESP32:1.0' },
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(pollTimeout),
     });
     const cj = await chk.json().catch(() => null);
     if (cj?.faulted) throw new Error('AI Horde falhou na fila');
@@ -2370,7 +2374,7 @@ async function genAiHorde(
   }
   const st = await fetch(`https://aihorde.net/api/v2/generate/status/${encodeURIComponent(jobId)}`, {
     headers: { 'Client-Agent': 'CanalQb-ESP32:1.0' },
-    signal: AbortSignal.timeout(12000),
+    signal: AbortSignal.timeout(statusTimeout),
   });
   const stj = await st.json().catch(() => null);
   const gen0 = stj?.generations?.[0];
@@ -2389,7 +2393,9 @@ async function genWithProvider(
   timeoutMs: number,
   opts?: ImageGenOptions,
 ): Promise<GenRaw> {
-  const to = Math.max(45000, Math.min(60000, p.timeout_ms || timeoutMs || 45000));
+  const to = opts?.timeoutMs
+    ? Math.max(5000, Math.min(60000, Math.round(opts.timeoutMs)))
+    : Math.max(45000, Math.min(60000, p.timeout_ms || timeoutMs || 45000));
   if (id === 'cloudflare') return await genCloudflare(p, token, prompt, to, opts);
   if (id === 'pollinations') return await genPollinations(p, token, prompt, to, opts);
   if (id === 'ai_horde') return await genAiHorde(p, token, prompt, to, opts);
@@ -2896,7 +2902,10 @@ export async function generateImage(
           mime = sniffImageMime(bytes) || normalizeImageMime(raw.mime || '') || '';
           if (!mime) throw new Error('arquivo gerado nao e uma imagem valida');
         } else if (raw.url) {
-          const dl = await safeFetchImage(raw.url, cfg.settings.max_bytes, Math.max(20000, cfg.settings.timeout_ms));
+          const dlTimeout = genOpts?.timeoutMs
+            ? Math.max(5000, Math.min(20000, Math.round(genOpts.timeoutMs)))
+            : Math.max(20000, cfg.settings.timeout_ms);
+          const dl = await safeFetchImage(raw.url, cfg.settings.max_bytes, dlTimeout);
           if (!dl.ok) throw new Error(dl.error);
           bytes = dl.bytes;
           mime = dl.mime;

@@ -98,18 +98,25 @@ Em **Configurações → WhatsApp → Seus números autorizados** você pode inc
 
 ## Pesquisa e geração de imagens
 
-- **Pedido de imagem:** mensagens como "procure uma imagem de um papagaio" ou "crie uma imagem de..." são detectadas pelo mesmo motor de imagens do chat (`_shared/image_engine.ts`) antes de chamar o modelo de IA.
+- **Pedido de imagem:** mensagens como "procure uma imagem de um papagaio" ou "crie uma imagem de..." são detectadas pelo mesmo motor de imagens do chat (`_shared/image_engine.ts`) antes de chamar o modelo de IA. Pedidos de post/documento/arquivo (`isPostReq`/`isDocReq`) não são desviados para busca/geração genérica de imagem.
 - **Pesquisa:** usa os provedores de pesquisa habilitados pelo usuário (Wikimedia Commons gratuito por padrão; Unsplash, Pixabay, Brave e SerpAPI com token) e envia a imagem encontrada com legenda (título, fonte e licença).
-- **Geração:** usa os provedores de geração configurados pelo usuário (Hugging Face, Gemini, fal.ai, Replicate, Black Forest Labs ou personalizado). Sem provedor configurado/ativo, o bot responde explicando como configurar em **Configurações → Imagens e Geração**.
+- **Geração:** usa os provedores de geração configurados pelo usuário (Cloudflare Workers AI, Pollinations e AI Horde têm imagem grátis; Hugging Face, Gemini, fal.ai, Replicate, Black Forest Labs ou personalizado usam token próprio). Sem provedor configurado/ativo, o bot responde explicando como configurar em **Configurações → Imagens e Geração**.
 - **Marcadores no texto:** se a resposta normal da IA contiver `[[canalqb_img:<id>]]`, o webhook envia as imagens do Drive via Cloud API e remove os marcadores do texto.
 - **Envio:** `sendWhatsAppImage` faz upload em `/{phone_number_id}/media` e envia `type: "image"` com legenda (JPEG/PNG/WEBP).
 
 > Guia completo: [docs/IMAGENS.md](IMAGENS.md)
 
+## Posts e documentos (Master Rules 9.6)
+
+- **Posts completos (`isWhatsAppPostRequest`):** pedidos como *"crie um post sobre chocolate"*, *"escreva um artigo sobre cacau"* ou *"me envie os arquivos HTML, MD JSON do post sobre chocolate"* são roteados para o orquestrador `doc-job` (Master Rules 9.6 integral). O bot responde imediatamente em texto avisando que está gerando os arquivos, o `doc-job` roda em segundo plano com auto-continuação entre invocações, salva `post-{slug}.html`, `metadados-{slug}.md` e `thumbnails-{slug}.json` na Biblioteca do Drive (`CanalQb_AI/biblioteca/`) e envia os 3 arquivos como documentos reais no WhatsApp (`sendWhatsAppDocument`), seguidos das imagens geradas a partir do JSON de thumbnails em modo `FREE_ONLY` (`sendWhatsAppImage`).
+- **Outros documentos e arquivos (`isDocMode`/`isWhatsAppDocRequest`):** pedidos de CSV, JSON, HTML, Markdown, PDF, relatório, planilha etc. recebem o texto integral do Master Rules 9.6 no `system prompt` do modelo (carregado via `getMasterRulesText`/`trimMasterRules`, com cache no banco e fallback embutido) e são extraídos por `docParseFences`; cada bloco nomeado (`html:`, `markdown:`, `json:`, `md`, `csv` etc.) é enviado como documento via `sendWhatsAppDocument` e salvo na Biblioteca do Drive.
+- **Nunca em áudio:** pedidos de post/documento/arquivo forçam `reply_mode_pref = 'text'` na sessão, desligam o prompt de voz e têm precedência absoluta sobre `[AUDIO]`/modo áudio; falhas do `doc-job` (insert ou `continue_internal`) são logadas e avisadas em texto, nunca em áudio.
+- **Orçamento de imagens:** a geração automática das imagens do JSON de thumbnails usa orçamento próprio de tempo (`min(deadline - 15000, agora + 35000)`) e `ImageGenOptions.timeoutMs`, garantindo que os arquivos HTML/MD/JSON sejam sempre salvos e entregues mesmo se algum provedor de imagem demorar.
+
 ## Prioridade para respostas por voz
 
-- **Pedido explícito de voz:** quando o usuário pede para falar, conversar, responder em áudio, ouvir a resposta, falar em vez de escrever, usar a voz etc. (inclusive variações como "fletar"), o `whatsapp-webhook` força a resposta em **áudio**, mesmo que a configuração `reply_mode` esteja em `auto` ou `text`.
-- **Modo de voz persistente na sessão:** a preferência fica salva em `esp32.whatsapp_sessions.reply_mode_pref` (`audio` ou `text`). Enquanto a sessão estiver ativa, as próximas mensagens continuam em áudio; o usuário volta ao texto pedindo explicitamente ("responda em texto", "sem áudio", "volte para o texto", "não fale" etc.).
+- **Pedido explícito de voz:** quando o usuário pede para falar, conversar, responder em áudio, ouvir a resposta, falar em vez de escrever, usar a voz etc. (inclusive variações como "fletar"), o `whatsapp-webhook` força a resposta em **áudio**, mesmo que a configuração `reply_mode` esteja em `auto` ou `text`. Menções casuais a "áudio"/"voz" sem pedido de resposta falada não ativam o modo voz.
+- **Modo de voz persistente na sessão:** a preferência fica salva em `esp32.whatsapp_sessions.reply_mode_pref` (`audio` ou `text`). Enquanto a sessão estiver ativa, as próximas mensagens continuam em áudio; o usuário volta ao texto pedindo explicitamente (*"responda em texto"*, *"sem áudio"*, *"não preciso do áudio"*, *"não precisa me enviar áudio"*, *"não quero áudio"*, *"dispenso áudio"*, *"pare de mandar áudio"*, *"volte para o texto"*, *"me responda em texto"*, *"me envie os arquivos"* etc.). Pedidos de post/documento/arquivo também forçam texto/documento e nunca são respondidos em áudio.
 - **Idioma e naturalidade:** o prompt pede resposta no mesmo idioma usado pelo usuário (padrão pt-BR) e, no modo voz, em formato curto e falado; o Gemini TTS lê no idioma do texto.
 - **Textos longos:** respostas acima de ~1.100 caracteres são divididas em blocos e sintetizadas em sequência, sem trocar silenciosamente para texto.
 - **Falha de áudio:** se o TTS ou o envio de áudio falhar, o bot envia a resposta em texto com um aviso claro de que o áudio não pôde ser gerado/enviado, registra o evento nos logs e nunca afirma que um áudio foi enviado.

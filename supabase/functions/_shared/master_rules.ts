@@ -42,11 +42,33 @@ export function isDocMode(systemText: string, userText: string): boolean {
   }
   const u = String(userText || '').toLowerCase();
   if (/\{\s*crie\s+um\s+post\s*\}/i.test(u)) return true;
+  const un = u.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (/^\s*(o que e|como funciona|me explica|explique|qual e|quais sao|qual a diferenca|diferenca entre|para que serve|o que significa)\b/.test(un)) {
+    return false;
+  }
   const verb =
-    /\b(?:crie|criar|cria|gere|gerar|gera|produza|produzir|produz|escreva|escrever|escreve|monte|montar|monta|elabore|elaborar|elabora|redija|redigir|redige|fa[cç]a|fazer|faz|desenvolva|desenvolver|desenvolve)\b/;
+    /\b(?:crie|criar|cria|gere|gerar|gera|produza|produzir|produz|escreva|escrever|escreve|monte|montar|monta|elabore|elaborar|elabora|redija|redigir|redige|faca|fazer|faz|desenvolva|desenvolver|desenvolve)\b/;
   const obj =
-    /\b(?:post|artigo|documento|doc|html|docx|markdown|md|txt|json|csv|svg|widget|relat[oó]rio|tabela|planilha|roteiro|p[aá]gina|landing|thumbnail|metadados|checklist|manual|ebook|e-book|apresenta[cç][aã]o|slide|prompt|auditoria|texto completo|conte[uú]do completo)\b/;
-  return verb.test(u) && obj.test(u);
+    /\b(?:post|postagem|blog\s*post|blogpost|artigo|materia|publicacao|documento|doc|html|htm|docx|markdown|md|txt|json|csv|xml|pdf|xlsx|pptx|svg|widget|relatorio|tabela|planilha|roteiro|pagina|paginas|landing|thumbnail|thumbnails|metadados|checklist|manual|ebook|e-book|apresentacao|slide|slides|prompt|auditoria|texto completo|conteudo completo)\b/;
+  if (verb.test(un) && obj.test(un)) return true;
+  // Pedido explicito de entrega/exportacao de arquivo (ex.: "me envie os arquivos HTML, MD JSON").
+  const deliverVerb =
+    /\b(?:envie|enviar|envia|mande|mandar|manda|entregue|entregar|entrega|disponibilize|disponibilizar|salve|salvar|exporte|exportar|baixe|baixar|converta|converter|transforme|transformar)\b/;
+  const fileObj =
+    /\b(?:arquivo|arquivos|documento|documentos|html|htm|markdown|md|json|csv|xml|pdf|docx|xlsx|pptx|txt|svg|planilha|relatorio|metadados|thumbnails?|widget|landing|ebook|e-book|apresentacao|slide|slides|checklist|manual)\b/;
+  if (deliverVerb.test(un) && fileObj.test(un)) return true;
+  // Pedido direto por arquivo/documento (ex.: "quero um arquivo csv com meus gastos").
+  const askVerb =
+    /\b(?:quero|preciso|precisamos|gostaria|pode\s+me|pode\s+enviar|pode\s+mandar|me\s+de|me\s+da|me\s+envie|me\s+mande)\b/;
+  const explicitFileObj =
+    /\b(?:arquivo|arquivos|documento|documentos|html|htm|markdown|md|json|csv|xml|pdf|docx|xlsx|pptx|txt|svg|planilha|relatorio|metadados|thumbnails?|post|postagem|artigo|ebook|e-book|apresentacao|slide|slides|landing|pagina|paginas|widget|checklist|manual|roteiro)\b/;
+  if (askVerb.test(un) && explicitFileObj.test(un)) {
+    if (/\b(?:ler|leia|analise|analisar|analisa|resuma|resumir|explique|explicar|fale|falar|conte|contar)\b/.test(un) && !verb.test(un) && !deliverVerb.test(un)) {
+      return false;
+    }
+    return true;
+  }
+  return false;
 }
 
 export function extractDocFormatUrl(systemText: string): string {

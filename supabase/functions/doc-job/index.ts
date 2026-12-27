@@ -816,8 +816,12 @@ async function runJob(jobId: string): Promise<void> {
     if (files.json?.content && !generatedImages.length) {
       const thumbPrompts = extractThumbnailPrompts(files.json.content).slice(0, 6);
       const imgCid = state.whatsapp_delivery?.drive_client_id || clientId || 'default';
+      // Orcamento proprio para imagens: nunca consome os ultimos 15 s necessarios
+      // para salvar o job e entregar os arquivos HTML/MD/JSON (WhatsApp/Drive).
+      const imgBudgetEnd = Math.min(deadline - 15000, Date.now() + 35000);
       for (const tp of thumbPrompts) {
-        if (remaining() < 12000) break;
+        const imgLeft = imgBudgetEnd - Date.now();
+        if (imgLeft < 8000) break;
         try {
           const gr = await generateImage(deviceId, imgCid, tp.prompt, undefined, {
             width: tp.width,
@@ -828,6 +832,7 @@ async function runJob(jobId: string): Promise<void> {
             allowPaid: false,
             bypassEnabledCheck: true,
             saveTitle: `${slug}_${tp.key}`,
+            timeoutMs: Math.min(30000, imgLeft),
           });
           if (gr.ok && gr.fileId) {
             generatedImages.push({
