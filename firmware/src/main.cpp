@@ -86,6 +86,15 @@ struct TlsGuard {
     }
   }
 };
+// Espera o heap contiguo subir antes de abrir um novo contexto TLS (mbedTLS
+// precisa de ~20-30 KB contiguos para o handshake). Evita falhas intermitentes
+// (HTTPC_ERROR_CONNECTION_FAILED) quando outra conexao HTTPS acabou de fechar.
+static void waitTlsHeap(uint32_t minMaxAlloc, uint32_t maxWaitMs) {
+  uint32_t start = millis();
+  while (ESP.getMaxAllocHeap() < minMaxAlloc && (millis() - start) < maxWaitMs) {
+    delay(100);
+  }
+}
 static String sbLastFail;
 static int sbLastCode = 0;
 static uint32_t sbLastHeap = 0;
@@ -635,6 +644,7 @@ static bool sbRequestRawUnlocked(const char* method, const String& path, const c
   uint32_t secTimeout = (timeoutMs / 1000) + 5;
   for (int attempt = 0; attempt < maxAttempts; attempt++) {
     uint32_t attemptStart = millis();
+    waitTlsHeap(24000, 2500);
     WiFiClientSecure client;
     client.setCACert(SUPABASE_ROOT_CA);
     client.setTimeout(secTimeout);
@@ -2392,15 +2402,17 @@ esp_err_t httpsMcpPostHandler(httpd_req_t* req) {
   jsonExtractString(sbProxyBuf, "action", action);
   bool isExec = action == "execute";
   uint32_t timeoutMs = isExec ? 90000 : 65000;
-  int maxAttempts = isExec ? 1 : 2;
+  int maxAttempts = isExec ? 1 : 3;
   TlsGuard tlsGuard(30000);
   if (!tlsGuard.locked) {
     return sendHttpsJson(req, "{\"ok\":false,\"error\":\"servidor ocupado, tente novamente\"}");
   }
   bool done = false;
   bool authRetried = false;
+  int lastCode = 0;
   esp_err_t result = ESP_OK;
   for (int attempt = 0; attempt < maxAttempts && !done; attempt++) {
+    waitTlsHeap(24000, 2500);
     WiFiClientSecure client;
     client.setCACert(SUPABASE_ROOT_CA);
     uint32_t secTimeout = (timeoutMs / 1000) + 5;
@@ -2414,7 +2426,9 @@ esp_err_t httpsMcpPostHandler(httpd_req_t* req) {
     }
     http.addHeader("Content-Type", "application/json");
     if (deviceToken.length()) http.addHeader("Authorization", String("Bearer ") + deviceToken);
+    uint32_t attemptStart = millis();
     int code = http.POST((uint8_t*)sbProxyBuf, strlen(sbProxyBuf));
+    lastCode = code;
     if (code == 401 && !authRetried) {
       authRetried = true;
       http.end();
@@ -2426,7 +2440,8 @@ esp_err_t httpsMcpPostHandler(httpd_req_t* req) {
     }
     if (code <= 0) {
       http.end();
-      delay(500);
+      if ((millis() - attemptStart) > 12000) break;
+      delay(600);
       continue;
     }
     if (code == 200) {
@@ -2462,7 +2477,10 @@ esp_err_t httpsMcpPostHandler(httpd_req_t* req) {
     done = true;
     break;
   }
-  if (!done) result = sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
+  if (!done) {
+    queueLog("warn", String("mcp sem resposta: code=") + String(lastCode) + " heap=" + String((unsigned)ESP.getFreeHeap()) + " max=" + String((unsigned)ESP.getMaxAllocHeap()));
+    result = sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
+  }
   return result;
 }
 
