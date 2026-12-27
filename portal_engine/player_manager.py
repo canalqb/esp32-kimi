@@ -73,6 +73,171 @@ MIME_BY_EXT = {
     ".srt": "application/x-subrip",
 }
 
+# Codecs modernos usados por servicos como Netflix e adaptados por dispositivo/navegador.
+CODEC_VIDEO = ("h264", "vp9", "av1", "hevc", "hdr")
+CODEC_AUDIO = ("aac", "heac", "xhe-aac", "eac3", "ac3", "opus", "flac", "mp3")
+CODEC_ALL = CODEC_VIDEO + CODEC_AUDIO
+CODEC_DRM = ("h264", "vp9", "av1", "hevc", "hdr", "aac", "eac3", "xhe-aac")
+CODEC_LABELS = {
+    "h264": "H.264 (AVC)",
+    "vp9": "VP9",
+    "av1": "AV1",
+    "hevc": "HEVC (H.265)",
+    "hdr": "HDR / Dolby Vision",
+    "aac": "AAC",
+    "heac": "HE-AAC",
+    "xhe-aac": "xHE-AAC",
+    "eac3": "Dolby Digital Plus (E-AC-3 5.1/Atmos)",
+    "ac3": "Dolby Digital (AC-3)",
+    "opus": "Opus",
+    "flac": "FLAC",
+    "mp3": "MP3",
+}
+CODEC_AUTO_VIDEO = ("av1", "vp9", "hevc", "h264")
+CODEC_AUTO_AUDIO = ("eac3", "aac", "heac", "xhe-aac", "ac3", "opus", "flac", "mp3")
+MIME_CODEC_HINTS = {
+    "video/mp4": ("h264", "hevc", "av1", "aac", "eac3", "ac3", "xhe-aac"),
+    "video/webm": ("vp9", "av1", "opus"),
+    "video/quicktime": ("h264", "hevc", "aac"),
+    "video/x-m4v": ("h264", "hevc", "av1", "aac", "eac3", "ac3", "xhe-aac"),
+    "video/x-matroska": CODEC_ALL,
+    "video/mp2t": ("h264", "hevc", "aac", "eac3", "ac3"),
+    "audio/mp4": ("aac", "heac", "xhe-aac", "eac3", "ac3"),
+    "audio/mpeg": ("mp3",),
+    "audio/flac": ("flac",),
+    "audio/ogg": ("opus",),
+    "audio/opus": ("opus",),
+    "audio/webm": ("opus",),
+    "application/vnd.apple.mpegurl": CODEC_ALL,
+    "application/dash+xml": CODEC_ALL,
+}
+CODEC_EXT_HINTS = {
+    ".m3u8": ("hls", CODEC_ALL),
+    ".mpd": ("dash", CODEC_ALL),
+    ".mp4": ("", ("h264", "hevc", "av1", "aac", "eac3", "ac3", "xhe-aac")),
+    ".m4v": ("", ("h264", "hevc", "av1", "aac", "eac3", "ac3", "xhe-aac")),
+    ".mov": ("", ("h264", "hevc", "aac")),
+    ".webm": ("", ("vp9", "av1", "opus")),
+    ".mkv": ("", CODEC_ALL),
+    ".ts": ("", ("h264", "hevc", "aac", "eac3", "ac3")),
+    ".mp3": ("", ("mp3",)),
+    ".flac": ("", ("flac",)),
+    ".ogg": ("", ("opus",)),
+    ".oga": ("", ("opus",)),
+    ".opus": ("", ("opus",)),
+    ".aac": ("", ("aac",)),
+    ".m4a": ("", ("aac", "heac", "xhe-aac", "eac3", "ac3")),
+    ".wav": ("", ()),
+}
+CODEC_PATTERNS = (
+    ("hevc", r"(?:^|[^a-z0-9])(hevc|h\.?265|hvc1|hev1|h265)(?:[^a-z0-9]|$)"),
+    ("av1", r"(?:^|[^a-z0-9])(av1|av01)(?:[^a-z0-9]|$)"),
+    ("vp9", r"(?:^|[^a-z0-9])(vp9|vp09)(?:[^a-z0-9]|$)"),
+    ("h264", r"(?:^|[^a-z0-9])(h264|h\.?264|avc1|avc)(?:[^a-z0-9]|$)"),
+    ("eac3", r"(?:^|[^a-z0-9])(eac3|e-ac3|ec3|ec-3|ddp|atmos)(?:[^a-z0-9]|$)"),
+    ("ac3", r"(?:^|[^a-z0-9])(ac3|ac-3)(?:[^a-z0-9]|$)"),
+    ("xhe-aac", r"(?:^|[^a-z0-9])(xhe[-_]?aac|mp4a\.40\.42)(?:[^a-z0-9]|$)"),
+    ("heac", r"(?:^|[^a-z0-9])(he[-_]?aac|mp4a\.40\.(?:5|29))(?:[^a-z0-9]|$)"),
+    ("aac", r"(?:^|[^a-z0-9])(aac|mp4a\.40\.2)(?:[^a-z0-9]|$)"),
+    ("opus", r"(?:^|[^a-z0-9])(opus)(?:[^a-z0-9]|$)"),
+    ("flac", r"(?:^|[^a-z0-9])(flac)(?:[^a-z0-9]|$)"),
+    ("mp3", r"(?:^|[^a-z0-9])(mp3)(?:[^a-z0-9]|$)"),
+    ("hdr", r"(?:^|[^a-z0-9])(hdr|hdr10|hlg|dolby.?vision|dovi|dvh1|dvhe)(?:[^a-z0-9]|$)"),
+)
+
+
+def detect_codec_hints(url: str, mime: str = "") -> Dict[str, Any]:
+    """Detecta hints de codec por URL/consulta/extensao/MIME sem abrir o arquivo."""
+    raw = (url or "").strip()
+    low = raw.lower()
+    mime_low = (mime or "").lower().strip()
+    hints: List[str] = []
+    video_codec = ""
+    audio_codec = ""
+    hdr = False
+
+    def _add(c: str) -> None:
+        nonlocal video_codec, audio_codec, hdr
+        if not c:
+            return
+        if c == "hdr":
+            hdr = True
+            if "hdr" not in hints:
+                hints.append("hdr")
+            return
+        if c not in hints:
+            hints.append(c)
+        if c in ("h264", "vp9", "av1", "hevc") and not video_codec:
+            video_codec = c
+        elif c in ("aac", "heac", "xhe-aac", "eac3", "ac3", "opus", "flac", "mp3") and not audio_codec:
+            audio_codec = c
+
+    for codec, pat in CODEC_PATTERNS:
+        if re.search(pat, low):
+            _add(codec)
+
+    ext = _ext_of(raw)
+    manifest = ""
+    container: List[str] = []
+    if ext in CODEC_EXT_HINTS:
+        man, c_list = CODEC_EXT_HINTS[ext]
+        manifest = man
+        container = list(c_list)
+    if mime_low in MIME_CODEC_HINTS:
+        if mime_low == "application/vnd.apple.mpegurl":
+            manifest = manifest or "hls"
+        elif mime_low == "application/dash+xml":
+            manifest = manifest or "dash"
+        for c in MIME_CODEC_HINTS[mime_low]:
+            if c not in container:
+                container.append(c)
+    if manifest == "hls" or manifest == "dash":
+        for c in CODEC_ALL:
+            if c not in hints:
+                hints.append(c)
+    elif not hints and container:
+        hints.extend(container)
+    return {
+        "video_codec": video_codec,
+        "audio_codec": audio_codec,
+        "codec_hints": hints,
+        "container_codecs": container,
+        "manifest": manifest,
+        "hdr": hdr,
+    }
+
+
+CODEC_PROBE_JS = """() => {
+    const ms = (window.MediaSource && MediaSource.isTypeSupported)
+        ? (t) => { try { return !!MediaSource.isTypeSupported(t); } catch (e) { return false; } }
+        : () => false;
+    let v = null;
+    try { v = document.createElement('video'); } catch (e) {}
+    const can = (t) => {
+        try { return !!(v && v.canPlayType && v.canPlayType(t)); } catch (e) { return false; }
+    };
+    const ok = (t) => ms(t) || can(t);
+    return {
+        video: {
+            h264: ok('video/mp4; codecs="avc1.42E01E"') || ok('video/mp4; codecs="avc1.4D401F"') || ok('video/mp4; codecs="avc1.640028"'),
+            vp9: ok('video/webm; codecs="vp9"') || ok('video/mp4; codecs="vp09.00.10.08"') || ok('video/mp4; codecs="vp09.02.10.10"'),
+            av1: ok('video/mp4; codecs="av01.0.05M.08"') || ok('video/webm; codecs="av01.0.05M.08"') || ok('video/mp4; codecs="av01.0.08M.10"'),
+            hevc: ok('video/mp4; codecs="hvc1.1.6.L93.B0"') || ok('video/mp4; codecs="hev1.1.6.L93.B0"'),
+            hdr: ok('video/mp4; codecs="hvc1.2.4.L153.B0"') || ok('video/mp4; codecs="dvh1.05.06"'),
+        },
+        audio: {
+            aac: ok('audio/mp4; codecs="mp4a.40.2"'),
+            heac: ok('audio/mp4; codecs="mp4a.40.5"') || ok('audio/mp4; codecs="mp4a.40.29"'),
+            'xhe-aac': ok('audio/mp4; codecs="mp4a.40.42"'),
+            eac3: ok('audio/mp4; codecs="ec-3"') || ok('audio/mp4; codecs="ec-3.6"'),
+            ac3: ok('audio/mp4; codecs="ac-3"'),
+            opus: ok('audio/webm; codecs="opus"') || ok('audio/ogg; codecs="opus"'),
+            flac: ok('audio/mp4; codecs="flac"') || ok('audio/ogg; codecs="flac"'),
+            mp3: ok('audio/mpeg') || ok('audio/mp3'),
+        },
+    };
+}"""
+
 VIDEO_EXTRACT_JS = """() => {
     const out = {videos: [], iframes: [], metas: [], jsonld: [], resources: [], links: []};
     const abs = (u) => {
@@ -212,6 +377,28 @@ class PlayerManager:
 
     # -- deteccao de fonte ------------------------------------------------
     def detect_source(self, url: str) -> Dict[str, Any]:
+        det = self._detect_source_base(url)
+        raw = (url or "").strip()
+        if not raw:
+            return det
+        if det.get("kind") in ("stream", "portal", "ref", "unknown"):
+            det.setdefault("codec_hints", [])
+            return det
+        if det.get("drm") or det.get("mode") == "portal_browser":
+            det["codec_hints"] = list(CODEC_DRM)
+            det["drm_codecs"] = True
+            det["codec_note"] = (
+                "Negociacao automatica de codecs no player oficial "
+                "(H.264/VP9/AV1/HEVC + AAC/E-AC-3/xHE-AAC)."
+            )
+            return det
+        ch = detect_codec_hints(raw, str(det.get("mime") or ""))
+        for k, v in ch.items():
+            if v and not det.get(k):
+                det[k] = v
+        return det
+
+    def _detect_source_base(self, url: str) -> Dict[str, Any]:
         raw = (url or "").strip()
         if not raw:
             return {"kind": "unknown", "mode": "unknown", "drm": False}
@@ -354,6 +541,14 @@ class PlayerManager:
         out["embed_url"] = meta.get("embed") or ""
         out["direct_url"] = meta.get("direct") or (row.get("url") if row.get("source_type") in ("url", "native", "hls", "dash", "audio") else "")
         out["open_url"] = meta.get("open_url") or row.get("url") or ""
+        det = self.detect_source(row.get("url") or meta.get("original_url") or meta.get("filename") or "")
+        meta_hints = meta.get("codec_hints") if isinstance(meta.get("codec_hints"), list) else []
+        out["codecs"] = meta.get("codecs") if isinstance(meta.get("codecs"), (list, dict)) else (meta_hints or det.get("codec_hints") or [])
+        out["codec_hints"] = meta_hints or det.get("codec_hints") or []
+        out["video_codec"] = str(meta.get("video_codec") or det.get("video_codec") or "")
+        out["audio_codec"] = str(meta.get("audio_codec") or det.get("audio_codec") or "")
+        out["codec_pref"] = meta.get("codec_pref") if isinstance(meta.get("codec_pref"), dict) else {}
+        out["codec_note"] = str(meta.get("codec_note") or det.get("codec_note") or "")
         return out
 
     def register_stream(self, data: Dict[str, Any]) -> Dict[str, Any]:
@@ -392,6 +587,9 @@ class PlayerManager:
         source_type = str(data.get("source_type") or det.get("kind") or "url")
         drm = bool(data.get("drm") if data.get("drm") is not None else det.get("drm"))
         meta = dict(data.get("metadata") or {}) if isinstance(data.get("metadata"), dict) else {}
+        body_hints = data.get("codec_hints") if isinstance(data.get("codec_hints"), list) else []
+        body_codecs = data.get("codecs") if isinstance(data.get("codecs"), (list, dict)) else []
+        body_pref = data.get("codec_pref") if isinstance(data.get("codec_pref"), dict) else {}
         meta.update({
             "kind": det.get("kind") or source_type,
             "mode": det.get("mode") or "native",
@@ -401,6 +599,12 @@ class PlayerManager:
             "direct": det.get("direct") or "",
             "open_url": det.get("open_url") or url,
             "portal_name": (portal or {}).get("name") or "",
+            "codec_hints": body_hints or det.get("codec_hints") or [],
+            "video_codec": str(data.get("video_codec") or det.get("video_codec") or ""),
+            "audio_codec": str(data.get("audio_codec") or det.get("audio_codec") or ""),
+            "codecs": body_codecs or [],
+            "codec_pref": body_pref,
+            "codec_note": str(det.get("codec_note") or ""),
         })
         now = now_iso()
         existing = self.db.get_media_stream(sid)
@@ -430,6 +634,11 @@ class PlayerManager:
             "play_url": enriched["play_url"],
             "mode": meta.get("mode"),
             "drm": drm,
+            "codecs": enriched.get("codecs") or [],
+            "codec_hints": enriched.get("codec_hints") or [],
+            "video_codec": enriched.get("video_codec") or "",
+            "audio_codec": enriched.get("audio_codec") or "",
+            "codec_note": enriched.get("codec_note") or "",
         }
 
     def import_stream(self, data: Dict[str, Any]) -> Dict[str, Any]:
@@ -478,6 +687,7 @@ class PlayerManager:
         title = str(data.get("title") or filename)
         now = now_iso()
         existing = self.db.get_media_stream(sid)
+        ch = detect_codec_hints(filename, mime)
         meta = {
             "kind": kind,
             "mode": mode,
@@ -485,6 +695,11 @@ class PlayerManager:
             "filename": filename,
             "original_url": "",
             "imported": True,
+            "codec_hints": ch.get("codec_hints") or [],
+            "video_codec": ch.get("video_codec") or "",
+            "audio_codec": ch.get("audio_codec") or "",
+            "codecs": ch.get("container_codecs") or [],
+            "codec_note": "",
         }
         row = {
             "id": sid,
@@ -514,6 +729,10 @@ class PlayerManager:
             "size": len(raw),
             "mime": mime,
             "mode": mode,
+            "codecs": enriched.get("codecs") or [],
+            "codec_hints": enriched.get("codec_hints") or [],
+            "video_codec": enriched.get("video_codec") or "",
+            "audio_codec": enriched.get("audio_codec") or "",
         }
 
     def list_streams(self, limit: int = 200) -> Dict[str, Any]:
@@ -569,6 +788,12 @@ class PlayerManager:
                 "proxy_url": enriched.get("proxy_url") or "",
                 "esp32_url": enriched.get("esp32_url") or "",
                 "marker": enriched.get("marker") or "",
+                "codecs": enriched.get("codecs") or [],
+                "codec_hints": enriched.get("codec_hints") or [],
+                "video_codec": enriched.get("video_codec") or "",
+                "audio_codec": enriched.get("audio_codec") or "",
+                "codec_pref": enriched.get("codec_pref") or {},
+                "codec_note": enriched.get("codec_note") or "",
                 "stream": enriched,
             }
         row = self.db.get_media_stream(raw)
@@ -583,6 +808,10 @@ class PlayerManager:
                 "direct_url": "", "hls_url": "", "dash_url": "", "embed_url": "",
                 "open_url": det.get("open_url") or raw, "play_url": "", "proxy_url": "",
                 "esp32_url": "", "marker": "",
+                "codecs": det.get("codec_hints") or list(CODEC_DRM),
+                "codec_hints": det.get("codec_hints") or list(CODEC_DRM),
+                "video_codec": "", "audio_codec": "",
+                "codec_note": det.get("codec_note") or "Negociacao automatica de codecs no player oficial (H.264/VP9/AV1/HEVC + AAC/E-AC-3/xHE-AAC).",
                 "note": "Servico usa DRM e bloqueia iframe; abra no navegador/player oficial na borda.",
             }
         if det.get("kind") in ("youtube", "vimeo", "twitch", "dailymotion", "drive"):
@@ -594,6 +823,11 @@ class PlayerManager:
                 "proxy_url": f"{self.lan_base_url()}/player/proxy?url={urllib.parse.quote(det.get('direct') or raw, safe='')}",
                 "esp32_url": f"{self.lan_base_url()}/player/proxy?url={urllib.parse.quote(det.get('direct') or raw, safe='')}",
                 "marker": "",
+                "codecs": det.get("codec_hints") or [],
+                "codec_hints": det.get("codec_hints") or [],
+                "video_codec": det.get("video_codec") or "",
+                "audio_codec": det.get("audio_codec") or "",
+                "codec_note": det.get("codec_note") or "",
             }
         if _is_http_url(raw):
             mode = det.get("mode") or "native"
@@ -608,6 +842,11 @@ class PlayerManager:
                 "proxy_url": f"{self.lan_base_url()}/player/proxy?url={urllib.parse.quote(raw, safe='')}",
                 "esp32_url": f"{self.lan_base_url()}/player/proxy?url={urllib.parse.quote(raw, safe='')}",
                 "marker": "",
+                "codecs": det.get("codec_hints") or [],
+                "codec_hints": det.get("codec_hints") or [],
+                "video_codec": det.get("video_codec") or "",
+                "audio_codec": det.get("audio_codec") or "",
+                "codec_note": det.get("codec_note") or "",
             }
         # tenta portal por id/slug/nome
         try:
@@ -790,6 +1029,8 @@ class PlayerManager:
             raise ValueError("Informe url ou portal_id para abrir a janela")
         target = validate_url(url)
         det = self.detect_source(target)
+        codec_pref = data.get("codec_pref") if isinstance(data.get("codec_pref"), dict) else {}
+        codecs = data.get("codecs") if isinstance(data.get("codecs"), (list, dict)) else (det.get("codec_hints") or [])
         screen_w = self._screen_width()
         left = max(0, screen_w - width - 12) if edge else 80
         win_id = f"win_{uuid.uuid4().hex[:10]}"
@@ -812,6 +1053,13 @@ class PlayerManager:
             "state": "starting",
             "error": "",
             "started_at": now_iso(),
+            "codec_pref": codec_pref,
+            "codecs": codecs,
+            "codec_hints": det.get("codec_hints") or [],
+            "video_codec": det.get("video_codec") or "",
+            "audio_codec": det.get("audio_codec") or "",
+            "codec_note": det.get("codec_note") or "",
+            "browser_codecs": {},
         }
         ready = threading.Event()
         with self._win_lock:
@@ -820,6 +1068,9 @@ class PlayerManager:
         def _run() -> None:
             session = None
             try:
+                extra_args = ["--autoplay-policy=no-user-gesture-required"]
+                if str(codec_pref.get("video") or "").lower() == "hevc" or bool(codec_pref.get("hdr")):
+                    extra_args.append("--enable-features=PlatformHEVCDecoderSupport")
                 session = BrowserSession(
                     self.config, self.vault,
                     portal_id=(portal or {}).get("id"),
@@ -828,12 +1079,19 @@ class PlayerManager:
                     window_position=(left, top),
                     window_size=(width, height),
                     timeout=max(30, int(self.config.request_timeout)),
+                    extra_args=extra_args,
                 )
                 session.__enter__()
                 try:
                     nav = session.goto(target)
                     rec["final_url"] = nav.get("url") or target
                     rec["title"] = title or nav.get("title") or rec["title"]
+                    try:
+                        probed = session.page.evaluate(CODEC_PROBE_JS)
+                        if isinstance(probed, dict):
+                            rec["browser_codecs"] = probed
+                    except Exception:
+                        pass
                     rec["state"] = "open"
                     ready.set()
                     page = session.page
@@ -864,6 +1122,8 @@ class PlayerManager:
             return {
                 "ok": False, "error": rec["error"], "mode": rec["mode"], "drm": rec["drm"],
                 "open_url": target, "position": rec["position"],
+                "codec_pref": codec_pref, "codecs": codecs, "codec_hints": rec["codec_hints"],
+                "codec_note": rec["codec_note"],
                 "note": "Nao foi possivel abrir a janela local; abra o link no navegador na borda.",
             }
         return {
@@ -876,6 +1136,13 @@ class PlayerManager:
             "edge": edge,
             "position": rec["position"],
             "state": rec["state"],
+            "codec_pref": codec_pref,
+            "codecs": codecs,
+            "codec_hints": rec["codec_hints"],
+            "video_codec": rec["video_codec"],
+            "audio_codec": rec["audio_codec"],
+            "codec_note": rec["codec_note"],
+            "browser_codecs": rec["browser_codecs"],
             "note": "Janela aberta na borda direita da tela" if edge else "Janela aberta",
         }
 
@@ -907,6 +1174,9 @@ class PlayerManager:
                 "title": portal.get("name") or "Netflix", "mode": "portal_browser", "drm": True,
                 "direct_url": "", "hls_url": "", "dash_url": "", "embed_url": "",
                 "open_url": target, "candidates": [],
+                "codecs": det.get("codec_hints") or list(CODEC_DRM),
+                "codec_hints": det.get("codec_hints") or list(CODEC_DRM),
+                "codec_note": det.get("codec_note") or "Negociacao automatica de codecs no player oficial (H.264/VP9/AV1/HEVC + AAC/E-AC-3/xHE-AAC).",
                 "note": "Servico usa DRM e bloqueia iframe; abra no player oficial na borda (sem bypass).",
             }
         perms = portal.get("permissions") or {}
@@ -965,7 +1235,13 @@ class PlayerManager:
                     if any(c.get("url") == u for c in candidates):
                         return
                     d = self.detect_source(u)
-                    item = {"url": u, "source": source, "kind": d.get("kind") or "url", "mode": d.get("mode") or "native"}
+                    item = {
+                        "url": u, "source": source,
+                        "kind": d.get("kind") or "url", "mode": d.get("mode") or "native",
+                        "codec_hints": d.get("codec_hints") or [],
+                        "video_codec": d.get("video_codec") or "",
+                        "audio_codec": d.get("audio_codec") or "",
+                    }
                     if extra:
                         item.update(extra)
                     candidates.append(item)
@@ -1014,6 +1290,11 @@ class PlayerManager:
             "dash_url": dash,
             "embed_url": embed,
             "open_url": final_url,
+            "codecs": det.get("codec_hints") or [],
+            "codec_hints": det.get("codec_hints") or [],
+            "video_codec": det.get("video_codec") or "",
+            "audio_codec": det.get("audio_codec") or "",
+            "codec_note": det.get("codec_note") or "",
             "candidates": candidates[:80],
             "elements_sample": elements_sample,
             "media_count": len(candidates),
@@ -1045,6 +1326,20 @@ class PlayerManager:
                 "html5-video-audio", "hls", "dash", "youtube", "vimeo", "twitch", "dailymotion",
                 "google-drive", "portal-video", "netflix-portal-window", "file-import",
                 "range-206", "proxy", "esp32-lan",
+                "codecs-avc-vp9-av1-hevc", "codecs-aac-eac3-xhe-aac", "codec-hints",
+            ],
+            "codecs": {
+                "video": list(CODEC_VIDEO),
+                "audio": list(CODEC_AUDIO),
+                "labels": CODEC_LABELS,
+                "default_preference": {"video": "auto", "audio": "auto"},
+                "order_auto_video": list(CODEC_AUTO_VIDEO),
+                "order_auto_audio": list(CODEC_AUTO_AUDIO),
+                "note": "Selecao automatica no Edge Player (HLS/DASH/nativo) e negociacao no player oficial para DRM (Netflix).",
+            },
+            "codec_capabilities": [
+                "avc-h264", "vp9", "av1", "hevc-h265-hdr", "aac", "he-aac",
+                "xhe-aac", "dolby-digital-plus-eac3", "ac3", "opus", "flac", "mp3",
             ],
             "endpoints": {
                 "streams": "/player/streams",

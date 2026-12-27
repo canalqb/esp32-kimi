@@ -352,6 +352,100 @@ class PlayerStreamTests(unittest.TestCase):
         self.assertIsNotNone(res2)
         self.assertEqual(res2["kind"], "captcha")
 
+    def test_08_codecs_hints_and_open_window(self):
+        # Deteccao de hints por URL/MIME
+        d_hevc = self.player.detect_source("https://cdn.exemplo.com/filme_hevc_eac3.mp4")
+        self.assertEqual(d_hevc.get("video_codec"), "hevc")
+        self.assertEqual(d_hevc.get("audio_codec"), "eac3")
+        self.assertIn("hevc", d_hevc.get("codec_hints") or [])
+        self.assertIn("eac3", d_hevc.get("codec_hints") or [])
+
+        d_mpd = self.player.detect_source("https://cdn.exemplo.com/filme_av1_xhe-aac.mpd")
+        self.assertEqual(d_mpd.get("kind"), "dash")
+        self.assertEqual(d_mpd.get("video_codec"), "av1")
+        self.assertEqual(d_mpd.get("audio_codec"), "xhe-aac")
+        self.assertEqual(d_mpd.get("manifest"), "dash")
+        for c in ("h264", "vp9", "av1", "hevc", "aac", "eac3", "xhe-aac"):
+            self.assertIn(c, d_mpd.get("codec_hints") or [])
+
+        d_nf = self.player.detect_source("https://www.netflix.com/br/")
+        self.assertTrue(d_nf.get("drm_codecs"))
+        for c in ("h264", "vp9", "av1", "hevc", "hdr", "aac", "eac3", "xhe-aac"):
+            self.assertIn(c, d_nf.get("codec_hints") or [])
+        self.assertIn("H.264/VP9/AV1/HEVC", d_nf.get("codec_note") or "")
+
+        # Registro/resolucao propagam codecs e preferencia
+        reg = self.player.register_stream({
+            "url": "https://cdn.exemplo.com/filme_hevc_eac3.mp4",
+            "title": "Filme HEVC E-AC-3",
+            "video_codec": "hevc",
+            "audio_codec": "eac3",
+            "codec_pref": {"video": "hevc", "audio": "eac3"},
+        })
+        self.assertTrue(reg["ok"], reg)
+        sid = reg["id"]
+        self.assertEqual(reg.get("video_codec"), "hevc")
+        self.assertEqual(reg.get("audio_codec"), "eac3")
+        self.assertIn("hevc", reg.get("codec_hints") or [])
+        res = self.player.resolve_stream(sid)
+        self.assertEqual(res.get("video_codec"), "hevc")
+        self.assertEqual(res.get("audio_codec"), "eac3")
+        self.assertEqual((res.get("codec_pref") or {}).get("video"), "hevc")
+        self.player.delete_stream(sid)
+
+        # /player/info expoe codecs
+        info = self.client.get("/player/info").json()
+        self.assertIn("codecs", info)
+        self.assertEqual(info["codecs"]["video"], ["h264", "vp9", "av1", "hevc", "hdr"])
+        self.assertIn("eac3", info["codecs"]["audio"])
+        self.assertIn("xhe-aac", info["codecs"]["audio"])
+        self.assertIn("codecs-aac-eac3-xhe-aac", info["capabilities"])
+        self.assertIn("dolby-digital-plus-eac3", info["codec_capabilities"])
+
+        # /player/open recebe codec_pref/codecs e repassa flags ao BrowserSession
+        captured = []
+
+        class FakeOpenPage:
+            def evaluate(self, script, *args):
+                return {
+                    "video": {"h264": True, "vp9": True, "av1": True, "hevc": False, "hdr": False},
+                    "audio": {"aac": True, "heac": True, "xhe-aac": False, "eac3": False, "ac3": False, "opus": True, "flac": True, "mp3": True},
+                }
+
+            def is_closed(self):
+                return True
+
+        class FakeSession:
+            def __init__(self, *args, **kwargs):
+                captured.append(kwargs)
+                self.page = FakeOpenPage()
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def goto(self, url):
+                return {"url": url, "title": "Netflix"}
+
+        with mock.patch("portal_engine.player_manager.BrowserSession", FakeSession):
+            op = self.player.open_window({
+                "url": "https://www.netflix.com/br/",
+                "title": "Netflix",
+                "edge": True,
+                "codec_pref": {"video": "hevc", "audio": "eac3"},
+                "codecs": {"video": {"h264": True}},
+            })
+        self.assertTrue(op["ok"], op)
+        self.assertEqual((op.get("codec_pref") or {}).get("video"), "hevc")
+        self.assertIn("hevc", op.get("codec_hints") or [])
+        self.assertTrue((op.get("browser_codecs") or {}).get("video", {}).get("h264"))
+        self.assertTrue(captured, "BrowserSession nao foi chamado")
+        args = captured[0].get("extra_args") or []
+        self.assertIn("--autoplay-policy=no-user-gesture-required", args)
+        self.assertIn("--enable-features=PlatformHEVCDecoderSupport", args)
+
 
 if __name__ == "__main__":
     unittest.main()
