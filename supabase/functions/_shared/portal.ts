@@ -727,15 +727,275 @@ export function extractHtmlTitle(html: string): string {
   return decodeHtmlEntities(m[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 200);
 }
 
+function extractHtmlBody(html: string): string {
+  const raw = String(html || '');
+  const bodyM = raw.match(/<body\b[^>]*>([\s\S]*?)<\/body\s*>/i);
+  return bodyM ? bodyM[1] : raw;
+}
+
+function extractMetaContent(html: string, key: string): string {
+  const esc = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`<meta\\b[^>]*(?:property|name|itemprop)=["']${esc}["'][^>]*content=["']([^"']*)["']`, 'i');
+  const m = String(html || '').match(re);
+  if (m) return decodeHtmlEntities(m[1]).trim();
+  const re2 = new RegExp(`<meta\\b[^>]*content=["']([^"']*)["'][^>]*(?:property|name|itemprop)=["']${esc}["']`, 'i');
+  const m2 = String(html || '').match(re2);
+  return m2 ? decodeHtmlEntities(m2[1]).trim() : '';
+}
+
+const DRM_HOSTS = [
+  'netflix.com',
+  'disneyplus.com',
+  'primevideo.com',
+  'hbomax.com',
+  'max.com',
+  'spotify.com',
+  'globoplay.globo.com',
+  'crunchyroll.com',
+  'paramountplus.com',
+  'peacocktv.com',
+];
+
+export function isDrmHost(url: string): boolean {
+  try {
+    const h = new URL(url).hostname.toLowerCase();
+    return DRM_HOSTS.some((d) => h === d || h.endsWith('.' + d));
+  } catch (_) {
+    return false;
+  }
+}
+
 export function extractHtmlSnippet(html: string, max = 1200): string {
-  const text = String(html || '')
-    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<noscript[\s\S]*?<\/noscript>/gi, ' ')
+  let text = extractHtmlBody(html)
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, ' ')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, ' ')
+    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript\s*>/gi, ' ')
+    .replace(/<template\b[^>]*>[\s\S]*?<\/template\s*>/gi, ' ')
+    .replace(/<svg\b[^>]*>[\s\S]*?<\/svg\s*>/gi, ' ')
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  return decodeHtmlEntities(text).slice(0, max);
+  text = decodeHtmlEntities(text);
+  text = text.replace(/Polyfill service[\s\S]*$/i, ' ').trim();
+  if (/function\s*\(|var\s+_DOMTokenList|=>\s*\{|document\.createElement\s*\(/i.test(text)) {
+    text = text
+      .replace(/\b(?:var|let|const|function)\s+[A-Za-z_$][\w$]*\s*=?[\s\S]{0,400}/g, ' ')
+      .replace(/[{}();=<>]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+  if (text.length < 30) {
+    const desc =
+      extractMetaContent(html, 'description') ||
+      extractMetaContent(html, 'og:description') ||
+      extractMetaContent(html, 'og:title');
+    if (desc) text = desc;
+  }
+  if (!text && /<script\b/i.test(String(html || ''))) {
+    text = '[Pagina SPA] Conteudo renderizado via JavaScript; use o Portal Engine/Player para inspecionar.';
+  }
+  return text.slice(0, max);
+}
+
+export function detectSpaShell(html: string) {
+  const raw = String(html || '');
+  const body = extractHtmlBody(raw);
+  const snippet = extractHtmlSnippet(raw, 4000);
+  const scripts = (raw.match(/<script\b/gi) || []).length;
+  const hasRoot =
+    /<div[^>]+id=["'](?:root|__next|app|main)["'][^>]*>/i.test(body) ||
+    /data-reactroot|ng-version|__NEXT_DATA__|__NUXT__|window\.__INITIAL_STATE__/i.test(raw);
+  const hasPassword = /<input\b[^>]*type=["']password["']/i.test(raw);
+  const jsMarkers = /react|vue|angular|next\.js|nuxt|__NEXT_DATA__|webpack|hydrate|bundle/i.test(raw);
+  const spa = (snippet.length < 120 && scripts >= 2) || (hasRoot && snippet.length < 300) || (scripts >= 3 && snippet.length < 80);
+  return { spa, has_password: hasPassword, has_root: hasRoot, scripts, body_text_len: snippet.length, js_markers: jsMarkers };
+}
+
+function parseHtmlAttrs(attrs: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  const re = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(String(attrs || '')))) {
+    const k = m[1].toLowerCase();
+    const v = m[2] !== undefined ? m[2] : m[3] !== undefined ? m[3] : m[4] !== undefined ? m[4] : '';
+    out[k] = decodeHtmlEntities(v);
+  }
+  return out;
+}
+
+export function extractHtmlElements(html: string, baseUrl: string, max = 160) {
+  const raw = extractHtmlBody(html);
+  const out: any[] = [];
+  const seen = new Set<string>();
+  const push = (el: any) => {
+    if (!el || !el.name || out.length >= max) return;
+    const key = `${el.kind}|${el.name}|${el.href || ''}|${el.name_attr || ''}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(el);
+  };
+  let m: RegExpExecArray | null;
+  const hre = /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi;
+  while ((m = hre.exec(raw)) && out.length < max) {
+    const name = stripHtmlTags(m[2]).slice(0, 140);
+    if (name) push({ kind: 'heading', tag: 'h' + m[1], name, selector: { css: `h${m[1]}` } });
+  }
+  for (const l of extractHtmlLinks(raw, baseUrl, 60)) {
+    push({
+      kind: 'link', tag: 'a', name: l.text, href: l.href,
+      selector: { css: `a[href="${String(l.href).replace(/"/g, '\\"')}"]` },
+    });
+  }
+  const bre = /<button\b([^>]*)>([\s\S]*?)<\/button>/gi;
+  while ((m = bre.exec(raw)) && out.length < max) {
+    const a = parseHtmlAttrs(m[1]);
+    const name = (stripHtmlTags(m[2]) || a['aria-label'] || a.title || '').slice(0, 120);
+    if (name) {
+      push({
+        kind: 'button', tag: 'button', name, id: a.id || '', type: a.type || '',
+        selector: a.id ? { css: `#${a.id}` } : { text: name },
+      });
+    }
+  }
+  const ire = /<(input|select|textarea)\b([^>]*)>/gi;
+  while ((m = ire.exec(raw)) && out.length < max) {
+    const tag = m[1].toLowerCase();
+    const a = parseHtmlAttrs(m[2]);
+    const type = (a.type || (tag === 'input' ? 'text' : tag)).toLowerCase();
+    if (type === 'hidden') continue;
+    const name = (a.placeholder || a['aria-label'] || a.name || a.id || a.title || type).slice(0, 120);
+    push({
+      kind: 'input', tag, name, type,
+      name_attr: a.name || '', id: a.id || '', placeholder: a.placeholder || '',
+      selector: a.id ? { css: `#${a.id}` } : (a.name ? { css: `${tag}[name="${a.name}"]` } : { css: tag }),
+    });
+  }
+  for (const f of extractHtmlForms(raw, baseUrl)) {
+    push({
+      kind: 'form', tag: 'form', name: `Form ${f.method} ${f.action}`.slice(0, 140),
+      action: f.action, method: f.method, fields: f.inputs.map((i: any) => i.name || i.type),
+      selector: { css: 'form' },
+    });
+  }
+  return out;
+}
+
+export function extractHtmlMedia(html: string, baseUrl: string) {
+  const raw = String(html || '');
+  const candidates: any[] = [];
+  const seen = new Set<string>();
+  let baseHost = '';
+  try {
+    baseHost = new URL(baseUrl).hostname.toLowerCase();
+  } catch (_) {
+    baseHost = '';
+  }
+  const abs = (u: string) => {
+    try {
+      return new URL(decodeHtmlEntities(u || '').trim(), baseUrl).toString();
+    } catch (_) {
+      return '';
+    }
+  };
+  const add = (url: string, source: string, extra: any = {}) => {
+    const u = abs(url);
+    if (!u || !/^https?:\/\//i.test(u) || seen.has(u)) return;
+    seen.add(u);
+    let kind = extra.kind || 'url';
+    let mode = extra.mode || 'native';
+    const low = u.toLowerCase();
+    if (/\.m3u8(?:[?#]|$)/.test(low)) { kind = 'hls'; mode = 'hls'; }
+    else if (/\.mpd(?:[?#]|$)/.test(low)) { kind = 'dash'; mode = 'dash'; }
+    else if (/\.(?:mp4|webm|mov|m4v|mkv|ogv|ts)(?:[?#]|$)/.test(low)) { kind = 'native'; mode = 'native'; }
+    else if (/\.(?:mp3|m4a|wav|ogg|flac|aac)(?:[?#]|$)/.test(low)) { kind = 'audio'; mode = 'native'; }
+    let host = '';
+    try { host = new URL(u).hostname.toLowerCase(); } catch (_) { host = ''; }
+    const drm = DRM_HOSTS.some((d) => host === d || host.endsWith('.' + d));
+    if (drm) { kind = 'drm'; mode = 'portal_browser'; }
+    else if (extra.mode) mode = extra.mode;
+    candidates.push({ url: u, source, kind, mode, drm, same_host: host === baseHost, ...extra });
+  };
+  let m: RegExpExecArray | null;
+  const vre = /<(video|audio)\b([^>]*)>([\s\S]*?)<\/\1>/gi;
+  while ((m = vre.exec(raw))) {
+    const tag = m[1].toLowerCase();
+    const a = parseHtmlAttrs(m[2]);
+    if (a.src) add(a.src, tag, { tag, poster: abs(a.poster || ''), title: a.title || '' });
+    const sre = /<source\b([^>]*)>/gi;
+    let sm: RegExpExecArray | null;
+    while ((sm = sre.exec(m[3] || ''))) {
+      const sa = parseHtmlAttrs(sm[1]);
+      if (sa.src) add(sa.src, tag + ':source', { tag, type: sa.type || '', poster: abs(a.poster || ''), title: a.title || '' });
+    }
+  }
+  const vself = /<(video|audio)\b([^>]*)\/>/gi;
+  while ((m = vself.exec(raw))) {
+    const a = parseHtmlAttrs(m[2]);
+    if (a.src) add(a.src, m[1].toLowerCase(), { tag: m[1].toLowerCase(), poster: abs(a.poster || ''), title: a.title || '' });
+  }
+  const ifre = /<iframe\b([^>]*)>/gi;
+  while ((m = ifre.exec(raw))) {
+    const a = parseHtmlAttrs(m[1]);
+    const src = a.src || a['data-src'] || '';
+    if (!src) continue;
+    const low = src.toLowerCase();
+    let kind = 'iframe';
+    let mode = 'embed';
+    if (/youtube\.com|youtu\.be|youtube-nocookie\.com/.test(low)) kind = 'youtube';
+    else if (/vimeo\.com/.test(low)) kind = 'vimeo';
+    else if (/twitch\.tv/.test(low)) kind = 'twitch';
+    else if (/dailymotion\.com|dai\.ly/.test(low)) kind = 'dailymotion';
+    else if (/drive\.google\.com/.test(low)) kind = 'drive';
+    else if (/\.m3u8/.test(low)) { kind = 'hls'; mode = 'hls'; }
+    else if (/\.mpd/.test(low)) { kind = 'dash'; mode = 'dash'; }
+    else if (/\.(?:mp4|webm|mov|m4v)(?:[?#]|$)/.test(low)) { kind = 'native'; mode = 'native'; }
+    add(src, 'iframe', { kind, mode, title: a.title || '', allowfullscreen: 'allowfullscreen' in a });
+  }
+  const mre = /<meta\b([^>]*)>/gi;
+  while ((m = mre.exec(raw))) {
+    const a = parseHtmlAttrs(m[1]);
+    const prop = (a.property || a.name || a.itemprop || '').toLowerCase();
+    if (!a.content) continue;
+    if (/og:video|og:audio|twitter:player:stream|contenturl|video:url|video:secure_url/.test(prop)) {
+      add(a.content, 'meta:' + prop, { prop });
+    }
+  }
+  const jre = /<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script\s*>/gi;
+  while ((m = jre.exec(raw))) {
+    try {
+      const data = JSON.parse(m[1]);
+      const walk = (o: any) => {
+        if (!o || typeof o !== 'object') return;
+        if (Array.isArray(o)) { o.forEach(walk); return; }
+        if (o.contentUrl) add(String(o.contentUrl), 'jsonld', { title: o.name || '' });
+        if (o.embedUrl) add(String(o.embedUrl), 'jsonld', { title: o.name || '', mode: 'embed' });
+        Object.values(o).forEach(walk);
+      };
+      walk(data);
+    } catch (_) {
+      /* JSON-LD invalido */
+    }
+  }
+  const ure = /https?:\/\/[^\s"'<>\\]+?\.(?:m3u8|mpd|mp4|webm|mov|m4v|mkv|ts|mp3|m4a)(?:\?[^\s"'<>\\]*)?/gi;
+  while ((m = ure.exec(raw)) && candidates.length < 60) {
+    add(m[0], 'inline');
+  }
+  const are = /<a\b([^>]*)>/gi;
+  while ((m = are.exec(raw))) {
+    const a = parseHtmlAttrs(m[1]);
+    if (a.href && /\.(?:m3u8|mpd|mp4|webm|mov|m4v|mkv|ts|mp3|m4a)(?:[?#]|$)/i.test(a.href)) {
+      add(a.href, 'link', { title: a.title || '' });
+    }
+  }
+  const hls_url = candidates.find((c) => c.mode === 'hls')?.url || '';
+  const dash_url = candidates.find((c) => c.mode === 'dash')?.url || '';
+  const direct_url =
+    candidates.find((c) => c.mode === 'native' && (c.kind === 'native' || c.kind === 'audio'))?.url || '';
+  const embed_url =
+    candidates.find((c) => c.mode === 'embed' || ['youtube', 'vimeo', 'twitch', 'dailymotion', 'drive'].includes(c.kind))?.url || '';
+  const drm = candidates.some((c) => c.drm) || isDrmHost(baseUrl);
+  return { candidates: candidates.slice(0, 80), hls_url, dash_url, direct_url, embed_url, drm };
 }
 
 function pickXml(block: string, tag: string): string {
@@ -1033,6 +1293,21 @@ export function extractHtmlForms(html: string, baseUrl: string) {
   return forms;
 }
 
+function resolvePortalTarget(portal: PortalConfig, path = ''): { ok: boolean; url?: string; error?: string } {
+  const raw = String(path || '').trim();
+  if (!raw) return { ok: true, url: portal.url };
+  try {
+    const u = /^https?:\/\//i.test(raw) ? new URL(raw) : new URL(raw, portal.url);
+    const base = new URL(portal.url);
+    if (u.hostname.toLowerCase() !== base.hostname.toLowerCase() || effectivePort(u) !== effectivePort(base)) {
+      return { ok: false, error: 'So e permitido navegar no mesmo host do portal' };
+    }
+    return { ok: true, url: u.toString() };
+  } catch (_) {
+    return { ok: false, error: 'Caminho/URL invalido' };
+  }
+}
+
 export async function genericPortalLogin(portal: PortalConfig, password: string) {
   const started = Date.now();
   const jar: Record<string, string> = {};
@@ -1058,18 +1333,55 @@ export async function genericPortalLogin(portal: PortalConfig, password: string)
     return { ok: false, status: first.status, error: `Credenciais invalidas (HTTP ${first.status})`, elapsed_ms: Date.now() - started };
   }
   const pageHtml = first.body || '';
+  const finalUrl = first.finalUrl || portal.url;
   const loginPage =
-    /\/login(?:$|[?#/])/i.test(first.finalUrl) ||
+    /\/login(?:$|[?#/])/i.test(finalUrl) ||
     (/type=["']password["']/i.test(pageHtml) && /login|entrar|acessar/i.test(pageHtml));
   if (!loginPage) {
+    const spaInfo = detectSpaShell(pageHtml);
+    const drm = isDrmHost(finalUrl) || isDrmHost(portal.url);
+    const isSpa = drm || spaInfo.spa;
+    const links = extractHtmlLinks(pageHtml, finalUrl);
+    const elements = extractHtmlElements(pageHtml, finalUrl);
+    if (isSpa) {
+      const openUrl = finalUrl;
+      return {
+        ok: true,
+        status: first.status,
+        authenticated: false,
+        spa: true,
+        drm,
+        mode: 'portal_browser',
+        final_url: openUrl,
+        open_url: openUrl,
+        title: extractHtmlTitle(pageHtml) || portal.name || '',
+        snippet: extractHtmlSnippet(pageHtml, 1200),
+        links,
+        elements,
+        functions: [
+          { name: 'Abrir no Player/Portal na borda', action: 'portal_browser', url: openUrl },
+          { name: 'Extrair video/stream', action: 'stream', path: '' },
+        ],
+        note: drm
+          ? 'Site usa DRM/JS e bloqueia iframe; use o Player/Portal na borda (sem bypass).'
+          : 'Pagina SPA; use o Portal Engine/Player para interagir.',
+        jar,
+        elapsed_ms: Date.now() - started,
+      };
+    }
     return {
       ok: true,
       status: first.status,
       authenticated: true,
-      final_url: first.finalUrl,
+      spa: false,
+      drm: false,
+      mode: 'native',
+      final_url: finalUrl,
+      open_url: finalUrl,
       title: extractHtmlTitle(pageHtml),
       snippet: extractHtmlSnippet(pageHtml, 1200),
-      links: extractHtmlLinks(pageHtml, first.finalUrl),
+      links,
+      elements,
       jar,
       elapsed_ms: Date.now() - started,
     };
@@ -1122,14 +1434,23 @@ export async function genericPortalLogin(portal: PortalConfig, password: string)
   if (stillLogin || post.status >= 400) {
     return { ok: false, status: post.status || 0, error: 'Login nao confirmado (o portal voltou para a tela de login)', elapsed_ms: Date.now() - started };
   }
+  const afterFinal = after.finalUrl || portal.url;
+  const spaInfo = detectSpaShell(afterHtml);
+  const drm = isDrmHost(afterFinal) || isDrmHost(portal.url);
+  const isSpa = drm || spaInfo.spa;
   return {
     ok: true,
     status: after.status || post.status,
     authenticated: true,
-    final_url: after.finalUrl || portal.url,
+    spa: isSpa,
+    drm,
+    mode: isSpa ? 'portal_browser' : 'native',
+    final_url: afterFinal,
+    open_url: afterFinal,
     title: extractHtmlTitle(afterHtml),
     snippet: extractHtmlSnippet(afterHtml, 1500),
-    links: extractHtmlLinks(afterHtml, after.finalUrl || portal.url),
+    links: extractHtmlLinks(afterHtml, afterFinal),
+    elements: extractHtmlElements(afterHtml, afterFinal),
     jar,
     elapsed_ms: Date.now() - started,
   };
@@ -1139,41 +1460,200 @@ export async function genericPortalBrowse(portal: PortalConfig, password: string
   const started = Date.now();
   const login = await genericPortalLogin(portal, password);
   if (!login.ok) return login;
-  let target = portal.url;
-  const raw = String(path || '').trim();
-  if (raw) {
-    try {
-      const u = /^https?:\/\//i.test(raw) ? new URL(raw) : new URL(raw, portal.url);
-      const base = new URL(portal.url);
-      if (u.hostname.toLowerCase() !== base.hostname.toLowerCase() || effectivePort(u) !== effectivePort(base)) {
-        return { ok: false, status: 0, error: 'So e permitido navegar no mesmo host do portal' };
-      }
-      target = u.toString();
-    } catch (_) {
-      return { ok: false, status: 0, error: 'Caminho/URL invalido' };
-    }
+  const targetInfo = resolvePortalTarget(portal, path);
+  if (!targetInfo.ok || !targetInfo.url) {
+    return { ok: false, status: 0, error: targetInfo.error || 'Caminho/URL invalido', elapsed_ms: Date.now() - started };
   }
-  const r = await portalSessionRequest(portal, password, { url: target, method: 'GET', jar: login.jar, basicAuth: false });
+  const target = targetInfo.url;
+  const r = await portalSessionRequest(portal, password, { url: target, method: 'GET', jar: login.jar || {}, basicAuth: false });
   if (!r.status) return { ok: false, status: 0, error: r.error || 'Sem resposta do portal', tls_error: r.tls_error, elapsed_ms: Date.now() - started };
   if (r.status >= 400) return { ok: false, status: r.status, error: `Portal respondeu HTTP ${r.status}`, elapsed_ms: Date.now() - started };
   const html = r.body || '';
-  const links = extractHtmlLinks(html, r.finalUrl || target);
-  const forms = extractHtmlForms(html, r.finalUrl || target).map((f) => ({
+  const finalUrl = r.finalUrl || target;
+  const spaInfo = detectSpaShell(html);
+  const drm = isDrmHost(finalUrl) || isDrmHost(portal.url);
+  const isSpa = drm || spaInfo.spa;
+  const links = extractHtmlLinks(html, finalUrl);
+  const elements = extractHtmlElements(html, finalUrl);
+  const forms = extractHtmlForms(html, finalUrl).map((f) => ({
     action: f.action,
     method: f.method,
     fields: f.inputs.filter((i: any) => i.name).map((i: any) => i.name),
   }));
+  const media = extractHtmlMedia(html, finalUrl);
+  const functions: any[] = links.slice(0, 40).map((l) => ({
+    name: l.text,
+    path: l.href,
+    description: 'Link encontrado na pagina autenticada',
+  }));
+  if (isSpa) {
+    functions.unshift(
+      { name: 'Abrir no Player/Portal na borda', action: 'portal_browser', url: finalUrl },
+      { name: 'Extrair video/stream', action: 'stream', path: '' },
+    );
+  }
   return {
     ok: true,
     kind: 'generic',
-    authenticated: true,
+    authenticated: isSpa ? false : true,
+    session_authenticated: !!login.authenticated,
+    spa: isSpa,
+    drm,
+    mode: isSpa ? 'portal_browser' : 'native',
     status: r.status,
-    final_url: r.finalUrl || target,
+    final_url: finalUrl,
+    open_url: finalUrl,
     title: extractHtmlTitle(html),
     snippet: extractHtmlSnippet(html, 2000),
     links,
     forms,
-    functions: links.slice(0, 40).map((l) => ({ name: l.text, path: l.href, description: 'Link encontrado na pagina autenticada' })),
+    elements,
+    media,
+    functions,
+    note: drm
+      ? 'Site usa DRM/JS e bloqueia iframe; use o Player/Portal na borda (sem bypass).'
+      : isSpa
+        ? 'Pagina SPA; use o Portal Engine/Player para interagir.'
+        : '',
+    elapsed_ms: Date.now() - started,
+  };
+}
+
+export async function portalStream(portal: PortalConfig, password: string, path = '', _groupCompanyId?: number | string) {
+  const started = Date.now();
+  if (isTechubPortal(portal)) {
+    return {
+      ok: true,
+      kind: 'techub',
+      mode: 'portal_browser',
+      drm: false,
+      open_url: portal.url,
+      final_url: portal.url,
+      title: 'Portal Techub',
+      direct_url: '',
+      hls_url: '',
+      dash_url: '',
+      embed_url: '',
+      candidates: [],
+      elements: [],
+      note: 'Portal Techub usa login/API; abra no Player/Portal na borda ou informe uma URL direta de video.',
+      elapsed_ms: Date.now() - started,
+    };
+  }
+  const ocs = await nextcloudOcsUser(portal, password);
+  if (ocs.ok) {
+    const username = ocs.user?.id || portal.username || '';
+    const dav = await nextcloudDavList(portal, password, path, username);
+    const entries = dav.ok ? dav.entries : [];
+    const media = entries.filter(
+      (e: any) =>
+        !e.is_dir &&
+        (/\.(?:mp4|webm|mkv|mov|m4v|mp3|m4a|wav|ogg|flac|m3u8|mpd)$/i.test(e.name || '') ||
+          /^(?:video|audio)\//i.test(e.content_type || '')),
+    );
+    const cleanPath = String(path || '').replace(/^\/+|\/+$/g, '');
+    return {
+      ok: true,
+      kind: 'nextcloud',
+      mode: 'portal_browser',
+      drm: false,
+      open_url: portal.url,
+      final_url: portal.url,
+      title: 'Nextcloud - ' + (ocs.user?.displayname || username),
+      direct_url: '',
+      hls_url: '',
+      dash_url: '',
+      embed_url: '',
+      candidates: media.map((e: any) => ({
+        name: e.name,
+        path: (cleanPath ? cleanPath + '/' : '') + e.name,
+        size: e.size,
+        content_type: e.content_type,
+        kind: /\.m3u8$/i.test(e.name) ? 'hls' : /\.mpd$/i.test(e.name) ? 'dash' : 'file',
+      })),
+      files_count: media.length,
+      dav_ok: !!dav.ok,
+      elements: [],
+      note: 'Arquivos de midia do Nextcloud; use o Portal Engine/Player para abrir com a sessao autenticada.',
+      elapsed_ms: Date.now() - started,
+    };
+  }
+  if (ocs.auth_error) {
+    return { ok: false, status: ocs.status, error: ocs.error, elapsed_ms: Date.now() - started };
+  }
+  const targetInfo = resolvePortalTarget(portal, path);
+  if (!targetInfo.ok || !targetInfo.url) {
+    return { ok: false, status: 0, error: targetInfo.error || 'Caminho/URL invalido', elapsed_ms: Date.now() - started };
+  }
+  const target = targetInfo.url;
+  if (isDrmHost(target) || isDrmHost(portal.url)) {
+    const g = await genericPortalBrowse(portal, password, path);
+    return {
+      ok: true,
+      kind: 'generic',
+      mode: 'portal_browser',
+      drm: true,
+      open_url: g.final_url || target,
+      final_url: g.final_url || target,
+      title: g.title || portal.name || '',
+      direct_url: '',
+      hls_url: '',
+      dash_url: '',
+      embed_url: '',
+      candidates: [],
+      elements: (g.elements || []).slice(0, 60),
+      snippet: g.snippet || '',
+      note: 'Servico usa DRM e bloqueia iframe; abra no player oficial na borda (sem bypass).',
+      elapsed_ms: Date.now() - started,
+    };
+  }
+  const login = await genericPortalLogin(portal, password);
+  if (!login.ok) return login;
+  const r = await portalSessionRequest(portal, password, { url: target, method: 'GET', jar: login.jar || {}, basicAuth: false });
+  if (!r.status) {
+    return { ok: false, status: 0, error: r.error || 'Sem resposta do portal', tls_error: r.tls_error, elapsed_ms: Date.now() - started };
+  }
+  if (r.status >= 400) {
+    return { ok: false, status: r.status, error: `Portal respondeu HTTP ${r.status}`, elapsed_ms: Date.now() - started };
+  }
+  const html = r.body || '';
+  const finalUrl = r.finalUrl || target;
+  const media = extractHtmlMedia(html, finalUrl);
+  const spaInfo = detectSpaShell(html);
+  const elements = extractHtmlElements(html, finalUrl);
+  const mode = media.drm
+    ? 'portal_browser'
+    : media.hls_url
+      ? 'hls'
+      : media.dash_url
+        ? 'dash'
+        : media.direct_url
+          ? 'native'
+          : media.embed_url
+            ? 'embed'
+            : 'portal_browser';
+  return {
+    ok: true,
+    kind: 'generic',
+    mode,
+    drm: !!media.drm,
+    status: r.status,
+    final_url: finalUrl,
+    open_url: finalUrl,
+    title: extractHtmlTitle(html),
+    direct_url: media.direct_url,
+    hls_url: media.hls_url,
+    dash_url: media.dash_url,
+    embed_url: media.embed_url,
+    candidates: media.candidates,
+    elements: elements.slice(0, 80),
+    snippet: extractHtmlSnippet(html, 1500),
+    authenticated: !spaInfo.spa,
+    spa: spaInfo.spa,
+    note:
+      mode === 'portal_browser' && !media.drm
+        ? 'Nenhum video direto encontrado no HTML; use o Portal Engine/Player para capturar o stream no navegador.'
+        : '',
     elapsed_ms: Date.now() - started,
   };
 }
@@ -1699,12 +2179,17 @@ export async function portalLogin(portal: PortalConfig, password: string, groupC
     ok: true,
     status: g.status,
     kind: 'generic',
-    authenticated: true,
+    authenticated: g.authenticated !== false,
+    spa: !!g.spa,
+    drm: !!g.drm,
+    mode: g.mode || 'native',
     login_page: false,
     final_url: g.final_url,
+    open_url: g.open_url || g.final_url,
     title: g.title,
     snippet: g.snippet,
     links: g.links,
+    elements: g.elements || [],
     elapsed_ms: g.elapsed_ms || Date.now() - started,
   };
 }
@@ -1844,14 +2329,24 @@ export async function portalTest(portal: PortalConfig, password: string) {
   if (kind === 'nextcloud') {
     dav = await nextcloudDavList(portal, password, '', ocs?.user?.id || '');
   }
-  const authenticated = kind === 'nextcloud' ? !!ocs?.ok : (!loginPage && page.status < 400);
+  const spaInfo = detectSpaShell(page.body);
+  const drm = isDrmHost(page.finalUrl || portal.url);
+  const isSpa = drm || spaInfo.spa;
+  const elements = extractHtmlElements(page.body, page.finalUrl || portal.url);
+  const authenticated = kind === 'nextcloud' ? !!ocs?.ok : (!loginPage && page.status < 400 && !isSpa);
   return {
     ok: true,
     status: page.status,
     final_url: page.finalUrl,
+    open_url: page.finalUrl,
     title,
     login_page: loginPage,
     authenticated,
+    spa: isSpa,
+    drm,
+    mode: isSpa ? 'portal_browser' : 'native',
+    elements_count: elements.length,
+    elements: elements.slice(0, 60),
     kind,
     user: ocs?.user || null,
     dav_ok: !!(dav && dav.ok),

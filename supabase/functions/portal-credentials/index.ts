@@ -9,6 +9,7 @@ import {
   portalExec,
   portalFetch,
   portalLogin,
+  portalStream,
   portalTest,
   techubSearchClients,
   type PortalConfig,
@@ -80,7 +81,7 @@ async function isAdminFor(deviceId: string, adminEmail: string, clientId: string
 }
 
 async function findPortalRow(deviceId: string, body: Record<string, any>) {
-  const id = String(body.id || '').trim();
+  const id = String(body.id || body.portal_id || '').trim();
   if (id) {
     const { data } = await db
       .from('portal_credentials')
@@ -88,9 +89,9 @@ async function findPortalRow(deviceId: string, body: Record<string, any>) {
       .eq('id', id)
       .eq('device_id', deviceId)
       .maybeSingle();
-    return data || null;
+    if (data) return data;
   }
-  const wanted = normText(body.slug || body.name || '');
+  const wanted = normText(body.slug || body.name || id || '');
   if (!wanted) return null;
   const { data } = await db
     .from('portal_credentials')
@@ -466,6 +467,26 @@ Deno.serve(async (req) => {
       }
       const result = await portalBrowse(portalFromRow(row), password, String(body.path || ''), body.group_company_id);
       await logAccess(deviceId, row.id, 'browse', !!result.ok, Number(result.status || 0), String(result.error || ''), cid);
+      return json({ ...result, portal: sanitizePortal(row) });
+    }
+
+    if (action === 'stream' || action === 'video') {
+      const row = await findPortalRow(deviceId, body);
+      if (!row) return json({ ok: false, error: 'Portal nao encontrado' }, 404);
+      const blocked = inactivePortalError(row);
+      if (blocked) return blocked;
+      if (!hasKey) return json({ ok: false, error: 'PORTAL_CREDENTIALS_KEY nao configurado no servidor' }, 500);
+      let password = '';
+      try {
+        password = await decryptRowPassword(row);
+      } catch (_) {
+        return json(
+          { ok: false, error: 'Falha ao descriptografar a senha do portal. Verifique PORTAL_CREDENTIALS_KEY.' },
+          500,
+        );
+      }
+      const result = await portalStream(portalFromRow(row), password, String(body.path || ''), body.group_company_id);
+      await logAccess(deviceId, row.id, 'stream', !!result.ok, Number(result.status || 0), String(result.error || ''), cid);
       return json({ ...result, portal: sanitizePortal(row) });
     }
 
