@@ -7,6 +7,13 @@
 // Autenticacao: token do dispositivo (Authorization: Bearer <token>).
 
 import { authDevice, cors, db, json, log } from '../_shared/util.ts';
+import { ensureDriveStructure, getDriveAuth, upsertDriveTextFile } from '../_shared/drive.ts';
+import {
+  cleanGraphVersion,
+  decryptWhatsappSecret,
+  sendWhatsAppDocument,
+  sendWhatsAppText,
+} from '../_shared/whatsapp.ts';
 import { DEFAULT_DOC_FORMAT_URL, getMasterRulesText, trimMasterRules } from '../_shared/master_rules.ts';
 import { completeLong, type LlmMessage, type LlmResult } from '../_shared/doc_llm.ts';
 import {
@@ -60,6 +67,18 @@ const JSON_MAX_TOKENS = 8192;
 const RESULT_CHUNK_DEFAULT = 18000;
 const RESULT_CHUNK_MAX = 24000;
 
+type WhatsappDeliveryConfig = {
+  phone_number_id: string;
+  target: string;
+  recipient_type: 'individual' | 'group';
+  graph_ver: string;
+  owner_email: string;
+  person_name: string;
+  message_row_id?: string;
+  session_id?: string;
+  drive_client_id?: string;
+};
+
 type JobState = {
   anchor?: DocAnchor;
   anchor_raw?: any;
@@ -75,6 +94,8 @@ type JobState = {
   failures?: number;
   last_error?: string;
   external_anchor?: any;
+  whatsapp_delivery?: WhatsappDeliveryConfig;
+  whatsapp_delivered?: boolean;
   messages?: string[];
 };
 
@@ -410,6 +431,9 @@ async function runJob(jobId: string): Promise<void> {
       lease_until: null,
       error: '',
     }, { last_error: msg });
+    if (state.whatsapp_delivery && !state.whatsapp_delivered) {
+      triggerSelfContinue(jobId);
+    }
   };
 
   const remaining = () => deadline - Date.now();
@@ -786,6 +810,11 @@ async function runJob(jobId: string): Promise<void> {
       finished_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     }).eq('id', jobId);
+    if (state.whatsapp_delivery && !state.whatsapp_delivered) {
+      await deliverDocJobToWhatsApp(deviceId, clientId, jobId, slug, files, state.whatsapp_delivery);
+      state.whatsapp_delivered = true;
+      await db.from('doc_jobs').update({ state, updated_at: new Date().toISOString() }).eq('id', jobId);
+    }
     await log(deviceId, 'info', 'doc-job concluido', {
       job_id: jobId,
       slug,
@@ -824,6 +853,162 @@ async function runJob(jobId: string): Promise<void> {
       updated_at: new Date().toISOString(),
       finished_at: new Date().toISOString(),
     }).eq('id', jobId);
+    if (state.whatsapp_delivery && !state.whatsapp_delivered) {
+      await notifyWhatsAppDocJobFailure(deviceId, state.whatsapp_delivery, msg);
+    }
+  }
+}
+
+function triggerSelfContinue(jobId: string) {
+  const base = String(Deno.env.get('SUPABASE_URL') || '').replace(/\/+$/, '');
+  const srk = String(Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '').trim();
+  if (!base || !srk) return;
+  const p = fetch(`${base}/functions/v1/doc-job`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${srk}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ action: 'continue_internal', job_id: jobId }),
+    signal: AbortSignal.timeout(15000),
+  }).then(() => {}, () => {});
+  const er: any = (globalThis as any).EdgeRuntime;
+  if (er && typeof er.waitUntil === 'function') {
+    try { er.waitUntil(p); return; } catch (_) { /* segue */ }
+  }
+  p.catch(() => {});
+}
+
+async function resolveWhatsappToken(deviceId: string, ownerEmail: string): Promise<string> {
+  try {
+    const { data: cfg } = await db
+      .from('whatsapp_config')
+      .select('access_token_enc')
+      .eq('device_id', deviceId)
+      .eq('owner_email', ownerEmail)
+      .maybeSingle();
+    if (cfg?.access_token_enc) {
+      const dec = await decryptWhatsappSecret(String(cfg.access_token_enc));
+      if (dec) return dec;
+    }
+  } catch (_) { /* fallback env */ }
+  return String(Deno.env.get('WHATSAPP_ACCESS_TOKEN') || '').trim();
+}
+
+async function deliverDocJobToWhatsApp(
+  deviceId: string,
+  clientId: string,
+  jobId: string,
+  slug: string,
+  files: DocFiles,
+  delivery: WhatsappDeliveryConfig,
+): Promise<void> {
+  const token = await resolveWhatsappToken(deviceId, delivery.owner_email);
+  const graphVer = cleanGraphVersion(delivery.graph_ver || 'v21.0');
+  const enc = new TextEncoder();
+
+  // 1) Salva os 3 arquivos na Biblioteca do Drive (best-effort)
+  const driveCid = delivery.drive_client_id || clientId || 'default';
+  try {
+    const st = await ensureDriveStructure(deviceId, driveCid);
+    if (st.ok && st.library_folder_id) {
+      const drv = await getDriveAuth(deviceId, driveCid);
+      if (drv) {
+        for (const kind of ['html', 'md', 'json'] as const) {
+          const f = files[kind];
+          if (!f || !f.content) continue;
+          const mime = kind === 'html' ? 'text/html' : (kind === 'md' ? 'text/markdown' : 'application/json');
+          await upsertDriveTextFile(drv, st.library_folder_id, f.name, f.content, mime).catch(() => {});
+        }
+      }
+    }
+  } catch (_) { /* biblioteca e opcional */ }
+
+  if (!token) {
+    await log(deviceId, 'error', 'doc-job whatsapp sem access_token', { job_id: jobId, owner: delivery.owner_email });
+    return;
+  }
+
+  // 2) Envia os 3 arquivos como documentos reais no WhatsApp
+  const labels: Record<'html' | 'md' | 'json', string> = {
+    html: 'Post HTML completo',
+    md: 'Metadados e SEO (Markdown)',
+    json: 'Prompts de Thumbnails (JSON)',
+  };
+  const sentNames: string[] = [];
+  const errs: string[] = [];
+  const ordered = (['html', 'md', 'json'] as const).filter((k) => files[k] && files[k]!.content);
+  for (let i = 0; i < ordered.length; i++) {
+    const kind = ordered[i];
+    const f = files[kind]!;
+    const caption = `Arquivo ${i + 1}/${ordered.length}: ${labels[kind]} (${f.name})`;
+    const r = await sendWhatsAppDocument(
+      delivery.phone_number_id,
+      token,
+      delivery.target,
+      enc.encode(f.content),
+      f.name,
+      kind === 'html' ? 'text/html' : (kind === 'md' ? 'text/markdown' : 'application/json'),
+      caption,
+      graphVer,
+      delivery.recipient_type,
+    );
+    if (r.ok) sentNames.push(f.name);
+    else errs.push(`${f.name}: ${r.error || 'falha'}`);
+  }
+
+  const summary = sentNames.length
+    ? `Arquivos enviados (${slug}): ${sentNames.join(', ')}`
+    : `Falha ao enviar arquivos (${slug}): ${errs.join('; ')}`;
+  if (delivery.message_row_id) {
+    await db
+      .from('whatsapp_messages')
+      .update({
+        reply: summary.slice(0, 4000),
+        reply_mode: 'document',
+        status: sentNames.length ? 'replied' : 'error',
+        error: errs.length ? errs.join('; ').slice(0, 300) : '',
+      })
+      .eq('id', delivery.message_row_id);
+  }
+  if (delivery.session_id && sentNames.length) {
+    try {
+      const { data: s } = await db.from('whatsapp_sessions').select('message_count').eq('id', delivery.session_id).maybeSingle();
+      await db
+        .from('whatsapp_sessions')
+        .update({ message_count: Number(s?.message_count || 0) + 1, last_message_at: new Date().toISOString() })
+        .eq('id', delivery.session_id);
+    } catch (_) { /* opcional */ }
+  }
+  await log(deviceId, sentNames.length ? 'info' : 'error', 'doc-job arquivos enviados whatsapp', {
+    job_id: jobId,
+    slug,
+    sent: sentNames,
+    errors: errs,
+  });
+}
+
+async function notifyWhatsAppDocJobFailure(
+  deviceId: string,
+  delivery: WhatsappDeliveryConfig,
+  errMsg: string,
+): Promise<void> {
+  const token = await resolveWhatsappToken(deviceId, delivery.owner_email);
+  const graphVer = cleanGraphVersion(delivery.graph_ver || 'v21.0');
+  const txt = `Olá, ${delivery.person_name}! Não consegui concluir os arquivos do post agora. Tente novamente em instantes.`;
+  if (token) {
+    await sendWhatsAppText(delivery.phone_number_id, token, delivery.target, txt, graphVer, delivery.recipient_type).catch(() => {});
+  }
+  if (delivery.message_row_id) {
+    await db
+      .from('whatsapp_messages')
+      .update({
+        reply: txt,
+        reply_mode: 'text',
+        status: 'error',
+        error: String(errMsg || 'falha doc-job').slice(0, 300),
+      })
+      .eq('id', delivery.message_row_id);
   }
 }
 
@@ -969,9 +1154,6 @@ function jobSummary(job: JobRow): Record<string, unknown> {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return json({ ok: false, error: 'use POST' }, 405);
-  const auth = await authDevice(req);
-  if ('error' in auth) return json({ ok: false, error: auth.error }, auth.status);
-  const deviceId = String(auth.device.id);
 
   let body: Record<string, any> = {};
   try {
@@ -980,6 +1162,29 @@ Deno.serve(async (req) => {
     return json({ ok: false, error: 'JSON invalido' }, 400);
   }
   const action = String(body.action || 'start').trim().toLowerCase();
+
+  // Chamada interna (server-to-server via service role) usada pelo whatsapp-webhook
+  // e pela auto-continuacao de jobs do WhatsApp.
+  if (action === 'continue_internal') {
+    const srk = String(Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '').trim();
+    const hdr = String(req.headers.get('authorization') || '').trim();
+    const given = hdr.toLowerCase().startsWith('bearer ') ? hdr.slice(7).trim() : '';
+    if (!srk || !given || given !== srk) {
+      return json({ ok: false, error: 'unauthorized' }, 401);
+    }
+    const jobId = String(body.job_id || '').trim();
+    if (!jobId) return json({ ok: false, error: 'job_id obrigatorio' }, 400);
+    const job = await getJob(jobId);
+    if (!job) return json({ ok: false, error: 'job nao encontrado' }, 404);
+    if (!['done', 'error', 'cancelled'].includes(job.status)) {
+      schedule(jobId);
+    }
+    return json({ ok: true, job_id: jobId, status: job.status });
+  }
+
+  const auth = await authDevice(req);
+  if ('error' in auth) return json({ ok: false, error: auth.error }, auth.status);
+  const deviceId = String(auth.device.id);
   const clientId = String(body.client_id || 'default').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'default';
 
   if (action === 'start') {

@@ -49,18 +49,22 @@ import {
   isCloseSessionCommand,
   isTextModeRequest,
   isVoiceModeRequest,
+  isWhatsAppPostRequest,
   matchGroupMention,
   matchTrigger,
   normalizePhone,
   parseAiReplyTags,
   phoneVariants,
   sendWhatsAppAudio,
+  sendWhatsAppDocument,
   sendWhatsAppImage,
   sendWhatsAppText,
   sendWhatsAppVideo,
   sendWhatsAppTyping,
   verifyMetaSignature,
 } from '../_shared/whatsapp.ts';
+import { isDocMode } from '../_shared/master_rules.ts';
+import { docParseFences } from '../_shared/doc_validate.ts';
 import {
   extractImageMarkers,
   loadDriveImageBytes,
@@ -517,7 +521,7 @@ async function syncWhatsappSessionToDrive(
   model: string,
   opts?: {
     closeInfo?: { closedBy: string; closedAt: string };
-    replyMode?: 'text' | 'audio';
+    replyMode?: 'text' | 'audio' | 'document';
     audioFileId?: string;
     mediaFileId?: string;
     mediaType?: string;
@@ -1590,6 +1594,85 @@ Deno.serve(async (req) => {
           }
         }
 
+        // ---- Criacao de post/artigo completo via doc-job (Master Rules 9.6) -> arquivos no WhatsApp ----
+        // Mesmo fluxo do chat do ESP32: gera HTML, MD e JSON em segundo plano e envia como documentos,
+        // nunca convertendo o post em audio.
+        const isPostReq = !isImage && !!effectiveText && isWhatsAppPostRequest(effectiveText);
+        if (isPostReq && accessToken) {
+          try {
+            const docCid = String((ownerDrv as any)?.clientId || cfg.drive_client_id || 'default');
+            const initialState = {
+              options: {},
+              extra_context: '',
+              calls: 0,
+              repair_round: 0,
+              failures: 0,
+              whatsapp_delivery: {
+                phone_number_id: phoneNumberId,
+                target,
+                recipient_type: recipientType,
+                graph_ver: graphVer,
+                owner_email: ownerEmail,
+                person_name: personName,
+                message_row_id: rowId,
+                session_id: session?.id || '',
+                drive_client_id: docCid,
+              },
+            };
+            const { data: jobRow, error: jobErr } = await db
+              .from('doc_jobs')
+              .insert({
+                device_id: device.id,
+                client_id: docCid,
+                kind: 'post_9_6',
+                status: 'queued',
+                stage: 'queued',
+                progress: 0,
+                prompt: effectiveText.slice(0, 8000),
+                model: String(cfg.reply_model || device.default_model || '').slice(0, 160),
+                state: initialState,
+              })
+              .select('id')
+              .single();
+            if (!jobErr && jobRow?.id) {
+              const jobId = String(jobRow.id);
+              const ackText =
+                `Ol\u00e1, ${personName}! Estou criando os arquivos do seu post (HTML, metadados MD e thumbnails JSON). Assim que ficarem prontos, envio aqui.`;
+              await sendWhatsAppText(phoneNumberId, accessToken, target, ackText, graphVer, recipientType);
+              await updateRow({
+                body: bodyForLog.slice(0, 2000),
+                reply: `${ackText} [doc-job:${jobId}]`.slice(0, 4000),
+                model: 'doc-job',
+                session_id: session?.id || null,
+                reply_mode: 'document',
+                audio_file_id: audioFileId,
+                audio_transcript: transcript.slice(0, 4000),
+                media_file_id: imageFileId,
+                media_type: mediaType,
+                media_mime: mediaMime,
+                status: 'processing',
+              });
+              const base = String(Deno.env.get('SUPABASE_URL') || '').replace(/\/+$/, '');
+              const srk = String(Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '').trim();
+              if (base && srk) {
+                fetch(`${base}/functions/v1/doc-job`, {
+                  method: 'POST',
+                  headers: { Authorization: `Bearer ${srk}`, 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ action: 'continue_internal', job_id: jobId }),
+                  signal: AbortSignal.timeout(15000),
+                }).catch(() => {});
+              }
+              await log(device.id, 'info', 'whatsapp doc-job iniciado', { job_id: jobId, owner: ownerEmail });
+              processed++;
+              continue;
+            }
+          } catch (e) {
+            await log(device.id, 'warn', 'whatsapp doc-job falhou ao iniciar', { error: e instanceof Error ? e.message : String(e) });
+          }
+        }
+
+        const isDocReq = !isImage && !!effectiveText && isDocMode('', effectiveText);
+
         // Historico recente das ultimas 6 trocas respondidas desta sessao
         let prevRows: any[] = [];
         if (session?.id) {
@@ -1628,7 +1711,12 @@ Deno.serve(async (req) => {
         if (isImage) {
           sysBase += 'O usu\u00e1rio enviou uma imagem; analise-a com aten\u00e7\u00e3o e responda ao que foi pedido sobre ela. ';
         }
-        if (voicePromptActive) {
+        if (isDocReq) {
+          sysBase +=
+            'O usu\u00e1rio pediu a cria\u00e7\u00e3o de um documento ou arquivo. ' +
+            'Entregue o conte\u00fado completo dentro de um ou mais blocos de c\u00f3digo com o nome do arquivo na primeira linha da cerca (ex.: ```md documento.md ou ```csv tabela.csv ou ```html pagina.html ou ```json dados.json). ' +
+            'N\u00e3o resuma nem responda em \u00e1udio; gere o arquivo pronto para download. ';
+        } else if (voicePromptActive) {
           sysBase +=
             'Responda em formato curto, natural e falado (sem markdown, listas longas, links ou emojis), ' +
             'pois a resposta ser\u00e1 convertida em \u00e1udio. ' +
@@ -1669,7 +1757,7 @@ Deno.serve(async (req) => {
 
         const ai = await generateAiReply(device, aiMessages, String(cfg.reply_model || device.default_model || ''), {
           hasImage: isImage,
-          maxTokens: isImage ? 900 : 1400,
+          maxTokens: isDocReq ? 4096 : (isImage ? 900 : 1400),
         });
         if (!ai.ok || !ai.content) {
           const failText = isImage
@@ -1699,6 +1787,9 @@ Deno.serve(async (req) => {
 
         const parsed = parseAiReplyTags(ai.content);
         let replyText = cleanHumanReply(parsed.text || ai.content.trim()) || parsed.text || ai.content.trim();
+        const extractedFences = docParseFences(replyText).filter((f) => f && f.content && f.content.trim().length > 0);
+        const namedFences = extractedFences.filter((f) => f.fn && /\.[a-z0-9]{1,8}$/i.test(f.fn));
+        const shouldSendDocuments = isDocReq || namedFences.length > 0;
         const replyMarkers = extractImageMarkers(replyText);
         if (replyMarkers.length) {
           const imgCid = String((ownerDrv as any)?.clientId || cfg.drive_client_id || 'default');
@@ -1713,8 +1804,10 @@ Deno.serve(async (req) => {
           replyText = stripImageMarkers(replyText) || 'Imagem enviada.';
         }
         replyText = cleanHumanReply(replyText) || replyText;
-        let desiredMode: 'text' | 'audio' = 'text';
-        if (imageTextOnly) {
+        let desiredMode: 'text' | 'audio' | 'document' = 'text';
+        if (shouldSendDocuments) {
+          desiredMode = 'document';
+        } else if (imageTextOnly) {
           desiredMode = 'text';
         } else if (modePref === 'audio') {
           desiredMode = 'audio';
@@ -1745,10 +1838,68 @@ Deno.serve(async (req) => {
         }
 
         let sendRes: { ok: boolean; status: number; messageId?: string; error?: string } = { ok: false, status: 0 };
-        let sentMode: 'text' | 'audio' = 'text';
+        let sentMode: 'text' | 'audio' | 'document' = 'text';
         let audioFallbackErr = '';
 
-        if (desiredMode === 'audio') {
+        if (desiredMode === 'document') {
+          const enc = new TextEncoder();
+          const langToExt = (lang: string) => {
+            const l = String(lang || '').toLowerCase();
+            if (l === 'html' || l === 'htm') return 'html';
+            if (l === 'markdown' || l === 'md') return 'md';
+            if (l === 'json') return 'json';
+            if (l === 'csv') return 'csv';
+            if (l === 'xml' || l === 'svg') return l;
+            if (l === 'yaml' || l === 'yml') return 'yml';
+            if (l === 'javascript' || l === 'js') return 'js';
+            if (l === 'typescript' || l === 'ts') return 'ts';
+            if (l === 'python' || l === 'py') return 'py';
+            if (l === 'css') return 'css';
+            return 'txt';
+          };
+          const docsToSend: Array<{ name: string; content: string; mime: string }> = [];
+          const srcFences = namedFences.length ? namedFences : extractedFences;
+          if (srcFences.length) {
+            for (let i = 0; i < srcFences.slice(0, 5).length; i++) {
+              const f = srcFences[i];
+              const ext = langToExt(f.lang);
+              const name = (f.fn && /\.[a-z0-9]{1,8}$/i.test(f.fn)) ? f.fn : `documento_${i + 1}.${ext}`;
+              docsToSend.push({ name, content: f.content, mime: 'text/plain' });
+            }
+          } else {
+            docsToSend.push({ name: 'documento.md', content: replyText, mime: 'text/markdown' });
+          }
+          const sentFiles: string[] = [];
+          let lastDocRes: { ok: boolean; status: number; messageId?: string; error?: string } = { ok: false, status: 0 };
+          for (let i = 0; i < docsToSend.length; i++) {
+            const d = docsToSend[i];
+            const cap = docsToSend.length > 1 ? `Arquivo ${i + 1}/${docsToSend.length}: ${d.name}` : d.name;
+            const dr = await sendWhatsAppDocument(
+              phoneNumberId,
+              accessToken,
+              target,
+              enc.encode(d.content),
+              d.name,
+              d.mime,
+              cap,
+              graphVer,
+              recipientType,
+            );
+            lastDocRes = dr;
+            if (dr.ok) sentFiles.push(d.name);
+            if (ownerDrv?.library_folder_id) {
+              await upsertDriveTextFile(ownerDrv, ownerDrv.library_folder_id, d.name, d.content, d.mime).catch(() => {});
+            }
+          }
+          if (sentFiles.length) {
+            sendRes = { ok: true, status: 200, messageId: lastDocRes.messageId };
+            sentMode = 'document';
+            replyText = `Arquivos enviados: ${sentFiles.join(', ')}`;
+          } else {
+            sendRes = await sendWhatsAppText(phoneNumberId, accessToken, target, replyText, graphVer, recipientType);
+            sentMode = 'text';
+          }
+        } else if (desiredMode === 'audio') {
           // Reenvia o indicador de digitacao para mante-lo visivel durante a sintese da voz.
           await showTyping();
           // Divide em blocos menores; o `tts` sintetiza em paralelo e devolve um unico OGG/Opus

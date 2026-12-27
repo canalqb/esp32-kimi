@@ -440,6 +440,97 @@ export async function sendWhatsAppAudio(
   }
 }
 
+/** Envia um documento/arquivo (HTML, MD, JSON, CSV, TXT, PDF, etc.) via upload de midia
+ *  na WhatsApp Cloud API. A Meta valida o MIME no endpoint /media contra uma whitelist
+ *  restrita e recusa text/html e text/markdown; por isso arquivos de texto/codigo/markup
+ *  sobem como text/plain preservando o filename original (ex.: post-chocolates.html). */
+export async function sendWhatsAppDocument(
+  phoneNumberId: string,
+  accessToken: string,
+  to: string,
+  fileBytes: Uint8Array,
+  filename: string,
+  mimeType = 'text/plain',
+  caption = '',
+  graphVersion = 'v21.0',
+  recipientType: 'individual' | 'group' = 'individual',
+): Promise<{ ok: boolean; status: number; messageId?: string; error?: string }> {
+  if (!fileBytes || !fileBytes.length) return { ok: false, status: 400, error: 'arquivo vazio' };
+  if (fileBytes.length > 50 * 1024 * 1024) {
+    return { ok: false, status: 413, error: 'arquivo muito grande para o WhatsApp (limite 50 MB)' };
+  }
+  const ver = cleanGraphVersion(graphVersion);
+  const safeName =
+    String(filename || 'arquivo.txt')
+      .replace(/[\\/:*?"<>|\r\n]+/g, '_')
+      .trim()
+      .slice(0, 120) || 'arquivo.txt';
+  const rawMime = String(mimeType || '').toLowerCase().split(';')[0].trim();
+  const ext = (safeName.split('.').pop() || '').toLowerCase();
+  const uploadMime =
+    rawMime === 'application/pdf' || ext === 'pdf'
+      ? 'application/pdf'
+      : 'text/plain';
+  try {
+    const form = new FormData();
+    form.append('messaging_product', 'whatsapp');
+    form.append('type', uploadMime);
+    form.append('file', new Blob([fileBytes], { type: uploadMime }), safeName);
+    const up = await fetch(`https://graph.facebook.com/${ver}/${encodeURIComponent(phoneNumberId)}/media`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: form,
+    });
+    const upJson = await up.json().catch(() => ({}));
+    if (!up.ok || !upJson?.id) {
+      const msg = upJson?.error?.message || `Meta media upload HTTP ${up.status}`;
+      return { ok: false, status: up.status, error: String(msg).slice(0, 300) };
+    }
+    const docPayload: Record<string, unknown> = { id: upJson.id, filename: safeName };
+    const cap = String(caption || '').trim().slice(0, 1000);
+    if (cap) docPayload.caption = cap;
+    const r = await fetch(`https://graph.facebook.com/${ver}/${encodeURIComponent(phoneNumberId)}/messages`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        recipient_type: recipientType,
+        to,
+        type: 'document',
+        document: docPayload,
+      }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const msg = j?.error?.message || `Meta Graph API HTTP ${r.status}`;
+      return { ok: false, status: r.status, error: String(msg).slice(0, 300) };
+    }
+    return { ok: true, status: 200, messageId: String(j?.messages?.[0]?.id || '') };
+  } catch (e) {
+    return { ok: false, status: 502, error: (e instanceof Error ? e.message : String(e)).slice(0, 300) };
+  }
+}
+
+/** Detecta pedido explicito de criacao de post/artigo completo no WhatsApp
+ *  (mesmo padrao Master Rules 9.6 do chat do ESP32: gera arquivos HTML, MD e JSON). */
+export function isWhatsAppPostRequest(text: string): boolean {
+  const s = String(text || '').trim();
+  if (!s) return false;
+  if (/\{\s*crie\s+um\s+post\s*\}/i.test(s)) return true;
+  const norm = s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  if (/^\s*(o que e|como funciona|me explica|explique|qual e|quais sao)\b/.test(norm)) return false;
+  const verb =
+    /\b(crie|criar|cria|gere|gerar|gera|produza|produzir|escreva|escrever|monte|montar|elabore|elaborar|redija|redigir|faca|fazer|faz|desenvolva|desenvolver)\b/;
+  const postObj = /\b(post|artigo|blog\s*post|materia|publicacao)\b/;
+  return verb.test(norm) && postObj.test(norm);
+}
+
 /** Mostra "digitando..." para o usuario e marca a mensagem recebida como lida.
  *  A Cloud API so suporta typing_indicator.type = "text" (nao existe "gravando audio").
  *  O indicador some quando a resposta e enviada ou apos 25 s. */

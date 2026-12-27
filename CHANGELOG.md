@@ -2,6 +2,17 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.97] — 2026-12-27
+### Corrigido / Adicionado
+- **Criação de posts e documentos pelo WhatsApp entregue como arquivos (não em áudio) (`supabase/functions/_shared/whatsapp.ts`, `supabase/functions/doc-job/index.ts`, `supabase/functions/whatsapp-webhook/index.ts`):**
+  - **`sendWhatsAppDocument` (`_shared/whatsapp.ts`):** envia documentos reais pela WhatsApp Cloud API (`/{phone_number_id}/media` + `type: "document"`), usando `text/plain` no upload para arquivos de texto/código/markup (evitando recusa da Meta para `text/html`/`text/markdown`) enquanto preserva o `filename` original (`post-{slug}.html`, `metadados-{slug}.md`, `thumbnails-{slug}.json`, `.csv`, etc.) e `application/pdf` para PDFs.
+  - **Posts completos pelo WhatsApp via `doc-job` (Master Rules 9.6):** `isWhatsAppPostRequest` detecta pedidos como *"crie um post sobre chocolates"* (mesmo quando enviados por áudio ou com resposta em voz ativa), envia aviso imediato de criação, enfileira o job em `esp32.doc_jobs` com `whatsapp_delivery` e dispara `doc-job` (`action: 'continue_internal'`). O `doc-job` se auto-continua entre invocações até concluir, salva os 3 arquivos na Biblioteca do Drive (`CanalQb_AI/biblioteca/`) e entrega `post-{slug}.html`, `metadados-{slug}.md` e `thumbnails-{slug}.json` diretamente como documentos no WhatsApp.
+  - **Outros documentos/arquivos (`isDocMode` + `docParseFences`):** pedidos de planilhas CSV, JSON, HTML, relatórios Markdown ou respostas com blocos de código nomeados nunca são convertidos em áudio no WhatsApp; cada arquivo extraído é enviado como documento via `sendWhatsAppDocument` e salvo na Biblioteca do Drive.
+### Verificação
+- Testes Node (`test_whatsapp_doc_files_0_8_97.mjs`): **6/6 PASS** (`isWhatsAppPostRequest`, `isDocMode`, `docParseFences`, `sendWhatsAppDocument` para HTML/MD/JSON e PDF).
+- `esbuild` OK para `doc-job` e `whatsapp-webhook`; Edge Functions `doc-job` e `whatsapp-webhook` republicadas em produção.
+- Alteração exclusivamente de backend (sem alteração de firmware ou HTML embutido).
+
 ## [0.8.96] — 2026-12-27
 ### Melhorado
 - **Melhorias do Motor TTS baseadas em `leitura/Plano_Implementacao_TTS_CanalQb.txt` (`supabase/functions/_shared/audio.ts`, `supabase/functions/_shared/voice/voice_audio_processor.ts`, `supabase/functions/_shared/voice/voice_config.ts`, `supabase/functions/_shared/voice/voice_orchestrator.ts`, `supabase/functions/tts/index.ts`, `ferramentas/tts-local-agent.py`):**
