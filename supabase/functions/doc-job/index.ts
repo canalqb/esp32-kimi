@@ -12,8 +12,14 @@ import {
   cleanGraphVersion,
   decryptWhatsappSecret,
   sendWhatsAppDocument,
+  sendWhatsAppImage,
   sendWhatsAppText,
 } from '../_shared/whatsapp.ts';
+import {
+  extractThumbnailPrompts,
+  generateImage,
+  loadDriveImageBytes,
+} from '../_shared/image_engine.ts';
 import { DEFAULT_DOC_FORMAT_URL, getMasterRulesText, trimMasterRules } from '../_shared/master_rules.ts';
 import { completeLong, type LlmMessage, type LlmResult } from '../_shared/doc_llm.ts';
 import {
@@ -79,6 +85,18 @@ type WhatsappDeliveryConfig = {
   drive_client_id?: string;
 };
 
+type GeneratedThumbMeta = {
+  key: string;
+  aspectRatio: string;
+  uso: string;
+  fileId: string;
+  mime: string;
+  provider: string;
+  model: string;
+  width: number;
+  height: number;
+};
+
 type JobState = {
   anchor?: DocAnchor;
   anchor_raw?: any;
@@ -96,6 +114,7 @@ type JobState = {
   external_anchor?: any;
   whatsapp_delivery?: WhatsappDeliveryConfig;
   whatsapp_delivered?: boolean;
+  generated_images?: GeneratedThumbMeta[];
   messages?: string[];
 };
 
@@ -780,16 +799,70 @@ async function runJob(jobId: string): Promise<void> {
     }
 
     // ------------------------------------------------------------------
-    // FASE 6: finalizacao + ancora externa opcional (GitHub/webhook)
+    // FASE 6: finalizacao + geracao automatica das imagens do JSON + entrega
     // ------------------------------------------------------------------
-    await persist({ status: 'running', stage: 'finalize', progress: 96, lease_until: leaseIso });
+    await persist({ status: 'running', stage: 'finalize', progress: 94, lease_until: leaseIso });
     const files: DocFiles = {
       html: { name: docCanonicalName('html', slug), content: String(state.html || ''), lang: 'html' },
       md: { name: docCanonicalName('md', slug), content: String(state.md || ''), lang: 'markdown' },
       json: { name: docCanonicalName('json', slug), content: String(state.json || ''), lang: 'json' },
     };
     const finalVal = docValidateFiles(files, slug, prompt);
-    const resultText = docFormatFiles(files, slug);
+
+    // Gera automaticamente as imagens descritas no JSON de thumbnails usando
+    // apenas provedores gratuitos (FREE_ONLY), respeitando o tempo restante.
+    const generatedImages: GeneratedThumbMeta[] = Array.isArray(state.generated_images) ? [...state.generated_images] : [];
+    const generatedBytesByFileId = new Map<string, { bytes: Uint8Array; mime: string }>();
+    if (files.json?.content && !generatedImages.length) {
+      const thumbPrompts = extractThumbnailPrompts(files.json.content).slice(0, 6);
+      const imgCid = state.whatsapp_delivery?.drive_client_id || clientId || 'default';
+      for (const tp of thumbPrompts) {
+        if (remaining() < 12000) break;
+        try {
+          const gr = await generateImage(deviceId, imgCid, tp.prompt, undefined, {
+            width: tp.width,
+            height: tp.height,
+            aspectRatio: tp.aspectRatio,
+            negativePrompt: tp.negativePrompt,
+            providerPolicy: 'free_only',
+            allowPaid: false,
+            bypassEnabledCheck: true,
+            saveTitle: `${slug}_${tp.key}`,
+          });
+          if (gr.ok && gr.fileId) {
+            generatedImages.push({
+              key: tp.key,
+              aspectRatio: tp.aspectRatio,
+              uso: tp.uso,
+              fileId: gr.fileId,
+              mime: gr.mime || 'image/jpeg',
+              provider: gr.provider || '',
+              model: gr.model || '',
+              width: tp.width,
+              height: tp.height,
+            });
+            if (gr.bytes && gr.bytes.length) {
+              generatedBytesByFileId.set(gr.fileId, { bytes: gr.bytes, mime: gr.mime || 'image/jpeg' });
+            }
+          }
+        } catch (e) {
+          await log(deviceId, 'warn', 'doc-job thumbnail falhou', {
+            job_id: jobId,
+            key: tp.key,
+            error: e instanceof Error ? e.message : String(e),
+          });
+        }
+      }
+      state.generated_images = generatedImages;
+    }
+
+    let resultText = docFormatFiles(files, slug);
+    if (generatedImages.length) {
+      const imgLines = generatedImages.map(
+        (im, idx) => `- **${idx + 1}. ${im.key}** (${im.aspectRatio} · ${im.uso} · ${im.provider})\n[[canalqb_img:${im.fileId}]]`,
+      );
+      resultText += `\n\n### Imagens geradas a partir do JSON de thumbnails (${generatedImages.length})\n${imgLines.join('\n')}`;
+    }
     let external: any = state.external_anchor || null;
     if (!external) {
       external = await publishExternalAnchor(jobId, anchor, files, state.options || {});
@@ -811,7 +884,16 @@ async function runJob(jobId: string): Promise<void> {
       updated_at: new Date().toISOString(),
     }).eq('id', jobId);
     if (state.whatsapp_delivery && !state.whatsapp_delivered) {
-      await deliverDocJobToWhatsApp(deviceId, clientId, jobId, slug, files, state.whatsapp_delivery);
+      await deliverDocJobToWhatsApp(
+        deviceId,
+        clientId,
+        jobId,
+        slug,
+        files,
+        state.whatsapp_delivery,
+        generatedImages,
+        generatedBytesByFileId,
+      );
       state.whatsapp_delivered = true;
       await db.from('doc_jobs').update({ state, updated_at: new Date().toISOString() }).eq('id', jobId);
     }
@@ -824,6 +906,7 @@ async function runJob(jobId: string): Promise<void> {
       calls: state.calls || 0,
       repair_round: state.repair_round || 0,
       result_chars: resultText.length,
+      generated_images: generatedImages.length,
     });
   } catch (e: any) {
     if (e && e.name === 'DocCancelled') {
@@ -902,6 +985,8 @@ async function deliverDocJobToWhatsApp(
   slug: string,
   files: DocFiles,
   delivery: WhatsappDeliveryConfig,
+  generatedImages: GeneratedThumbMeta[] = [],
+  generatedBytesByFileId?: Map<string, { bytes: Uint8Array; mime: string }>,
 ): Promise<void> {
   const token = await resolveWhatsappToken(deviceId, delivery.owner_email);
   const graphVer = cleanGraphVersion(delivery.graph_ver || 'v21.0');
@@ -957,8 +1042,34 @@ async function deliverDocJobToWhatsApp(
     else errs.push(`${f.name}: ${r.error || 'falha'}`);
   }
 
+  // 3) Envia as imagens geradas a partir do JSON de thumbnails diretamente no WhatsApp
+  const sentImgs: string[] = [];
+  for (let i = 0; i < generatedImages.length; i++) {
+    const im = generatedImages[i];
+    try {
+      let mem = generatedBytesByFileId?.get(im.fileId);
+      if (!mem) {
+        const loaded = await loadDriveImageBytes(deviceId, driveCid, im.fileId);
+        if (loaded.ok) mem = { bytes: loaded.bytes, mime: loaded.mime };
+      }
+      if (!mem || !mem.bytes.length) continue;
+      const cap = `Imagem ${i + 1}/${generatedImages.length} — ${im.key} (${im.aspectRatio}) · ${im.uso}${im.provider ? ' · ' + im.provider : ''}`.slice(0, 1000);
+      const ir = await sendWhatsAppImage(
+        delivery.phone_number_id,
+        token,
+        delivery.target,
+        mem.bytes,
+        mem.mime || 'image/jpeg',
+        cap,
+        graphVer,
+        delivery.recipient_type,
+      );
+      if (ir.ok) sentImgs.push(im.key);
+    } catch (_) { /* segue para proxima imagem */ }
+  }
+
   const summary = sentNames.length
-    ? `Arquivos enviados (${slug}): ${sentNames.join(', ')}`
+    ? `Arquivos enviados (${slug}): ${sentNames.join(', ')}${sentImgs.length ? ` | Imagens enviadas (${sentImgs.length}): ${sentImgs.join(', ')}` : ''}`
     : `Falha ao enviar arquivos (${slug}): ${errs.join('; ')}`;
   if (delivery.message_row_id) {
     await db
@@ -1141,6 +1252,7 @@ function jobSummary(job: JobRow): Record<string, unknown> {
         .map((k) => files[k] && { kind: k, name: files[k]!.name, chars: String(files[k]!.content || '').length })
         .filter(Boolean)
       : [],
+    images: Array.isArray(state.generated_images) ? state.generated_images : [],
     calls: Number(state.calls || 0),
     repair_round: Number(state.repair_round || 0),
     attempts: Number(job.attempts || 0),

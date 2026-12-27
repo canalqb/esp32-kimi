@@ -2,6 +2,20 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.98] — 2026-12-27
+### Adicionado / Melhorado
+- **Geração automática das imagens do JSON de thumbnails no comando "Criar post" (`supabase/functions/doc-job/index.ts`, `supabase/functions/_shared/image_engine.ts`):**
+  - `extractThumbnailPrompts` (`_shared/image_engine.ts`) extrai os prompts dos 6 formatos de `post-{slug}-thumbnails.json` (`formato_16x9`, `formato_1x1`, `formato_9x16`, `formato_4x5`, `formato_191x1`, `formato_2x3`) com dimensões proporcionais (`resolveDimsFromAspect`, múltiplas de 64 até 1024 px).
+  - Na finalização do `doc-job`, o servidor gera automaticamente as imagens desses prompts usando estritamente a política **`FREE_ONLY`** (`allowPaid: false` — nunca consome saldo pago sem autorização), respeitando o orçamento de tempo da invocação, salva na Biblioteca do Drive (`CanalQb_AI/biblioteca/imagens/`), anexa os marcadores `[[canalqb_img:<fileId>]]` no `result_text` entregue ao chat do ESP32 e envia cada imagem gerada diretamente no WhatsApp (`sendWhatsAppImage`) logo após os 3 documentos do post.
+- **Evolução do Motor Universal de Imagens (`supabase/functions/_shared/image_engine.ts`):**
+  - Novo fornecedor gratuito comunitário **`ai_horde`** (AI Horde, `aihorde.net/api/v2/generate/async` → `check` → `status`, chave anônima `0000000000` ou chave própria, prioridade 220, teste via `/status/models`).
+  - Política `providerPolicy` (`free_only` / `free_preferred` / `user_selected`) e `allowPaid` em `generateImage`, suporte a proporção/dimensões (`width`/`height`/`aspectRatio`/`negativePrompt`) em Cloudflare, Pollinations e AI Horde, e metadado `mcpUrl: https://gen.pollinations.ai/mcp/pollinations` no catálogo.
+- **Documentação:** `docs/IMAGENS.md`, `CHANGELOG.md` e `referencias_solicitacoes.md`.
+### Verificação
+- Testes Node (`test_doc_thumbnails_gen_0_8_98.mjs`): **4/4 PASS** (extração dos 6 formatos, bloqueio `FREE_ONLY` de provedores pagos + 16:9 no Pollinations, fallback assíncrono `ai_horde`, geração real ao vivo de imagem 16:9 de chocolates).
+- `esbuild` OK para `doc-job` (300,7 KB), `image-engine` (139,6 KB), `whatsapp-webhook` (264,5 KB) e `ai-router` (308,1 KB, a partir do HEAD preservando `PROVIDER_RANK`); 4 Edge Functions republicadas em produção.
+- Alteração exclusivamente de backend (sem alteração de firmware ou HTML embutido).
+
 ## [0.8.97] — 2026-12-27
 ### Corrigido / Adicionado
 - **Criação de posts e documentos pelo WhatsApp entregue como arquivos (não em áudio) (`supabase/functions/_shared/whatsapp.ts`, `supabase/functions/doc-job/index.ts`, `supabase/functions/whatsapp-webhook/index.ts`):**

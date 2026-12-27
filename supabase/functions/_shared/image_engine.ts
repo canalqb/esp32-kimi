@@ -193,6 +193,32 @@ export const IMAGE_CATALOG: ImageProviderDef[] = [
       freeLimit: 'Imagem: gratis sem chave (~1/45 s por IP). Video: somente com API key/Pollen.',
       paidPrice: 'Pollen: 1 Pollen = US$ 1; imagem paga ~US$ 0,002-0,004; video cobrado por segundo.',
       onExhausted: 'HTTP 401/402/429; fallback para o proximo modelo/provedor.',
+      mcpUrl: 'https://gen.pollinations.ai/mcp/pollinations',
+      mcpFree: true,
+      mcpNote: 'Endpoint MCP divulgado pelo projeto; conferir autenticacao e modelos gratuitos.',
+    },
+  },
+  {
+    id: 'ai_horde',
+    name: 'AI Horde (comunitario gratuito)',
+    kind: 'generate',
+    needsToken: false,
+    freeTier: 'Alternativa comunitaria gratuita em workers voluntarios (sem cobranca por imagem; sujeito a fila e variacao de tempo). Aceita chave anonima ou API key propria gratuita.',
+    docsUrl: 'https://aihorde.net/api/',
+    signupUrl: 'https://aihorde.net/register',
+    tokenLabel: 'API Key (opcional; vazio usa chave anonima 0000000000)',
+    defaultModel: 'AlbedoBase XL (SDXL)',
+    models: [
+      'AlbedoBase XL (SDXL)',
+      'Deliberate',
+      'Anything Diffusion',
+    ],
+    quota: {
+      free: true,
+      needsCard: false,
+      freeLimit: 'Gratuito comunitario (workers voluntarios; sujeito a fila; kudos aumentam prioridade).',
+      onExhausted: 'Fila cheia ou timeout; fallback para o proximo provedor.',
+      mcpNote: 'API REST assincrona oficial (sem MCP oficial).',
     },
   },
   {
@@ -432,10 +458,11 @@ export function catalogById(id: string): ImageProviderDef | undefined {
 }
 
 function defaultProviderConfig(def: ImageProviderDef): ImageProviderConfig {
-  const defaultOn = def.id === 'wikimedia' || def.id === 'pollinations';
+  const defaultOn = def.id === 'wikimedia' || def.id === 'pollinations' || def.id === 'ai_horde';
+  const genPrio = def.id === 'pollinations' ? 180 : (def.id === 'ai_horde' ? 220 : 100);
   return {
     enabled: defaultOn,
-    priority: def.kind === 'search' ? (def.id === 'wikimedia' ? 10 : 100) : (def.id === 'pollinations' ? 200 : 100),
+    priority: def.kind === 'search' ? (def.id === 'wikimedia' ? 10 : 100) : genPrio,
     token_enc: '',
     token_hint: '',
     application_id: '',
@@ -2137,15 +2164,103 @@ async function genCustom(p: ImageProviderConfig, token: string, prompt: string, 
   throw new Error('nao foi possivel extrair imagem da resposta personalizada');
 }
 
-async function genCloudflare(p: ImageProviderConfig, token: string, prompt: string, timeoutMs: number): Promise<GenRaw> {
+export interface ImageGenOptions {
+  width?: number;
+  height?: number;
+  aspectRatio?: string;
+  negativePrompt?: string;
+  providerPolicy?: 'free_only' | 'free_preferred' | 'user_selected';
+  allowPaid?: boolean;
+  bypassEnabledCheck?: boolean;
+  saveTitle?: string;
+}
+
+export interface ThumbnailPromptItem {
+  key: string;
+  aspectRatio: string;
+  width: number;
+  height: number;
+  uso: string;
+  prompt: string;
+  negativePrompt: string;
+}
+
+/** Converte aspectRatio (ex.: 16:9, 9:16, 1:1, 4:5, 1.91:1, 2:3) em dimensoes
+ *  multiplas de 64 (max 1024) compativeis com Cloudflare, Pollinations e AI Horde. */
+export function resolveDimsFromAspect(aspectRatio?: string, width?: number, height?: number): { width: number; height: number } {
+  if (width && height && width >= 256 && height >= 256) {
+    const clamp64 = (n: number) => Math.max(256, Math.min(1024, Math.round(n / 64) * 64));
+    return { width: clamp64(width), height: clamp64(height) };
+  }
+  const ar = String(aspectRatio || '').trim().toLowerCase();
+  if (ar === '16:9' || ar === '16x9') return { width: 1024, height: 576 };
+  if (ar === '9:16' || ar === '9x16') return { width: 576, height: 1024 };
+  if (ar === '4:5' || ar === '4x5') return { width: 768, height: 960 };
+  if (ar === '1.91:1' || ar === '191x1' || ar === '1.91x1') return { width: 1024, height: 576 };
+  if (ar === '2:3' || ar === '2x3') return { width: 640, height: 960 };
+  return { width: 1024, height: 1024 };
+}
+
+/** Extrai todos os prompts de imagem de um JSON de thumbnails (Master Rules 9.6)
+ *  para geracao automatica logo apos criar o post. */
+export function extractThumbnailPrompts(jsonText: string): ThumbnailPromptItem[] {
+  let obj: any = null;
+  try {
+    obj = JSON.parse(String(jsonText || '').trim());
+  } catch (_) {
+    return [];
+  }
+  if (!obj || typeof obj !== 'object') return [];
+  const root = (obj.canalqb_thumbnails && typeof obj.canalqb_thumbnails === 'object')
+    ? obj.canalqb_thumbnails
+    : obj;
+  const preferredOrder = ['formato_16x9', 'formato_1x1', 'formato_9x16', 'formato_4x5', 'formato_191x1', 'formato_2x3'];
+  const keys = [
+    ...preferredOrder.filter((k) => root[k] && typeof root[k] === 'object'),
+    ...Object.keys(root).filter((k) => !preferredOrder.includes(k) && root[k] && typeof root[k] === 'object' && root[k].prompt),
+  ];
+  const out: ThumbnailPromptItem[] = [];
+  for (const k of keys) {
+    const item = root[k];
+    const prompt = String(item?.prompt || '').trim();
+    if (!prompt || prompt.length < 8) continue;
+    const ar = String(item?.aspectRatio || item?.aspect_ratio || k.replace(/^formato_/i, '').replace('x', ':')).trim();
+    const dims = resolveDimsFromAspect(ar);
+    out.push({
+      key: k,
+      aspectRatio: ar || '1:1',
+      width: dims.width,
+      height: dims.height,
+      uso: String(item?.uso || k).trim().slice(0, 80),
+      prompt: prompt.slice(0, 800),
+      negativePrompt: String(item?.negativePrompt || item?.negative_prompt || '').trim().slice(0, 400),
+    });
+  }
+  return out;
+}
+
+async function genCloudflare(
+  p: ImageProviderConfig,
+  token: string,
+  prompt: string,
+  timeoutMs: number,
+  opts?: ImageGenOptions,
+): Promise<GenRaw> {
   const accountId = String(p.application_id || '').trim();
   if (!accountId) throw new Error('Cloudflare Account ID nao configurado');
   const model = p.model || '@cf/black-forest-labs/flux-1-schnell';
   const url = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/${model}`;
   const v = validateRemoteUrl(url);
   if (!v.ok) throw new Error(v.error);
+  const dims = resolveDimsFromAspect(opts?.aspectRatio, opts?.width, opts?.height);
   const body: Record<string, any> = { prompt };
-  if (model.includes('flux-1-schnell')) body.steps = 4;
+  if (model.includes('flux-1-schnell')) {
+    body.steps = 4;
+  } else {
+    body.width = dims.width;
+    body.height = dims.height;
+    if (opts?.negativePrompt) body.negative_prompt = opts.negativePrompt;
+  }
   const r = await fetch(v.url.toString(), {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -2163,12 +2278,19 @@ async function genCloudflare(p: ImageProviderConfig, token: string, prompt: stri
   return { bytes, mime: sniffImageMime(bytes) || 'image/jpeg', model };
 }
 
-async function genPollinations(p: ImageProviderConfig, token: string, prompt: string, timeoutMs: number): Promise<GenRaw> {
+async function genPollinations(
+  p: ImageProviderConfig,
+  token: string,
+  prompt: string,
+  timeoutMs: number,
+  opts?: ImageGenOptions,
+): Promise<GenRaw> {
   const model = p.model || 'flux';
-  const query = `model=${encodeURIComponent(model)}&width=1024&height=1024&nologo=true`;
+  const dims = resolveDimsFromAspect(opts?.aspectRatio, opts?.width, opts?.height);
+  const query = `model=${encodeURIComponent(model)}&width=${dims.width}&height=${dims.height}&nologo=true`;
   const modern = { url: `https://gen.pollinations.ai/image/${encodeURIComponent(prompt)}?${query}`, auth: true };
   const legacy = { url: `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?${query}`, auth: false };
-  // Sem token, a rota gratuita image.pollinations.ai responde 1024x1024 sem 401; com token, tenta gen primeiro.
+  // Sem token, a rota gratuita image.pollinations.ai responde sem 401; com token, tenta gen primeiro.
   const attempts: { url: string; auth: boolean }[] = token ? [modern, legacy] : [legacy, modern];
   let lastErr = '';
   for (const a of attempts) {
@@ -2195,10 +2317,82 @@ async function genPollinations(p: ImageProviderConfig, token: string, prompt: st
   throw new Error(lastErr || 'Pollinations nao retornou imagem');
 }
 
-async function genWithProvider(id: string, p: ImageProviderConfig, token: string, prompt: string, timeoutMs: number): Promise<GenRaw> {
+async function genAiHorde(
+  p: ImageProviderConfig,
+  token: string,
+  prompt: string,
+  timeoutMs: number,
+  opts?: ImageGenOptions,
+): Promise<GenRaw> {
+  const apiKey = token || '0000000000';
+  const model = p.model || 'AlbedoBase XL (SDXL)';
+  // Chave anonima do AI Horde tem limite pratico de 512x512 sem kudos extras; chave propria aceita ate 1024.
+  const rawDims = resolveDimsFromAspect(opts?.aspectRatio, opts?.width, opts?.height);
+  const maxSide = token ? 1024 : 512;
+  const scale = Math.min(1, maxSide / Math.max(rawDims.width, rawDims.height));
+  const clamp64 = (n: number) => Math.max(256, Math.min(maxSide, Math.round((n * scale) / 64) * 64));
+  const width = clamp64(rawDims.width);
+  const height = clamp64(rawDims.height);
+  const fullPrompt = opts?.negativePrompt ? `${prompt} ### ${opts.negativePrompt}` : prompt;
+  const hdrs = {
+    'Content-Type': 'application/json',
+    apikey: apiKey,
+    'Client-Agent': 'CanalQb-ESP32:1.0',
+  };
+  const submit = await fetch('https://aihorde.net/api/v2/generate/async', {
+    method: 'POST',
+    headers: hdrs,
+    body: JSON.stringify({
+      prompt: fullPrompt,
+      params: { width, height, steps: 20, n: 1 },
+      nsfw: false,
+      censor_nsfw: true,
+      r2: true,
+      models: [model],
+    }),
+    signal: AbortSignal.timeout(15000),
+  });
+  const sj = await submit.json().catch(() => null);
+  if (!submit.ok || !sj?.id) {
+    throw new Error(`AI Horde HTTP ${submit.status}${sj?.message ? ' - ' + String(sj.message).slice(0, 160) : ''}`);
+  }
+  const jobId = String(sj.id);
+  const deadline = Date.now() + Math.min(45000, Math.max(20000, timeoutMs));
+  while (Date.now() < deadline) {
+    await new Promise((res) => setTimeout(res, 2500));
+    const chk = await fetch(`https://aihorde.net/api/v2/generate/check/${encodeURIComponent(jobId)}`, {
+      headers: { 'Client-Agent': 'CanalQb-ESP32:1.0' },
+      signal: AbortSignal.timeout(10000),
+    });
+    const cj = await chk.json().catch(() => null);
+    if (cj?.faulted) throw new Error('AI Horde falhou na fila');
+    if (cj?.done) break;
+  }
+  const st = await fetch(`https://aihorde.net/api/v2/generate/status/${encodeURIComponent(jobId)}`, {
+    headers: { 'Client-Agent': 'CanalQb-ESP32:1.0' },
+    signal: AbortSignal.timeout(12000),
+  });
+  const stj = await st.json().catch(() => null);
+  const gen0 = stj?.generations?.[0];
+  const img = String(gen0?.img || '').trim();
+  if (!img) throw new Error('AI Horde nao retornou imagem dentro do tempo limite');
+  if (/^https?:\/\//i.test(img)) return { url: img, model: String(gen0?.model || model) };
+  const bytes = base64ToBytes(img);
+  return { bytes, mime: sniffImageMime(bytes) || 'image/webp', model: String(gen0?.model || model) };
+}
+
+async function genWithProvider(
+  id: string,
+  p: ImageProviderConfig,
+  token: string,
+  prompt: string,
+  timeoutMs: number,
+  opts?: ImageGenOptions,
+): Promise<GenRaw> {
   const to = Math.max(45000, Math.min(60000, p.timeout_ms || timeoutMs || 45000));
-  if (id === 'cloudflare') return await genCloudflare(p, token, prompt, to);
-  if (id === 'pollinations') return await genPollinations(p, token, prompt, to);
+  if (id === 'cloudflare') return await genCloudflare(p, token, prompt, to, opts);
+  if (id === 'pollinations') return await genPollinations(p, token, prompt, to, opts);
+  if (id === 'ai_horde') return await genAiHorde(p, token, prompt, to, opts);
   if (id === 'huggingface') return await genHuggingFace(p, token, prompt, to);
   if (id === 'gemini') return await genGemini(p, token, prompt, to);
   if (id === 'fal') return await genFal(p, token, prompt, to);
@@ -2629,27 +2823,52 @@ export async function generateImage(
   clientId: string,
   prompt: string,
   cfgArg?: ImageConfig,
+  genOpts?: ImageGenOptions,
 ): Promise<ImageRunResult> {
   const cfg = cfgArg || await loadImageConfig(deviceId, clientId);
-  if (!cfg.settings.generate_enabled) {
+  if (!cfg.settings.generate_enabled && !genOpts?.bypassEnabledCheck) {
     return {
       ok: false,
       mode: 'generate',
       mediaType: 'image',
       error: 'geracao_desativada',
-      message: 'A geracao de imagens por IA esta desativada. Abra Configuracoes > Imagens, Pesquisa e Geracao, ative a geracao e configure um fornecedor (Cloudflare Workers AI e Pollinations tem imagem gratis; os demais usam o seu proprio token ou o token do admin compartilhado).',
+      message: 'A geracao de imagens por IA esta desativada. Abra Configuracoes > Imagens, Pesquisa e Geracao, ative a geracao e configure um fornecedor (Cloudflare Workers AI, Pollinations e AI Horde tem imagem gratis; os demais usam o seu proprio token ou o token do admin compartilhado).',
     };
   }
-  const order = Object.entries(cfg.providers)
-    .filter(([id, p]) => p.enabled && (id === 'custom' || id.startsWith('custom_') || catalogById(id)?.kind === 'generate'))
-    .sort((a, b) => (a[1].priority || 100) - (b[1].priority || 100));
+  const freeOnly = genOpts?.providerPolicy === 'free_only' || genOpts?.allowPaid === false;
+  const freePreferred = genOpts?.providerPolicy === 'free_preferred';
+  let order = Object.entries(cfg.providers)
+    .filter(([id, p]) => {
+      if (!p.enabled) return false;
+      const def = catalogById(id);
+      if (!(id === 'custom' || id.startsWith('custom_') || def?.kind === 'generate')) return false;
+      if (freeOnly && def?.quota?.free !== true) return false;
+      return true;
+    })
+    .sort((a, b) => {
+      if (freePreferred) {
+        const fa = catalogById(a[0])?.quota?.free ? 0 : 1;
+        const fb = catalogById(b[0])?.quota?.free ? 0 : 1;
+        if (fa !== fb) return fa - fb;
+      }
+      return (a[1].priority || 100) - (b[1].priority || 100);
+    });
+  if (!order.length && freeOnly) {
+    // Fallback seguro em FREE_ONLY: garante Pollinations e AI Horde gratuitos mesmo se desabilitados no perfil.
+    const polDef = catalogById('pollinations')!;
+    const hordeDef = catalogById('ai_horde')!;
+    order = [
+      ['pollinations', defaultProviderConfig(polDef)],
+      ['ai_horde', defaultProviderConfig(hordeDef)],
+    ];
+  }
   if (!order.length) {
     return {
       ok: false,
       mode: 'generate',
       mediaType: 'image',
       error: 'sem_gerador',
-      message: 'Nenhum gerador de imagens configurado. Abra Configuracoes > Imagens, Pesquisa e Geracao, escolha um fornecedor (Cloudflare Workers AI, Pollinations, Hugging Face, Google Gemini, fal.ai, Replicate, Black Forest Labs ou personalizado) e informe o token ou use o token do admin.',
+      message: 'Nenhum gerador de imagens configurado. Abra Configuracoes > Imagens, Pesquisa e Geracao, escolha um fornecedor (Cloudflare Workers AI, Pollinations, AI Horde, Hugging Face, Google Gemini, fal.ai, Replicate, Black Forest Labs ou personalizado) e informe o token ou use o token do admin.',
     };
   }
   const pr = String(prompt || '').trim().slice(0, 800);
@@ -2668,7 +2887,7 @@ export async function generateImage(
     for (const cand of candidates) {
       const pc = cand && cand !== p.model ? { ...p, model: cand } : p;
       try {
-        const raw = await genWithProvider(id, pc, token, pr, cfg.settings.timeout_ms);
+        const raw = await genWithProvider(id, pc, token, pr, cfg.settings.timeout_ms, genOpts);
         let bytes: Uint8Array;
         let mime = '';
         let sourceUrl = '';
@@ -2691,7 +2910,7 @@ export async function generateImage(
           bytes,
           mime,
           provider: id,
-          title: pr.slice(0, 60),
+          title: (genOpts?.saveTitle || pr).slice(0, 60),
           sourceUrl,
           generationModel: model,
           license: 'Gerada por IA',
@@ -2955,6 +3174,10 @@ export async function testImageProvider(deviceId: string, clientId: string, prov
       } else {
         status = 'Imagem gratuita sem chave disponivel; video exige API key (Pollen).';
       }
+    } else if (id === 'ai_horde') {
+      const models = await fetchJson('https://aihorde.net/api/v2/status/models?type=image', { 'Client-Agent': 'CanalQb-ESP32:1.0' }, 12000);
+      const count = Array.isArray(models) ? models.length : 0;
+      status = `AI Horde online (${count} modelo(s) ativos; ${token ? 'com API key propria' : 'modo anonimo gratuito'})`;
     } else if (id === 'huggingface') {
       const j = await fetchJson('https://huggingface.co/api/whoami-v2', { Authorization: `Bearer ${token}` }, 12000);
       status = `Token valido${j?.name ? ' (' + String(j.name).slice(0, 60) + ')' : ''}`;
