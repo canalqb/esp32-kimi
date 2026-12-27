@@ -2,6 +2,19 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.94] — 2026-12-27
+### Corrigido
+- **Geração de imagens — fallback gratuito Pollinations e correção do Hugging Face (`supabase/functions/_shared/image_engine.ts`):**
+  - **Pollinations habilitado por padrão como fallback gratuito (prioridade 200):** `defaultProviderConfig`/`normalizeProviderConfig`/`loadImageConfig` ligam `pollinations` (e `wikimedia` na pesquisa) por padrão e migram configs antigas com `enabled:false` sem `updated_at`/token/endpoint; `enabled:false` explícito continua sendo respeitado. Sem token, `genPollinations` tenta primeiro `image.pollinations.ai/prompt/...` (1024x1024 grátis, 200 `image/jpeg`); com token `sk_`, tenta primeiro `gen.pollinations.ai/image/...` com `Authorization: Bearer`.
+  - **Hugging Face Router (corrige HTTP 410 de `hf-inference`):** `genHuggingFace` consulta `https://huggingface.co/api/models/{model}?expand[]=inferenceProviderMapping` (cache de 10 min) e roteia conforme o provedor compatível (`hf-inference`, `fal-ai`, `replicate`, `wavespeed`), filtrando `status: live` e `task: text-to-image`; `FLUX.1-schnell`/`FLUX.1-dev` passam por `fal-ai`/`replicate`/`wavespeed` e `stabilityai/stable-diffusion-3-medium-diffusers` usa `hf-inference`. `FLUX.2-klein-4B` (image-to-image) foi removido do catálogo; endpoint personalizado mantém o formato legado `{inputs, parameters}`.
+  - **Detecção de saldo/cota e resumo de erros:** `isAuthError` reconhece `Exhausted balance`, `User is locked`, `insufficient balance/credits/funds/quota`, `exceeded your current quota ... billing`, `payment required`, `resource_exhausted` (além de 401/402/403), interrompendo tentativas repetidas no mesmo provedor; `generateImage`/`generateVideo` guardam 1 erro por provedor (até 4) em vez de repetir 3 modelos do mesmo provedor.
+  - **Teste Cloudflare Workers AI:** `testImageProvider` valida primeiro `GET accounts/{account_id}/ai/models/search?per_page=1` (token restrito a Workers AI funciona mesmo quando `user/tokens/verify` retorna 401) e mantém `user/tokens/verify` como fallback.
+- **Documentação:** `docs/IMAGENS.md` (Pollinations, Hugging Face Router, fallback/saldo, teste Cloudflare e testes), `CHANGELOG.md` e `referencias_solicitacoes.md`.
+### Verificação
+- `esbuild` OK para `image-engine`, `whatsapp-webhook` e `ai-router` (este a partir do HEAD `60e9986`, preservando `PROVIDER_RANK`); Edge Functions `image-engine`, `whatsapp-webhook` e `ai-router` republicadas em produção.
+- Testes Node: `test_image_fallback_0_8_94.mjs` **46/46 PASS**; geração ao vivo com Pollinations retornou `image/jpeg` 1024x1024 (62.586 bytes); sondagem Cloudflare Workers AI `ai/models/search` retornou 200 `success:true` (54 modelos).
+- Correção exclusivamente de backend (Edge Functions + `_shared`); nenhuma alteração de firmware ou HTML embutido.
+
 ## [0.8.93] — 2026-12-26
 ### Alterado
 - **Ícones Font Awesome Solid embutidos e botões icon-only (`firmware/web/agent.html`, `firmware/web/setup.html`, `firmware/src/agent_html.h`, `firmware/src/setup_html.h`, `referencias/biblioteca-explorer.html`):**

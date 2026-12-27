@@ -200,7 +200,7 @@ export const IMAGE_CATALOG: ImageProviderDef[] = [
     name: 'Hugging Face Inference Providers',
     kind: 'generate',
     needsToken: true,
-    freeTier: 'Conta gratuita tem US$ 0/mes de creditos; PRO (US$ 9/mes) inclui US$ 2/mes; depois pay-as-you-go. Verifique o custo no painel.',
+    freeTier: 'Conta gratuita tem US$ 0/mes de creditos; PRO (US$ 9/mes) inclui US$ 2/mes; depois pay-as-you-go. O motor roteia pelo HF Router (hf-inference, fal-ai, replicate, wavespeed) conforme o modelo.',
     docsUrl: 'https://huggingface.co/docs/inference-providers/en/guides/text-to-image',
     signupUrl: 'https://huggingface.co/settings/tokens',
     tokenLabel: 'Access Token (read)',
@@ -208,7 +208,7 @@ export const IMAGE_CATALOG: ImageProviderDef[] = [
     models: [
       'black-forest-labs/FLUX.1-schnell',
       'black-forest-labs/FLUX.1-dev',
-      'black-forest-labs/FLUX.2-klein-4B',
+      'stabilityai/stable-diffusion-3-medium-diffusers',
       'stabilityai/stable-diffusion-xl-base-1.0',
     ],
     videoDefaultModel: 'Wan-AI/Wan2.2-TI2V-5B',
@@ -432,9 +432,10 @@ export function catalogById(id: string): ImageProviderDef | undefined {
 }
 
 function defaultProviderConfig(def: ImageProviderDef): ImageProviderConfig {
+  const defaultOn = def.id === 'wikimedia' || def.id === 'pollinations';
   return {
-    enabled: def.id === 'wikimedia',
-    priority: def.kind === 'search' ? (def.id === 'wikimedia' ? 10 : 100) : 100,
+    enabled: defaultOn,
+    priority: def.kind === 'search' ? (def.id === 'wikimedia' ? 10 : 100) : (def.id === 'pollinations' ? 200 : 100),
     token_enc: '',
     token_hint: '',
     application_id: '',
@@ -485,20 +486,37 @@ function normalizeProviderConfig(id: string, raw: any): ImageProviderConfig {
   const tokenEnc = String(r.token_enc || '');
   const secretEnc = String(r.secret_enc || '');
   const appId = String(r.application_id || '').trim().slice(0, 80);
+  const endpoint = String(r.endpoint || '').trim().slice(0, 500);
+  const payload = String(r.payload || '').slice(0, 4000);
+  // Configuracoes antigas de provedores gratuitos (wikimedia/pollinations) foram gravadas com enabled=false
+  // e sem updated_at; so respeitamos enabled=false quando houve edicao explicita do usuario.
+  const hasExplicitEdit = !!(
+    String(r.updated_at || '').trim() ||
+    tokenEnc ||
+    secretEnc ||
+    appId ||
+    endpoint ||
+    payload ||
+    r.use_admin_fallback === false
+  );
+  const defaultOn = base.enabled;
+  const enabled = r.enabled === true ? true : (r.enabled === false ? (defaultOn && !hasExplicitEdit) : defaultOn);
+  let priority = Number.isFinite(Number(r.priority)) ? Math.max(1, Math.min(999, Math.round(Number(r.priority)))) : base.priority;
+  if (id === 'pollinations' && !hasExplicitEdit && priority === 100) priority = 200;
   return {
-    enabled: r.enabled === true,
-    priority: Number.isFinite(Number(r.priority)) ? Math.max(1, Math.min(999, Math.round(Number(r.priority)))) : base.priority,
+    enabled,
+    priority,
     token_enc: tokenEnc,
     token_hint: String(r.token_hint || ''),
     application_id: appId,
     secret_enc: secretEnc,
     secret_hint: String(r.secret_hint || ''),
-    endpoint: String(r.endpoint || '').trim().slice(0, 500),
+    endpoint,
     model: String(r.model || base.model || '').trim().slice(0, 160),
     video_model: String(r.video_model || base.video_model || '').trim().slice(0, 160),
     method: String(r.method || base.method || 'POST').toUpperCase().slice(0, 8),
     headers,
-    payload: String(r.payload || '').slice(0, 4000),
+    payload,
     timeout_ms: Number.isFinite(Number(r.timeout_ms)) ? Math.max(3000, Math.min(60000, Math.round(Number(r.timeout_ms)))) : base.timeout_ms,
     last_test_status: String(r.last_test_status || '').slice(0, 300),
     updated_at: String(r.updated_at || ''),
@@ -744,7 +762,8 @@ export async function loadImageConfig(deviceId: string, clientId = 'default'): P
         continue;
       }
       if (up.use_admin_fallback === false) continue;
-      const untouched = !up.updated_at && !up.token_enc && !up.secret_enc && !up.application_id && !up.endpoint && !up.enabled;
+      const defaultOn = id === 'wikimedia' || id === 'pollinations';
+      const untouched = !up.updated_at && !up.token_enc && !up.secret_enc && !up.application_id && !up.endpoint && (defaultOn || !up.enabled);
       if (untouched) {
         up.enabled = ap.enabled;
         up.priority = ap.priority;
@@ -1687,12 +1706,99 @@ function findB64Deep(v: any): string {
   return found;
 }
 
-async function genHuggingFace(p: ImageProviderConfig, token: string, prompt: string, timeoutMs: number): Promise<GenRaw> {
-  const model = p.model || 'black-forest-labs/FLUX.1-schnell';
-  const url = p.endpoint || `https://router.huggingface.co/hf-inference/models/${model}`;
-  const v = validateRemoteUrl(url);
-  if (!v.ok) throw new Error(v.error);
-  const r = await fetch(v.url.toString(), {
+interface HfProviderRoute {
+  provider: string;
+  providerId: string;
+  status: string;
+  task: string;
+}
+
+const hfMappingCache = new Map<string, { at: number; routes: HfProviderRoute[] }>();
+const HF_MAPPING_TTL_MS = 10 * 60 * 1000;
+const HF_PROVIDER_PREF = ['hf-inference', 'fal-ai', 'replicate', 'wavespeed'];
+const HF_FALLBACK_ROUTES: Record<string, HfProviderRoute[]> = {
+  'black-forest-labs/FLUX.1-schnell': [
+    { provider: 'fal-ai', providerId: 'fal-ai/flux/schnell', status: 'live', task: 'text-to-image' },
+    { provider: 'replicate', providerId: 'black-forest-labs/flux-schnell', status: 'live', task: 'text-to-image' },
+  ],
+  'black-forest-labs/FLUX.1-dev': [
+    { provider: 'fal-ai', providerId: 'fal-ai/flux/dev', status: 'live', task: 'text-to-image' },
+    { provider: 'replicate', providerId: 'black-forest-labs/flux-dev', status: 'live', task: 'text-to-image' },
+  ],
+  'stabilityai/stable-diffusion-3-medium-diffusers': [
+    { provider: 'hf-inference', providerId: 'stabilityai/stable-diffusion-3-medium-diffusers', status: 'live', task: 'text-to-image' },
+  ],
+};
+
+function hfNormalizeRoutes(payload: any): HfProviderRoute[] {
+  const raw = payload?.inferenceProviderMapping;
+  const entries: [string, any][] = Array.isArray(raw)
+    ? raw.map((x: any) => [String(x?.provider || ''), x] as [string, any])
+    : (raw && typeof raw === 'object' ? Object.entries(raw) : []);
+  const out: HfProviderRoute[] = [];
+  for (const [provider, m] of entries) {
+    const p = String(provider || m?.provider || '').trim().toLowerCase();
+    const providerId = String(m?.providerId || m?.provider_id || '').trim();
+    const status = String(m?.status || '').trim().toLowerCase();
+    const task = String(m?.task || '').trim().toLowerCase();
+    if (!p || !providerId) continue;
+    if (status && status !== 'live') continue;
+    if (task && task !== 'text-to-image') continue;
+    out.push({ provider: p, providerId, status, task });
+  }
+  out.sort((a, b) => {
+    const ia = HF_PROVIDER_PREF.indexOf(a.provider);
+    const ib = HF_PROVIDER_PREF.indexOf(b.provider);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+  });
+  return out;
+}
+
+async function hfProviderRoutes(model: string, token: string): Promise<HfProviderRoute[]> {
+  const hit = hfMappingCache.get(model);
+  if (hit && Date.now() - hit.at < HF_MAPPING_TTL_MS) return hit.routes;
+  const url = `https://huggingface.co/api/models/${model.split('/').map(encodeURIComponent).join('/')}?expand[]=inferenceProviderMapping`;
+  try {
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (token && token.startsWith('hf_')) headers.Authorization = `Bearer ${token}`;
+    const r = await fetch(url, { headers, signal: AbortSignal.timeout(8000) });
+    if (r.ok) {
+      const j = await r.json().catch(() => null);
+      const routes = hfNormalizeRoutes(j);
+      if (routes.length) {
+        hfMappingCache.set(model, { at: Date.now(), routes });
+        return routes;
+      }
+    }
+  } catch (_) { /* usa fallback local */ }
+  return HF_FALLBACK_ROUTES[model] || [];
+}
+
+async function hfReadImageResponse(r: Response, model: string, providerLabel: string): Promise<GenRaw> {
+  const ct = (r.headers.get('content-type') || '').toLowerCase();
+  if (!r.ok) {
+    const t = await r.text().catch(() => '');
+    throw new Error(`Hugging Face HTTP ${r.status}${t ? ' - ' + t.slice(0, 200) : ''}`);
+  }
+  if (ct.startsWith('image/')) {
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    return { bytes, mime: sniffImageMime(bytes) || normalizeImageMime(ct.split(';')[0]) || 'image/png', model };
+  }
+  const j = await r.json().catch(() => null);
+  const b64 = findB64Deep(j);
+  if (b64) {
+    const bytes = base64ToBytes(b64);
+    return { bytes, mime: sniffImageMime(bytes) || 'image/jpeg', model };
+  }
+  const urls = flattenUrls(j);
+  if (urls.length) return { url: urls[0], model };
+  const err = j?.error || j?.detail || j?.message || '';
+  throw new Error(`Hugging Face (${providerLabel}) nao retornou imagem${err ? ': ' + String(typeof err === 'string' ? err : JSON.stringify(err)).slice(0, 200) : ''}`);
+}
+
+async function hfCallInference(model: string, token: string, prompt: string, timeoutMs: number): Promise<GenRaw> {
+  const url = `https://router.huggingface.co/hf-inference/models/${model}`;
+  const r = await fetch(url, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
@@ -1702,16 +1808,174 @@ async function genHuggingFace(p: ImageProviderConfig, token: string, prompt: str
     body: JSON.stringify({ inputs: prompt, parameters: { width: 1024, height: 1024 } }),
     signal: AbortSignal.timeout(timeoutMs),
   });
-  const ct = (r.headers.get('content-type') || '').toLowerCase();
-  if (!r.ok) {
-    const t = await r.text().catch(() => '');
-    throw new Error(`Hugging Face HTTP ${r.status}${t ? ' - ' + t.slice(0, 160) : ''}`);
-  }
-  if (ct.startsWith('image/')) {
-    return { bytes: new Uint8Array(await r.arrayBuffer()), mime: ct.split(';')[0], model };
-  }
+  return await hfReadImageResponse(r, model, 'hf-inference');
+}
+
+async function hfCallFalRouter(providerId: string, token: string, prompt: string, timeoutMs: number): Promise<GenRaw> {
+  const url = `https://router.huggingface.co/fal-ai/${providerId}?_subdomain=queue`;
+  const headers: Record<string, string> = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+  const r = await fetch(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ prompt, image_size: 'landscape_16_9', num_images: 1 }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
   const j = await r.json().catch(() => null);
-  throw new Error('Hugging Face nao retornou imagem' + (j?.error ? ': ' + String(j.error).slice(0, 160) : ''));
+  if (!r.ok) {
+    const detail = j?.detail || j?.error || '';
+    throw new Error(`Hugging Face fal-ai HTTP ${r.status}${detail ? ' - ' + String(typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 200) : ''}`);
+  }
+  let result: any = j;
+  const responseUrl = String(j?.response_url || '');
+  if (responseUrl) {
+    let modelPath = '';
+    try { modelPath = new URL(responseUrl).pathname; } catch (_) { modelPath = ''; }
+    if (modelPath) {
+      const base = 'https://router.huggingface.co/fal-ai';
+      const statusUrl = `${base}${modelPath}/status?_subdomain=queue`;
+      const resultUrl = `${base}${modelPath}?_subdomain=queue`;
+      let status = String(j?.status || '').toUpperCase();
+      for (let i = 0; i < 30 && status !== 'COMPLETED'; i++) {
+        await new Promise((res) => setTimeout(res, 1000));
+        const sr = await fetch(statusUrl, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) });
+        const sj = await sr.json().catch(() => null);
+        if (!sr.ok) throw new Error(`Hugging Face fal-ai HTTP ${sr.status} - status`);
+        status = String(sj?.status || '').toUpperCase();
+        if (status === 'FAILED' || status === 'ERROR') {
+          throw new Error('Hugging Face fal-ai: ' + String(sj?.error || status).slice(0, 200));
+        }
+      }
+      if (status !== 'COMPLETED') throw new Error('Hugging Face fal-ai: tempo esgotado aguardando a imagem');
+      const rr = await fetch(resultUrl, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) });
+      result = await rr.json().catch(() => null);
+      if (!rr.ok) throw new Error(`Hugging Face fal-ai HTTP ${rr.status} - resultado`);
+    }
+  }
+  const u = result?.images?.[0]?.url || result?.image?.url || result?.data?.images?.[0]?.url || flattenUrls(result)[0] || '';
+  if (!u) throw new Error('Hugging Face fal-ai nao retornou URL da imagem');
+  return { url: String(u), model: providerId };
+}
+
+async function hfCallReplicateRouter(providerId: string, token: string, prompt: string, timeoutMs: number): Promise<GenRaw> {
+  const url = `https://router.huggingface.co/replicate/v1/models/${providerId}/predictions`;
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${token}`,
+    'Content-Type': 'application/json',
+    Prefer: 'wait',
+  };
+  const r = await fetch(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ input: { prompt, num_outputs: 1, aspect_ratio: '16:9' } }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const j = await r.json().catch(() => null);
+  if (!r.ok) {
+    const detail = j?.detail || j?.error || '';
+    throw new Error(`Hugging Face replicate HTTP ${r.status}${detail ? ' - ' + String(typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 200) : ''}`);
+  }
+  let urls = flattenUrls(j?.output);
+  if (!urls.length && j?.urls?.get) {
+    let pollUrl = String(j.urls.get);
+    try {
+      const u = new URL(pollUrl);
+      if (u.host === 'api.replicate.com') pollUrl = 'https://router.huggingface.co/replicate' + u.pathname + u.search;
+    } catch (_) { /* usa a URL como veio */ }
+    for (let i = 0; i < 30; i++) {
+      await new Promise((res) => setTimeout(res, 1000));
+      const pr = await fetch(pollUrl, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) });
+      const pj = await pr.json().catch(() => null);
+      if (!pr.ok) throw new Error(`Hugging Face replicate HTTP ${pr.status} - poll`);
+      if (pj?.status === 'succeeded') { urls = flattenUrls(pj.output); break; }
+      if (pj?.status === 'failed' || pj?.status === 'canceled') {
+        throw new Error('Hugging Face replicate: ' + String(pj?.error || pj?.status).slice(0, 200));
+      }
+    }
+  }
+  if (!urls.length) throw new Error('Hugging Face replicate nao retornou imagem');
+  return { url: urls[0], model: providerId };
+}
+
+async function hfCallWavespeedRouter(providerId: string, token: string, prompt: string, timeoutMs: number): Promise<GenRaw> {
+  const url = `https://router.huggingface.co/wavespeed/api/v3/${providerId}`;
+  const headers: Record<string, string> = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+  const r = await fetch(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ prompt }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const j = await r.json().catch(() => null);
+  if (!r.ok) {
+    const detail = j?.detail || j?.error || j?.message || '';
+    throw new Error(`Hugging Face wavespeed HTTP ${r.status}${detail ? ' - ' + String(typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 200) : ''}`);
+  }
+  let data: any = j?.data || j;
+  const getUrl = String(data?.urls?.get || '');
+  if (getUrl) {
+    let pollUrl = getUrl;
+    try {
+      const u = new URL(getUrl);
+      pollUrl = 'https://router.huggingface.co/wavespeed' + u.pathname;
+    } catch (_) { /* usa a URL como veio */ }
+    for (let i = 0; i < 30; i++) {
+      const st = String(data?.status || '').toLowerCase();
+      if (st === 'completed') break;
+      if (st === 'failed' || st === 'error') {
+        throw new Error('Hugging Face wavespeed: ' + String(data?.error || st).slice(0, 200));
+      }
+      await new Promise((res) => setTimeout(res, 1000));
+      const pr = await fetch(pollUrl, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) });
+      const pj = await pr.json().catch(() => null);
+      if (!pr.ok) throw new Error(`Hugging Face wavespeed HTTP ${pr.status} - poll`);
+      data = pj?.data || pj;
+    }
+  }
+  const st = String(data?.status || '').toLowerCase();
+  if (st && st !== 'completed') throw new Error('Hugging Face wavespeed: tempo esgotado aguardando a imagem');
+  const u = data?.outputs?.[0] || data?.outputs?.images?.[0] || flattenUrls(data)[0] || '';
+  if (!u) throw new Error('Hugging Face wavespeed nao retornou imagem');
+  return { url: String(u), model: providerId };
+}
+
+async function genHuggingFace(p: ImageProviderConfig, token: string, prompt: string, timeoutMs: number): Promise<GenRaw> {
+  const model = p.model || 'black-forest-labs/FLUX.1-schnell';
+  if (p.endpoint) {
+    // Endpoint personalizado: mantem o formato legado {inputs, parameters}.
+    const v = validateRemoteUrl(p.endpoint);
+    if (!v.ok) throw new Error(v.error);
+    const r = await fetch(v.url.toString(), {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        Accept: 'image/png,image/jpeg,image/webp,*/*',
+      },
+      body: JSON.stringify({ inputs: prompt, parameters: { width: 1024, height: 1024 } }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    return await hfReadImageResponse(r, model, 'endpoint');
+  }
+  const routes = await hfProviderRoutes(model, token);
+  if (!routes.length) {
+    // Ultimo recurso: hf-inference direto (modelos descontinuados podem responder HTTP 410).
+    return await hfCallInference(model, token, prompt, timeoutMs);
+  }
+  let lastErr = '';
+  for (const route of routes) {
+    try {
+      if (route.provider === 'hf-inference') return await hfCallInference(route.providerId || model, token, prompt, timeoutMs);
+      if (route.provider === 'fal-ai') return await hfCallFalRouter(route.providerId, token, prompt, timeoutMs);
+      if (route.provider === 'replicate') return await hfCallReplicateRouter(route.providerId, token, prompt, timeoutMs);
+      if (route.provider === 'wavespeed') return await hfCallWavespeedRouter(route.providerId, token, prompt, timeoutMs);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      lastErr = msg;
+      if (isAuthError(msg)) throw e;
+      // Modelo nao suportado/descontinuado naquele provedor (404/410/422): tenta o proximo roteamento.
+    }
+  }
+  throw new Error(lastErr || 'Hugging Face nao retornou imagem');
 }
 
 async function genGemini(p: ImageProviderConfig, token: string, prompt: string, timeoutMs: number): Promise<GenRaw> {
@@ -1901,10 +2165,11 @@ async function genCloudflare(p: ImageProviderConfig, token: string, prompt: stri
 
 async function genPollinations(p: ImageProviderConfig, token: string, prompt: string, timeoutMs: number): Promise<GenRaw> {
   const model = p.model || 'flux';
-  const attempts: { url: string; auth: boolean }[] = [
-    { url: `https://gen.pollinations.ai/image/${encodeURIComponent(prompt)}?model=${encodeURIComponent(model)}&width=1024&height=1024&nologo=true`, auth: true },
-    { url: `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=1024&height=1024&nologo=true`, auth: false },
-  ];
+  const query = `model=${encodeURIComponent(model)}&width=1024&height=1024&nologo=true`;
+  const modern = { url: `https://gen.pollinations.ai/image/${encodeURIComponent(prompt)}?${query}`, auth: true };
+  const legacy = { url: `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?${query}`, auth: false };
+  // Sem token, a rota gratuita image.pollinations.ai responde 1024x1024 sem 401; com token, tenta gen primeiro.
+  const attempts: { url: string; auth: boolean }[] = token ? [modern, legacy] : [legacy, modern];
   let lastErr = '';
   for (const a of attempts) {
     const v = validateRemoteUrl(a.url);
@@ -2161,7 +2426,7 @@ function modelCandidates(p: ImageProviderConfig, def: ImageProviderDef | undefin
 }
 
 function isAuthError(msg: string): boolean {
-  return /HTTP\s*(401|402|403)|unauthori[sz]ed|invalid\s+(?:api[\s_-]?)?(?:key|token)|incorrect api key|access key recusada|forbidden|authentication/i.test(String(msg || ''));
+  return /\bHTTP\s*(401|402|403)\b|unauthori[sz]ed|invalid\s+(?:api[\s_-]?)?(?:key|token)|incorrect api key|access key recusada|forbidden|authentication|exhausted balance|user is locked|insufficient[\s_-]*(?:balance|credits|funds|quota)|payment required|exceeded your (?:current )?quota|quota exceeded|resource[\s_-]*exhausted|check your plan and billing/i.test(String(msg || ''));
 }
 
 // ---------------------------------------------------------------------------
@@ -2389,12 +2654,12 @@ export async function generateImage(
   }
   const pr = String(prompt || '').trim().slice(0, 800);
   if (!pr) return { ok: false, mode: 'generate', mediaType: 'image', error: 'prompt_vazio', message: 'Informe o que voce quer gerar.' };
-  const errors: string[] = [];
+  const providerErrors = new Map<string, string>();
   for (const [id, p] of order) {
     const def = catalogById(id);
     const token = await decryptProviderToken(p);
     if (def?.needsToken && !token) {
-      errors.push(`${id}: token nao configurado`);
+      providerErrors.set(id, `${id}: token nao configurado`);
       continue;
     }
     const isCustom = id === 'custom' || id.startsWith('custom_');
@@ -2448,18 +2713,19 @@ export async function generateImage(
         };
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
-        errors.push(`${id}${cand ? ' [' + cand + ']' : ''}: ${msg}`);
+        providerErrors.set(id, `${id}: ${msg}`);
         // Erro de autenticacao/saldo/cota do provedor: nao adianta tentar outro modelo do mesmo provedor.
         if (isAuthError(msg)) break;
       }
     }
   }
+  const summary = Array.from(providerErrors.values()).slice(0, 4);
   return {
     ok: false,
     mode: 'generate',
     mediaType: 'image',
     error: 'falha_geracao',
-    message: 'Nao consegui gerar a imagem agora.' + (errors.length ? ` (${errors.slice(0, 3).join('; ')})` : ''),
+    message: 'Nao consegui gerar a imagem agora.' + (summary.length ? ` (${summary.join('; ')})` : ''),
     query: pr,
   };
 }
@@ -2528,12 +2794,12 @@ export async function generateVideo(
   if (!pr) return { ok: false, mode: 'video', mediaType: 'video', error: 'prompt_vazio', message: 'Informe o que voce quer gerar no video.' };
   const videoTimeout = Math.max(90000, Math.min(120000, Number(cfg.settings.timeout_ms) || 90000));
   const maxVideoBytes = Math.max(Number(cfg.settings.max_bytes) || MAX_VIDEO_BYTES_DEFAULT, MAX_VIDEO_BYTES_DEFAULT);
-  const errors: string[] = [];
+  const providerErrors = new Map<string, string>();
   for (const [id, p] of order) {
     const def = catalogById(id);
     const token = await decryptProviderToken(p);
     if (def?.needsToken && !token) {
-      errors.push(`${id}: token nao configurado`);
+      providerErrors.set(id, `${id}: token nao configurado`);
       continue;
     }
     const isCustom = id === 'custom' || id.startsWith('custom_');
@@ -2587,17 +2853,18 @@ export async function generateVideo(
         };
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
-        errors.push(`${id}${cand ? ' [' + cand + ']' : ''}: ${msg}`);
+        providerErrors.set(id, `${id}: ${msg}`);
         if (isAuthError(msg)) break;
       }
     }
   }
+  const summary = Array.from(providerErrors.values()).slice(0, 4);
   return {
     ok: false,
     mode: 'video',
     mediaType: 'video',
     error: 'falha_geracao_video',
-    message: 'Nao consegui gerar o video agora.' + (errors.length ? ` (${errors.slice(0, 3).join('; ')})` : ''),
+    message: 'Nao consegui gerar o video agora.' + (summary.length ? ` (${summary.join('; ')})` : ''),
     query: pr,
   };
 }
@@ -2661,10 +2928,25 @@ export async function testImageProvider(deviceId: string, clientId: string, prov
       return { ok: true, status, message: status, provider: id };
     }
     if (id === 'cloudflare') {
-      const j = await fetchJson('https://api.cloudflare.com/client/v4/user/tokens/verify', { Authorization: `Bearer ${token}` }, 12000);
-      status = j?.success
-        ? `Token valido${p.application_id ? ' · Account ID configurado' : ' · Account ID ausente (necessario para gerar)'}`
-        : 'Token invalido';
+      let aiOk = false;
+      if (p.application_id) {
+        try {
+          const aj = await fetchJson(
+            `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(p.application_id)}/ai/models/search?per_page=1`,
+            { Authorization: `Bearer ${token}` },
+            12000,
+          );
+          aiOk = aj?.success === true;
+        } catch (_) { /* token pode ser restrito a Workers AI; tenta verify abaixo */ }
+      }
+      if (aiOk) {
+        status = 'Token valido · Account ID configurado · Workers AI acessivel';
+      } else {
+        const j = await fetchJson('https://api.cloudflare.com/client/v4/user/tokens/verify', { Authorization: `Bearer ${token}` }, 12000);
+        status = j?.success
+          ? `Token valido${p.application_id ? ' · Account ID configurado' : ' · Account ID ausente (necessario para gerar)'}`
+          : 'Token invalido';
+      }
     } else if (id === 'pollinations') {
       if (token) {
         const j = await fetchJson('https://gen.pollinations.ai/account/balance', { Authorization: `Bearer ${token}` }, 12000);
