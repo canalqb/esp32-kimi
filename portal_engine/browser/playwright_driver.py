@@ -36,6 +36,75 @@ CAPTCHA_SELECTORS = (
     '#challenge-form',
 )
 
+CAPTCHA_DETECT_JS = """() => {
+    const vis = (el) => {
+        if (!el) return false;
+        const st = window.getComputedStyle(el);
+        if (st.display === 'none' || st.visibility === 'hidden' || st.opacity === '0') return false;
+        const r = el.getBoundingClientRect();
+        return !!(r.width >= 20 && r.height >= 20);
+    };
+    const isBadge = (el) => {
+        try {
+            if (!el) return false;
+            if (el.closest && el.closest('.grecaptcha-badge, [class*="grecaptcha-badge"], [id*="grecaptcha-badge"]')) return true;
+            const cls = ((el.className && el.className.toString) ? el.className.toString() : '') + ' ' + (el.id || '');
+            if (/grecaptcha-badge|recaptcha-badge/i.test(cls)) return true;
+            const tag = (el.tagName || '').toLowerCase();
+            if (tag === 'iframe') {
+                const src = (el.getAttribute('src') || '').toLowerCase();
+                if (/recaptcha\\/(api2|enterprise)\\/anchor/.test(src) && /(badge=|size=invisible)/.test(src)) return true;
+            }
+            return false;
+        } catch (e) { return false; }
+    };
+    const selectors = [
+        'iframe[src*="captcha" i]', 'iframe[src*="recaptcha" i]', 'iframe[src*="hcaptcha" i]',
+        'iframe[src*="turnstile" i]', '[class*="captcha" i]', '[id*="captcha" i]',
+        'input[name*="captcha" i]', '[data-sitekey]', '.cf-turnstile', '#challenge-form',
+    ];
+    for (const sel of selectors) {
+        let nodes = [];
+        try { nodes = Array.from(document.querySelectorAll(sel)); } catch (e) { continue; }
+        for (const el of nodes) {
+            if (isBadge(el)) continue;
+            if (!vis(el)) continue;
+            const tag = (el.tagName || '').toLowerCase();
+            const src = (el.getAttribute('src') || '').toLowerCase();
+            if (tag === 'iframe') {
+                if (/recaptcha\\/(api2|enterprise)\\/anchor/.test(src) && !el.closest('form, .g-recaptcha, [data-sitekey], #captcha, [class*="challenge"]')) {
+                    const r = el.getBoundingClientRect();
+                    if (r.height <= 90) continue;
+                }
+                if (/recaptcha\\/(api2|enterprise)\\/(bframe|anchor)/.test(src)) return {visible: true, reason: 'iframe:' + sel};
+                if (/hcaptcha|turnstile|captcha/.test(src)) return {visible: true, reason: 'iframe:' + sel};
+                continue;
+            }
+            if (tag === 'input' || el.hasAttribute('data-sitekey') || el.classList.contains('cf-turnstile') || el.id === 'challenge-form') {
+                return {visible: true, reason: 'element:' + sel};
+            }
+            const txt = (el.innerText || el.textContent || '').trim().toLowerCase();
+            const r = el.getBoundingClientRect();
+            if (el.querySelector && el.querySelector('input, iframe, button')) return {visible: true, reason: 'container:' + sel};
+            if (/(captcha|nao sou um robo|não sou um robô|verify you are human|i'm not a robot|i am not a robot)/i.test(txt)) return {visible: true, reason: 'text:' + sel};
+            if (r.width >= 120 && r.height >= 50 && /captcha|challenge/i.test((el.className || '') + ' ' + (el.id || ''))) return {visible: true, reason: 'box:' + sel};
+        }
+    }
+    const body = (document.body ? (document.body.innerText || '') : '').toLowerCase();
+    const phrases = [
+        'nao sou um robo', 'não sou um robô', 'verify you are human', 'verifique que voce e humano',
+        'verifique que você é humano', "i'm not a robot", 'i am not a robot', 'complete o captcha',
+        'resolva o captcha', 'digite o captcha', 'captcha obrigatorio', 'captcha obrigatório',
+        'captcha necessario', 'captcha necessário', 'prove you are human',
+        'confirme que voce nao e um robo', 'confirme que você não é um robô',
+        'marque a caixa abaixo', 'check the box below',
+    ];
+    for (const p of phrases) {
+        if (body.includes(p)) return {visible: true, reason: 'phrase:' + p};
+    }
+    return {visible: false, reason: ''};
+}"""
+
 CHALLENGE_JS = """() => {
     const vis = (el) => {
         if (!el) return false;
@@ -127,6 +196,9 @@ class BrowserSession:
         headless: Optional[bool] = None,
         ignore_https_errors: bool = False,
         timeout: Optional[int] = None,
+        window_position: Optional[tuple] = None,
+        window_size: Optional[tuple] = None,
+        extra_args: Optional[List[str]] = None,
     ):
         self.config = config
         self.vault = vault
@@ -135,6 +207,9 @@ class BrowserSession:
         self.headless = config.headless if headless is None else headless
         self.ignore_https_errors = ignore_https_errors
         self.timeout_ms = int((timeout or config.request_timeout) * 1000)
+        self.window_position = window_position
+        self.window_size = window_size
+        self.extra_args = list(extra_args or [])
         self._pw = None
         self.browser = None
         self.context = None
@@ -155,16 +230,30 @@ class BrowserSession:
 
         self._pw = sync_playwright().start()
         launch_args = ["--disable-dev-shm-usage", "--no-sandbox"]
+        if self.window_position:
+            try:
+                launch_args.append(f"--window-position={int(self.window_position[0])},{int(self.window_position[1])}")
+            except Exception:
+                pass
+        if self.window_size:
+            try:
+                launch_args.append(f"--window-size={int(self.window_size[0])},{int(self.window_size[1])}")
+            except Exception:
+                pass
+        launch_args.extend(self.extra_args)
         try:
             self.browser = self._pw.chromium.launch(channel="chrome", headless=self.headless, args=launch_args)
         except Exception:
             self.browser = self._pw.chromium.launch(headless=self.headless, args=launch_args)
         ctx_kwargs: Dict[str, Any] = {
-            "viewport": {"width": 1366, "height": 900},
             "locale": "pt-BR",
             "ignore_https_errors": bool(self.ignore_https_errors),
             "accept_downloads": True,
         }
+        if self.headless:
+            ctx_kwargs["viewport"] = {"width": 1366, "height": 900}
+        else:
+            ctx_kwargs["no_viewport"] = True
         if self.storage_state and isinstance(self.storage_state, dict) and (self.storage_state.get("cookies") or self.storage_state.get("origins")):
             ctx_kwargs["storage_state"] = self.storage_state
         self.context = self.browser.new_context(**ctx_kwargs)
@@ -439,6 +528,20 @@ class BrowserSession:
         timeout_ms = timeout or self.timeout_ms
         resp = self.page.goto(target, wait_until="domcontentloaded", timeout=timeout_ms)
         wait_settled(self.page, timeout=min(timeout_ms, 8000))
+        # SPA/React: aguarda hidratacao minima do body (texto ou controles interativos)
+        try:
+            self.page.wait_for_function(
+                "() => { const b = document.body; if (!b) return false;"
+                " const t = (b.innerText || '').trim();"
+                " return t.length > 20 || b.querySelectorAll('a,button,input,video,iframe,[role=\"button\"]').length > 0; }",
+                timeout=min(timeout_ms, 5000),
+            )
+        except Exception:
+            pass
+        try:
+            self.page.wait_for_load_state("networkidle", timeout=min(timeout_ms, 1500))
+        except Exception:
+            pass
         return {
             "url": self.page.url,
             "status": resp.status if resp is not None else 0,
@@ -492,18 +595,30 @@ class BrowserSession:
                 },
             }
 
-        # 1) CAPTCHA (sempre verificado)
+        # 1) CAPTCHA (somente elemento interativo/visivel real; ignora badge reCAPTCHA de rodape)
         captcha_visible = False
-        for sel in CAPTCHA_SELECTORS:
-            try:
-                loc = self.page.locator(sel)
-                if loc.count() > 0 and loc.first.is_visible():
-                    captcha_visible = True
-                    break
-            except Exception:
-                continue
-        captcha_words = ("captcha", "recaptcha", "hcaptcha", "cloudflare", "turnstile", "nao sou um robo", "não sou um robô", "verify you are human", "verifique que voce e humano", "verifique que você é humano")
-        if captcha_visible or any(w in low for w in captcha_words) or any(w in iframe_src for w in ("captcha", "recaptcha", "hcaptcha", "turnstile")):
+        try:
+            cap = self.page.evaluate(CAPTCHA_DETECT_JS)
+            if isinstance(cap, dict) and cap.get("visible"):
+                captcha_visible = True
+        except Exception:
+            captcha_visible = False
+        if not captcha_visible:
+            # fallback conservador: apenas seletores de desafio real (sem badge/iframe anchor)
+            for sel in CAPTCHA_SELECTORS:
+                try:
+                    loc = self.page.locator(sel)
+                    if loc.count() > 0:
+                        first = loc.first
+                        if first.is_visible():
+                            box = first.bounding_box() or {}
+                            if sel.startswith('iframe') and (box.get("height") or 0) <= 90:
+                                continue
+                            captcha_visible = True
+                            break
+                except Exception:
+                    continue
+        if captcha_visible:
             return _challenge("captcha", "Portal exige CAPTCHA; conclusao manual pelo admin necessaria (sem bypass)")
 
         # 2) Codigo/PIN/MFA (somente se nao houver senha visivel ou se houver campo de codigo visivel)

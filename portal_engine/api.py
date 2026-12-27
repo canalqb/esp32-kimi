@@ -1,10 +1,11 @@
 """API HTTP local (FastAPI) do Portal Engine."""
 from __future__ import annotations
 
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Iterator, Optional
 
-from fastapi import Body, FastAPI, HTTPException, Query
+from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from .core.engine import PortalEngine
 from .integration.supabase_sync import SupabaseSync
@@ -53,12 +54,13 @@ def create_app(
         pid = portal["id"]
         meta = dict(portal.get("metadata") or {})
         challenge = meta.get("auth_challenge") if isinstance(meta.get("auth_challenge"), dict) else None
+        counts = eng.db.portal_counts(pid)
         return {
             **portal,
-            "pages_count": len(eng.db.list_pages(pid)),
-            "elements_count": len(eng.db.list_elements(pid)),
-            "workflows_count": len(eng.db.list_workflows(pid)),
-            "rules_count": len(eng.db.list_rules(pid)),
+            "pages_count": counts["pages"],
+            "elements_count": counts["elements"],
+            "workflows_count": counts["workflows"],
+            "rules_count": counts["rules"],
             "drive_synced_at": meta.get("drive_synced_at") or "",
             "supabase_active": meta.get("supabase_active"),
             "needs_discovery": bool(meta.get("needs_discovery")),
@@ -368,5 +370,142 @@ def create_app(
     def complete_auth_challenge(challenge_id: str, payload: Optional[Dict[str, Any]] = Body(default=None)) -> Dict[str, Any]:
         data = payload or {}
         return run(lambda: eng.complete_auth_challenge(challenge_id, note=str(data.get("note") or "")))
+
+    # -- player / streams (video, Netflix/portal na borda, ESP32) --------
+    @app.get("/player/info")
+    def player_info() -> Dict[str, Any]:
+        return run(eng.player_info)
+
+    @app.get("/player/streams")
+    def player_streams(limit: int = Query(default=200)) -> Dict[str, Any]:
+        return run(lambda: eng.player_streams(limit=limit))
+
+    @app.post("/player/register")
+    def player_register(payload: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
+        return run(lambda: eng.player_register(payload))
+
+    @app.post("/player/import")
+    def player_import(payload: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
+        return run(lambda: eng.player_import(payload))
+
+    @app.post("/player/resolve")
+    def player_resolve(payload: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
+        ref = str(payload.get("ref") or payload.get("id") or payload.get("url") or "")
+        return run(lambda: eng.player_resolve(ref))
+
+    @app.delete("/player/streams/{stream_id}")
+    def player_delete(stream_id: str) -> Dict[str, Any]:
+        return run(lambda: eng.player_delete(stream_id))
+
+    @app.api_route("/player/stream/{stream_id}", methods=["GET", "HEAD"])
+    def player_stream(stream_id: str, request: Request):
+        def _go():
+            return eng.player.stream_file_info(stream_id, request.headers.get("range"))
+        try:
+            info = _go()
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=f"{type(exc).__name__}: {exc}") from exc
+
+        if info.get("kind") == "range_error":
+            return Response(status_code=416, headers=info.get("headers") or {})
+
+        if info.get("kind") == "file":
+            path = info["path"]
+            start = int(info["start"])
+            end = int(info["end"])
+            length = int(info["length"])
+            headers = info["headers"]
+            if request.method == "HEAD":
+                return Response(status_code=int(info["status"]), headers=headers)
+            def _iter_file() -> Iterator[bytes]:
+                remaining = length
+                with open(path, "rb") as fh:
+                    fh.seek(start)
+                    while remaining > 0:
+                        chunk = fh.read(min(65536, remaining))
+                        if not chunk:
+                            break
+                        remaining -= len(chunk)
+                        yield chunk
+            return StreamingResponse(_iter_file(), status_code=int(info["status"]), headers=headers, media_type=headers.get("Content-Type"))
+
+        # sem arquivo local: tenta proxy/redirect da URL registrada
+        stream = info.get("stream") or {}
+        url = stream.get("url") or ""
+        if url and url.lower().startswith(("http://", "https://")):
+            try:
+                prox = eng.player.open_proxy(url, request.headers.get("range"))
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            except Exception as exc:
+                raise HTTPException(status_code=502, detail=f"Proxy falhou: {type(exc).__name__}: {exc}") from exc
+            if prox.get("response") is None:
+                return Response(content=prox.get("body") or b"", status_code=int(prox.get("status") or 502), headers=prox.get("headers") or {})
+            headers = prox.get("headers") or {}
+            if request.method == "HEAD":
+                try:
+                    prox["response"].close()
+                except Exception:
+                    pass
+                return Response(status_code=int(prox.get("status") or 200), headers=headers)
+            return StreamingResponse(
+                eng.player.iter_proxy_response(prox["response"]),
+                status_code=int(prox.get("status") or 200),
+                headers=headers,
+                media_type=headers.get("Content-Type"),
+            )
+        return JSONResponse({
+            "ok": True,
+            "id": stream.get("id") or stream_id,
+            "mode": stream.get("kind") or "portal_browser",
+            "drm": bool(stream.get("drm")),
+            "open_url": stream.get("open_url") or "",
+            "embed_url": stream.get("embed_url") or "",
+            "play_url": stream.get("play_url") or "",
+            "stream": stream,
+        })
+
+    @app.api_route("/player/proxy", methods=["GET", "HEAD"])
+    def player_proxy(request: Request, url: str = Query(...)):
+        try:
+            prox = eng.player.open_proxy(url, request.headers.get("range"))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Proxy falhou: {type(exc).__name__}: {exc}") from exc
+        if prox.get("response") is None:
+            return Response(content=prox.get("body") or b"", status_code=int(prox.get("status") or 502), headers=prox.get("headers") or {})
+        headers = prox.get("headers") or {}
+        if request.method == "HEAD":
+            try:
+                prox["response"].close()
+            except Exception:
+                pass
+            return Response(status_code=int(prox.get("status") or 200), headers=headers)
+        return StreamingResponse(
+            eng.player.iter_proxy_response(prox["response"]),
+            status_code=int(prox.get("status") or 200),
+            headers=headers,
+            media_type=headers.get("Content-Type"),
+        )
+
+    @app.post("/player/open")
+    def player_open(payload: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
+        return run(lambda: eng.player_open(payload))
+
+    @app.get("/player/windows")
+    def player_windows() -> Dict[str, Any]:
+        return run(eng.player_windows)
+
+    @app.post("/player/windows/{window_id}/close")
+    def player_window_close(window_id: str) -> Dict[str, Any]:
+        return run(lambda: eng.player.close_window(window_id))
+
+    @app.post("/portals/{portal_id}/video")
+    def portal_video(portal_id: str, payload: Optional[Dict[str, Any]] = Body(default=None)) -> Dict[str, Any]:
+        data = payload or {}
+        return run(lambda: eng.portal_video(portal_id, data))
 
     return app

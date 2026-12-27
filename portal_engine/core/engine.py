@@ -13,6 +13,7 @@ from ..memory.google_drive import FakeDriveClient, authorize_drive_interactive, 
 from ..memory.knowledge_manager import KnowledgeManager
 from ..memory.sqlite_manager import Database
 from ..memory.version_manager import VersionManager
+from ..player_manager import PlayerManager
 from ..security.audit_logger import AuditLogger
 from ..security.credential_vault import CredentialVault
 from .auth_challenge_manager import AuthChallengeManager
@@ -53,6 +54,7 @@ class PortalEngine:
             self.db, self.vault, self.config, self.audit, self.verification, self.self_repair,
             discovery=self.discovery, intelligence=self.intelligence, auth_manager=self.auth,
         )
+        self.player = PlayerManager(self)
 
     def close(self) -> None:
         self.db.close()
@@ -199,6 +201,35 @@ class PortalEngine:
         portal = self.portals.get(ref)
         return self.discovery.discover(portal["id"], refresh=True, sync_drive=sync_drive)
 
+    # -- player / streams -------------------------------------------------
+    def player_info(self) -> Dict[str, Any]:
+        return self.player.info()
+
+    def player_streams(self, limit: int = 200) -> Dict[str, Any]:
+        return self.player.list_streams(limit=limit)
+
+    def player_register(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        return self.player.register_stream(data)
+
+    def player_import(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        return self.player.import_stream(data)
+
+    def player_resolve(self, ref: str) -> Dict[str, Any]:
+        return self.player.resolve_stream(ref)
+
+    def player_delete(self, stream_id: str) -> Dict[str, Any]:
+        return self.player.delete_stream(stream_id)
+
+    def player_open(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        return self.player.open_window(data)
+
+    def player_windows(self) -> Dict[str, Any]:
+        return self.player.list_windows()
+
+    def portal_video(self, ref: str, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        portal = self.portals.get(ref)
+        return self.player.portal_video(portal["id"], params)
+
     # -- Google Drive -----------------------------------------------------
     def drive_status(self) -> Dict[str, Any]:
         return drive_status(self.config, self.vault)
@@ -244,9 +275,9 @@ class PortalEngine:
             "model": self.model_router.status(),
             "drive": self.drive_status(),
             "portals_count": len(portals),
-            "pages_count": sum(len(self.db.list_pages(p["id"])) for p in portals),
-            "elements_count": sum(len(self.db.list_elements(p["id"])) for p in portals),
-            "workflows_count": sum(len(self.db.list_workflows(p["id"])) for p in portals),
+            "pages_count": sum(self.db.portal_counts(p["id"])["pages"] for p in portals),
+            "elements_count": sum(self.db.portal_counts(p["id"])["elements"] for p in portals),
+            "workflows_count": sum(self.db.portal_counts(p["id"])["workflows"] for p in portals),
             "auth_challenges_pending": len(self.auth.list(status="pending", limit=500)),
             "vault_items": len(self.vault.keys()),
             "db_path": str(self.config.db_path),

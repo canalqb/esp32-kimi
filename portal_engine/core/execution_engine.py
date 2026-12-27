@@ -4,6 +4,7 @@ inspeciona catalogo completo, extrai dados, avalia JS seguro e gerencia desafios
 """
 from __future__ import annotations
 
+import hashlib
 import re
 import time
 import uuid
@@ -687,7 +688,19 @@ class ExecutionEngine:
             }
             if params.get("save") and self.discovery:
                 try:
-                    page_row = self.db.get_page_by_url(portal["id"], (session.page.url or target).split("#")[0].rstrip("/"))
+                    clean_url = (session.page.url or target).split("#")[0].rstrip("/")
+                    page_row = self.db.get_page_by_url(portal["id"], clean_url)
+                    now = now_iso()
+                    if not page_row:
+                        page_id = f"page_{portal['id']}_{hashlib.sha1(clean_url.encode('utf-8')).hexdigest()[:10]}"
+                        page_row = self.db.upsert_page({
+                            "id": page_id, "portal_id": portal["id"], "url": clean_url,
+                            "path": Path(clean_url).name or "/", "title": snap.get("title") or clean_url,
+                            "status_code": 0, "depth": 0, "page_type": "content",
+                            "content_text": snap.get("text") or "",
+                            "discovered_at": now, "updated_at": now, "confidence": 0.6,
+                            "metadata": {"source": "inspect"},
+                        })
                     if page_row:
                         page_id = page_row["id"]
                         self.db.update_page(
@@ -697,7 +710,7 @@ class ExecutionEngine:
                             validation=out["validation"], cookies_banner=out["cookies_banner"], alerts=out["alerts"],
                             route_hints=out["route_hints"], element_counts=out["element_counts"], dom_counts=out["dom_counts"],
                             content_text=snap.get("text") or page_row.get("content_text") or "",
-                            updated_at=now_iso(),
+                            updated_at=now,
                         )
                         old_elements = {e["id"]: e for e in self.db.list_elements(portal["id"], page_id=page_id)}
                         records = self.discovery._element_records(portal["id"], page_id, page_row["url"], snap, old_elements)
@@ -706,6 +719,9 @@ class ExecutionEngine:
                             self.db.upsert_element(rec)
                         out["saved"] = True
                         out["saved_elements"] = len(records)
+                    # Se a inspecao funcionou sem desafio/login pendente, limpa desafio falso/expirado
+                    if portal.get("status") == "needs_admin_auth" and not session.is_login_page() and not session.detect_auth_challenge():
+                        self._clear_challenges(portal["id"], note="Inspecao publica concluida")
                 except Exception as exc:
                     out["save_error"] = str(exc)[:200]
             return out

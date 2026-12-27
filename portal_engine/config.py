@@ -162,6 +162,10 @@ class Config:
         return self.data_dir / "execution_logs"
 
     @property
+    def streams_dir(self) -> Path:
+        return self.data_dir / "streams"
+
+    @property
     def secrets_file(self) -> Path:
         return self.root_dir / "leitura" / "secrets.local.txt"
 
@@ -183,6 +187,7 @@ class Config:
             self.screenshots_dir,
             self.downloads_dir,
             self.logs_dir,
+            self.streams_dir,
         ):
             path.mkdir(parents=True, exist_ok=True)
 

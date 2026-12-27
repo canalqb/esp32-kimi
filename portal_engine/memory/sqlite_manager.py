@@ -288,6 +288,22 @@ CREATE TABLE IF NOT EXISTS auth_challenges (
 );
 CREATE INDEX IF NOT EXISTS idx_auth_challenges_portal ON auth_challenges(portal_id);
 CREATE INDEX IF NOT EXISTS idx_auth_challenges_status ON auth_challenges(status);
+CREATE TABLE IF NOT EXISTS media_streams (
+    id TEXT PRIMARY KEY,
+    title TEXT DEFAULT '',
+    source_type TEXT DEFAULT 'url',
+    url TEXT DEFAULT '',
+    portal_id TEXT DEFAULT '',
+    mime TEXT DEFAULT '',
+    size INTEGER DEFAULT 0,
+    file_path TEXT DEFAULT '',
+    marker TEXT DEFAULT '',
+    drm INTEGER DEFAULT 0,
+    metadata TEXT DEFAULT '{}',
+    created_at TEXT,
+    updated_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_media_streams_portal ON media_streams(portal_id);
 """
 
 
@@ -595,6 +611,19 @@ class Database:
     def list_rules(self, portal_id: str) -> List[Dict[str, Any]]:
         return self.query("SELECT * FROM rules WHERE portal_id=? ORDER BY kind, id", (portal_id,))
 
+    def portal_counts(self, portal_id: str) -> Dict[str, int]:
+        """Contagens leves por portal (evita carregar milhares de linhas no /portals)."""
+        out: Dict[str, int] = {}
+        for key, table in (
+            ("pages", "pages"),
+            ("elements", "elements"),
+            ("workflows", "workflows"),
+            ("rules", "rules"),
+        ):
+            row = self.query_one(f"SELECT COUNT(*) AS n FROM {table} WHERE portal_id=?", (portal_id,))
+            out[key] = int((row or {}).get("n") or 0)
+        return out
+
     def delete_rules(self, portal_id: str) -> None:
         self.execute("DELETE FROM rules WHERE portal_id=?", (portal_id,))
 
@@ -796,3 +825,49 @@ class Database:
 
     def delete_auth_challenges(self, portal_id: str) -> None:
         self.execute("DELETE FROM auth_challenges WHERE portal_id=?", (portal_id,))
+
+    # -- streams de midia (player/ESP32) ---------------------------------
+    MEDIA_STREAM_FIELDS = [
+        "id", "title", "source_type", "url", "portal_id", "mime", "size",
+        "file_path", "marker", "drm", "metadata", "created_at", "updated_at",
+    ]
+
+    def upsert_media_stream(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        fields = self.MEDIA_STREAM_FIELDS
+        values = []
+        for key in fields:
+            value = data.get(key)
+            if key == "metadata" and not isinstance(value, str):
+                value = _dumps(value if value is not None else {})
+            if key == "drm":
+                value = 1 if value else 0
+            values.append(value)
+        placeholders = ",".join("?" for _ in fields)
+        updates = ",".join(f"{k}=excluded.{k}" for k in fields if k != "id")
+        self.execute(
+            f"INSERT INTO media_streams ({','.join(fields)}) VALUES ({placeholders}) ON CONFLICT(id) DO UPDATE SET {updates}",
+            values,
+        )
+        return self.get_media_stream(data["id"]) or {}
+
+    def get_media_stream(self, stream_id: str) -> Optional[Dict[str, Any]]:
+        row = self.query_one("SELECT * FROM media_streams WHERE id=?", (stream_id,))
+        if row and isinstance(row.get("metadata"), str):
+            row["metadata"] = _loads(row["metadata"], {})
+        if row:
+            row["drm"] = bool(row.get("drm"))
+        return row
+
+    def list_media_streams(self, limit: int = 200) -> List[Dict[str, Any]]:
+        rows = self.query("SELECT * FROM media_streams ORDER BY created_at DESC LIMIT ?", (int(limit),))
+        for row in rows:
+            if isinstance(row.get("metadata"), str):
+                row["metadata"] = _loads(row["metadata"], {})
+            row["drm"] = bool(row.get("drm"))
+        return rows
+
+    def delete_media_stream(self, stream_id: str) -> bool:
+        if not self.get_media_stream(stream_id):
+            return False
+        self.execute("DELETE FROM media_streams WHERE id=?", (stream_id,))
+        return True
