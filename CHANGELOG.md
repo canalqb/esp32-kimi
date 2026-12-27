@@ -2,6 +2,22 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.100] — 2026-12-27
+### Adicionado / Corrigido
+- **Botão Chat inicia uma nova sessão (`firmware/web/agent.html`, `firmware/src/agent_html.h`):**
+  - `goChat()` (botão **Chat** da sidebar) agora fecha painéis/modais e, quando não há resposta em andamento (`busy`), chama `newChat()`: limpa o histórico em RAM via `POST /api/clear`, reseta `curSessId`/`curSessTitle`/sessão MCP/artefatos/canvas, limpa a busca, atualiza sessões e foca `#q`. Durante uma resposta em andamento exibe `Aguarde a resposta atual terminar` e preserva a sessão atual.
+- **Menu `/` de comandos MCP travado em "Carregando comandos MCP..." (`firmware/src/main.cpp`, `firmware/web/agent.html`, `firmware/src/agent_html.h`):**
+  - **Causa raiz no firmware:** `/api/mcp` (`httpsMcpPostHandler`) lia a resposta inteira do Supabase em um único `String` via `HTTPClient::getString()`; com o heap fragmentado (~54 KB livre / `max_alloc` ~14 KB) e a resposta `list` de ~25,9 KB (4 servidores, 110 ferramentas), a leitura truncava em 13.880 bytes e o proxy devolvia `{"ok":false,"error":"resposta do servidor MCP incompleta ou invalida (13880 bytes...)", "truncated":true}`, deixando o menu `/` sem os comandos MCP.
+  - **Correção no firmware:** novo `JsonForwardStream` + `HTTPClient::writeToStream()` em `httpsMcpPostHandler` repassa a resposta JSON do Supabase em chunks (`Transfer-Encoding: chunked`) diretamente ao navegador, sem alocar a resposta inteira em um `String`; mantém `TlsGuard`, renovação de token em HTTP 401, fallback de erro JSON quando não há bytes e validação dos delimitadores externos `{...}`/`[...]` com log de aviso se incompleto.
+  - **Causa raiz no frontend:** `loadMcp()` retornava imediatamente quando `mcpLoading` já era `true` (ex.: `sideLoadAll`/`bgLoadHeavy` em andamento), fazendo `afterMcpLoadForSlash()` zerar `slashLoading` antes da conclusão e não atualizar o menu quando o carregamento real terminava; `loadMcp()` também não atualizava `updateSlashMenu()` no `finally`, não tinha timeout e `loadLocalTree()` marcava `mcpLoadedAt` mesmo com `mcpServers: []`.
+  - **Correção no frontend:** `loadMcp()` guarda a promise em `mcpLoadPromise` e a devolve em chamadas concorrentes; `mcpApi(payload, timeoutMs)` usa `AbortController` + `Promise.race` (timeout de 30 s no `loadMcp`); o `finally` de `loadMcp()` atualiza `updateSlashMenu()`/`renderMcpHelpList()` quando o menu `/` ou a ajuda MCP estão abertos; `afterMcpLoadForSlash()` atualiza `slashMcpTriedAt` para evitar retry em loop após falha; o menu `/` e a ajuda MCP exibem `Falha ao carregar comandos MCP (...)` quando `mcpLastError` existe; `loadLocalTree()` só marca `mcpLoadedAt` quando há servidores no cache.
+- **Firmware (`firmware/platformio.ini`):** `FW_VERSION` 0.8.100; HTML embutido reconstruído via `build_web.py` (`agent_html.h` gzip 321.952 bytes / HTML 1.169.855 bytes; `setup_html.h` gzip 7.931 bytes / HTML 20.223 bytes; ASCII puro e JS validado).
+### Verificação
+- `python firmware/scripts/build_web.py` OK (ASCII puro, LF, JS validado).
+- Testes Node: `test_gochat_0_8_100.mjs` **30/30 PASS**, `test_slash_mcp_0_8_100.mjs` **58/58 PASS**, `test_slash_menu_0_8_78.mjs` OK, `test_fa_icons_0_8_93.mjs` **132/132 PASS**, `test_bg_sync_0_8_92.mjs` **98/98 PASS**, `test_whatsapp_auth_btn_0_8_91.mjs` **27/27 PASS**, `test_side_drive_0_8_90.mjs` **38/38 PASS** e `test_mcp_oauth_0_8_89.mjs` **44/44 PASS**; `python ferramentas/security-check.py` (0 críticos / 10 avisos conhecidos).
+- Build PlatformIO `esp32s3` OK (RAM 33,2%, Flash 90,5%, `firmware.bin` 1.804.144 bytes, sha256 `60668744d49e4c2e9bb379ecd26b6afe724e670b04cdb64900c3f4ace53002a3`).
+- OTA 0.8.100 aplicada e verificada ao vivo: `/api/status` `fw=0.8.100`, `state=connected`, `heap=96536`, `max_alloc=42996`, `selected_model=gemini-2.5-flash`, 42 modelos; HTML live 1.170.222 chars, 19/19 marcadores, `non_ascii_bytes: 0`; `/api/mcp` `list` → HTTP 200, **25.913 bytes**, JSON válido em 5,09 s, 4 servidores (`base44` 36 tools/13 executáveis, `base44_2` 36/0, `fal_ai` autorizar 0, `fal_ai_2` 38/0). Release GitHub `v0.8.100`.
+
 ## [0.8.99] — 2026-12-27
 ### Corrigido
 - **Posts e documentos no WhatsApp nunca mais respondidos em áudio; Master Rules 9.6 aplicado nas conversas do WhatsApp (`supabase/functions/_shared/whatsapp.ts`, `supabase/functions/_shared/master_rules.ts`, `supabase/functions/whatsapp-webhook/index.ts`, `supabase/functions/_shared/image_engine.ts`, `supabase/functions/doc-job/index.ts`):**

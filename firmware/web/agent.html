@@ -2227,7 +2227,7 @@ function getCid(){
 const CID=getCid();
 let drvVerified=false,gateRetryPending=false;
 let sideLoadAllBusy=false,sideLoadAllAt=0,lastSessionsLoadAt=0,lastAuthNavState=null,sideRenderReady=false,mcpLastError='';
-let mcpLoading=false,portalsLoading=false,bgHeavyBusy=false,bgSyncBusy=false,bgSyncLastAt=0,bgSyncLastOk=0;
+let mcpLoading=false,mcpLoadPromise=null,portalsLoading=false,bgHeavyBusy=false,bgSyncBusy=false,bgSyncLastAt=0,bgSyncLastOk=0;
 let gateChecking=false,gateCheckPending=0,silentOAuthBusy=false,silentOAuthTried=false,silentOAuthFrame=null,silentOAuthTimer=null;
 let driveEpoch=0,manualLoggedOut=false;
 try{manualLoggedOut=sessionStorage.getItem('qb_manual_logout')==='1';}catch(e){}
@@ -3424,7 +3424,7 @@ function openCfg(sec){
   if(target==='tokens')loadProvKeys();
 }
 function closeModal(){closeSide();$('mask').classList.remove('on');hideAllModals();navOn('chat')}
-function goChat(){closeModal();const q=$('q');if(q)setTimeout(()=>{try{q.focus()}catch(e){}},60)}
+async function goChat(){closeModal();if(busy){toast('Aguarde a resposta atual terminar');return}try{await newChat();}catch(e){}const q=$('q');if(q)setTimeout(()=>{try{q.focus()}catch(e){}},60)}
 function showSec(id){
   if(id==='ext'&&!drv.is_admin){toast('Acesso restrito ao administrador');id='geral';}
   if((id==='portais'||id==='whatsapp'||id==='mcp'||id==='imagens'||id==='vocal')&&!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');id='drive';}
@@ -6095,10 +6095,24 @@ async function startMcpSession(serverId){
   const q=$('q');if(q)setTimeout(function(){try{q.focus()}catch(e){}},60);
   return true;
 }
-async function mcpApi(payload){
+async function mcpApi(payload,timeoutMs){
   const body=Object.assign({client_id:CID},payload||{});
-  const r=await qFetch('/api/mcp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  return await safeJson(r);
+  const opt={method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)};
+  let timer=null,ctrl=null,toP=null,timedOut=false;
+  if(timeoutMs){
+    if(typeof AbortController!=='undefined'){ctrl=new AbortController();opt.signal=ctrl.signal;}
+    toP=new Promise(function(_,rej){
+      timer=setTimeout(function(){timedOut=true;if(ctrl){try{ctrl.abort()}catch(e){}}rej(new Error('timeout'));},timeoutMs);
+    });
+  }
+  try{
+    const fp=qFetch('/api/mcp',opt);
+    if(!toP){const r=await fp;return await safeJson(r);}
+    fp.catch(function(){});
+    const r=await Promise.race([fp,toP]);
+    return await safeJson(r);
+  }catch(e){if(timedOut)throw new Error('timeout');throw e;}
+  finally{if(timer)clearTimeout(timer);}
 }
 function mcpResetForm(){
   mcpEditId='';
@@ -6412,30 +6426,40 @@ function renderMcp(errMsg){
 }
 async function loadMcp(silent){
   if(!(drv&&drv.connected)){renderMcp('Conecte o Google Drive primeiro');return;}
-  if(mcpLoading)return;
+  if(mcpLoading)return mcpLoadPromise||Promise.resolve();
   mcpLoading=true;
   if(!silent)mcpMsg('Carregando configura\u00e7\u00e3o MCP do Google Drive...',null);
-  try{
-    const j=await mcpApi({action:'list'});
-    if(!(drv&&drv.connected))return;
-    if(j&&j.ok){
-      mcpServers=Array.isArray(j.servers)?j.servers:[];
-      mcpMeta={owner_email:j.owner_email||'',drive_path:j.drive_path||'CanalQb_AI/config/config_mcp.json',audit:Array.isArray(j.audit)?j.audit:[]};
-      mcpLoadedAt=Date.now();mcpLastError='';
-      saveLocalTree();
-      renderMcp();
-      if($('cfgModal')&&$('cfgModal').classList.contains('on'))fillDriveCfg();
-      if(!silent)mcpMsg(j.message||'',true);
-    }else{
-      const err=(j&&j.error)||'falha ao consultar MCP';
+  mcpLoadPromise=(async function(){
+    try{
+      const j=await mcpApi({action:'list'},30000);
+      if(!(drv&&drv.connected))return;
+      if(j&&j.ok){
+        mcpServers=Array.isArray(j.servers)?j.servers:[];
+        mcpMeta={owner_email:j.owner_email||'',drive_path:j.drive_path||'CanalQb_AI/config/config_mcp.json',audit:Array.isArray(j.audit)?j.audit:[]};
+        mcpLoadedAt=Date.now();mcpLastError='';
+        saveLocalTree();
+        renderMcp();
+        if($('cfgModal')&&$('cfgModal').classList.contains('on'))fillDriveCfg();
+        if(!silent)mcpMsg(j.message||'',true);
+      }else{
+        const err=(j&&j.error)||'falha ao consultar MCP';
+        mcpLastError=err;
+        if(!mcpServers.length)renderMcp(err);
+        if(!silent)mcpMsg('Erro: '+err,false);
+      }
+    }catch(e){
+      const err=(e&&e.message==='timeout')?'tempo esgotado ao consultar MCP':'Falha ao consultar /api/mcp';
       mcpLastError=err;
       if(!mcpServers.length)renderMcp(err);
-      if(!silent)mcpMsg('Erro: '+err,false);
+      if(!silent)mcpMsg(err,false);
+    }finally{
+      mcpLoading=false;
+      mcpLoadPromise=null;
+      try{if($('slashMenu')&&$('slashMenu').classList.contains('on')){slashMcpTriedAt=Date.now();updateSlashMenu();}}catch(e){}
+      try{if($('pMcpHelp')&&$('pMcpHelp').classList.contains('on'))renderMcpHelpList();}catch(e){}
     }
-  }catch(e){
-    if(!mcpServers.length)renderMcp('Falha ao consultar /api/mcp');
-    if(!silent)mcpMsg('Falha ao consultar /api/mcp',false);
-  }finally{mcpLoading=false;}
+  })();
+  return mcpLoadPromise;
 }
 async function mcpConnectUrl(){
   const url=($('mcpUrl')?$('mcpUrl').value:'').trim();
@@ -9352,9 +9376,8 @@ function loadLocalTree(){
     if(Array.isArray(d.sharedProjects))sharedProjects=d.sharedProjects;
     if(d.network&&Array.isArray(d.network.devices))netData=d.network;
     let rMcp=false,rWa=false,rWaCfg=false,rPortals=false,rLib=false;
-    if(Array.isArray(d.mcpServers)&&!mcpServers.length){
-      mcpServers=d.mcpServers;mcpLoadedAt=Number(d.mcpTs||0)||Date.now();
-      if(mcpServers.length)rMcp=true;
+    if(Array.isArray(d.mcpServers)&&!mcpServers.length&&d.mcpServers.length){
+      mcpServers=d.mcpServers;mcpLoadedAt=Number(d.mcpTs||0)||Date.now();rMcp=true;
     }
     if(d.mcpMeta&&typeof d.mcpMeta==='object'&&(!mcpMeta||!mcpMeta.owner_email)){
       mcpMeta={owner_email:d.mcpMeta.owner_email||'',drive_path:d.mcpMeta.drive_path||'CanalQb_AI/config/config_mcp.json',audit:Array.isArray(d.mcpMeta.audit)?d.mcpMeta.audit:[]};
@@ -13344,6 +13367,7 @@ function slashMenuFullQueryMatch(query){
 function hideSlashMenu(){const m=$('slashMenu');if(m)m.classList.remove('on');}
 function afterMcpLoadForSlash(){
   slashLoading=false;
+  slashMcpTriedAt=Date.now();
   try{updateSlashMenu()}catch(e){}
   try{if($('pMcpHelp')&&$('pMcpHelp').classList.contains('on'))renderMcpHelpList();}catch(e){}
 }
@@ -13372,7 +13396,10 @@ function updateSlashMenu(){
   });
   if(slashLoading)h+='<div class="slashhint">Carregando comandos MCP...</div>';
   else if(!(drv&&drv.connected))h+='<div class="slashhint">Conecte o Google Drive para listar comandos MCP.</div>';
-  else if(!(mcpServers||[]).filter(mcpServerActive).length)h+='<div class="slashhint">Nenhum servidor MCP conectado. Configure em Configuracoes > MCP.</div>';
+  else if(!(mcpServers||[]).filter(mcpServerActive).length){
+    const lerr=(typeof mcpLastError!=='undefined'&&mcpLastError)?String(mcpLastError).slice(0,120):'';
+    h+='<div class="slashhint">'+(lerr?('Falha ao carregar comandos MCP ('+esc(lerr)+'). Digite / novamente para tentar.'):'Nenhum servidor MCP conectado. Configure em Configuracoes > MCP.')+'</div>';
+  }
   menu.innerHTML=h;menu.classList.add('on');
 }
 function insertPromptText(text,start,end,trailingSpace){
@@ -13426,7 +13453,9 @@ function renderMcpHelpList(){
   const dups=mcpToolDupMap();
   const servers=(mcpServers||[]);
   if(!servers.length){
-    box.innerHTML='<p class="hint">'+(slashLoading?'Carregando comandos MCP...':'Nenhum servidor MCP instalado. Conecte um servidor em Configuracoes > MCP.')+'</p>';
+    const lerr=(typeof mcpLastError!=='undefined'&&mcpLastError)?String(mcpLastError).slice(0,120):'';
+    const htxt=slashLoading?'Carregando comandos MCP...':(lerr?('Falha ao carregar comandos MCP ('+esc(lerr)+'). Digite / novamente para tentar.'):'Nenhum servidor MCP instalado. Conecte um servidor em Configuracoes > MCP.');
+    box.innerHTML='<p class="hint">'+htxt+'</p>';
     mcpHelpItems=[];return;
   }
   const items=[];let h='';

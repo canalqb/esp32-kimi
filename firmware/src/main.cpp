@@ -1050,6 +1050,40 @@ public:
   }
 };
 
+// Encaminha a resposta JSON do Supabase em chunks para o navegador sem
+// alocar a resposta inteira em um unico String (evita truncamento quando o
+// heap do ESP32 esta fragmentado, ex.: /api/mcp com ~25 KB).
+class JsonForwardStream : public Stream {
+public:
+  httpd_req_t* req;
+  bool clientClosed = false;
+  size_t bytesForwarded = 0;
+  char firstChar = 0;
+  char lastChar = 0;
+  JsonForwardStream(httpd_req_t* r) : req(r) {}
+  int available() override { return 0; }
+  int read() override { return -1; }
+  int peek() override { return -1; }
+  void flush() override {}
+  size_t write(uint8_t b) override { return write(&b, 1); }
+  size_t write(const uint8_t* buffer, size_t size) override {
+    if (!size || clientClosed) return 0;
+    if (httpd_resp_send_chunk(req, (const char*)buffer, size) != ESP_OK) {
+      clientClosed = true;
+      return 0;
+    }
+    bytesForwarded += size;
+    for (size_t i = 0; i < size; i++) {
+      char c = (char)buffer[i];
+      if (c != ' ' && c != '\r' && c != '\n' && c != '\t') {
+        if (!firstChar) firstChar = c;
+        lastChar = c;
+      }
+    }
+    return size;
+  }
+};
+
 // Le a resposta SSE do ai-router direto do socket TLS, com suporte a
 // Transfer-Encoding: chunked. O HTTPClient::writeToStream() verifica
 // connected() antes de drenar o buffer e pode perder o ultimo chunk (deltas
@@ -1722,22 +1756,6 @@ esp_err_t sendHttpsJson(httpd_req_t* req, const String& s) {
   return httpd_resp_send(req, s.c_str(), s.length());
 }
 
-// Confere apenas os delimitadores externos do JSON: se a resposta do Supabase
-// vier cortada (heap/limite do ESP32), evita repassar JSON invalido ao navegador.
-static bool jsonResponseComplete(const String& s) {
-  int n = (int)s.length();
-  int i = 0;
-  while (i < n && (s[i] == ' ' || s[i] == '\r' || s[i] == '\n' || s[i] == '\t')) i++;
-  if (i >= n) return false;
-  char first = s[i];
-  if (first != '{' && first != '[') return false;
-  int j = n - 1;
-  while (j >= i && (s[j] == ' ' || s[j] == '\r' || s[j] == '\n' || s[j] == '\t')) j--;
-  if (j < i) return false;
-  char last = s[j];
-  return (first == '{' && last == '}') || (first == '[' && last == ']');
-}
-
 bool refreshDriveFromBackend() {
   if (!deviceToken.length() && !deviceAuth(false)) {
     driveState.lastError = "dispositivo nao autenticado no servidor";
@@ -2201,26 +2219,79 @@ esp_err_t httpsMcpPostHandler(httpd_req_t* req) {
   String action;
   jsonExtractString(sbProxyBuf, "action", action);
   bool isExec = action == "execute";
-  String out; int code = 0;
-  bool ok = sbRequest("POST", "/mcp", String(sbProxyBuf), out, code,
-                      isExec ? 90000 : 65000, isExec ? 1 : 2);
-  if (ok && code == 401 && deviceAuth(true)) {
-    ok = sbRequest("POST", "/mcp", String(sbProxyBuf), out, code,
-                   isExec ? 90000 : 65000, isExec ? 1 : 2);
+  uint32_t timeoutMs = isExec ? 90000 : 65000;
+  int maxAttempts = isExec ? 1 : 2;
+  TlsGuard tlsGuard(30000);
+  if (!tlsGuard.locked) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"servidor ocupado, tente novamente\"}");
   }
-  if (!ok) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
-  if (code == 404 && out.indexOf("\"ok\"") < 0) {
-    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"endpoint mcp ainda nao publicado no servidor (HTTP 404)\"}");
+  bool done = false;
+  bool authRetried = false;
+  esp_err_t result = ESP_OK;
+  for (int attempt = 0; attempt < maxAttempts && !done; attempt++) {
+    WiFiClientSecure client;
+    client.setCACert(SUPABASE_ROOT_CA);
+    uint32_t secTimeout = (timeoutMs / 1000) + 5;
+    client.setTimeout(secTimeout);
+    client.setHandshakeTimeout(15);
+    HTTPClient http;
+    http.setTimeout(timeoutMs);
+    if (!http.begin(client, String(SB_FUNCTIONS_URL) + "/mcp")) {
+      delay(400);
+      continue;
+    }
+    http.addHeader("Content-Type", "application/json");
+    if (deviceToken.length()) http.addHeader("Authorization", String("Bearer ") + deviceToken);
+    int code = http.POST((uint8_t*)sbProxyBuf, strlen(sbProxyBuf));
+    if (code == 401 && !authRetried) {
+      authRetried = true;
+      http.end();
+      if (deviceAuth(true)) {
+        attempt--;
+        continue;
+      }
+      break;
+    }
+    if (code <= 0) {
+      http.end();
+      delay(500);
+      continue;
+    }
+    if (code == 200) {
+      httpd_resp_set_status(req, "200 OK");
+      httpd_resp_set_type(req, "application/json; charset=utf-8");
+      httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+      httpd_resp_set_hdr(req, "Connection", "close");
+      JsonForwardStream fwd(req);
+      int wr = http.writeToStream(&fwd);
+      http.end();
+      if (fwd.bytesForwarded == 0) {
+        result = sendHttpsJson(req, "{\"ok\":false,\"error\":\"resposta vazia do servidor MCP\"}");
+      } else {
+        if (wr < 0 || (fwd.firstChar != '{' && fwd.firstChar != '[') ||
+            (fwd.firstChar == '{' && fwd.lastChar != '}') ||
+            (fwd.firstChar == '[' && fwd.lastChar != ']')) {
+          queueLog("warn", String("mcp stream incompleto: ") + String((unsigned)fwd.bytesForwarded) + " bytes wr=" + String(wr));
+        }
+        if (!fwd.clientClosed) httpd_resp_send_chunk(req, NULL, 0);
+        result = ESP_OK;
+      }
+      done = true;
+      break;
+    }
+    String out = http.getString();
+    http.end();
+    if (code == 404 && out.indexOf("\"ok\"") < 0) {
+      result = sendHttpsJson(req, "{\"ok\":false,\"error\":\"endpoint mcp ainda nao publicado no servidor (HTTP 404)\"}");
+      done = true;
+      break;
+    }
+    result = sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia do servidor MCP\"}");
+    done = true;
+    break;
   }
-  if (!out.length()) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"resposta vazia do servidor MCP\"}");
-  if (!jsonResponseComplete(out)) {
-    String ej = "{\"ok\":false,\"error\":\"resposta do servidor MCP incompleta ou invalida (";
-    ej += String((unsigned)out.length());
-    ej += " bytes; tente novamente ou reduza a lista de ferramentas)\",\"truncated\":true,\"bytes\":";
-    ej += String((unsigned)out.length()) + "}";
-    return sendHttpsJson(req, ej);
-  }
-  return sendHttpsJson(req, out);
+  if (!done) result = sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
+  return result;
 }
 
 // Motor de imagens (Edge Function image-engine): configuracao de fornecedores
