@@ -77,12 +77,13 @@ Base: `https://ouwaaeiqemiguqdmwnib.supabase.co/functions/v1`
 | `mcp` | GET (callback) / POST (Bearer token) | Servidores MCP remotos por usuario: config e segredos cifrados em `CanalQb_AI/config/config_mcp.json` no Drive; acoes `list`, `save_server`, `connect`/`reconnect`, `oauth_start`, `toggle_server`, `delete_server`, `set_tool`, `execute`, `audit`, `oauth_callback`; callback OAuth em `/functions/v1/mcp/oauth/callback` (deploy `--no-verify-jwt`). Guia em `docs/MCP.md`. |
 | `image-engine` | GET/POST (Bearer token) | Motor de imagens por usuario (`CanalQb_AI/config/config_imagens.json` no Drive + `esp32.image_provider_configs`/`esp32.media_files`): acoes `catalog`, `get`/`list`, `save`, `delete`/`del`, `settings`, `test`, `search`, `generate`, `auto`. Tokens cifrados (AES-256-GCM) e nunca retornados. A Unsplash respeita intervalo minimo de 80 s entre usos (`esp32.provider_rate_limits`, migracao 0023). Guia em `docs/IMAGENS.md`. |
 | `doc-job` | POST (Bearer token) | Orquestrador em segundo plano de documentos Master Rules 9.6 (`esp32.doc_jobs`, migracao 0026): `start` (`prompt`, `client_id?`, `context?`, `github_repo?`, `webhook_url?`), `status`/`continue` (`job_id`), `result` (`job_id`, `offset?`, `limit?` ate 24 KB), `cancel` (`job_id`) e `list`. Gera ancora persistente e os 3 arquivos (`post-{slug}.html`, `post-{slug}-metadados.md`, `post-{slug}-thumbnails.json`) com validacao estrita, reparo direcionado e retomada automatica; publicacao externa opcional via GitHub Contents API (`GITHUB_TOKEN` + `DOC_ANCHOR_GITHUB_REPO`) ou webhook (`DOC_ANCHOR_WEBHOOK_URL`). Deploy `--no-verify-jwt`. |
+| `media-stream` | GET/POST (Bearer token) | Player/streams do ESP32 e do Edge Player (`esp32.media_streams`): `action=list`, `register` (`url`/`drive_file_id`/`portal_id`/`title`), `resolve` (`ref`: `stream:ID`, `[[canalqb_stream:ID]]`, `drive:ID`, URL direta, YouTube/Vimeo/Twitch/Dailymotion, HLS `.m3u8`, DASH `.mpd`, Netflix/DRM), `delete`, `import` (base64 ate 30 MB), `info`; `GET action=stream&id=...` ou `url=...` faz proxy com `Range`/HTTP 206. Deploy `--no-verify-jwt`. |
 
-Todas as chamadas exigem o header `apikey` (anon key). As autenticadas (`device-config`, `model-catalog`, `model-sync`, `ai-router`, `device-keys`, `device-heartbeat`, `drive-*`, `portal-credentials`) exigem `Authorization: Bearer <token do dispositivo>`.
+Todas as chamadas exigem o header `apikey` (anon key). As autenticadas (`device-config`, `model-catalog`, `model-sync`, `ai-router`, `device-keys`, `device-heartbeat`, `drive-*`, `portal-credentials`, `media-stream`) exigem `Authorization: Bearer <token do dispositivo>`.
 
 ### Endpoints HTTPS no dispositivo
 
-- `GET /` - página do agente (chat com memória de 6 trocas e seletor de modelo).
+- `GET /` - página do agente (chat com memória de 6 trocas, seletor de modelo e Edge Player lateral para vídeos/streams/portais/arquivos).
 - `GET /config` - configurações do ESP32.
 - `GET /api/status` - estado, `selected_model`, `last_model`, `models`, `turns` e `cfg_debug`.
 - `POST /api/chat` - `{ "message": "...", "model"?: "..." }` - responde `{ ok, reply, model }`. Corpo aceito ate ~8 KB (cobre 2000 caracteres com acentos em UTF-8).
@@ -93,6 +94,8 @@ Todas as chamadas exigem o header `apikey` (anon key). As autenticadas (`device-
 - `POST /api/images` - proxy autenticado para a Edge Function `image-engine` (configuracao, teste, pesquisa e geracao de imagens; corpo ate 16 KB; timeout de 90 s em `search`/`generate`/`auto`/`test`).
 - `POST /api/voice` - proxy autenticado para a Edge Function `voice-config` (configuracao vocal, provedores, teste de voz e ticket assinado; corpo ate 16 KB; timeout de 90 s em `test`).
 - `POST /api/doc-job` - proxy autenticado para a Edge Function `doc-job` (orquestrador em segundo plano do Master Rules 9.6; corpo ate 16 KB; timeout de 30 s em `start`/`status`/`cancel`/`list` e 45 s em `result`; 404 -> `not_deployed`).
+- `GET /api/stream` - consulta streams/player: `action=info`, `list`, `resolve&ref=...`, `portal&portal_id=...` (via `portal-credentials` `stream`), `play&id=...`/`url=...` (redireciona para o proxy autenticado `media-stream`), `redirect=1` (302 direto para a origem). Aceita `id`, `url`, `ref`, `fmt` (`json`/`redirect`).
+- `POST /api/stream` - proxy autenticado para `media-stream` (`action=list|register|resolve|delete|import`) e `portal-credentials` (`action=portal_video|video`). Corpo ate 24 KB (arquivos maiores: upload no Drive/biblioteca e `register` com `drive_file_id`, ou Portal Engine local `/player/import` ate 30 MB); `import` usa timeout de 90 s; `register` aceita `url`, `drive_file_id`, `portal_id` e `title`.
 
 ### Edge Function `device-heartbeat`
 

@@ -2,6 +2,32 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.101] — 2026-12-27
+### Adicionado / Corrigido
+- **Edge Player na conversa (`firmware/web/agent.html`, `firmware/src/agent_html.h`, `firmware/src/main.cpp`):**
+  - Novo painel lateral **Player** (`#edgePlayer`) dockado à direita da conversa, redimensionável e minimizável, aberto pelo botão **Player** no rodapé, pelos comandos `/player`, `/video`, `/stream` e `/netflix`, por botões **Player** em links/marcadores de vídeo (`[[canalqb_video:ID]]`, `[[canalqb_stream:ID]]`) ou ao colar/anexar um arquivo de vídeo/áudio/legenda.
+  - **Formatos suportados:** HTML5 nativo (MP4, WebM, OGG, MOV, M4V, MKV, TS, AVI, FLV, 3GP, M2TS, MP3, M4A, WAV, FLAC, AAC, OPUS), HLS `.m3u8` (`hls.js` via CDN com fallback nativo), DASH `.mpd` (`dash.js` via CDN), YouTube, Vimeo, Twitch, Dailymotion, Google Drive (`drive.google.com/file/d/ID`, `drive:ID`), streams de portais e arquivos locais (object URL + upload Drive/biblioteca + `POST /api/stream`).
+  - **Recursos:** play/pause, seek, tempo, volume/mudo, velocidade, legendas `.vtt`/`.srt` (SRT convertido para VTT em JS), Picture-in-Picture, Document Picture-in-Picture, fullscreen, fila/playlist, drag & drop, copiar URL para o ESP32 e abrir o Portal Engine.
+  - **Netflix e sites com DRM:** sem bypass de DRM nem iframe forçado. O botão **Netflix**/`/netflix` abre o player oficial na borda direita da tela (via `POST /player/open` no Portal Engine local com a sessão autenticada do portal, ou popup `window.open` posicionado na borda), mantendo o chat visível.
+  - **Integração no chat:** marcadores `[[canalqb_video:ID]]` e `[[canalqb_stream:ID]]` ganham botões **Player** e **ESP32**; URLs de mídia em mensagens viram link com botão **Player**; anexos de vídeo/áudio abrem no player; a lista de portais ganhou botão **Player**.
+- **Streams consultáveis pelo ESP32 (`/api/stream`, `media-stream`, `portal-credentials`):**
+  - Firmware: `GET /api/stream` (`action=info`, `list`, `resolve`, `portal&portal_id=...`, `play=1`/`redirect=1` com 302 para a origem) e `POST /api/stream` (`list`, `register`, `resolve`, `delete`, `import`, `portal_video`), corpo até 24 KB, `import` com timeout de 90 s.
+  - Supabase: nova Edge Function `media-stream` (`esp32.media_streams`, migração `0028_media_streams.sql` com grants para `service_role`) e ação `stream`/`video` em `portal-credentials` (aceita `id`, `portal_id`, slug ou nome do portal).
+  - Portal Engine local (`portal_engine/player_manager.py`, `portal_engine/api.py`): rotas `/player/info`, `/player/register`, `/player/streams`, `/player/resolve`, `/player/open`, `/player/windows`, `/player/import`, `/player/stream/{id}` (arquivo importado com `Range`/206 e 416), `/player/proxy` (`Range`/206 com bloqueio de hosts locais/metadados) e `/portals/{id}/video`.
+- **Acesso aos elementos dos portais e Netflix (`portal_engine/`, `supabase/functions/_shared/portal.ts`, `portal-credentials`):**
+  - `genericPortalBrowse`/`genericPortalLogin` passam a extrair o conteúdo real da página (não apenas `<head>`/polyfills), detectar SPA/DRM e retornar `mode`, `open_url` e catálogo de `elements` (button, link, input, select, heading, form, tab, checkbox, textarea, label).
+  - `detect_auth_challenge` ignora o badge invisível do reCAPTCHA (elimina falso positivo de CAPTCHA na Netflix) e `POST /portals/{id}/inspect` salva `elements_catalog` nas páginas.
+  - `GET /portals` usa contagens leves (`portal_counts` com `COUNT(*)`), respondendo em ~0,03 s mesmo com 26 mil elementos no banco local.
+- **Firmware (`firmware/platformio.ini`):** `FW_VERSION` 0.8.101; HTML embutido reconstruído via `build_web.py` (`agent_html.h` gzip 336.983 bytes / HTML 1.227.710 bytes; `setup_html.h` gzip 7.931 bytes / HTML 20.223 bytes; ASCII puro e JS validado).
+### Verificação
+- `python firmware/scripts/build_web.py` OK (ASCII puro, LF, JS validado).
+- Testes Node: `test_edge_player_0_8_101.mjs` **ALL EDGE PLAYER TESTS PASSED**; `python ferramentas/security-check.py` (0 críticos / 10 avisos conhecidos).
+- Testes Python: `portal_engine.tests.test_player_streams` **7/7 OK**; `test_auth_challenges` + `test_auto_service` **9/9 OK**.
+- Portal Engine local reiniciado em `127.0.0.1:8790`: `GET /portals` em 0,03 s, `portal_002` (Netflix) `status=analyzed`, `requires_admin=false`, `auth_pending=false`, 42 páginas e 6.253 elementos; `GET /portals/portal_002/elements?limit=10` retorna elementos reais; `GET /player/info` lista as 14 capacidades.
+- Supabase: migração `0028_media_streams.sql` aplicada; Edge Functions `media-stream` e `portal-credentials` publicadas (`--no-verify-jwt`).
+- Build PlatformIO `esp32s3` OK (RAM 33,2%, Flash 91,7%, `firmware.bin` 1.828.592 bytes, sha256 `187bc210ba972365f814bb45e24ea7abd2c236a7305826b68af8aee36e198141`).
+- OTA 0.8.101 aplicada e verificada ao vivo: `/api/status` `fw=0.8.101`, `state=connected`, `heap=52812`, `max_alloc=14324`, `selected_model=gemini-2.5-flash`, 42 modelos; HTML live 1.228.077 chars, 29/29 marcadores, `non_ascii_bytes: 0`; `/api/stream?action=info` 200; `list` 200; `register` HLS 200 (`[[canalqb_stream:st_...]]`); `GET /api/stream?id=...` 200 (`mode=hls`, `esp32_url`); `delete` 200; `GET /api/stream?action=portal&portal_id=netflix` 200 (`mode=portal_browser`, `drm=true`, `open_url=https://www.netflix.com/br/`). Release GitHub `v0.8.101`.
+
 ## [0.8.100] — 2026-12-27
 ### Adicionado / Corrigido
 - **Botão Chat inicia uma nova sessão (`firmware/web/agent.html`, `firmware/src/agent_html.h`):**

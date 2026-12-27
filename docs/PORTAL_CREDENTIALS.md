@@ -97,7 +97,8 @@ O firmware autentica o dispositivo e encaminha o JSON para a Edge Function
 | `list_files` / `dav_list` | Todos | Lista pastas/arquivos via WebDAV do Nextcloud (`path` opcional) |
 | `fetch` | Todos | Busca pagina do mesmo host ou, no Techub, navega/resume o portal autenticado (retorna `login_page` e `authenticated`) |
 | `login` | Todos | Faz login no servidor e retorna usuario autenticado, empresas, projetos e contagem de funcoes (sem token/senha) |
-| `browse` / `navigate` | Todos | Faz login, navega e retorna o contexto autenticado: no Techub devolve usuario, empresa do grupo, empresas disponiveis, projetos, clientes, permissoes/politicas, funcoes/menu, catalogo de consultas/API e links; no Nextcloud devolve usuario, pasta e itens; em portal generico devolve titulo, trecho, links e formularios |
+| `browse` / `navigate` | Todos | Faz login, navega e retorna o contexto autenticado: no Techub devolve usuario, empresa do grupo, empresas disponiveis, projetos, clientes, permissoes/politicas, funcoes/menu, catalogo de consultas/API e links; no Nextcloud devolve usuario, pasta e itens; em portal generico devolve titulo, trecho, `mode` (`portal_browser`/`spa`/`drm`), `open_url`, contagem/amostra de `elements` (button, link, input, select, heading, form, tab, checkbox, textarea, label), links e formularios |
+| `stream` / `video` | Todos | Resolve video/stream de um portal para o Edge Player (`url` opcional): extrai `<video>`, `<source>`, HLS `.m3u8`, DASH `.mpd`, YouTube/Vimeo/Drive ou detecta DRM/SPA (Netflix) e retorna `mode: portal_browser`, `drm: true` e `open_url` (sem bypass) |
 | `exec` / `api` | Todos | Executa uma consulta de leitura permitida (allowlist) no portal autenticado; no Techub aceita `method` (somente GET), `path`, `query` e `group_company_id` opcional |
 | `techub_clients` / `search_clients` | Todos | Pesquisa clientes do Techub autenticado por nome, CNPJ ou id (`q`, `group_company_id` opcional) e devolve ate 25 clientes sanitizados + total; usado pelo fluxo guiado para nao baixar a lista inteira |
 
@@ -262,6 +263,14 @@ Os portais cadastrados em **Portais e Credenciais** sao sincronizados com o Port
   portal fica `auth_rejected`.
 - **Contexto no chat**: `portalContextForPrompt` inclui a contagem/tipos de elementos aprendidos,
   amostra do catalogo e aviso quando o acesso do motor requer aprovacao do admin.
+- **Elementos e SPA/DRM**: `genericPortalBrowse`/`genericPortalLogin` (`supabase/functions/_shared/portal.ts`)
+  agora extraem o conteudo real da pagina (nao apenas `<head>`/polyfills) e detectam sites SPA/DRM
+  (ex.: Netflix), retornando `mode`, `open_url` e o catalogo de elementos; no Portal Engine local,
+  `detect_auth_challenge` ignora o badge invisivel do reCAPTCHA (sem falso positivo de CAPTCHA) e
+  `POST /portals/{id}/inspect` salva `elements_catalog` nas paginas.
+- **Player na borda**: o botao **Player** em cada portal (e os comandos `/player`, `/video`, `/stream`,
+  `/netflix`) abre o Edge Player; para portais com DRM como a Netflix, abre o player oficial na borda
+  direita com a sessao do portal (via Portal Engine local `POST /player/open` ou popup), sem burlar DRM.
 
 ## Limitacoes atuais
 

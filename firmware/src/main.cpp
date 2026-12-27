@@ -2188,6 +2188,178 @@ esp_err_t httpsPortalsPostHandler(httpd_req_t* req) {
   return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
 }
 
+// Player/Streams: consulta de streams (portal, internet, link direto ou importado)
+// pelo ESP32 e pelo Edge Player. Proxy autenticado em /media-stream e /portal-credentials.
+static String kbUrlDecode(const String& s);
+static bool streamUrlAllowed(const String& u) {
+  String low = u;
+  low.toLowerCase();
+  if (low.indexOf("javascript:") >= 0 || low.indexOf("file:") >= 0) return false;
+  return low.startsWith("http://") || low.startsWith("https://") || low.startsWith("drive:") || low.startsWith("stream:") || low.startsWith("portal:");
+}
+
+static bool streamResolveRemote(const String& payload, String& out, int& code, uint32_t timeoutMs, int maxAttempts) {
+  bool ok = sbRequest("POST", "/media-stream", payload, out, code, timeoutMs, maxAttempts);
+  if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/media-stream", payload, out, code, timeoutMs, maxAttempts);
+  return ok;
+}
+
+esp_err_t httpsStreamGetHandler(httpd_req_t* req) {
+  String action = "list", id = "", url = "", ref = "", fmt = "";
+  bool play = false, redirect = false;
+  char q[1536];
+  if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK) {
+    char v[1024];
+    if (httpd_query_key_value(q, "action", v, sizeof(v)) == ESP_OK) action = kbUrlDecode(String(v));
+    if (httpd_query_key_value(q, "id", v, sizeof(v)) == ESP_OK) id = kbUrlDecode(String(v));
+    if (httpd_query_key_value(q, "url", v, sizeof(v)) == ESP_OK) url = kbUrlDecode(String(v));
+    if (httpd_query_key_value(q, "ref", v, sizeof(v)) == ESP_OK) ref = kbUrlDecode(String(v));
+    if (httpd_query_key_value(q, "portal", v, sizeof(v)) == ESP_OK) ref = kbUrlDecode(String(v));
+    if (httpd_query_key_value(q, "portal_id", v, sizeof(v)) == ESP_OK) ref = kbUrlDecode(String(v));
+    if (httpd_query_key_value(q, "format", v, sizeof(v)) == ESP_OK) fmt = kbUrlDecode(String(v));
+    if (httpd_query_key_value(q, "play", v, sizeof(v)) == ESP_OK) play = (String(v) == "1" || String(v) == "true");
+    if (httpd_query_key_value(q, "redirect", v, sizeof(v)) == ESP_OK) redirect = (String(v) == "1" || String(v) == "true");
+  }
+  action.trim();
+  action.toLowerCase();
+  if (action == "info" || action == "help") {
+    String out = "{\"ok\":true,\"service\":\"esp32-stream\",\"endpoints\":{";
+    out += "\"list\":\"/api/stream?action=list\",";
+    out += "\"play\":\"/api/stream?id=ID&play=1\",";
+    out += "\"url\":\"/api/stream?url=URL&play=1\",";
+    out += "\"redirect\":\"/api/stream?id=ID&redirect=1\",";
+    out += "\"portal\":\"/api/stream?action=portal&portal_id=ID\",";
+    out += "\"post\":\"/api/stream (action=list|register|resolve|delete|import|portal_video)\"";
+    out += "},\"media_stream\":\"/media-stream\",\"portal_credentials\":\"/portal-credentials\"}";
+    return sendHttpsJson(req, out);
+  }
+  if (!deviceToken.length() && !deviceAuth(false)) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"dispositivo nao autenticado no servidor\"}");
+  }
+  String out;
+  int code = 0;
+  if (action == "portal" || action == "portal_video" || action == "portal_stream") {
+    String pid = id.length() ? id : ref;
+    if (!pid.length()) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"informe portal_id\"}");
+    String payload = "{\"action\":\"stream\",\"portal_id\":\"";
+    jsonEscapeAppend(payload, pid);
+    payload += "\"";
+    if (url.length()) {
+      payload += ",\"path\":\"";
+      jsonEscapeAppend(payload, url);
+      payload += "\"";
+    }
+    payload += "}";
+    bool ok = sbRequest("POST", "/portal-credentials", payload, out, code, 65000, 3);
+    if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/portal-credentials", payload, out, code, 65000, 3);
+    if (!ok) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
+    return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
+  }
+  if (action == "list" && !id.length() && !url.length() && !ref.length()) {
+    bool ok = streamResolveRemote("{\"action\":\"list\"}", out, code, 20000, 2);
+    if (!ok) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
+    if (code == 404 && out.indexOf("\"ok\"") < 0) {
+      return sendHttpsJson(req, "{\"ok\":false,\"error\":\"endpoint media-stream ainda nao publicado no servidor (HTTP 404)\"}");
+    }
+    return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
+  }
+  String targetRef = id.length() ? id : (ref.length() ? ref : url);
+  if (!targetRef.length()) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"informe id, url, ref ou action=list\"}");
+  }
+  if (targetRef.length() > 900) targetRef = targetRef.substring(0, 900);
+  String payload = "{\"action\":\"resolve\",\"ref\":\"";
+  jsonEscapeAppend(payload, targetRef);
+  payload += "\"}";
+  bool ok = streamResolveRemote(payload, out, code, 20000, 2);
+  if (!ok) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
+  if (code >= 400) return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"stream nao encontrado\"}");
+  if ((play || redirect) && fmt != "json") {
+    JsonDocument doc;
+    if (!deserializeJson(doc, out)) {
+      String mode = doc["mode"] | "";
+      String direct = doc["direct_url"] | "";
+      String openUrl = doc["open_url"] | "";
+      bool drm = doc["drm"] | false;
+      String loc = "";
+      if (!drm && mode != "portal_browser" && mode != "embed" && direct.length() && streamUrlAllowed(direct)) {
+        loc = direct;
+      } else if (drm && openUrl.length() && streamUrlAllowed(openUrl)) {
+        loc = openUrl;
+      }
+      if (loc.length()) {
+        httpd_resp_set_status(req, "302 Found");
+        httpd_resp_set_hdr(req, "Location", loc.c_str());
+        httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+        httpd_resp_set_hdr(req, "Connection", "close");
+        return httpd_resp_send(req, "", 0);
+      }
+    }
+  }
+  return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
+}
+
+esp_err_t httpsStreamPostHandler(httpd_req_t* req) {
+  int total = req->content_len;
+  if (total <= 0 || total >= 24576) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido\"}");
+  }
+  char* sbuf = (char*)malloc((size_t)total + 1);
+  if (!sbuf) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"memoria insuficiente\"}");
+  int got = 0;
+  while (got < total) {
+    int ret = httpd_req_recv(req, sbuf + got, total - got);
+    if (ret == HTTPD_SOCK_ERR_TIMEOUT) continue;
+    if (ret <= 0) {
+      free(sbuf);
+      return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido\"}");
+    }
+    got += ret;
+  }
+  sbuf[got] = 0;
+  if (!deviceToken.length() && !deviceAuth(false)) {
+    free(sbuf);
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"dispositivo nao autenticado no servidor\"}");
+  }
+  String act;
+  jsonExtractString(sbuf, "action", act, 32);
+  act.trim();
+  act.toLowerCase();
+  String path = "/media-stream";
+  String payload(sbuf);
+  if (act == "portal_video" || act == "portal_stream" || act == "video") {
+    path = "/portal-credentials";
+    JsonDocument doc;
+    if (!deserializeJson(doc, sbuf)) {
+      doc["action"] = "stream";
+      payload = "";
+      serializeJson(doc, payload);
+    }
+    act = "portal_stream";
+  }
+  uint32_t timeoutMs = (act == "import") ? 90000 : ((act == "list" || act == "resolve") ? 20000 : 65000);
+  int maxAttempts = (act == "import") ? 1 : ((act == "list" || act == "resolve") ? 2 : 3);
+  TlsGuard tlsGuard(30000);
+  if (!tlsGuard.locked) {
+    free(sbuf);
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"servidor ocupado, tente novamente\"}");
+  }
+  String out;
+  int code = 0;
+  bool ok = sbRequestRaw("POST", path, payload.c_str(), payload.length(), out, code, timeoutMs, maxAttempts);
+  if (ok && code == 401 && deviceAuth(true)) {
+    ok = sbRequestRaw("POST", path, payload.c_str(), payload.length(), out, code, timeoutMs, maxAttempts);
+  }
+  free(sbuf);
+  if (!ok) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
+  }
+  if (code == 404 && out.indexOf("\"ok\"") < 0) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"endpoint ainda nao publicado no servidor (HTTP 404)\"}");
+  }
+  return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
+}
+
 // Integracao WhatsApp Business Cloud API (Edge Function whatsapp-config).
 // Tokens da Meta ficam cifrados no Supabase; nunca na flash/NVS do ESP32.
 esp_err_t httpsWhatsappPostHandler(httpd_req_t* req) {
@@ -3495,7 +3667,7 @@ void startStationWeb() {
   conf.servercert_len = strlen(DEVICE_CERT_PEM) + 1;
   conf.prvtkey_pem = (const uint8_t*)DEVICE_KEY_PEM;
   conf.prvtkey_len = strlen(DEVICE_KEY_PEM) + 1;
-  conf.httpd.max_uri_handlers = 52;
+  conf.httpd.max_uri_handlers = 60;
   conf.httpd.max_open_sockets = 3;
   conf.httpd.stack_size = 32768;
   // Cloudflare/cloudflared injeta muitos cabecalhos (Cf-*, Cdn-Loop,
@@ -3562,6 +3734,10 @@ void startStationWeb() {
     httpd_register_uri_handler(httpsServer, &spost);
     httpd_uri_t portpost = {}; portpost.uri = "/api/portals"; portpost.method = HTTP_POST; portpost.handler = httpsPortalsPostHandler;
     httpd_register_uri_handler(httpsServer, &portpost);
+    httpd_uri_t streamget = {}; streamget.uri = "/api/stream"; streamget.method = HTTP_GET; streamget.handler = httpsStreamGetHandler;
+    httpd_register_uri_handler(httpsServer, &streamget);
+    httpd_uri_t streampost = {}; streampost.uri = "/api/stream"; streampost.method = HTTP_POST; streampost.handler = httpsStreamPostHandler;
+    httpd_register_uri_handler(httpsServer, &streampost);
     httpd_uri_t wapost = {}; wapost.uri = "/api/whatsapp"; wapost.method = HTTP_POST; wapost.handler = httpsWhatsappPostHandler;
     httpd_register_uri_handler(httpsServer, &wapost);
     httpd_uri_t mcppost = {}; mcppost.uri = "/api/mcp"; mcppost.method = HTTP_POST; mcppost.handler = httpsMcpPostHandler;

@@ -475,6 +475,26 @@ CORS liberado para `https://esp32.canalqb.com.br`, `192.168.*`, `10.*`, `localho
 | POST | `/auth-challenges/{cid}/approve` | Aprova desafio com segredo do admin e revalida (`revalidate`) |
 | POST | `/auth-challenges/{cid}/reject` | Rejeita desafio |
 | POST | `/auth-challenges/{cid}/complete` | Marca desafio como concluido |
+| GET | `/player/info` | Capacidades do player, `lan_base_url` e caminhos de stream |
+| POST | `/player/register` | Registra stream (`url`, `title`, `portal_id?`) e devolve `id`, `marker` (`[[canalqb_stream:ID]]`), `play_url`, `mode`, `drm` |
+| GET | `/player/streams` | Lista streams registrados |
+| DELETE | `/player/streams/{id}` | Remove stream (e arquivo importado) |
+| POST | `/player/resolve` | Resolve `ref` (`stream:ID`, `[[canalqb_stream:ID]]`, `drive:ID`, URL direta, portal) em `mode`, `direct_url`, `hls_url`, `dash_url`, `embed_url`, `esp32_url`, `open_url` |
+| POST | `/player/open` | Abre janela/player na borda (`portal_id`, `url`, `title`, `edge:true`) — para DRM/Netflix usa o navegador oficial com a sessao do portal |
+| GET | `/player/windows` | Lista janelas abertas pelo player |
+| POST | `/player/windows/{id}/close` | Fecha janela do player |
+| POST | `/player/import` | Importa arquivo local (base64) para `portal_engine/data/streams/{id}/` |
+| GET/HEAD | `/player/stream/{id}` | Serve arquivo importado com `Range`/HTTP 206 e `Accept-Ranges: bytes` (416 para range invalido) |
+| GET/HEAD | `/player/proxy?url=` | Proxy de streams externos com `Range`/206; bloqueia hosts locais/metadados (`169.254.*`, `file:`, etc.) |
+| POST | `/portals/{id}/video` | Resolve video/stream de um portal; para DRM (Netflix) retorna `mode: portal_browser`, `drm: true` e `open_url` (sem bypass) |
+
+### 6.1 Player e streams (Edge Player + ESP32)
+
+- **Edge Player** (`firmware/web/agent.html`): painel lateral dockado a direita da conversa (`#edgePlayer`), redimensionavel e minimizavel, aberto pelo botao **Player** no rodape, pelos botoes **Player** em links/marcadores de video (`[[canalqb_video:ID]]`, `[[canalqb_stream:ID]]`), pelos comandos `/player`, `/video`, `/stream`, `/netflix` ou ao colar/importar um arquivo de video/audio/legenda.
+- **Formatos**: HTML5 nativo (MP4, WebM, OGG, MOV, M4V, MKV, TS, AVI, FLV, 3GP, M2TS, MP3, M4A, WAV, FLAC, AAC, OPUS), HLS `.m3u8` (`hls.js` via CDN com fallback nativo), DASH `.mpd` (`dash.js` via CDN), YouTube/Vimeo/Twitch/Dailymotion (embed), Google Drive (`drive.google.com/file/d/ID`, `drive:ID`), streams do portal e arquivos locais (object URL + upload Drive/biblioteca + `POST /api/stream`).
+- **Recursos**: play/pause, seek, tempo, volume/mudo, velocidade, legendas `.vtt`/`.srt` (SRT convertido para VTT em JS), Picture-in-Picture, Document Picture-in-Picture, fullscreen, fila/playlist, copiar URL para o ESP32 e abrir o Portal Engine.
+- **Netflix e sites com DRM**: nao ha bypass de DRM nem iframe forcado. O botao **Netflix**/`/netflix` abre o player oficial na borda direita da tela (via `POST /player/open` no Portal Engine local com a sessao autenticada do portal, ou popup `window.open` posicionado na borda), mantendo o chat visivel.
+- **ESP32**: `GET/POST /api/stream` no firmware consulta/registra/resolve streams via `media-stream` (Supabase) e `portal-credentials` (`action=stream`), com fallback para o Portal Engine local na LAN (`lan_base_url`, `http://<ip>:8790/player/...`). O ESP32 pode consultar portal, internet, link direto ou video importado na conversa.
 
 ---
 
@@ -524,6 +544,7 @@ python -m unittest portal_engine.tests.test_portal_engine -v
 python -m unittest portal_engine.tests.test_auto_service -v
 python -m unittest portal_engine.tests.test_universal_elements -v
 python -m unittest portal_engine.tests.test_auth_challenges -v
+python -m unittest portal_engine.tests.test_player_streams -v
 # ou toda a suite:
 python -m unittest discover -s portal_engine/tests -v
 ```
@@ -539,6 +560,12 @@ SPA), acoes universais (click/hover/fill/contenteditable/select/check/switch/rad
 dialog/popup+abas/drag&drop/upload file chooser/extract/screenshot/evaluate/sequence), auto-descoberta
 ao inserir portal, desafios de 2FA/PIN/OAuth/e-mail/SMS/link/CAPTCHA com aprovacao/rejeicao e
 revalidacao, e endpoints/ferramentas MCP novas.
+
+Resultado verificado nesta entrega (2026-12-27, player/streams):
+
+- `python -m unittest portal_engine.tests.test_player_streams -v`: **7/7 testes OK** em 1,4 s (deteccao de fontes Netflix/YouTube/Vimeo/Twitch/Dailymotion/Drive/HLS/DASH/nativo/audio/stream/portal, `Range`/206/416, registro/lista/resolve/delete, importacao + HTTP `HEAD`/`Range`, proxy com bloqueio de hosts locais, rotas `/player/*` e `/portals/{id}/video`, deteccao de CAPTCHA sem falso positivo).
+- `python -m unittest portal_engine.tests.test_auth_challenges portal_engine.tests.test_auto_service -v`: **9/9 testes OK**.
+- Servico local reiniciado em `127.0.0.1:8790`; `GET /portals` em 0,03 s (contagens via `COUNT(*)` em `portal_counts`), `portal_002` (Netflix) `status=analyzed`, `requires_admin=false`, `auth_pending=false`, 42 paginas e 6.253 elementos; `GET /portals/portal_002/elements?limit=10` retorna elementos reais; `GET /player/info` lista as 14 capacidades.
 
 Resultado verificado nesta entrega (2026-12-26):
 
