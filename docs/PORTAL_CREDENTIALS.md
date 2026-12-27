@@ -98,7 +98,7 @@ O firmware autentica o dispositivo e encaminha o JSON para a Edge Function
 | `fetch` | Todos | Busca pagina do mesmo host ou, no Techub, navega/resume o portal autenticado (retorna `login_page` e `authenticated`) |
 | `login` | Todos | Faz login no servidor e retorna usuario autenticado, empresas, projetos e contagem de funcoes (sem token/senha) |
 | `browse` / `navigate` | Todos | Faz login, navega e retorna o contexto autenticado: no Techub devolve usuario, empresa do grupo, empresas disponiveis, projetos, clientes, permissoes/politicas, funcoes/menu, catalogo de consultas/API e links; no Nextcloud devolve usuario, pasta e itens; em portal generico devolve titulo, trecho, `mode` (`portal_browser`/`spa`/`drm`), `open_url`, contagem/amostra de `elements` (button, link, input, select, heading, form, tab, checkbox, textarea, label), links e formularios |
-| `stream` / `video` | Todos | Resolve video/stream de um portal para o Edge Player (`url` opcional): extrai `<video>`, `<source>`, HLS `.m3u8`, DASH `.mpd`, YouTube/Vimeo/Drive ou detecta DRM/SPA (Netflix) e retorna `mode: portal_browser`, `drm: true` e `open_url` (sem bypass) |
+| `stream` / `video` | Todos | Resolve video/stream de um portal para o Edge Player (`url` opcional): extrai `<video>`, `<source>`, HLS `.m3u8`, DASH `.mpd`, YouTube/Vimeo/Drive ou detecta DRM/SPA (Netflix) e retorna `mode: portal_browser`, `drm: true`, `open_url` e `codecs`/`codec_hints`/`codec_note` (H.264/VP9/AV1/HEVC+HDR e AAC/E-AC-3/xHE-AAC; sem bypass) |
 | `exec` / `api` | Todos | Executa uma consulta de leitura permitida (allowlist) no portal autenticado; no Techub aceita `method` (somente GET), `path`, `query` e `group_company_id` opcional |
 | `techub_clients` / `search_clients` | Todos | Pesquisa clientes do Techub autenticado por nome, CNPJ ou id (`q`, `group_company_id` opcional) e devolve ate 25 clientes sanitizados + total; usado pelo fluxo guiado para nao baixar a lista inteira |
 
@@ -271,6 +271,9 @@ Os portais cadastrados em **Portais e Credenciais** sao sincronizados com o Port
 - **Player na borda**: o botao **Player** em cada portal (e os comandos `/player`, `/video`, `/stream`,
   `/netflix`) abre o Edge Player; para portais com DRM como a Netflix, abre o player oficial na borda
   direita com a sessao do portal (via Portal Engine local `POST /player/open` ou popup), sem burlar DRM.
+  O Edge Player detecta e prefere codecs modernos suportados pelo navegador/SO (H.264/VP9/AV1/HEVC+
+  HDR; AAC/E-AC-3/xHE-AAC) e envia `codec_pref`/`codecs` ao Portal Engine, que ajusta as flags do
+  Chromium e devolve `browser_codecs`; quando o codec nao e suportado, exibe fallback/aviso claro.
 
 ## Limitacoes atuais
 

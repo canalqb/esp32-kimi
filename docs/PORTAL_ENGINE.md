@@ -475,18 +475,18 @@ CORS liberado para `https://esp32.canalqb.com.br`, `192.168.*`, `10.*`, `localho
 | POST | `/auth-challenges/{cid}/approve` | Aprova desafio com segredo do admin e revalida (`revalidate`) |
 | POST | `/auth-challenges/{cid}/reject` | Rejeita desafio |
 | POST | `/auth-challenges/{cid}/complete` | Marca desafio como concluido |
-| GET | `/player/info` | Capacidades do player, `lan_base_url` e caminhos de stream |
-| POST | `/player/register` | Registra stream (`url`, `title`, `portal_id?`) e devolve `id`, `marker` (`[[canalqb_stream:ID]]`), `play_url`, `mode`, `drm` |
+| GET | `/player/info` | Capacidades do player, `lan_base_url`, caminhos de stream e `codecs` (video `h264`/`vp9`/`av1`/`hevc`/`hdr`; audio `aac`/`heac`/`xhe-aac`/`eac3`/`ac3`/`opus`/`flac`/`mp3`) + `codec_capabilities` |
+| POST | `/player/register` | Registra stream (`url`, `title`, `portal_id?`, opcionais `codec_pref`, `codec_hints`, `codecs`, `video_codec`, `audio_codec`) e devolve `id`, `marker` (`[[canalqb_stream:ID]]`), `play_url`, `mode`, `drm`, `codecs`, `codec_hints`, `video_codec`, `audio_codec`, `codec_note` |
 | GET | `/player/streams` | Lista streams registrados |
 | DELETE | `/player/streams/{id}` | Remove stream (e arquivo importado) |
-| POST | `/player/resolve` | Resolve `ref` (`stream:ID`, `[[canalqb_stream:ID]]`, `drive:ID`, URL direta, portal) em `mode`, `direct_url`, `hls_url`, `dash_url`, `embed_url`, `esp32_url`, `open_url` |
-| POST | `/player/open` | Abre janela/player na borda (`portal_id`, `url`, `title`, `edge:true`) — para DRM/Netflix usa o navegador oficial com a sessao do portal |
+| POST | `/player/resolve` | Resolve `ref` (`stream:ID`, `[[canalqb_stream:ID]]`, `drive:ID`, URL direta, portal) em `mode`, `direct_url`, `hls_url`, `dash_url`, `embed_url`, `esp32_url`, `open_url`, `codecs`, `codec_hints`, `video_codec`, `audio_codec`, `codec_pref`, `codec_note` |
+| POST | `/player/open` | Abre janela/player na borda (`portal_id`, `url`, `title`, `edge:true`, `codec_pref`, `codecs`) — para DRM/Netflix usa o navegador oficial com a sessao do portal, injeta `CODEC_PROBE_JS` e retorna `browser_codecs`; com `codec_pref.video=hevc`/`hdr` adiciona `--enable-features=PlatformHEVCDecoderSupport` |
 | GET | `/player/windows` | Lista janelas abertas pelo player |
 | POST | `/player/windows/{id}/close` | Fecha janela do player |
 | POST | `/player/import` | Importa arquivo local (base64) para `portal_engine/data/streams/{id}/` |
 | GET/HEAD | `/player/stream/{id}` | Serve arquivo importado com `Range`/HTTP 206 e `Accept-Ranges: bytes` (416 para range invalido) |
 | GET/HEAD | `/player/proxy?url=` | Proxy de streams externos com `Range`/206; bloqueia hosts locais/metadados (`169.254.*`, `file:`, etc.) |
-| POST | `/portals/{id}/video` | Resolve video/stream de um portal; para DRM (Netflix) retorna `mode: portal_browser`, `drm: true` e `open_url` (sem bypass) |
+| POST | `/portals/{id}/video` | Resolve video/stream de um portal; para DRM (Netflix) retorna `mode: portal_browser`, `drm: true`, `open_url`, `codecs`/`codec_hints` (H.264/VP9/AV1/HEVC+HDR e AAC/E-AC-3/xHE-AAC) e `codec_note` (sem bypass) |
 
 ### 6.1 Player e streams (Edge Player + ESP32)
 
@@ -495,6 +495,7 @@ CORS liberado para `https://esp32.canalqb.com.br`, `192.168.*`, `10.*`, `localho
 - **Recursos**: play/pause, seek, tempo, volume/mudo, velocidade, legendas `.vtt`/`.srt` (SRT convertido para VTT em JS), Picture-in-Picture, Document Picture-in-Picture, fullscreen, fila/playlist, copiar URL para o ESP32 e abrir o Portal Engine.
 - **Netflix e sites com DRM**: nao ha bypass de DRM nem iframe forcado. O botao **Netflix**/`/netflix` abre o player oficial na borda direita da tela (via `POST /player/open` no Portal Engine local com a sessao autenticada do portal, ou popup `window.open` posicionado na borda), mantendo o chat visivel.
 - **ESP32**: `GET/POST /api/stream` no firmware consulta/registra/resolve streams via `media-stream` (Supabase) e `portal-credentials` (`action=stream`), com fallback para o Portal Engine local na LAN (`lan_base_url`, `http://<ip>:8790/player/...`). O ESP32 pode consultar portal, internet, link direto ou video importado na conversa.
+- **Codecs modernos (H.264/VP9/AV1/HEVC-HDR + AAC/E-AC-3/xHE-AAC)**: o Edge Player detecta suporte via `MediaSource.isTypeSupported`, `canPlayType` e `MediaCapabilities.decodingInfo` (`mp4a.40.2`, `mp4a.40.5`/`.29`, `mp4a.40.42`, `ec-3`, `ac-3`, `hvc1`/`hev1`/`dvh1`, `av01`, `vp09`, `avc1`), oferece seletores de preferencia de video/audio (`auto` por padrao) e escolhe nivel/faixa compativel em HLS (`hls.js`) e DASH (`dash.js`), com fallback para H.264+AAC e overlay/aviso claro quando o navegador/SO nao tem decoder (ex.: HEVC ou E-AC-3 no Chrome desktop). O Portal Engine detecta hints por URL/extensao/MIME (`detect_codec_hints`), propaga `codecs`/`codec_hints`/`video_codec`/`audio_codec`/`codec_pref`/`codec_note` nas rotas `/player/*`, e ao abrir a janela oficial (`/player/open`) recebe `codec_pref`/`codecs`, ajusta flags do Chromium e devolve `browser_codecs`. Para Netflix/DRM nao ha bypass: a negociacao de codecs ocorre no player oficial na borda.
 
 ---
 
@@ -563,9 +564,9 @@ revalidacao, e endpoints/ferramentas MCP novas.
 
 Resultado verificado nesta entrega (2026-12-27, player/streams):
 
-- `python -m unittest portal_engine.tests.test_player_streams -v`: **7/7 testes OK** em 1,4 s (deteccao de fontes Netflix/YouTube/Vimeo/Twitch/Dailymotion/Drive/HLS/DASH/nativo/audio/stream/portal, `Range`/206/416, registro/lista/resolve/delete, importacao + HTTP `HEAD`/`Range`, proxy com bloqueio de hosts locais, rotas `/player/*` e `/portals/{id}/video`, deteccao de CAPTCHA sem falso positivo).
+- `python -m unittest portal_engine.tests.test_player_streams -v`: **8/8 testes OK** em 0,78 s (deteccao de fontes Netflix/YouTube/Vimeo/Twitch/Dailymotion/Drive/HLS/DASH/nativo/audio/stream/portal, `Range`/206/416, registro/lista/resolve/delete, importacao + HTTP `HEAD`/`Range`, proxy com bloqueio de hosts locais, rotas `/player/*` e `/portals/{id}/video`, deteccao de CAPTCHA sem falso positivo e codecs/hints + `/player/open` com `CODEC_PROBE_JS`).
 - `python -m unittest portal_engine.tests.test_auth_challenges portal_engine.tests.test_auto_service -v`: **9/9 testes OK**.
-- Servico local reiniciado em `127.0.0.1:8790`; `GET /portals` em 0,03 s (contagens via `COUNT(*)` em `portal_counts`), `portal_002` (Netflix) `status=analyzed`, `requires_admin=false`, `auth_pending=false`, 42 paginas e 6.253 elementos; `GET /portals/portal_002/elements?limit=10` retorna elementos reais; `GET /player/info` lista as 14 capacidades.
+- Servico local reiniciado em `127.0.0.1:8790`; `GET /portals` em 0,03 s (contagens via `COUNT(*)` em `portal_counts`), `portal_002` (Netflix) `status=analyzed`, `requires_admin=false`, `auth_pending=false`, 42 paginas e 6.253 elementos; `GET /portals/portal_002/elements?limit=10` retorna elementos reais; `GET /player/info` lista as 17 capacidades (incluindo `codecs-avc-vp9-av1-hevc`, `codecs-aac-eac3-xhe-aac` e `codec-hints`) e `codecs.video`/`codecs.audio`; `POST /player/register`/`resolve` com `filme_hevc_eac3.mp4` devolve `video_codec=hevc`, `audio_codec=eac3`, `codec_hints=[hevc,hdr,eac3]` e `codec_pref`; `POST /portals/portal_002/video` retorna `codecs` DRM e `codec_note`.
 
 Resultado verificado nesta entrega (2026-12-26):
 
