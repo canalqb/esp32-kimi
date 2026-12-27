@@ -1521,6 +1521,8 @@ export async function genericPortalBrowse(portal: PortalConfig, password: string
 
 export async function portalStream(portal: PortalConfig, password: string, path = '', _groupCompanyId?: number | string) {
   const started = Date.now();
+  const DRM_CODECS = ['h264', 'vp9', 'av1', 'hevc', 'hdr', 'aac', 'eac3', 'xhe-aac'];
+  const DRM_CODEC_NOTE = 'Negociacao automatica de codecs no player oficial (H.264/VP9/AV1/HEVC + AAC/E-AC-3/xHE-AAC).';
   if (isTechubPortal(portal)) {
     return {
       ok: true,
@@ -1604,6 +1606,11 @@ export async function portalStream(portal: PortalConfig, password: string, path 
       elements: (g.elements || []).slice(0, 60),
       snippet: g.snippet || '',
       note: 'Servico usa DRM e bloqueia iframe; abra no player oficial na borda (sem bypass).',
+      codecs: DRM_CODECS,
+      codec_hints: DRM_CODECS,
+      video_codec: '',
+      audio_codec: '',
+      codec_note: DRM_CODEC_NOTE,
       elapsed_ms: Date.now() - started,
     };
   }
@@ -1654,6 +1661,11 @@ export async function portalStream(portal: PortalConfig, password: string, path 
       mode === 'portal_browser' && !media.drm
         ? 'Nenhum video direto encontrado no HTML; use o Portal Engine/Player para capturar o stream no navegador.'
         : '',
+    codecs: media.drm ? DRM_CODECS : [],
+    codec_hints: media.drm ? DRM_CODECS : [],
+    video_codec: '',
+    audio_codec: '',
+    codec_note: media.drm ? DRM_CODEC_NOTE : '',
     elapsed_ms: Date.now() - started,
   };
 }

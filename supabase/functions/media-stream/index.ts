@@ -41,6 +41,118 @@ const MIME_BY_EXT: Record<string, string> = {
   '.mpd': 'application/dash+xml',
 };
 
+const CODEC_VIDEO = ['h264', 'vp9', 'av1', 'hevc', 'hdr'];
+const CODEC_AUDIO = ['aac', 'heac', 'xhe-aac', 'eac3', 'ac3', 'opus', 'flac', 'mp3'];
+const CODEC_ALL = [...CODEC_VIDEO, ...CODEC_AUDIO];
+const CODEC_DRM = ['h264', 'vp9', 'av1', 'hevc', 'hdr', 'aac', 'eac3', 'xhe-aac'];
+const CODEC_LABELS: Record<string, string> = {
+  h264: 'H.264 (AVC)',
+  vp9: 'VP9',
+  av1: 'AV1',
+  hevc: 'HEVC (H.265)',
+  hdr: 'HDR / Dolby Vision',
+  aac: 'AAC',
+  heac: 'HE-AAC',
+  'xhe-aac': 'xHE-AAC',
+  eac3: 'Dolby Digital Plus (E-AC-3 5.1/Atmos)',
+  ac3: 'Dolby Digital (AC-3)',
+  opus: 'Opus',
+  flac: 'FLAC',
+  mp3: 'MP3',
+};
+const CODEC_AUTO_VIDEO = ['av1', 'vp9', 'hevc', 'h264'];
+const CODEC_AUTO_AUDIO = ['eac3', 'aac', 'heac', 'xhe-aac', 'ac3', 'opus', 'flac', 'mp3'];
+const MIME_CODEC_HINTS: Record<string, string[]> = {
+  'video/mp4': ['h264', 'hevc', 'av1', 'aac', 'eac3', 'ac3', 'xhe-aac'],
+  'video/webm': ['vp9', 'av1', 'opus'],
+  'video/quicktime': ['h264', 'hevc', 'aac'],
+  'video/x-m4v': ['h264', 'hevc', 'av1', 'aac', 'eac3', 'ac3', 'xhe-aac'],
+  'video/x-matroska': CODEC_ALL,
+  'video/mp2t': ['h264', 'hevc', 'aac', 'eac3', 'ac3'],
+  'audio/mp4': ['aac', 'heac', 'xhe-aac', 'eac3', 'ac3'],
+  'audio/mpeg': ['mp3'],
+  'audio/flac': ['flac'],
+  'audio/ogg': ['opus'],
+  'audio/opus': ['opus'],
+  'audio/webm': ['opus'],
+  'application/vnd.apple.mpegurl': CODEC_ALL,
+  'application/dash+xml': CODEC_ALL,
+};
+const CODEC_EXT_HINTS: Record<string, { manifest?: string; codecs: string[] }> = {
+  '.m3u8': { manifest: 'hls', codecs: CODEC_ALL },
+  '.mpd': { manifest: 'dash', codecs: CODEC_ALL },
+  '.mp4': { codecs: ['h264', 'hevc', 'av1', 'aac', 'eac3', 'ac3', 'xhe-aac'] },
+  '.m4v': { codecs: ['h264', 'hevc', 'av1', 'aac', 'eac3', 'ac3', 'xhe-aac'] },
+  '.mov': { codecs: ['h264', 'hevc', 'aac'] },
+  '.webm': { codecs: ['vp9', 'av1', 'opus'] },
+  '.mkv': { codecs: CODEC_ALL },
+  '.ts': { codecs: ['h264', 'hevc', 'aac', 'eac3', 'ac3'] },
+  '.mp3': { codecs: ['mp3'] },
+  '.flac': { codecs: ['flac'] },
+  '.ogg': { codecs: ['opus'] },
+  '.oga': { codecs: ['opus'] },
+  '.opus': { codecs: ['opus'] },
+  '.aac': { codecs: ['aac'] },
+  '.m4a': { codecs: ['aac', 'heac', 'xhe-aac', 'eac3', 'ac3'] },
+};
+const CODEC_PATTERNS: Array<[string, RegExp]> = [
+  ['hevc', /(?:^|[^a-z0-9])(hevc|h\.?265|hvc1|hev1|h265)(?:[^a-z0-9]|$)/],
+  ['av1', /(?:^|[^a-z0-9])(av1|av01)(?:[^a-z0-9]|$)/],
+  ['vp9', /(?:^|[^a-z0-9])(vp9|vp09)(?:[^a-z0-9]|$)/],
+  ['h264', /(?:^|[^a-z0-9])(h264|h\.?264|avc1|avc)(?:[^a-z0-9]|$)/],
+  ['eac3', /(?:^|[^a-z0-9])(eac3|e-ac3|ec3|ec-3|ddp|atmos)(?:[^a-z0-9]|$)/],
+  ['ac3', /(?:^|[^a-z0-9])(ac3|ac-3)(?:[^a-z0-9]|$)/],
+  ['xhe-aac', /(?:^|[^a-z0-9])(xhe[-_]?aac|mp4a\.40\.42)(?:[^a-z0-9]|$)/],
+  ['heac', /(?:^|[^a-z0-9])(he[-_]?aac|mp4a\.40\.(?:5|29))(?:[^a-z0-9]|$)/],
+  ['aac', /(?:^|[^a-z0-9])(aac|mp4a\.40\.2)(?:[^a-z0-9]|$)/],
+  ['opus', /(?:^|[^a-z0-9])(opus)(?:[^a-z0-9]|$)/],
+  ['flac', /(?:^|[^a-z0-9])(flac)(?:[^a-z0-9]|$)/],
+  ['mp3', /(?:^|[^a-z0-9])(mp3)(?:[^a-z0-9]|$)/],
+  ['hdr', /(?:^|[^a-z0-9])(hdr|hdr10|hlg|dolby.?vision|dovi|dvh1|dvhe)(?:[^a-z0-9]|$)/],
+];
+
+function detectCodecHints(rawUrl: string, mime = '') {
+  const raw = String(rawUrl || '').trim();
+  const low = raw.toLowerCase();
+  const mimeLow = String(mime || '').toLowerCase().trim();
+  const hints: string[] = [];
+  let videoCodec = '';
+  let audioCodec = '';
+  let hdr = false;
+  const add = (c: string) => {
+    if (!c) return;
+    if (c === 'hdr') {
+      hdr = true;
+      if (!hints.includes('hdr')) hints.push('hdr');
+      return;
+    }
+    if (!hints.includes(c)) hints.push(c);
+    if (['h264', 'vp9', 'av1', 'hevc'].includes(c) && !videoCodec) videoCodec = c;
+    else if (['aac', 'heac', 'xhe-aac', 'eac3', 'ac3', 'opus', 'flac', 'mp3'].includes(c) && !audioCodec) audioCodec = c;
+  };
+  for (const [codec, re] of CODEC_PATTERNS) {
+    if (re.test(low)) add(codec);
+  }
+  const ext = extOf(raw);
+  let manifest = '';
+  let container: string[] = [];
+  if (CODEC_EXT_HINTS[ext]) {
+    manifest = CODEC_EXT_HINTS[ext].manifest || '';
+    container = [...CODEC_EXT_HINTS[ext].codecs];
+  }
+  if (MIME_CODEC_HINTS[mimeLow]) {
+    if (mimeLow === 'application/vnd.apple.mpegurl') manifest = manifest || 'hls';
+    else if (mimeLow === 'application/dash+xml') manifest = manifest || 'dash';
+    for (const c of MIME_CODEC_HINTS[mimeLow]) if (!container.includes(c)) container.push(c);
+  }
+  if (manifest === 'hls' || manifest === 'dash') {
+    for (const c of CODEC_ALL) if (!hints.includes(c)) hints.push(c);
+  } else if (!hints.length && container.length) {
+    hints.push(...container);
+  }
+  return { video_codec: videoCodec, audio_codec: audioCodec, codec_hints: hints, container_codecs: container, manifest, hdr };
+}
+
 function safeJsonParse(s: unknown): any {
   if (s && typeof s === 'object') return s;
   try {
@@ -76,6 +188,28 @@ function isHttpUrl(url: string): boolean {
 }
 
 function detectSource(rawUrl: string): any {
+  const det = detectSourceBase(rawUrl);
+  const raw = String(rawUrl || '').trim();
+  if (!raw) return det;
+  if (det.kind === 'stream' || det.kind === 'portal' || det.kind === 'ref' || det.kind === 'unknown') {
+    if (!Array.isArray(det.codec_hints)) det.codec_hints = [];
+    return det;
+  }
+  if (det.drm || det.mode === 'portal_browser') {
+    det.codec_hints = [...CODEC_DRM];
+    det.drm_codecs = true;
+    det.codec_note = 'Negociacao automatica de codecs no player oficial (H.264/VP9/AV1/HEVC + AAC/E-AC-3/xHE-AAC).';
+    return det;
+  }
+  const ch = detectCodecHints(raw, String(det.mime || ''));
+  for (const k of Object.keys(ch)) {
+    const v = (ch as any)[k];
+    if (v && !det[k]) det[k] = v;
+  }
+  return det;
+}
+
+function detectSourceBase(rawUrl: string): any {
   const raw = String(rawUrl || '').trim();
   if (!raw) return { kind: 'unknown', mode: 'unknown', drm: false };
   const low = raw.toLowerCase();
@@ -197,7 +331,7 @@ function fnBase(req: Request): string {
 function enrich(req: Request, rec: any) {
   const id = String(rec.id || '');
   const meta = safeJsonParse(rec.metadata);
-  const det = detectSource(rec.url || '');
+  const det = detectSource(rec.url || meta.filename || '');
   const base = fnBase(req);
   const proxyUrl = `${base}?action=stream&id=${encodeURIComponent(id)}`;
   const mode = meta.mode || det.mode || 'native';
@@ -206,6 +340,10 @@ function enrich(req: Request, rec: any) {
   const direct = meta.direct || det.direct || '';
   const openUrl = meta.open_url || det.open_url || rec.url || '';
   const playUrl = drm || mode === 'portal_browser' ? openUrl : (mode === 'embed' && embed ? embed : proxyUrl);
+  const metaHints = Array.isArray(meta.codec_hints) ? meta.codec_hints : [];
+  const codecs = (Array.isArray(meta.codecs) || (meta.codecs && typeof meta.codecs === 'object'))
+    ? meta.codecs
+    : (metaHints.length ? metaHints : (det.codec_hints || []));
   return {
     ...rec,
     metadata: meta,
@@ -223,6 +361,12 @@ function enrich(req: Request, rec: any) {
     play_url: playUrl,
     esp32_url: `${esp32Base()}/api/stream?id=${encodeURIComponent(id)}&play=1`,
     lan_url: proxyUrl,
+    codecs,
+    codec_hints: metaHints.length ? metaHints : (det.codec_hints || []),
+    video_codec: String(meta.video_codec || det.video_codec || ''),
+    audio_codec: String(meta.audio_codec || det.audio_codec || ''),
+    codec_pref: (meta.codec_pref && typeof meta.codec_pref === 'object') ? meta.codec_pref : {},
+    codec_note: String(meta.codec_note || det.codec_note || ''),
   };
 }
 
@@ -370,6 +514,11 @@ function resolveUrlInfo(req: Request, rawUrl: string) {
     play_url: det.drm || det.mode === 'portal_browser' ? (det.open_url || rawUrl) : (det.mode === 'embed' && det.embed ? det.embed : proxyUrl),
     esp32_url: `${esp32Base()}/api/stream?url=${encodeURIComponent(rawUrl)}&play=1`,
     marker: '',
+    codecs: det.codec_hints || [],
+    codec_hints: det.codec_hints || [],
+    video_codec: det.video_codec || '',
+    audio_codec: det.audio_codec || '',
+    codec_note: det.codec_note || '',
   };
 }
 
@@ -446,6 +595,9 @@ Deno.serve(async (req) => {
             embed_url: enriched.embed_url || '',
             play_url: enriched.play_url || '',
             marker: enriched.marker,
+            codecs: enriched.codecs || CODEC_DRM,
+            codec_hints: enriched.codec_hints || CODEC_DRM,
+            codec_note: enriched.codec_note || '',
             note: 'Servico usa DRM/portal e nao permite proxy direto; abra no player oficial na borda.',
           });
         }
@@ -459,6 +611,11 @@ Deno.serve(async (req) => {
             open_url: enriched.open_url || rec.url || '',
             play_url: enriched.play_url,
             marker: enriched.marker,
+            codecs: enriched.codecs || [],
+            codec_hints: enriched.codec_hints || [],
+            video_codec: enriched.video_codec || '',
+            audio_codec: enriched.audio_codec || '',
+            codec_note: enriched.codec_note || '',
           });
         }
         const target = enriched.direct_url || rec.url || '';
@@ -481,7 +638,17 @@ Deno.serve(async (req) => {
           },
           esp32_base: esp32Base(),
           fn_base: fnBase(req),
-          capabilities: ['html5', 'hls', 'dash', 'youtube', 'vimeo', 'twitch', 'dailymotion', 'drive', 'portal', 'netflix-portal', 'range-206', 'import-drive'],
+          capabilities: ['html5', 'hls', 'dash', 'youtube', 'vimeo', 'twitch', 'dailymotion', 'drive', 'portal', 'netflix-portal', 'range-206', 'import-drive', 'codecs-avc-vp9-av1-hevc', 'codecs-aac-eac3-xhe-aac', 'codec-hints'],
+          codecs: {
+            video: CODEC_VIDEO,
+            audio: CODEC_AUDIO,
+            labels: CODEC_LABELS,
+            default_preference: { video: 'auto', audio: 'auto' },
+            order_auto_video: CODEC_AUTO_VIDEO,
+            order_auto_audio: CODEC_AUTO_AUDIO,
+            note: 'Selecao automatica no Edge Player (HLS/DASH/nativo) e negociacao no player oficial para DRM (Netflix).',
+          },
+          codec_capabilities: ['avc-h264', 'vp9', 'av1', 'hevc-h265-hdr', 'aac', 'he-aac', 'xhe-aac', 'dolby-digital-plus-eac3', 'ac3', 'opus', 'flac', 'mp3'],
         });
       }
 
@@ -520,6 +687,9 @@ Deno.serve(async (req) => {
             play_url: portal.url,
             esp32_url: '',
             marker: '',
+            codecs: drm ? CODEC_DRM : [],
+            codec_hints: drm ? CODEC_DRM : [],
+            codec_note: drm ? 'Negociacao automatica de codecs no player oficial (H.264/VP9/AV1/HEVC + AAC/E-AC-3/xHE-AAC).' : '',
             note: drm ? 'Servico usa DRM; abra no player oficial na borda.' : 'Portal autenticado; use portal-credentials action=stream ou o Portal Engine local.',
           });
         }
@@ -608,6 +778,9 @@ Deno.serve(async (req) => {
       const mime = String(body.mime || MIME_BY_EXT[ext] || '');
       const sourceType = String(body.source_type || det.kind || 'url');
       const drm = body.drm !== undefined ? !!body.drm : !!det.drm;
+      const bodyHints = Array.isArray(body.codec_hints) ? body.codec_hints : [];
+      const bodyCodecs = (Array.isArray(body.codecs) || (body.codecs && typeof body.codecs === 'object')) ? body.codecs : [];
+      const bodyPref = (body.codec_pref && typeof body.codec_pref === 'object') ? body.codec_pref : {};
       const metadata = {
         ...(body.metadata && typeof body.metadata === 'object' ? body.metadata : {}),
         kind: det.kind || sourceType,
@@ -618,6 +791,12 @@ Deno.serve(async (req) => {
         direct: det.direct || det.stream || '',
         open_url: det.open_url || url,
         portal_name: portal?.name || '',
+        codec_hints: bodyHints.length ? bodyHints : (det.codec_hints || []),
+        video_codec: String(body.video_codec || det.video_codec || ''),
+        audio_codec: String(body.audio_codec || det.audio_codec || ''),
+        codecs: bodyCodecs,
+        codec_pref: bodyPref,
+        codec_note: det.codec_note || '',
       };
       const rec = {
         id,
@@ -645,6 +824,11 @@ Deno.serve(async (req) => {
         play_url: enriched.play_url,
         mode: enriched.mode,
         drm: enriched.drm,
+        codecs: enriched.codecs,
+        codec_hints: enriched.codec_hints,
+        video_codec: enriched.video_codec,
+        audio_codec: enriched.audio_codec,
+        codec_note: enriched.codec_note,
       });
     }
 
@@ -683,6 +867,9 @@ Deno.serve(async (req) => {
           play_url: portal.url,
           esp32_url: '',
           marker: '',
+          codecs: drm ? CODEC_DRM : [],
+          codec_hints: drm ? CODEC_DRM : [],
+          codec_note: drm ? 'Negociacao automatica de codecs no player oficial (H.264/VP9/AV1/HEVC + AAC/E-AC-3/xHE-AAC).' : '',
         });
       }
       return json({ ok: false, error: 'Referencia nao encontrada' }, 404);
@@ -728,6 +915,7 @@ Deno.serve(async (req) => {
       const id = cleanId(body.id);
       const existing = await getStream(deviceId, id, bodyCid);
       const det = detectSource(url);
+      const ch = detectCodecHints(filename, mime);
       const rec = {
         id,
         title: String(body.title || filename),
@@ -746,6 +934,11 @@ Deno.serve(async (req) => {
           direct: `https://drive.google.com/uc?export=download&id=${fid}`,
           embed: `https://drive.google.com/file/d/${fid}/preview`,
           open_url: url,
+          codec_hints: ch.codec_hints,
+          video_codec: ch.video_codec,
+          audio_codec: ch.audio_codec,
+          codecs: ch.container_codecs,
+          codec_note: '',
         },
         created_at: existing?.created_at || new Date().toISOString(),
       };
@@ -766,6 +959,10 @@ Deno.serve(async (req) => {
         filename,
         size: bytes.length,
         mime,
+        codecs: enriched.codecs,
+        codec_hints: enriched.codec_hints,
+        video_codec: enriched.video_codec,
+        audio_codec: enriched.audio_codec,
       });
     }
 
