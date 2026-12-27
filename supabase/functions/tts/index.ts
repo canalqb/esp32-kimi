@@ -16,6 +16,7 @@ import {
   resolveDelivery,
 } from '../_shared/voice/voice_director.ts';
 import {
+  loadDeviceGeminiKeys,
   prepareVoiceRun,
   synthesizePreparedVoiceRun,
 } from '../_shared/voice/voice_orchestrator.ts';
@@ -185,9 +186,16 @@ async function handleRequest(req: Request): Promise<Response> {
   } catch (_) { /* cache e opcional: segue para sintese */ }
 
   // 3) Sintese com o motor vocal (segmentos, provedor, fallback, pos-processamento).
+  // Carrega chaves Gemini adicionais cadastradas para o dispositivo (rotacao em 429/cota).
+  const geminiKeys = await loadDeviceGeminiKeys(run.deviceId, apiKey);
   let res;
   try {
-    res = await synthesizePreparedVoiceRun(run, { format, geminiKey: apiKey, kbps: format === 'mp3' ? 64 : 24 });
+    res = await synthesizePreparedVoiceRun(run, {
+      format,
+      geminiKey: apiKey,
+      geminiKeys,
+      kbps: format === 'mp3' ? 64 : 24,
+    });
   } catch (e) {
     return json(
       { ok: false, error: `falha na sintese: ${(e instanceof Error ? e.message : String(e)).slice(0, 240)}`, fallback: true },
@@ -199,24 +207,28 @@ async function handleRequest(req: Request): Promise<Response> {
   }
 
   // 4) Grava no cache (best-effort) e limpa registros antigos de vez em quando.
-  try {
-    await db.from('tts_cache').upsert(
-      {
-        cache_key: cacheKey,
-        voice: run.voice,
-        provider: res.provider || providerId,
-        mime: res.mime || (format === 'ogg' ? 'audio/ogg' : 'audio/mpeg'),
-        audio_b64: bytesToBase64(res.bytes),
-        chars: run.analysis.cleanedText.length,
-        last_used_at: new Date().toISOString(),
-      },
-      { onConflict: 'cache_key' },
-    );
-    if (Math.random() < 0.05) {
-      const cutoff = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
-      db.from('tts_cache').delete().lt('created_at', cutoff).then(() => {}, () => {});
-    }
-  } catch (_) { /* falha de cache nao impede a resposta */ }
+  // Nao grava quando o resultado veio do fallback gratuito (translate), para que a
+  // voz principal volte automaticamente assim que a cota for liberada.
+  if (res.provider !== 'translate') {
+    try {
+      await db.from('tts_cache').upsert(
+        {
+          cache_key: cacheKey,
+          voice: run.voice,
+          provider: res.provider || providerId,
+          mime: res.mime || (format === 'ogg' ? 'audio/ogg' : 'audio/mpeg'),
+          audio_b64: bytesToBase64(res.bytes),
+          chars: run.analysis.cleanedText.length,
+          last_used_at: new Date().toISOString(),
+        },
+        { onConflict: 'cache_key' },
+      );
+      if (Math.random() < 0.05) {
+        const cutoff = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
+        db.from('tts_cache').delete().lt('created_at', cutoff).then(() => {}, () => {});
+      }
+    } catch (_) { /* falha de cache nao impede a resposta */ }
+  }
 
   const finalDir = describeDirection(res.direction, {
     delivery: res.direction.delivery,

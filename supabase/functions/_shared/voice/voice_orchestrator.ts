@@ -14,7 +14,7 @@ import {
 } from '../drive.ts';
 import { decryptUserSecret, encryptUserSecret } from '../secrets.ts';
 import { encodePcmToOggOpus } from '../ogg_opus.ts';
-import { pcmToMp3, synthesizeSpeechPcm } from '../audio.ts';
+import { concatMp3, pcmToMp3, synthesizeSpeechPcm, translateSpeechMp3 } from '../audio.ts';
 import {
   ALLOWED_VOICES,
   VOICE_DRIVE_FILENAME,
@@ -690,6 +690,52 @@ export interface PreparedVoiceRun {
   signature: string;
   loadedFrom: 'ticket' | 'device' | 'client' | 'default';
   driveConnected: boolean;
+  deviceId?: string;
+}
+
+/** Carrega todas as chaves Gemini ativas (env + chaves cadastradas pelo usuario/admin no painel). */
+export async function loadDeviceGeminiKeys(deviceId: string | undefined, envKey = ''): Promise<string[]> {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const push = (k: string) => {
+    const clean = String(k || '').trim();
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      out.push(clean);
+    }
+  };
+  if (envKey) push(envKey);
+  if (!deviceId) return out;
+  try {
+    const { data: prov } = await db
+      .from('ai_providers')
+      .select('id')
+      .eq('slug', 'gemini')
+      .eq('is_active', true)
+      .maybeSingle();
+    if (!prov?.id) return out;
+    const { data: creds } = await db
+      .from('user_model_credentials')
+      .select('encrypted_key, client_id, created_at')
+      .eq('user_id', deviceId)
+      .eq('provider_id', prov.id)
+      .eq('is_active', true)
+      .order('created_at', { ascending: true });
+    const sorted = [...(creds || [])].sort((a: any, b: any) => {
+      const ca = a.client_id === 'default' ? 0 : 1;
+      const cb = b.client_id === 'default' ? 0 : 1;
+      if (ca !== cb) return ca - cb;
+      return (Date.parse(a.created_at || '') || 0) - (Date.parse(b.created_at || '') || 0);
+    });
+    for (const c of sorted) {
+      if (!c?.encrypted_key) continue;
+      try {
+        const plain = await decryptUserSecret(String(c.encrypted_key));
+        if (plain) push(plain);
+      } catch (_) { /* ignora chave corrompida */ }
+    }
+  } catch (_) { /* banco opcional */ }
+  return out;
 }
 
 export interface VoiceRunResult {
@@ -721,10 +767,12 @@ export async function prepareVoiceRun(
   let providers: Record<string, VoiceProviderConfig> | null = null;
   let loadedFrom: PreparedVoiceRun['loadedFrom'] = 'default';
   let driveConnected = false;
+  let resolvedDeviceId = input.deviceId || '';
 
   if (input.voice_ticket) {
     const payload = await verifyVoiceTicket(input.voice_ticket);
     if (payload) {
+      resolvedDeviceId = payload.d || resolvedDeviceId;
       const loaded = await loadVoiceConfig(payload.d, payload.c);
       baseConfig = loaded.config;
       providers = loaded.providers;
@@ -821,6 +869,7 @@ export async function prepareVoiceRun(
       signature,
       loadedFrom,
       driveConnected,
+      deviceId: resolvedDeviceId || undefined,
     },
   };
 }
@@ -840,130 +889,146 @@ interface SegmentSynthResult {
   usedFallback?: boolean;
 }
 
+function isLocalLoopbackEndpoint(ep: string): boolean {
+  return /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(\/|$)/i.test(String(ep || '').trim());
+}
+
+/** Monta a cadeia de provedores de sintese: provedor primario primeiro e depois
+ *  todos os demais provedores habilitados ordenados por prioridade (para fallback
+ *  automatico quando houver erro de cota/indisponibilidade). */
+function buildSynthCandidates(
+  run: PreparedVoiceRun,
+  hasGeminiKeys: boolean,
+): Array<{ def: VoiceProviderDef; cfg: VoiceProviderConfig }> {
+  const out: Array<{ def: VoiceProviderDef; cfg: VoiceProviderConfig }> = [];
+  const seen = new Set<string>();
+  const add = (def: VoiceProviderDef, cfg: VoiceProviderConfig) => {
+    if (!def || !cfg || seen.has(def.id)) return;
+    if (!SYNTH_ADAPTERS.includes((cfg.adapter || def.adapter) as ProviderAdapter)) return;
+    if (def.adapter !== 'gemini' && isLocalLoopbackEndpoint(cfg.endpoint || def.defaultEndpoint)) return;
+    seen.add(def.id);
+    out.push({ def, cfg });
+  };
+
+  add(run.providerDef, run.providerCfg);
+
+  const extras: Array<{ def: VoiceProviderDef; cfg: VoiceProviderConfig }> = [];
+  for (const def of VOICE_PROVIDER_CATALOG) {
+    if (!SYNTH_ADAPTERS.includes(def.adapter)) continue;
+    const cfg = run.providers[def.id];
+    if (!cfg || !cfg.enabled || seen.has(def.id)) continue;
+    if (def.adapter === 'gemini' && !hasGeminiKeys) continue;
+    if (def.adapter !== 'gemini' && def.needsToken && !cfg.token_enc) continue;
+    if (def.adapter !== 'gemini' && isLocalLoopbackEndpoint(cfg.endpoint || def.defaultEndpoint)) continue;
+    extras.push({ def, cfg });
+  }
+  for (const [id, cfg] of Object.entries(run.providers || {})) {
+    if (!id.startsWith('custom_') || !cfg?.enabled || seen.has(id)) continue;
+    if (!SYNTH_ADAPTERS.includes((cfg.adapter || '') as ProviderAdapter)) continue;
+    if (isLocalLoopbackEndpoint(cfg.endpoint)) continue;
+    extras.push({ def: customDef(id, cfg), cfg });
+  }
+  extras.sort((a, b) => (a.cfg.priority || 100) - (b.cfg.priority || 100));
+  for (const item of extras) add(item.def, item.cfg);
+  return out;
+}
+
 async function synthSegment(
   run: PreparedVoiceRun,
   seg: VoiceSegment,
-  opts: { format: 'mp3' | 'ogg'; geminiKey: string; needPcm: boolean },
+  opts: { format: 'mp3' | 'ogg'; geminiKey: string; geminiKeys?: string[]; needPcm: boolean },
 ): Promise<SegmentSynthResult> {
-  const { config, providers, voice, analysis } = run;
-  const geminiKey = opts.geminiKey;
+  const { config, voice } = run;
+  const geminiKeys = Array.isArray(opts.geminiKeys) && opts.geminiKeys.length
+    ? opts.geminiKeys
+    : (opts.geminiKey ? [opts.geminiKey] : []);
+  const geminiKey = geminiKeys[0] || opts.geminiKey || '';
+  const direction = seg.direction;
+  const candidates = buildSynthCandidates(run, geminiKeys.length > 0);
+
   let def = run.providerDef;
   let cfg = run.providerCfg;
-  const direction = seg.direction;
   let caps = resolveCapabilities(def, cfg);
   let resolved = resolveDelivery(direction, config, caps);
   let usedFallback = false;
-  let triedGemini = def.adapter === 'gemini';
   let r: AdapterResult | null = null;
+  const providerErrors = new Map<string, string>();
 
-  const tryGemini = async (withStyle: boolean): Promise<{ r: AdapterResult; def: VoiceProviderDef; cfg: VoiceProviderConfig; caps: VoiceCapabilities; resolved: ResolvedDelivery }> => {
-    const gdef = catalogById('gemini')!;
-    const gcfg = providers.gemini || defaultProviderMap().gemini;
-    const gcaps = resolveCapabilities(gdef, gcfg);
-    const gresolved = resolveDelivery(direction, config, gcaps);
-    const gstyle = withStyle ? buildStyleInstruction(direction, config, gcaps, gresolved) : '';
-    const gr = await synthesizeWithAdapter({
-      provider: gdef,
-      cfg: gcfg,
-      token: geminiKey,
-      text: seg.text,
-      voice,
-      direction,
-      config,
-      caps: gcaps,
-      resolved: gresolved,
-      styleInstruction: gstyle,
-      format: opts.format,
-      geminiKey,
-    });
-    return { r: gr, def: gdef, cfg: gcfg, caps: gcaps, resolved: gresolved };
-  };
+  for (let idx = 0; idx < candidates.length; idx++) {
+    const cand = candidates[idx];
+    const cdef = cand.def;
+    const ccfg = cand.cfg;
+    const ccaps = resolveCapabilities(cdef, ccfg);
+    const cresolved = resolveDelivery(direction, config, ccaps);
+    let cr: AdapterResult;
 
-  if (def.adapter === 'gemini') {
-    // Para o Gemini a direcao vai por tags inline no transcript (adapterGemini);
-    // nao enviamos instrucoes em texto extra para nao serem lidas em voz alta.
-    r = await synthesizeWithAdapter({
-      provider: def,
-      cfg,
-      token: geminiKey,
-      text: seg.text,
-      voice,
-      direction,
-      config,
-      caps,
-      resolved,
-      styleInstruction: '',
-      format: opts.format,
-      geminiKey,
-    });
-  } else {
-    let token = '';
-    if (cfg.token_enc) {
-      try { token = await decryptUserSecret(cfg.token_enc); } catch (_) { /* token invalido */ }
-    }
-    if (def.needsToken && !token) {
-      r = { ok: false, error: `token do provedor ${def.name} nao configurado`, provider: def.id, model: cfg.model || def.defaultModel };
+    if (cdef.adapter === 'gemini') {
+      if (!geminiKeys.length) {
+        cr = { ok: false, error: 'GEMINI_API_KEY nao configurada', provider: 'gemini', model: ccfg.model || cdef.defaultModel };
+      } else {
+        cr = await synthesizeWithAdapter({
+          provider: cdef,
+          cfg: ccfg,
+          token: geminiKey,
+          text: seg.text,
+          voice,
+          direction,
+          config,
+          caps: ccaps,
+          resolved: cresolved,
+          styleInstruction: '',
+          format: opts.format,
+          geminiKey,
+          geminiKeys,
+        });
+      }
     } else {
-      const style = buildStyleInstruction(direction, config, caps, resolved);
-      r = await synthesizeWithAdapter({
-        provider: def,
-        cfg,
-        token,
-        text: seg.text,
-        voice,
-        direction,
-        config,
-        caps,
-        resolved,
-        styleInstruction: style,
-        format: opts.format,
-        geminiKey,
-      });
+      let token = '';
+      if (ccfg.token_enc) {
+        try { token = await decryptUserSecret(ccfg.token_enc); } catch (_) { /* token invalido */ }
+      }
+      if (cdef.needsToken && !token) {
+        cr = { ok: false, error: `token do provedor ${cdef.name} nao configurado`, provider: cdef.id, model: ccfg.model || cdef.defaultModel };
+      } else {
+        const style = buildStyleInstruction(direction, config, ccaps, cresolved);
+        cr = await synthesizeWithAdapter({
+          provider: cdef,
+          cfg: ccfg,
+          token,
+          text: seg.text,
+          voice,
+          direction,
+          config,
+          caps: ccaps,
+          resolved: cresolved,
+          styleInstruction: style,
+          format: opts.format,
+          geminiKey,
+          geminiKeys,
+        });
+      }
     }
-  }
 
-  // Se o provedor externo falhou (ou retornou audio bruto que nao pode ser segmentado/processado),
-  // cai para o Gemini mantendo a identidade vocal e a direcao emocional.
-  const needsFallback =
-    !r ||
-    !r.ok ||
-    (!r.pcm?.length && !!r.rawAudio && opts.needPcm) ||
-    (!r.pcm?.length && !r.rawAudio);
-  if (needsFallback && def.id !== 'gemini' && geminiKey) {
-    const firstErr = r?.error || (r?.rawAudio ? 'provedor retornou audio bruto sem suporte a segmentacao' : 'falha no provedor');
-    triedGemini = true;
-    const g = await tryGemini(true);
-    if (g.r.ok && g.r.pcm?.length) {
-      r = g.r;
-      def = g.def;
-      cfg = g.cfg;
-      caps = g.caps;
-      resolved = g.resolved;
-      usedFallback = true;
-    } else {
-      r = { ...g.r, error: `${firstErr}; fallback Gemini: ${g.r.error || 'falha'}` };
+    const usable = !!(cr.ok && (cr.pcm?.length || (cr.rawAudio?.length && (!opts.needPcm || cr.rawMime === 'audio/mpeg'))));
+    if (usable) {
+      r = cr;
+      def = cdef;
+      cfg = ccfg;
+      caps = ccaps;
+      resolved = cresolved;
+      usedFallback = idx > 0;
+      break;
     }
-  }
-
-  // Ultimo recurso somente quando o provedor primario NAO era o Gemini (o
-  // Gemini ja foi tentado acima; repetir a cadeia so dobraria a latencia em
-  // caso de cota esgotada/indisponibilidade).
-  if ((!r || !r.ok || (!r.pcm?.length && !r.rawAudio)) && def.id !== 'gemini' && !triedGemini && geminiKey) {
-    const plain = await synthesizeSpeechPcm(seg.text, voice, geminiKey, '');
-    if (plain.ok && plain.pcm?.length) {
-      r = { ok: true, pcm: plain.pcm, rate: plain.rate || 24000, provider: 'gemini', model: plain.model || 'gemini' };
-      def = catalogById('gemini')!;
-      cfg = providers.gemini || defaultProviderMap().gemini;
-      caps = resolveCapabilities(def, cfg);
-      resolved = { delivery: 'natural', applied: 'fallback', approximate: false, note: 'Fallback sem estilo emocional.' };
-      usedFallback = true;
-    }
+    const errMsg = cr.error || (cr.rawAudio ? 'provedor retornou audio bruto sem suporte a segmentacao' : 'falha no provedor');
+    providerErrors.set(cdef.id, errMsg);
+    if (idx === 0) r = cr;
   }
 
   if (!r || !r.ok || (!r.pcm?.length && !r.rawAudio)) {
+    const errSummary = Array.from(providerErrors.values()).slice(0, 3).join('; ') || r?.error || 'falha ao sintetizar segmento';
     return {
       ok: false,
-      error: r?.error || 'falha ao sintetizar segmento',
+      error: errSummary.slice(0, 320),
       provider: def.id,
       model: cfg.model || def.defaultModel,
       applied: resolved.applied,
@@ -1018,7 +1083,7 @@ async function synthSegment(
 
 export async function synthesizePreparedVoiceRun(
   run: PreparedVoiceRun,
-  opts: { format: 'mp3' | 'ogg'; geminiKey: string; kbps?: number },
+  opts: { format: 'mp3' | 'ogg'; geminiKey: string; geminiKeys?: string[]; kbps?: number },
 ): Promise<VoiceRunResult> {
   const { config, analysis, voice } = run;
   const format = opts.format === 'ogg' ? 'ogg' : 'mp3';
@@ -1098,7 +1163,7 @@ export async function synthesizePreparedVoiceRun(
 
 async function synthesizeTtsSegments(
   run: PreparedVoiceRun,
-  opts: { format: 'mp3' | 'ogg'; geminiKey: string; kbps?: number },
+  opts: { format: 'mp3' | 'ogg'; geminiKey: string; geminiKeys?: string[]; kbps?: number },
   musicError: string,
 ): Promise<VoiceRunResult> {
   const { config, analysis, voice } = run;
@@ -1114,7 +1179,12 @@ async function synthesizeTtsSegments(
       const idx = nextIdx++;
       if (idx >= segments.length) return;
       try {
-        results[idx] = await synthSegment(run, segments[idx], { format, geminiKey: opts.geminiKey, needPcm });
+        results[idx] = await synthSegment(run, segments[idx], {
+          format,
+          geminiKey: opts.geminiKey,
+          geminiKeys: opts.geminiKeys,
+          needPcm,
+        });
       } catch (e) {
         results[idx] = {
           ok: false,
@@ -1133,9 +1203,64 @@ async function synthesizeTtsSegments(
 
   const failed = results.find((r) => !r || !r.ok);
   if (failed) {
+    const primaryErr = failed?.error || 'falha ao sintetizar audio';
+    // Fallback gratuito automatico (Google Tradutor MP3) quando o gerador principal
+    // e os provedores configurados falham ou estouram cota (desativavel com =0).
+    if (Deno.env.get('TTS_ALLOW_TRANSLATE_FALLBACK') !== '0') {
+      const fb = await translateSpeechMp3(analysis.cleanedText, config.language || 'pt-BR');
+      if (fb.ok && fb.bytes?.length) {
+        const note = 'Gerador principal indisponivel/sem cota; audio gerado por fallback gratuito (Google Tradutor).';
+        return {
+          ok: true,
+          bytes: fb.bytes,
+          mime: 'audio/mpeg',
+          voice,
+          provider: 'translate',
+          model: 'google-translate-tts',
+          applied: 'fallback',
+          approximate: true,
+          note,
+          singing_mode: '',
+          direction: analysis.direction,
+          state: analysis.state,
+          segments: [{
+            index: 0,
+            text: analysis.cleanedText,
+            emotion: analysis.direction.emotion,
+            delivery: analysis.direction.delivery,
+            applied: 'fallback',
+            approximate: true,
+            note,
+            pause_after_ms: 0,
+            provider: 'translate',
+            model: 'google-translate-tts',
+            fallback: true,
+          }],
+          signature: run.signature,
+          enabled: config.enabled,
+        };
+      }
+      const fbErr = fb.error ? `; fallback gratuito: ${fb.error}` : '';
+      return {
+        ok: false,
+        error: `${primaryErr}${fbErr}`.slice(0, 320),
+        voice,
+        provider: failed?.provider || run.providerDef.id,
+        model: failed?.model || run.providerCfg.model || run.providerDef.defaultModel,
+        applied: failed?.applied || 'fallback',
+        approximate: !!failed?.approximate,
+        note: failed?.note || '',
+        singing_mode: '',
+        direction: analysis.direction,
+        state: analysis.state,
+        segments: [],
+        signature: run.signature,
+        enabled: config.enabled,
+      };
+    }
     return {
       ok: false,
-      error: failed?.error || 'falha ao sintetizar audio',
+      error: primaryErr,
       voice,
       provider: failed?.provider || run.providerDef.id,
       model: failed?.model || run.providerCfg.model || run.providerDef.defaultModel,
@@ -1172,6 +1297,31 @@ async function synthesizeTtsSegments(
       enabled: config.enabled,
     };
     return out;
+  }
+
+  // Multiplos segmentos todos em MP3 bruto (ex.: provedor de fallback sem PCM).
+  if (segments.length > 1 && results.every((r) => !r.pcm?.length && r.rawAudio?.length && r.rawMime === 'audio/mpeg')) {
+    const mergedMp3 = concatMp3(results.map((r) => r.rawAudio!));
+    if (mergedMp3.length) {
+      const r0 = results[0];
+      return {
+        ok: true,
+        bytes: mergedMp3,
+        mime: 'audio/mpeg',
+        voice,
+        provider: r0.provider,
+        model: r0.model,
+        applied: r0.applied,
+        approximate: results.some((r) => r.approximate),
+        note: r0.note || 'Fallback aplicado para manter a resposta.',
+        singing_mode: '',
+        direction: analysis.direction,
+        state: analysis.state,
+        segments: segments.map((s, i) => describeSegment(s, results[i])),
+        signature: run.signature,
+        enabled: config.enabled,
+      };
+    }
   }
 
   const parts: PcmPart[] = [];

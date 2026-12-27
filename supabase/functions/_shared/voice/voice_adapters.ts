@@ -26,6 +26,7 @@ export interface AdapterRequest {
   styleInstruction: string;
   format: 'mp3' | 'ogg';
   geminiKey?: string;
+  geminiKeys?: string[];
 }
 
 export interface AdapterResult {
@@ -87,12 +88,14 @@ async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: numbe
 }
 
 async function adapterGemini(req: AdapterRequest): Promise<AdapterResult> {
-  const key = req.geminiKey || '';
+  const keys = Array.isArray(req.geminiKeys) && req.geminiKeys.length
+    ? req.geminiKeys
+    : (req.geminiKey ? [req.geminiKey] : []);
   const voiceName = (ALLOWED_VOICES as readonly string[]).includes(req.voice) ? req.voice : 'Aoede';
   // Gemini TTS le todo texto recebido; a direcao vai por tags inline (nao lidas),
   // nunca por instrucoes em texto extra.
   const transcript = applyGeminiStyleTags(req.text, req.direction, req.resolved);
-  const r = await synthesizeSpeechPcm(transcript, voiceName, key, '');
+  const r = await synthesizeSpeechPcm(transcript, voiceName, keys, '');
   if (!r.ok || !r.pcm?.length) {
     return { ok: false, error: r.error || 'falha no Gemini TTS', provider: 'gemini', model: r.model || 'gemini' };
   }

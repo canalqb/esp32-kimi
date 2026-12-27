@@ -2,6 +2,18 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.95] — 2026-12-27
+### Corrigido
+- **Fallback automático de geração de áudio (TTS) em cota excedida (`supabase/functions/_shared/audio.ts`, `supabase/functions/_shared/voice/voice_adapters.ts`, `supabase/functions/_shared/voice/voice_orchestrator.ts`, `supabase/functions/tts/index.ts`, `supabase/functions/whatsapp-webhook/index.ts`):**
+  - **Rotação de chaves e modelos Gemini:** `synthesizeSpeechPcm` e `synthesizeSpeechMp3` agora aceitam múltiplas chaves Gemini (env + chaves ativas cadastradas para o dispositivo em `user_model_credentials` via `loadDeviceGeminiKeys`), com cooldown por par `(chave, modelo)` e inclusão de `gemini-2.5-flash-preview-tts` na cadeia (`gemini-3.8-flash-lite-tts` → `gemini-3.8-flash-tts` → `gemini-3.1-flash-tts-preview` → `gemini-2.5-flash-preview-tts`); erros de chave/cota de billing (`401`/`403`/`check your plan and billing`) pulam imediatamente para a próxima chave sem desperdiçar tempo nos demais modelos da mesma chave.
+  - **Fallback entre todos os provedores de voz configurados:** `synthSegment` (`voice_orchestrator.ts`) monta a cadeia completa (`buildSynthCandidates`) com o provedor primário seguido dos demais provedores habilitados em ordem de prioridade (`openai`, `elevenlabs`, `groq`, `google_cloud`, `custom_*`, ignorando endpoints `localhost`/`127.0.0.1` na nuvem), permitindo fallback nos dois sentidos (inclusive `gemini` → provedor alternativo quando Gemini estoura cota).
+  - **Fallback gratuito automático (Google Tradutor TTS):** quando todos os provedores configurados falham ou estouram cota, `synthesizeTtsSegments` e `synthesizeSpeechMp3` acionam automaticamente `translateSpeechMp3` (com redundância entre `translate.google.com/translate_tts?client=tw-ob` e `translate.googleapis.com/translate_tts?client=gtx`), devolvendo `audio/mpeg` (desativável com `TTS_ALLOW_TRANSLATE_FALLBACK=0`). O `tts/index.ts` não grava resultados do fallback `translate` no `tts_cache`, garantindo que a voz principal volte automaticamente assim que a cota liberar.
+  - **WhatsApp aceita MP3 de fallback:** `synthesizeVoiceNoteViaTts` (`whatsapp-webhook/index.ts`) passou a aceitar tanto `audio/ogg` (`OggS`, enviado como nota de voz `voice: true`) quanto `audio/mpeg` (MP3 do gerador alternativo, enviado via `sendWhatsAppAudio` como áudio nativo), evitando cair para texto quando o Gemini estoura cota.
+### Verificação
+- `esbuild` OK para `tts` (675,0 KB), `whatsapp-webhook` (240,3 KB) e `voice-config` (135,8 KB); Edge Functions `tts`, `whatsapp-webhook` e `voice-config` republicadas em produção.
+- Testes Node (`test_tts_fallback_0_8_95.mjs`): **6/6 PASS** (rotação de chave Gemini em 429/billing → OGG; Gemini 429 → Groq configurado → OGG; Gemini 429 sem outro provedor → Google Tradutor gratuito MP3; redundância `tw-ob` → `gtx`; flag `TTS_ALLOW_TRANSLATE_FALLBACK=0`; teste ao vivo com o texto real do usuário gerando 274.752 bytes de MP3).
+- Correção exclusivamente de backend (Edge Functions `tts`, `whatsapp-webhook` e `voice-config` + `_shared`); nenhuma alteração de firmware ou HTML embutido.
+
 ## [0.8.94] — 2026-12-27
 ### Corrigido
 - **Geração de imagens — fallback gratuito Pollinations e correção do Hugging Face (`supabase/functions/_shared/image_engine.ts`):**

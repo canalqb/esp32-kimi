@@ -752,7 +752,7 @@ async function synthesizeVoiceNoteViaTts(
   chunks: string[],
   voice: string,
   opts?: { voice_config?: any; voice_ticket?: string; state?: any },
-): Promise<{ ok: boolean; bytes?: Uint8Array; error?: string; state?: any }> {
+): Promise<{ ok: boolean; bytes?: Uint8Array; mime?: string; provider?: string; error?: string; state?: any }> {
   const base = String(Deno.env.get('SUPABASE_URL') || '').replace(/\/+$/, '');
   if (!base) return { ok: false, error: 'SUPABASE_URL nao configurada' };
   try {
@@ -775,9 +775,18 @@ async function synthesizeVoiceNoteViaTts(
     }
     const buf = new Uint8Array(await r.arrayBuffer());
     if (!buf.length) return { ok: false, error: 'tts retornou audio vazio' };
-    if (!(buf[0] === 0x4f && buf[1] === 0x67 && buf[2] === 0x67 && buf[3] === 0x53)) {
-      return { ok: false, error: 'tts nao retornou OGG/Opus' };
+    const ct = (r.headers.get('content-type') || '').toLowerCase();
+    const isOgg = buf.length >= 4 && buf[0] === 0x4f && buf[1] === 0x67 && buf[2] === 0x67 && buf[3] === 0x53;
+    const isMp3 =
+      ct.includes('mpeg') ||
+      ct.includes('mp3') ||
+      (buf.length >= 3 && buf[0] === 0x49 && buf[1] === 0x44 && buf[2] === 0x33) ||
+      (buf.length >= 2 && buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0);
+    if (!isOgg && !isMp3) {
+      return { ok: false, error: `tts retornou formato inesperado (${ct || 'desconhecido'})` };
     }
+    const mime = isOgg ? 'audio/ogg' : 'audio/mpeg';
+    const provider = String(r.headers.get('x-tts-provider') || '').trim();
     let state: any = undefined;
     try {
       const rawState = r.headers.get('x-voice-state') || '';
@@ -786,7 +795,7 @@ async function synthesizeVoiceNoteViaTts(
         if (parsed) state = parsed;
       }
     } catch (_) { /* estado emocional e opcional */ }
-    return { ok: true, bytes: buf, state };
+    return { ok: true, bytes: buf, mime, provider, state };
   } catch (e) {
     return { ok: false, error: (e instanceof Error ? e.message : String(e)).slice(0, 240) };
   }
@@ -1746,6 +1755,7 @@ Deno.serve(async (req) => {
           // (formato exigido pelo WhatsApp para mensagem de voz nativa com voice: true).
           const chunks = splitSpeechChunks(replyText, 420);
           let audioBytes: Uint8Array | null = null;
+          let audioMime = 'audio/ogg';
           let audioSent = false;
           if (chunks.length) {
             // Motor de Inteligencia Vocal: carrega a configuracao do dono (Drive/banco),
@@ -1766,6 +1776,7 @@ Deno.serve(async (req) => {
             });
             if (r.ok && r.bytes?.length) {
               audioBytes = r.bytes;
+              audioMime = r.mime || 'audio/ogg';
               if (r.state && session?.id) {
                 try {
                   await db.from('whatsapp_sessions').update({ voice_state: r.state }).eq('id', session.id);
@@ -1776,7 +1787,7 @@ Deno.serve(async (req) => {
             }
           }
           if (audioBytes && audioBytes.length) {
-            const ares = await sendWhatsAppAudio(phoneNumberId, accessToken, target, audioBytes, 'audio/ogg', graphVer, recipientType);
+            const ares = await sendWhatsAppAudio(phoneNumberId, accessToken, target, audioBytes, audioMime, graphVer, recipientType);
             if (ares.ok) {
               sendRes = ares;
               sentMode = 'audio';

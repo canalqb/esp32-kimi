@@ -227,55 +227,85 @@ function splitTranslateChunks(text: string, maxLen = 170): string[] {
   return chunks;
 }
 
-/** TTS alternativo (Google Tradutor, MP3 pt-BR) usado quando o Gemini TTS falha/estoura cota. */
+/** TTS alternativo gratuito (Google Tradutor, MP3) usado como fallback quando
+ *  o Gemini TTS e os demais provedores configurados falham ou estouram cota.
+ *  Tenta primeiro client=tw-ob e, em caso de erro/429, cai para client=gtx. */
 export async function translateSpeechMp3(
   text: string,
   lang = 'pt-BR',
 ): Promise<{ ok: boolean; bytes?: Uint8Array; error?: string }> {
   const chunks = splitTranslateChunks(text, 170);
   if (!chunks.length) return { ok: false, error: 'texto vazio para sintese' };
-  const parts: Uint8Array[] = [];
-  for (const c of chunks.slice(0, 8)) {
-    const url =
-      `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${encodeURIComponent(lang)}&q=${encodeURIComponent(c)}`;
-    try {
-      const r = await fetch(url, {
-        headers: {
-          'User-Agent':
-            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-          Accept: 'audio/mpeg,audio/*;q=0.9,*/*;q=0.5',
-        },
-        signal: AbortSignal.timeout(12000),
-      });
-      if (!r.ok) return { ok: false, error: `TTS alternativo HTTP ${r.status}` };
-      const ct = (r.headers.get('content-type') || '').toLowerCase();
-      if (!ct.startsWith('audio/')) return { ok: false, error: 'TTS alternativo sem audio' };
-      const buf = new Uint8Array(await r.arrayBuffer());
-      if (!buf.length) return { ok: false, error: 'TTS alternativo vazio' };
-      parts.push(stripMp3Id3(buf));
-    } catch (e) {
-      return { ok: false, error: `TTS alternativo: ${(e instanceof Error ? e.message : String(e)).slice(0, 160)}` };
+  const langCode = String(lang || 'pt-BR').trim() || 'pt-BR';
+  const endpoints = [
+    (q: string) =>
+      `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${encodeURIComponent(langCode)}&q=${encodeURIComponent(q)}`,
+    (q: string) =>
+      `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=${encodeURIComponent(langCode)}&q=${encodeURIComponent(q)}`,
+  ];
+  const hdrs = {
+    'User-Agent':
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    Accept: 'audio/mpeg,audio/*;q=0.9,*/*;q=0.5',
+  };
+  let lastErr = '';
+  for (const buildUrl of endpoints) {
+    const parts: Uint8Array[] = [];
+    let epFailed = false;
+    for (const c of chunks.slice(0, 8)) {
+      try {
+        const r = await fetch(buildUrl(c), {
+          headers: hdrs,
+          signal: AbortSignal.timeout(12000),
+        });
+        if (!r.ok) {
+          lastErr = `TTS alternativo HTTP ${r.status}`;
+          epFailed = true;
+          break;
+        }
+        const ct = (r.headers.get('content-type') || '').toLowerCase();
+        if (!ct.startsWith('audio/')) {
+          lastErr = 'TTS alternativo sem audio';
+          epFailed = true;
+          break;
+        }
+        const buf = new Uint8Array(await r.arrayBuffer());
+        if (!buf.length) {
+          lastErr = 'TTS alternativo vazio';
+          epFailed = true;
+          break;
+        }
+        parts.push(stripMp3Id3(buf));
+      } catch (e) {
+        lastErr = `TTS alternativo: ${(e instanceof Error ? e.message : String(e)).slice(0, 160)}`;
+        epFailed = true;
+        break;
+      }
+    }
+    if (!epFailed && parts.length) {
+      const total = parts.reduce((acc, p) => acc + p.length, 0);
+      if (total > 0) {
+        const out = new Uint8Array(total);
+        let off = 0;
+        for (const p of parts) {
+          out.set(p, off);
+          off += p.length;
+        }
+        return { ok: true, bytes: out };
+      }
     }
   }
-  const total = parts.reduce((acc, p) => acc + p.length, 0);
-  if (!total) return { ok: false, error: 'TTS alternativo sem audio' };
-  const out = new Uint8Array(total);
-  let off = 0;
-  for (const p of parts) {
-    out.set(p, off);
-    off += p.length;
-  }
-  return { ok: true, bytes: out };
+  return { ok: false, error: lastErr || 'TTS alternativo indisponivel' };
 }
 
-// Modelos Gemini TTS. O gemini-2.5-flash-preview-tts tem cota gratuita muito
-// baixa (poucas requisicoes/dia); os modelos 3.x tem cotas separadas, sao mais
-// rapidos e suportam as mesmas vozes. Tentamos na ordem e pulamos o modelo que
-// retornar 429 (cota) por alguns minutos.
+// Modelos Gemini TTS. Os modelos 3.x e 2.5 tem cotas separadas e suportam as
+// mesmas vozes. Tentamos na ordem e pulamos o par (chave, modelo) que retornar
+// 429 (cota) por alguns minutos.
 const GEMINI_TTS_MODELS = [
   'gemini-3.8-flash-lite-tts',
   'gemini-3.8-flash-tts',
   'gemini-3.1-flash-tts-preview',
+  'gemini-2.5-flash-preview-tts',
 ];
 // 429 do Gemini costuma ser limite por minuto (RPM); 60s evita bloquear por
 // 10 minutos apos um pico de requisicoes.
@@ -284,6 +314,33 @@ const MODEL_TIMEOUT_COOLDOWN_MS = 2 * 60 * 1000;
 const GEMINI_TTS_DEADLINE_MS = 24000;
 const GEMINI_TTS_CALL_TIMEOUT_MS = 15000;
 const modelCooldownUntil: Record<string, number> = {};
+
+function keyFingerprint(key: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16);
+}
+
+function normalizeGeminiKeys(apiKey: string | string[]): string[] {
+  const raw = Array.isArray(apiKey) ? apiKey : [apiKey];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const k of raw) {
+    const clean = String(k || '').trim();
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      out.push(clean);
+    }
+  }
+  return out;
+}
+
+function isKeyWideError(msg: string): boolean {
+  return /API_KEY_INVALID|invalid api key|permission denied|HTTP 401|HTTP 403|check your plan and billing|billing details/i.test(String(msg || ''));
+}
 
 /** Extrai PCM 16-bit mono e taxa de amostragem de um WAV (Gemini 3.x retorna audio/wav). */
 export function parseWavPcm(bytes: Uint8Array): { pcm: Uint8Array; rate: number } | null {
@@ -524,38 +581,54 @@ async function callGeminiTtsPcm(
   }
 }
 
-/** Sintetiza voz humana em PCM 16-bit mono (usado para gerar OGG/Opus de voz no WhatsApp). */
+/** Sintetiza voz humana em PCM 16-bit mono (usado para gerar OGG/Opus de voz no WhatsApp).
+ *  Aceita uma ou varias chaves Gemini e rotaciona modelos/chaves em caso de 429/cota. */
 export async function synthesizeSpeechPcm(
   text: string,
   voice: string,
-  apiKey: string,
+  apiKey: string | string[],
   style = '',
 ): Promise<{ ok: boolean; pcm?: Uint8Array; rate?: number; error?: string; provider?: string; model?: string }> {
   const spoken = stripForSpeech(text, 1200);
   if (!spoken) return { ok: false, error: 'texto vazio para sintese' };
   const voiceName = ALLOWED_VOICES.has(String(voice || '')) ? String(voice) : 'Aoede';
-  if (!apiKey) return { ok: false, error: 'GEMINI_API_KEY nao configurada' };
+  const keys = normalizeGeminiKeys(apiKey);
+  if (!keys.length) return { ok: false, error: 'GEMINI_API_KEY nao configurada' };
 
   const errors: string[] = [];
   const now = Date.now();
-  const ordered = GEMINI_TTS_MODELS.filter((m) => (modelCooldownUntil[m] || 0) <= now);
-  if (!ordered.length) {
-    return { ok: false, error: 'Gemini TTS temporariamente sem cota (aguarde alguns minutos)' };
+  const deadline = now + GEMINI_TTS_DEADLINE_MS;
+  let triedAny = false;
+
+  for (const key of keys) {
+    const kfp = keyFingerprint(key);
+    for (const model of GEMINI_TTS_MODELS) {
+      const cdKey = `${kfp}:${model}`;
+      if ((modelCooldownUntil[cdKey] || 0) > Date.now()) continue;
+      const remaining = deadline - Date.now();
+      if (remaining < 3000) {
+        errors.push('tempo limite total atingido');
+        return { ok: false, error: (errors.join(' | ') || 'Gemini TTS indisponivel').slice(0, 320) };
+      }
+      triedAny = true;
+      const r = await callGeminiTtsPcm(model, spoken, voiceName, key, style, Math.min(GEMINI_TTS_CALL_TIMEOUT_MS, remaining));
+      if (r.ok && r.pcm?.length) return { ok: true, pcm: r.pcm, rate: r.rate || 24000, provider: 'gemini', model };
+      const errMsg = String(r.error || 'falha');
+      errors.push(`${model}: ${errMsg}`);
+      if (r.quota) modelCooldownUntil[cdKey] = Date.now() + MODEL_COOLDOWN_MS;
+      if (r.timeout) modelCooldownUntil[cdKey] = Date.now() + MODEL_TIMEOUT_COOLDOWN_MS;
+      if (/HTTP 404|not found|not supported/i.test(errMsg)) {
+        modelCooldownUntil[cdKey] = Date.now() + 24 * 3600 * 1000;
+      }
+      if (isKeyWideError(errMsg)) {
+        // Cota/billing ou chave invalida afeta todos os modelos desta chave: passa para a proxima chave.
+        for (const m of GEMINI_TTS_MODELS) modelCooldownUntil[`${kfp}:${m}`] = Date.now() + MODEL_COOLDOWN_MS;
+        break;
+      }
+    }
   }
-  const deadline = Date.now() + GEMINI_TTS_DEADLINE_MS;
-  for (const model of ordered) {
-    const remaining = deadline - Date.now();
-    if (remaining < 3000) {
-      errors.push('tempo limite total atingido');
-      break;
-    }
-    const r = await callGeminiTtsPcm(model, spoken, voiceName, apiKey, style, Math.min(GEMINI_TTS_CALL_TIMEOUT_MS, remaining));
-    if (r.ok && r.pcm?.length) return { ok: true, pcm: r.pcm, rate: r.rate || 24000, provider: 'gemini', model };
-    errors.push(`${model}: ${r.error || 'falha'}`);
-    if (r.timeout) modelCooldownUntil[model] = Date.now() + MODEL_TIMEOUT_COOLDOWN_MS;
-    if (/HTTP 404|not found|not supported/i.test(String(r.error || ''))) {
-      modelCooldownUntil[model] = Date.now() + 24 * 3600 * 1000;
-    }
+  if (!triedAny) {
+    return { ok: false, error: 'Gemini TTS temporariamente sem cota (aguarde alguns minutos)' };
   }
   return { ok: false, error: (errors.join(' | ') || 'Gemini TTS indisponivel').slice(0, 320) };
 }
@@ -596,44 +669,60 @@ export function concatPcmParts(parts: Array<{ pcm: Uint8Array; rate: number }>):
   return { pcm: out, rate };
 }
 
-/** Sintetiza voz humana em MP3 usando Gemini TTS (modelos 3.x com fallback entre modelos).
- *  O TTS alternativo do Google Tradutor so e usado se TTS_ALLOW_TRANSLATE_FALLBACK=1,
- *  pois ele tem uma unica voz generica para todos os nomes de voz. */
+/** Sintetiza voz humana em MP3 usando Gemini TTS (modelos 3.x/2.5 com rotacao de chaves e modelos).
+ *  Quando o Gemini falha ou estoura cota, faz fallback automatico para o TTS gratuito do Google Tradutor
+ *  (pode ser desativado com TTS_ALLOW_TRANSLATE_FALLBACK=0). */
 export async function synthesizeSpeechMp3(
   text: string,
   voice: string,
-  apiKey: string,
+  apiKey: string | string[],
   kbps = 32,
   style = '',
 ): Promise<{ ok: boolean; bytes?: Uint8Array; error?: string; provider?: string; model?: string }> {
   const spoken = stripForSpeech(text, 1200);
   if (!spoken) return { ok: false, error: 'texto vazio para sintese' };
   const voiceName = ALLOWED_VOICES.has(String(voice || '')) ? String(voice) : 'Aoede';
-  if (!apiKey) return { ok: false, error: 'GEMINI_API_KEY nao configurada' };
+  const keys = normalizeGeminiKeys(apiKey);
 
   const errors: string[] = [];
-  const now = Date.now();
-  const ordered = GEMINI_TTS_MODELS.filter((m) => (modelCooldownUntil[m] || 0) <= now);
   const deadline = Date.now() + GEMINI_TTS_DEADLINE_MS;
-  for (const model of ordered) {
-    const remaining = deadline - Date.now();
-    if (remaining < 3000) {
-      errors.push('tempo limite total atingido');
-      break;
-    }
-    const r = await callGeminiTts(model, spoken, voiceName, apiKey, kbps, style, Math.min(GEMINI_TTS_CALL_TIMEOUT_MS, remaining));
-    if (r.ok && r.bytes?.length) return { ok: true, bytes: r.bytes, provider: 'gemini', model };
-    errors.push(`${model}: ${r.error || 'falha'}`);
-    if (r.timeout) modelCooldownUntil[model] = Date.now() + MODEL_TIMEOUT_COOLDOWN_MS;
-    if (/HTTP 404|not found|not supported/i.test(String(r.error || ''))) {
-      modelCooldownUntil[model] = Date.now() + 24 * 3600 * 1000;
+  if (!keys.length) {
+    errors.push('GEMINI_API_KEY nao configurada');
+  } else {
+    let stopAll = false;
+    for (const key of keys) {
+      if (stopAll) break;
+      const kfp = keyFingerprint(key);
+      for (const model of GEMINI_TTS_MODELS) {
+        const cdKey = `${kfp}:${model}`;
+        if ((modelCooldownUntil[cdKey] || 0) > Date.now()) continue;
+        const remaining = deadline - Date.now();
+        if (remaining < 3000) {
+          errors.push('tempo limite total atingido');
+          stopAll = true;
+          break;
+        }
+        const r = await callGeminiTts(model, spoken, voiceName, key, kbps, style, Math.min(GEMINI_TTS_CALL_TIMEOUT_MS, remaining));
+        if (r.ok && r.bytes?.length) return { ok: true, bytes: r.bytes, provider: 'gemini', model };
+        const errMsg = String(r.error || 'falha');
+        errors.push(`${model}: ${errMsg}`);
+        if (r.quota) modelCooldownUntil[cdKey] = Date.now() + MODEL_COOLDOWN_MS;
+        if (r.timeout) modelCooldownUntil[cdKey] = Date.now() + MODEL_TIMEOUT_COOLDOWN_MS;
+        if (/HTTP 404|not found|not supported/i.test(errMsg)) {
+          modelCooldownUntil[cdKey] = Date.now() + 24 * 3600 * 1000;
+        }
+        if (isKeyWideError(errMsg)) {
+          for (const m of GEMINI_TTS_MODELS) modelCooldownUntil[`${kfp}:${m}`] = Date.now() + MODEL_COOLDOWN_MS;
+          break;
+        }
+      }
     }
   }
 
-  // Fallback opcional e explicito: voz unica do Google Tradutor (nao usar por padrao).
-  if (Deno.env.get('TTS_ALLOW_TRANSLATE_FALLBACK') === '1') {
+  // Fallback gratuito automatico: Google Tradutor (desativavel com TTS_ALLOW_TRANSLATE_FALLBACK=0).
+  if (Deno.env.get('TTS_ALLOW_TRANSLATE_FALLBACK') !== '0') {
     const fb = await translateSpeechMp3(spoken, 'pt-BR');
-    if (fb.ok && fb.bytes?.length) return { ok: true, bytes: fb.bytes, provider: 'translate', model: 'translate' };
+    if (fb.ok && fb.bytes?.length) return { ok: true, bytes: fb.bytes, provider: 'translate', model: 'google-translate-tts' };
     errors.push(fb.error || 'falha no TTS alternativo');
   }
   return { ok: false, error: (errors.join(' | ') || 'Gemini TTS indisponivel').slice(0, 320) };
