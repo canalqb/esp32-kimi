@@ -90,7 +90,7 @@ Todas as chamadas exigem o header `apikey` (anon key). As autenticadas (`device-
 - `POST /api/model` - `{ "model": "..." }` - troca o modelo ativo e grava na NVS.
 - `POST /api/clear` - limpa a memória da conversa.
 - `POST /api/reset` - apaga credenciais Wi-Fi e reinicia no portal AP.
-- `POST /api/mcp` - proxy autenticado para a Edge Function `mcp` (acoes de configuracao/execucao de servidores MCP; corpo limitado a 4 KB; `execute` usa timeout de 90 s e 1 tentativa).
+- `POST /api/mcp` - proxy autenticado para a Edge Function `mcp` (acoes de configuracao/execucao de servidores MCP; corpo limitado a 4 KB; `execute` usa timeout de 90 s e 1 tentativa; demais acoes usam ate 3 tentativas com espera de heap contiguo `waitTlsHeap(24000, 2500)` antes do handshake TLS e log `mcp sem resposta` em falha final).
 - `POST /api/images` - proxy autenticado para a Edge Function `image-engine` (configuracao, teste, pesquisa e geracao de imagens; corpo ate 16 KB; timeout de 90 s em `search`/`generate`/`auto`/`test`).
 - `POST /api/voice` - proxy autenticado para a Edge Function `voice-config` (configuracao vocal, provedores, teste de voz e ticket assinado; corpo ate 16 KB; timeout de 90 s em `test`).
 - `POST /api/doc-job` - proxy autenticado para a Edge Function `doc-job` (orquestrador em segundo plano do Master Rules 9.6; corpo ate 16 KB; timeout de 30 s em `start`/`status`/`cancel`/`list` e 45 s em `result`; 404 -> `not_deployed`).
