@@ -72,6 +72,14 @@ import {
   runImageIntent,
   stripImageMarkers,
 } from '../_shared/image_engine.ts';
+import {
+  buildFileReportForAi,
+  detectCodePayload,
+  lookupProductByBarcode,
+  MAX_WHATSAPP_DOC_BYTES,
+  readAnyFile,
+  type ReadAnyFileResult,
+} from '../_shared/file_reader.ts';
 
 const KEY_ENV: Record<string, string> = {
   nvidia_nim: 'NVIDIA_API_KEY',
@@ -748,6 +756,69 @@ async function saveImageToLibrary(
 }
 
 /**
+ * Salva qualquer documento/arquivo recebido na biblioteca do Google Drive:
+ *   CanalQb_AI/biblioteca/whatsapp/<contato-...|grupo-...>/<timestamp>_<remetente>_<nome>
+ * e um .txt ao lado com metadados e o relatorio/conteudo extraido.
+ */
+async function saveDocumentToLibrary(
+  drv: any,
+  o: {
+    chatType: ChatType;
+    chatId: string;
+    groupId: string;
+    senderPhone: string;
+    senderName: string;
+    waMsgId: string;
+    filename: string;
+    bytes: Uint8Array;
+    mimeType: string;
+    caption: string;
+    report: string;
+    tsSec?: number;
+  },
+): Promise<string> {
+  try {
+    if (!drv?.access || !drv?.conn?.root_folder_id || !o.bytes?.length) return '';
+    const bibFolder = await ensureSubfolder(drv, String(drv.conn.root_folder_id), 'biblioteca');
+    if (!bibFolder) return '';
+    const waFolder = await ensureSubfolder(drv, bibFolder, 'whatsapp');
+    if (!waFolder) return '';
+    const folderName = o.chatType === 'group'
+      ? `grupo-${sanitizeId(o.groupId || o.chatId, 60) || 'grupo'}`
+      : `contato-${sanitizeId(o.senderPhone || o.chatId, 40) || 'desconhecido'}`;
+    const subFolder = await ensureSubfolder(drv, waFolder, folderName);
+    if (!subFolder) return '';
+
+    const mime = String(o.mimeType || 'application/octet-stream').split(';')[0].trim().toLowerCase() || 'application/octet-stream';
+    const shortId = sanitizeId(o.waMsgId, 40).slice(-10) || String(Date.now());
+    const cleanOrig = sanitizeFilename(o.filename || 'arquivo', 80) || 'arquivo';
+    const storedName = sanitizeFilename(
+      `${compactTimestamp(o.tsSec)}_${sanitizeId(o.senderPhone || 'doc', 20)}_${shortId}_${cleanOrig}`,
+      120,
+    );
+    const up = await uploadDriveBinaryFile(drv, subFolder, storedName, o.bytes, mime);
+    if (!up.ok || !up.id) return '';
+
+    const meta =
+      `Arquivo recebido pelo WhatsApp\n` +
+      `Data: ${new Date().toISOString()}\n` +
+      `Tipo: ${o.chatType === 'group' ? 'grupo' : 'contato'}\n` +
+      `Chat: ${o.chatId}\n` +
+      `Remetente: ${o.senderName || o.senderPhone || 'desconhecido'} (${o.senderPhone || '-'})\n` +
+      `Mensagem WhatsApp: ${o.waMsgId}\n` +
+      `Arquivo original: ${o.filename || 'arquivo'}\n` +
+      `Arquivo salvo: ${storedName}\n` +
+      `MIME: ${mime}\n` +
+      `Legenda: ${o.caption || '(sem legenda)'}\n\n` +
+      `${o.report || ''}\n`;
+    await upsertDriveTextFile(drv, subFolder, `${storedName}.txt`, meta.slice(0, 60000), 'text/plain');
+    return String(up.id || '');
+  } catch (_) {
+    return '';
+  }
+}
+
+/**
  * Sintetiza uma mensagem de voz nativa (OGG/Opus) chamando a Edge Function `tts`
  * (que tem orcamento de CPU proprio, cache e o encoder libopus-wasm).
  * Evita estourar o limite de CPU do whatsapp-webhook e garante o formato exigido
@@ -1111,16 +1182,23 @@ Deno.serve(async (req) => {
           return null;
         })();
         const isImage = !!imageObj && !!String(imageObj?.id || '').trim();
+        const docObj = (msgType === 'document' && !isAudio && !isImage && m?.document?.id) ? m.document : null;
+        const isDocFile = !!docObj && !!String(docObj?.id || '').trim();
+        const docFilename = isDocFile ? (sanitizeFilename(docObj?.filename || 'arquivo', 120) || 'arquivo') : '';
+        const docMimeRaw = isDocFile ? String(docObj?.mime_type || '').split(';')[0].trim().toLowerCase() : '';
+        const docSizeHint = isDocFile ? (Number(docObj?.file_size || 0) || 0) : 0;
         const textBody = msgType === 'text'
           ? String(m?.text?.body || '').trim()
           : String(audioObj?.caption || imageObj?.caption || m?.document?.caption || m?.video?.caption || '').trim();
         const mediaId = isAudio
           ? String(audioObj?.id || '').trim()
-          : (isImage ? String(imageObj?.id || '').trim() : '');
+          : (isImage ? String(imageObj?.id || '').trim() : (isDocFile ? String(docObj?.id || '').trim() : ''));
         const audioMime = isAudio ? String(audioObj?.mime_type || 'audio/ogg') : '';
         const imageMimeRaw = isImage ? String(imageObj?.mime_type || 'image/jpeg') : '';
-        const mediaType = isAudio ? 'audio' : (isImage ? 'image' : '');
-        const mediaMime = isAudio ? normalizeAudioMime(audioMime) : (isImage ? normalizeImageMime(imageMimeRaw) : '');
+        const mediaType = isAudio ? 'audio' : (isImage ? 'image' : (isDocFile ? 'document' : ''));
+        let mediaMime = isAudio
+          ? normalizeAudioMime(audioMime)
+          : (isImage ? normalizeImageMime(imageMimeRaw) : (isDocFile ? (docMimeRaw || 'application/octet-stream') : ''));
 
         const baseRow: any = {
           device_id: device.id,
@@ -1138,11 +1216,13 @@ Deno.serve(async (req) => {
 
         // Claim atomico: a restricao unica (device_id, owner_email, wa_message_id)
         // impede que retentativas simultaneas da Meta processem a mesma mensagem duas vezes.
+        const initialBodyLabel = textBody ||
+          (isAudio ? '[audio]' : (isImage ? '[imagem]' : (isDocFile ? `[arquivo: ${docFilename}]` : `[${msgType || 'midia'}]`)));
         const claim = await db
           .from('whatsapp_messages')
           .insert({
             ...baseRow,
-            body: (textBody || (isAudio ? '[audio]' : (isImage ? '[imagem]' : `[${msgType || 'midia'}]`))).slice(0, 1000),
+            body: initialBodyLabel.slice(0, 1000),
             status: 'processing',
           })
           .select('id')
@@ -1175,7 +1255,7 @@ Deno.serve(async (req) => {
 
         if (!cfg.enabled) {
           await updateRow({
-            body: (textBody || (isAudio ? '[audio]' : (isImage ? '[imagem]' : `[${msgType || 'midia'}]`))).slice(0, 1000),
+            body: initialBodyLabel.slice(0, 1000),
             status: 'ignored_disabled',
           });
           continue;
@@ -1219,9 +1299,68 @@ Deno.serve(async (req) => {
         }
 
         const effectiveText = isAudio ? (transcript || textBody) : textBody;
-        const bodyForLog = isAudio
+        let bodyForLog = isAudio
           ? (transcript || textBody || '[audio]')
-          : (isImage ? (textBody || '[imagem]') : (textBody || `[${msgType || 'midia'}]`));
+          : (isImage
+            ? (textBody || '[imagem]')
+            : (isDocFile
+              ? (textBody ? `[arquivo: ${docFilename}] ${textBody}` : `[arquivo: ${docFilename}]`)
+              : (textBody || `[${msgType || 'midia'}]`)));
+
+        // ---- Documento/arquivo de qualquer extensao: baixar, identificar, ler e salvar na biblioteca ----
+        let docFileId = '';
+        let docRead: ReadAnyFileResult | null = null;
+        let docReport = '';
+        let docErr = '';
+        if (isDocFile) {
+          if (!accessToken) {
+            docErr = 'Access Token da Meta nao configurado';
+          } else if (docSizeHint > MAX_WHATSAPP_DOC_BYTES) {
+            docErr = `arquivo excede o limite de ${Math.round(MAX_WHATSAPP_DOC_BYTES / (1024 * 1024))} MB`;
+            docReport =
+              `[Arquivo recebido via WhatsApp]\n` +
+              `Nome: ${docFilename}\n` +
+              `MIME informado: ${docMimeRaw || 'desconhecido'}\n` +
+              `Tamanho informado: ${(docSizeHint / (1024 * 1024)).toFixed(2)} MB\n` +
+              `Leitura direta: NAO (arquivo acima do limite de ${Math.round(MAX_WHATSAPP_DOC_BYTES / (1024 * 1024))} MB para download no servidor).\n` +
+              `O que e necessario para ler: envie uma amostra menor (ate ${Math.round(MAX_WHATSAPP_DOC_BYTES / (1024 * 1024))} MB) ou divida o arquivo em partes.`;
+          } else {
+            const dl = await downloadWhatsAppMedia(mediaId, accessToken, graphVer);
+            if (!dl.ok || !dl.bytes) {
+              docErr = dl.error || 'falha ao baixar arquivo';
+            } else if (dl.bytes.length > MAX_WHATSAPP_DOC_BYTES) {
+              docErr = `arquivo excede o limite de ${Math.round(MAX_WHATSAPP_DOC_BYTES / (1024 * 1024))} MB`;
+              docReport =
+                `[Arquivo recebido via WhatsApp]\n` +
+                `Nome: ${docFilename}\n` +
+                `MIME informado: ${dl.mimeType || docMimeRaw || 'desconhecido'}\n` +
+                `Tamanho: ${(dl.bytes.length / (1024 * 1024)).toFixed(2)} MB\n` +
+                `Leitura direta: NAO (acima do limite de ${Math.round(MAX_WHATSAPP_DOC_BYTES / (1024 * 1024))} MB).\n` +
+                `O que e necessario para ler: envie uma amostra menor ou divida o arquivo em partes.`;
+            } else {
+              docRead = await readAnyFile(dl.bytes, docFilename, dl.mimeType || docMimeRaw);
+              if (docRead.mime) mediaMime = docRead.mime;
+              docReport = buildFileReportForAi(docRead);
+              if (!textBody && docRead.summary) {
+                bodyForLog = `[arquivo: ${docFilename}] ${docRead.summary}`;
+              }
+              docFileId = await saveDocumentToLibrary(ownerDrv, {
+                chatType,
+                chatId,
+                groupId: chat.groupId,
+                senderPhone: chat.senderPhone,
+                senderName,
+                waMsgId,
+                filename: docFilename,
+                bytes: dl.bytes,
+                mimeType: docRead.mime || dl.mimeType || docMimeRaw || 'application/octet-stream',
+                caption: textBody,
+                report: docReport,
+                tsSec: Number(m?.timestamp || 0) || undefined,
+              });
+            }
+          }
+        }
 
         // ---- Imagem recebida: baixar e salvar na biblioteca ----
         let imageFileId = '';
@@ -1261,6 +1400,9 @@ Deno.serve(async (req) => {
           }
         }
 
+        const mediaFileId = docFileId || imageFileId;
+        const mediaErr = audioErr || imageErr || docErr;
+
         // ---- Autorizacao / grupo ----
         let allowed: any = null;
         if (!isGroup) {
@@ -1279,12 +1421,12 @@ Deno.serve(async (req) => {
               body: bodyForLog.slice(0, 1000),
               audio_file_id: audioFileId,
               audio_transcript: transcript.slice(0, 4000),
-              media_file_id: imageFileId,
+              media_file_id: mediaFileId,
               media_type: mediaType,
               media_mime: mediaMime,
               session_id: reqSession?.id || null,
               status: 'registered_unauthorized',
-              error: (audioErr || imageErr).slice(0, 300),
+              error: mediaErr.slice(0, 300),
             });
             await log(device.id, 'info', 'whatsapp solicitacao nao autorizada registrada', {
               owner: ownerEmail,
@@ -1301,11 +1443,11 @@ Deno.serve(async (req) => {
               body: bodyForLog.slice(0, 1000),
               audio_file_id: audioFileId,
               audio_transcript: transcript.slice(0, 4000),
-              media_file_id: imageFileId,
+              media_file_id: mediaFileId,
               media_type: mediaType,
               media_mime: mediaMime,
               status: 'ignored_group_disabled',
-              error: (audioErr || imageErr).slice(0, 300),
+              error: mediaErr.slice(0, 300),
             });
             continue;
           }
@@ -1315,10 +1457,10 @@ Deno.serve(async (req) => {
           ? (senderName || chat.senderPhone)
           : (String(allowed?.label || '').trim() || senderName || directPhone);
 
-        if (!isAudio && !isImage && msgType !== 'text') {
+        if (!isAudio && !isImage && !isDocFile && msgType !== 'text') {
           await updateRow({
             body: `[${msgType || 'midia'}]`,
-            media_file_id: imageFileId,
+            media_file_id: mediaFileId,
             media_type: mediaType,
             media_mime: mediaMime,
             status: 'ignored_non_text',
@@ -1327,10 +1469,10 @@ Deno.serve(async (req) => {
         }
 
         // ---- Gatilho / mencao @ ----
-        // Imagem sem legenda: usa como pergunta a ultima mensagem de texto recente do mesmo chat
-        // (ex.: o usuario escreveu "fale sobre essa imagem" e enviou a foto em seguida).
+        // Imagem ou arquivo sem legenda: usa como pergunta a ultima mensagem de texto recente do mesmo chat
+        // (ex.: o usuario escreveu "analise esse arquivo" ou "fale sobre essa imagem" e enviou em seguida).
         let imagePromptFromPrev = '';
-        if (isImage && !textBody) {
+        if ((isImage || isDocFile) && !textBody) {
           try {
             const sinceIso = new Date(Date.now() - 180 * 1000).toISOString();
             const { data: recent } = await db
@@ -1352,7 +1494,10 @@ Deno.serve(async (req) => {
             }
           } catch (_) {}
         }
-        const triggerText = (isImage && !textBody && imagePromptFromPrev) ? imagePromptFromPrev : effectiveText;
+        const triggerText = ((isImage || isDocFile) && !textBody && imagePromptFromPrev) ? imagePromptFromPrev : effectiveText;
+        const defaultMediaPrompt = isImage
+          ? 'Analise a imagem enviada.'
+          : (isDocFile ? `Analise o arquivo enviado (${docFilename}).` : 'Ol\u00e1! Como voc\u00ea pode me ajudar?');
         let userPrompt = '';
         let wantClose = false;
         if (isGroup) {
@@ -1362,33 +1507,33 @@ Deno.serve(async (req) => {
               body: bodyForLog.slice(0, 1000),
               audio_file_id: audioFileId,
               audio_transcript: transcript.slice(0, 4000),
-              media_file_id: imageFileId,
+              media_file_id: mediaFileId,
               media_type: mediaType,
               media_mime: mediaMime,
               status: 'ignored_no_mention',
-              error: (audioErr || imageErr).slice(0, 300),
+              error: mediaErr.slice(0, 300),
             });
             continue;
           }
-          userPrompt = mention.cleanText || (isImage ? 'Analise a imagem enviada.' : 'Ol\u00e1! Como voc\u00ea pode me ajudar?');
+          userPrompt = mention.cleanText || defaultMediaPrompt;
           wantClose = isCloseSessionCommand(mention.cleanText);
         } else {
           const trig = matchTrigger(triggerText, requireTrigger, triggers);
           wantClose = isCloseSessionCommand(triggerText) || (trig.matched && isCloseSessionCommand(trig.cleanText));
-          if (!trig.matched && !(isImage && !requireTrigger)) {
+          if (!trig.matched && !((isImage || isDocFile) && !requireTrigger)) {
             await updateRow({
               body: bodyForLog.slice(0, 1000),
               audio_file_id: audioFileId,
               audio_transcript: transcript.slice(0, 4000),
-              media_file_id: imageFileId,
+              media_file_id: mediaFileId,
               media_type: mediaType,
               media_mime: mediaMime,
               status: 'ignored_no_trigger',
-              error: (audioErr || imageErr).slice(0, 300),
+              error: mediaErr.slice(0, 300),
             });
             continue;
           }
-          userPrompt = trig.cleanText || (isImage ? 'Analise a imagem enviada.' : 'Ol\u00e1! Como voc\u00ea pode me ajudar?');
+          userPrompt = trig.cleanText || defaultMediaPrompt;
         }
 
         // ---- Primeira conversa do telefone/grupo: envia ajuda antes de responder ----
@@ -1406,6 +1551,29 @@ Deno.serve(async (req) => {
           recipientType,
         );
 
+        // Documento que nao pode ser baixado: avisa o usuario e registra o erro.
+        if (isDocFile && !docReport) {
+          const errText = `Desculpe, n\u00e3o consegui baixar o arquivo "${docFilename}" agora. Pode enviar novamente?`;
+          let errSendMsg = docErr || 'nao foi possivel baixar o arquivo';
+          if (accessToken) {
+            const r = await sendWhatsAppText(phoneNumberId, accessToken, target, errText, graphVer, recipientType);
+            if (!r.ok) errSendMsg = r.error || errSendMsg;
+          }
+          await updateRow({
+            body: bodyForLog.slice(0, 1000),
+            reply: errText,
+            media_file_id: mediaFileId,
+            media_type: mediaType,
+            media_mime: mediaMime,
+            model: 'system',
+            reply_mode: 'text',
+            status: 'error',
+            error: errSendMsg.slice(0, 300),
+          });
+          processed++;
+          continue;
+        }
+
         // Imagem que nao pode ser processada: avisa o usuario e registra o erro.
         if (isImage && (!imageBytes || !imageMime)) {
           const errText = 'Desculpe, n\u00e3o consegui ler a sua imagem agora. Pode enviar novamente ou descrever o que precisa?';
@@ -1417,7 +1585,7 @@ Deno.serve(async (req) => {
           await updateRow({
             body: bodyForLog.slice(0, 1000),
             reply: errText,
-            media_file_id: imageFileId,
+            media_file_id: mediaFileId,
             media_type: mediaType,
             media_mime: mediaMime,
             model: 'system',
@@ -1443,7 +1611,7 @@ Deno.serve(async (req) => {
             body: '[audio]',
             reply: errText,
             audio_file_id: audioFileId,
-            media_file_id: imageFileId,
+            media_file_id: mediaFileId,
             media_type: mediaType,
             media_mime: mediaMime,
             model: 'system',
@@ -1482,7 +1650,7 @@ Deno.serve(async (req) => {
               closeInfo: { closedBy: 'user', closedAt: nowIso },
               replyMode: 'text',
               audioFileId,
-              mediaFileId: imageFileId,
+              mediaFileId,
               mediaType: mediaType || undefined,
             })
             : '';
@@ -1495,7 +1663,7 @@ Deno.serve(async (req) => {
             reply_mode: 'text',
             audio_file_id: audioFileId,
             audio_transcript: transcript.slice(0, 4000),
-            media_file_id: imageFileId,
+            media_file_id: mediaFileId,
             media_type: mediaType,
             media_mime: mediaMime,
             status: closeSentOk ? 'session_closed' : 'error',
@@ -1511,12 +1679,12 @@ Deno.serve(async (req) => {
         // Pedidos de post/documento/arquivo no WhatsApp: nunca responder em audio;
         // posts completos vao para o doc-job (Master Rules 9.6) e demais arquivos
         // seguem com o texto integral do Master Rules 9.6 no system prompt.
-        const isPostReq = !isImage && !!effectiveText && isWhatsAppPostRequest(effectiveText);
-        const isDocReq = !isImage && !!effectiveText && (isDocMode('', effectiveText) || isWhatsAppDocRequest(effectiveText));
+        const isPostReq = !isImage && !isDocFile && !!effectiveText && isWhatsAppPostRequest(effectiveText);
+        const isDocReq = !isImage && !isDocFile && !!effectiveText && (isDocMode('', effectiveText) || isWhatsAppDocRequest(effectiveText));
         const docLikeReq = isPostReq || isDocReq;
 
         // Preferencia de formato (voz/texto) por sessao, mantida durante a conversa.
-        const requestText = effectiveText || (isImage ? imagePromptFromPrev : '');
+        const requestText = effectiveText || ((isImage || isDocFile) ? imagePromptFromPrev : '');
         const wantsText = docLikeReq || isTextModeRequest(requestText);
         const wantsVoice = !wantsText && isVoiceModeRequest(requestText);
         let sessionPref = String(session?.reply_mode_pref || '').trim().toLowerCase();
@@ -1532,7 +1700,7 @@ Deno.serve(async (req) => {
         else if (sessionPref === 'audio' || sessionPref === 'text') modePref = sessionPref;
         else if (replyModeCfg === 'audio') modePref = 'audio';
         else if (replyModeCfg === 'text') modePref = 'text';
-        const imageTextOnly = isImage && !wantsVoice;
+        const imageTextOnly = (isImage || isDocFile) && !wantsVoice;
         const voicePromptActive = !docLikeReq && !imageTextOnly && (modePref === 'audio' || (modePref === '' && isAudio));
 
         // Mostra "digitando..." para o usuario (marca a mensagem como lida).
@@ -1542,7 +1710,7 @@ Deno.serve(async (req) => {
         // ---- Motor de imagens: pesquisa na internet ou geracao por IA ----
         // Usa somente os fornecedores/tokens configurados pelo dono no Google Drive.
         // Pedidos de post/documento/arquivo nao sao desviados para busca/geracao de imagem generica.
-        if (!docLikeReq && !isImage && effectiveText && accessToken) {
+        if (!docLikeReq && !isImage && !isDocFile && effectiveText && accessToken) {
           try {
             const imgCid = String((ownerDrv as any)?.clientId || cfg.drive_client_id || 'default');
             const imgRes = await runImageIntent(device.id, imgCid, effectiveText);
@@ -1746,13 +1914,33 @@ Deno.serve(async (req) => {
           prevRows = data || [];
         }
 
+        // Deteccao opcional de codigo de barras / QR payload enviado em texto
+        const codeDet = (!isImage && !isDocFile && userPrompt) ? detectCodePayload(userPrompt) : { detected: false, kind: 'unknown', label: '', value: '', isProduct: false };
+        let codeReport = '';
+        if (codeDet.detected) {
+          let prodLine = '';
+          if (codeDet.isProduct) {
+            const prod = await lookupProductByBarcode(codeDet.value).catch(() => ({ found: false }));
+            if (prod.found) {
+              const parts = [prod.name, prod.brand, prod.quantity].filter(Boolean);
+              prodLine = `\nProduto encontrado (${prod.source}): ${parts.join(' - ')}`;
+            }
+          }
+          codeReport =
+            `[Codigo identificado na mensagem]\n` +
+            `Tipo: ${codeDet.label}\n` +
+            `Valor: ${codeDet.value}` +
+            (codeDet.details ? `\nDetalhes: ${codeDet.details}` : '') +
+            prodLine;
+        }
+
         const formatHint = isDocReq ? '' : ' (evite HTML)';
         let sysBase =
           'Voc\u00ea \u00e9 o assistente da Intelig\u00eancia CanalQb respondendo pelo WhatsApp. ' +
           'Fale como uma pessoa real: natural, direta e humana. ' +
           `Responda no mesmo idioma utilizado pelo usu\u00e1rio (padr\u00e3o: portugu\u00eas do Brasil, pt-BR), de forma clara e objetiva${formatHint}. ` +
           'Responda apenas ao que foi perguntado. Nunca mencione regras, instru\u00e7\u00f5es, prompt, formato, \u00e1udio, marcadores, sess\u00e3o ou bastidores. ' +
-          'Ao terminar de responder, pare: nunca ofere\u00e7a continua\u00e7\u00e3o nem pergunte se o usu\u00e1rio quer algo mais (nada de "se quiser, posso...", "posso ajudar com...", "quer que eu...", "me avise se...", "fico \u00e0 disposi\u00e7\u00e3o"). ';
+          'Ao terminar de responder, pare: nunca ofere\u00e7a continua\u00e7\u00e3o nem pergunte se o usu\u00e1rio quer algo mais (nada de "se quiser, posso...", "posso ajudar com...", "quer que eu...", "me avise se...", "fico \u00e0 disposi\u00e7\u00e3o"), EXCETO quando identificar um produto em QR Code ou c\u00f3digo de barras (caso em que voc\u00ea DEVE perguntar se o usu\u00e1rio est\u00e1 pesquisando pre\u00e7o). ';
         if (isGroup) {
           sysBase +=
             `Voc\u00ea est\u00e1 respondendo no grupo do WhatsApp "${chatName}". ` +
@@ -1772,7 +1960,25 @@ Deno.serve(async (req) => {
           sysBase += 'O usu\u00e1rio enviou uma mensagem de \u00e1udio; a transcri\u00e7\u00e3o fiel est\u00e1 abaixo. ';
         }
         if (isImage) {
-          sysBase += 'O usu\u00e1rio enviou uma imagem; analise-a com aten\u00e7\u00e3o e responda ao que foi pedido sobre ela. ';
+          sysBase +=
+            'O usu\u00e1rio enviou uma imagem; analise-a com aten\u00e7\u00e3o e responda ao que foi pedido sobre ela. ' +
+            'Verifique sempre se h\u00e1 QR Code ou c\u00f3digo de barras (EAN-13, EAN-8, UPC, Code 128, boleto etc.) na imagem. ' +
+            'Se houver QR Code ou c\u00f3digo de barras, leia o conte\u00fado/n\u00famero vis\u00edvel e informe claramente o que \u00e9: link/URL, produto (c\u00f3digo comercial/embalagem), PIX, Wi-Fi, contato (vCard), boleto/fatura, texto ou outro tipo. ' +
+            'Se for um PRODUTO (c\u00f3digo de barras de produto, QR Code de produto ou embalagem com c\u00f3digo), informe o c\u00f3digo e o produto identificado (quando reconhec\u00edvel) e PERGUNTE explicitamente se o usu\u00e1rio est\u00e1 pesquisando pre\u00e7o (ex.: "Voc\u00ea est\u00e1 pesquisando pre\u00e7o desse produto?"). ' +
+            'Se o QR Code ou c\u00f3digo de barras estiver borrado, cortado ou ileg\u00edvel, informe isso honestamente sem inventar o link ou os d\u00edgitos. ';
+        }
+        if (isDocFile) {
+          sysBase +=
+            'O usu\u00e1rio enviou um arquivo/documento pelo WhatsApp. O relat\u00f3rio de reconhecimento e o conte\u00fado extra\u00eddo (quando leg\u00edvel) est\u00e3o anexados abaixo na mensagem do usu\u00e1rio. ' +
+            'Se a leitura direta foi poss\u00edvel, responda usando fielmente o conte\u00fado extra\u00eddo (tabelas, linhas, colunas, dados, c\u00f3digos ou texto). ' +
+            'Se a leitura direta N\u00c3O foi poss\u00edvel, informe claramente qual tipo de arquivo foi identificado (nome, extens\u00e3o, MIME, tamanho) e explique o que \u00e9 necess\u00e1rio para conseguir ler aquele arquivo, sem nunca inventar conte\u00fado que n\u00e3o est\u00e1 no relat\u00f3rio. ';
+        }
+        if (codeDet.detected) {
+          sysBase +=
+            `Foi identificado um c\u00f3digo na mensagem (${codeDet.label}). Informe claramente ao usu\u00e1rio o que \u00e9 esse c\u00f3digo. ` +
+            (codeDet.isProduct
+              ? 'Como se trata de um c\u00f3digo de barras de PRODUTO, informe o c\u00f3digo e o produto (se identificado acima) e PERGUNTE explicitamente se o usu\u00e1rio est\u00e1 pesquisando pre\u00e7o desse produto. '
+              : '');
         }
         if (isDocReq) {
           sysBase +=
@@ -1821,6 +2027,11 @@ Deno.serve(async (req) => {
         let currentUserContent: any = isGroup
           ? `[${personName}]: ${userPrompt}`
           : userPrompt;
+        if (isDocFile && docReport) {
+          currentUserContent = `${currentUserContent}\n\n${docReport}`;
+        } else if (codeReport) {
+          currentUserContent = `${currentUserContent}\n\n${codeReport}`;
+        }
         if (isImage && imageBytes && imageMime) {
           const textPart = isGroup ? `[${personName}]: ${userPrompt}` : userPrompt;
           currentUserContent = [
@@ -1832,13 +2043,15 @@ Deno.serve(async (req) => {
 
         const ai = await generateAiReply(device, aiMessages, String(cfg.reply_model || device.default_model || ''), {
           hasImage: isImage,
-          maxTokens: isDocReq ? 8192 : (isImage ? 900 : 1400),
+          maxTokens: isDocReq ? 8192 : (isDocFile ? 1800 : (isImage ? 900 : 1400)),
           long: isDocReq,
         });
         if (!ai.ok || !ai.content) {
           const failText = isImage
             ? 'Desculpe, n\u00e3o consegui analisar a imagem agora. Tente novamente em instantes.'
-            : 'Desculpe, n\u00e3o consegui gerar a resposta agora. Tente novamente em instantes.';
+            : (isDocFile
+              ? `Desculpe, n\u00e3o consegui analisar o arquivo "${docFilename}" agora. Tente novamente em instantes.`
+              : 'Desculpe, n\u00e3o consegui gerar a resposta agora. Tente novamente em instantes.');
           let failErr = ai.error || 'sem resposta';
           if (accessToken) {
             const r = await sendWhatsAppText(phoneNumberId, accessToken, target, failText, graphVer, recipientType);
@@ -1847,7 +2060,7 @@ Deno.serve(async (req) => {
           await updateRow({
             body: bodyForLog.slice(0, 2000),
             reply: failText,
-            media_file_id: imageFileId,
+            media_file_id: mediaFileId,
             media_type: mediaType,
             media_mime: mediaMime,
             session_id: session?.id || null,
@@ -1904,7 +2117,7 @@ Deno.serve(async (req) => {
             reply_mode: 'text',
             audio_file_id: audioFileId,
             audio_transcript: transcript.slice(0, 4000),
-            media_file_id: imageFileId,
+            media_file_id: mediaFileId,
             media_type: mediaType,
             media_mime: mediaMime,
             status: 'error',
@@ -2045,7 +2258,7 @@ Deno.serve(async (req) => {
           ? await syncWhatsappSessionToDrive(ownerDrv, allowed, chat, session, userPrompt, replyText, ai.model, {
             replyMode: sentMode,
             audioFileId,
-            mediaFileId: imageFileId,
+            mediaFileId,
             mediaType: mediaType || undefined,
           })
           : '';
@@ -2059,7 +2272,7 @@ Deno.serve(async (req) => {
           reply_mode: sentMode,
           audio_file_id: audioFileId,
           audio_transcript: transcript.slice(0, 4000),
-          media_file_id: imageFileId,
+          media_file_id: mediaFileId,
           media_type: mediaType,
           media_mime: mediaMime,
           status: sendRes.ok ? 'replied' : 'error',

@@ -85,16 +85,23 @@ Em **Configurações → WhatsApp → Seus números autorizados** você pode inc
 > Migração: `python ferramentas/sb_admin.py --file supabase/migrations/0013_whatsapp_groups_audio.sql`
 > Voz padrão Puck: `python ferramentas/sb_admin.py --file supabase/migrations/0017_whatsapp_voice_puck.sql`
 
-## Imagens recebidas
+## Imagens recebidas (incluindo QR Code e código de barras)
 
 - **Recebimento:** mensagens `image`, figurinhas (`sticker`) e `document` com MIME `image/*` (PNG, JPEG, WEBP, GIF, BMP; até 5 MB) são baixadas da Meta e salvas em `CanalQb_AI/biblioteca/whatsapp/contato-<telefone>/` ou `grupo-<id>/`, com um `.txt` ao lado contendo data, remetente, chat, legenda e ID da mensagem.
-- **Visão:** a imagem é enviada ao modelo de IA como `image_url` (data URL base64) junto com o texto/legenda; o webhook filtra modelos com suporte a visão (`VISION_MODEL_RE`) e usa `gemini-2.5-flash` com fallback `gemini-flash-lite-latest`.
+- **Visão, QR Code e código de barras:** a imagem é enviada ao modelo de IA como `image_url` (data URL base64) junto com o texto/legenda; o webhook filtra modelos com suporte a visão (`VISION_MODEL_RE`) e usa `gemini-2.5-flash` com fallback `gemini-flash-lite-latest`. Quando a imagem contém **QR Code** ou **código de barras** (EAN-13, EAN-8, UPC, Code 128, boleto, PIX, Wi-Fi, vCard, link/URL etc.), a IA identifica o que é o código; quando se trata de um **produto**, informa o código/produto reconhecido e **pergunta se o usuário está pesquisando preço**. Códigos enviados diretamente em texto (GTIN válido, URL, PIX, Wi-Fi, vCard, boleto) também são classificados (`detectCodePayload`), com consulta opcional no Open Food Facts (`lookupProductByBarcode`) para enriquecer códigos de barras de produtos.
 - **Imagem sem legenda:** se o usuário enviou uma pergunta de texto antes da foto (ex.: "fale sobre essa imagem"), o webhook usa a última mensagem de texto recente do mesmo chat (até 180 s) como pergunta; sem texto prévio, usa "Analise a imagem enviada.".
 - **Resposta:** imagens são respondidas em texto por padrão (mesmo com sessão em áudio), a menos que o usuário peça resposta em voz explicitamente. Se o download ou a análise falhar, o bot envia um aviso amigável e registra `status = 'error'`.
 - **Registro:** `esp32.whatsapp_messages` guarda `media_file_id` (arquivo no Drive), `media_type` (`image`), `media_mime` e `wa_media_id`; o histórico e o detalhe da sessão no painel exibem `[Imagem]` e o link **Abrir imagem no Drive**.
 - **Limpeza:** mensagens que ficarem presas em `processing` por mais de 3 minutos são marcadas automaticamente como `error` (`processamento interrompido (limite de CPU/tempo)`) na próxima execução do webhook.
 
 > Migração: `python ferramentas/sb_admin.py --file supabase/migrations/0019_whatsapp_media.sql`
+
+## Documentos e arquivos recebidos (qualquer extensão)
+
+- **Recebimento universal:** qualquer arquivo enviado como `document` no WhatsApp (até **16 MB**) é baixado da Meta (`downloadWhatsAppMedia`), salvo na Biblioteca do Drive (`CanalQb_AI/biblioteca/whatsapp/contato-<telefone>/` ou `grupo-<id>/`) com um `.txt` de metadados/relatório ao lado (`saveDocumentToLibrary`) e analisado pelo módulo `_shared/file_reader.ts` (`readAnyFile`).
+- **Leitura direta:** extrai e entrega à IA o conteúdo de **CSV/TSV** (detecção automática de delimitador `,`, `;`, `TAB`, `|`, BOM UTF-8/UTF-16/Latin-1, cabeçalho e contagem de linhas/colunas), **JSON/NDJSON**, **HTML/XML/SVG**, **arquivos de texto, Markdown, logs e código de qualquer extensão**, **planilhas Excel `.xlsx`**, **documentos Word `.docx`**, **apresentações `.pptx`**, **OpenDocument (`.ods`/`.odt`/`.odp`)**, **ZIP** (lista entradas e lê amostras de arquivos de texto internos), **GZIP** e **PDF** com camada de texto (`FlateDecode`).
+- **Formatos não legíveis diretamente:** quando o arquivo é binário/proprietário ou não possui camada de texto (ex.: PDF escaneado/imagem, `.xls`/`.doc`/`.ppt` antigos, `.rar`/`.7z`, SQLite/Parquet, executáveis ou extensões desconhecidas), o leitor identifica o tipo real por *magic bytes* + extensão + MIME, extrai strings legíveis quando útil e informa à IA **o que é necessário para ler aquele arquivo**, sem inventar conteúdo.
+- **Legenda e resposta:** se o arquivo for enviado sem legenda, reutiliza a última mensagem de texto recente do chat (até 180 s) ou usa `"Analise o arquivo enviado (<nome>)."`. A resposta sai em texto por padrão (salvo pedido explícito de voz) e fica registrada em `esp32.whatsapp_messages` com `media_type = 'document'`, `media_mime` e `media_file_id`.
 
 ## Pesquisa e geração de imagens
 
