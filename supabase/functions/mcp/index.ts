@@ -12,6 +12,7 @@ import { authDevice, cors, json, log } from '../_shared/util.ts';
 import { cleanClientId } from '../_shared/drive.ts';
 import {
   buildMcpToolResultForModel,
+  dedupeServers,
   deleteServer,
   executeTool,
   finishOAuth,
@@ -202,6 +203,17 @@ Deno.serve(async (req) => {
       if (!id) return json({ ok: false, error: 'id do servidor obrigatorio' }, 400);
       const res = await deleteServer(deviceId, cid, id);
       await logMcp(deviceId, 'info', 'mcp servidor removido', { server_id: id });
+      return json(res);
+    }
+
+    if (action === 'dedupe_servers' || action === 'dedupe' || action === 'cleanup_duplicates') {
+      const res = await dedupeServers(deviceId, cid);
+      if (res.merged.length) {
+        await logMcp(deviceId, 'info', 'mcp servidores duplicados removidos', {
+          merged: res.merged.map((m) => `${m.from}->${m.to}`),
+          removed: res.removed,
+        });
+      }
       return json(res);
     }
 

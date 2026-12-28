@@ -405,9 +405,120 @@ export function emptyConfig(ownerEmail: string, cid: string): McpConfig {
   };
 }
 
-export function normalizeConfig(raw: any, ownerEmail: string, cid: string): McpConfig {
+export type McpDedupeMerge = { from: string; to: string; url: string };
+
+export function mcpUrlKey(raw: unknown): string {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  try {
+    const u = new URL(s);
+    u.hash = '';
+    let path = (u.pathname || '/').replace(/\/+$/, '');
+    if (!path) path = '/';
+    return `${u.protocol}//${u.host}${path}${u.search}`;
+  } catch (_) {
+    return s.toLowerCase().replace(/#.*$/, '').replace(/\/+$/, '');
+  }
+}
+
+function serverDedupeScore(s: McpServer): [number, number, number, number, number] {
+  const tools = Object.values(s.ferramentas || {});
+  return [
+    /_\d+$/.test(s.id) ? 0 : 1,
+    tools.filter((t) => t.habilitada).length,
+    tools.length,
+    s.status === 'conectado' ? 1 : 0,
+    s.ultima_conexao ? (Date.parse(s.ultima_conexao) || 0) : 0,
+  ];
+}
+
+function pickBestConnection(servers: McpServer[]): McpServer {
+  return [...servers].sort((a, b) => {
+    const ac = a.status === 'conectado' ? 1 : 0;
+    const bc = b.status === 'conectado' ? 1 : 0;
+    if (ac !== bc) return bc - ac;
+    const at = a.ultima_conexao ? (Date.parse(a.ultima_conexao) || 0) : 0;
+    const bt = b.ultima_conexao ? (Date.parse(b.ultima_conexao) || 0) : 0;
+    if (at !== bt) return bt - at;
+    const as = a.segredos_enc ? 1 : 0;
+    const bs = b.segredos_enc ? 1 : 0;
+    if (as !== bs) return bs - as;
+    const ap = a.protocolo ? 1 : 0;
+    const bp = b.protocolo ? 1 : 0;
+    if (ap !== bp) return bp - ap;
+    return a.id.localeCompare(b.id);
+  })[0];
+}
+
+export function dedupeConfigServers(cfg: McpConfig): McpDedupeMerge[] {
+  const groups = new Map<string, McpServer[]>();
+  for (const s of Object.values(cfg.servers || {})) {
+    const key = mcpUrlKey(s.url);
+    if (!key) continue;
+    const list = groups.get(key) || [];
+    list.push(s);
+    groups.set(key, list);
+  }
+  const merged: McpDedupeMerge[] = [];
+  const remap = new Map<string, string>();
+  for (const group of groups.values()) {
+    if (group.length <= 1) continue;
+    const sorted = [...group].sort((a, b) => {
+      const sa = serverDedupeScore(a);
+      const sb = serverDedupeScore(b);
+      for (let i = 0; i < sa.length; i++) {
+        if (sa[i] !== sb[i]) return sb[i] - sa[i];
+      }
+      return a.id.localeCompare(b.id);
+    });
+    const canonical = sorted[0];
+    const dups = sorted.slice(1);
+    const all = [canonical, ...dups];
+    const conn = pickBestConnection(all);
+
+    for (const dup of dups) {
+      for (const [tn, dt] of Object.entries(dup.ferramentas || {})) {
+        const ct = canonical.ferramentas?.[tn];
+        if (!ct) {
+          if (!canonical.ferramentas) canonical.ferramentas = {};
+          canonical.ferramentas[tn] = { ...dt };
+        } else if (!ct.habilitada && dt.habilitada) {
+          ct.habilitada = true;
+          ct.exigeAprovacao = dt.exigeAprovacao;
+        }
+      }
+    }
+
+    if (conn !== canonical) {
+      canonical.status = conn.status;
+      canonical.erro = conn.erro;
+      canonical.protocolo = conn.protocolo || canonical.protocolo;
+      canonical.ultima_conexao = conn.ultima_conexao || canonical.ultima_conexao;
+      if (conn.segredos_enc) canonical.segredos_enc = conn.segredos_enc;
+      if (conn.oauth_redirect_url && !canonical.oauth_redirect_url) {
+        canonical.oauth_redirect_url = conn.oauth_redirect_url;
+      }
+    }
+    canonical.ativo = all.some((s) => s.ativo !== false);
+
+    for (const dup of dups) {
+      delete cfg.servers[dup.id];
+      remap.set(dup.id, canonical.id);
+      merged.push({ from: dup.id, to: canonical.id, url: canonical.url || dup.url });
+    }
+  }
+  if (remap.size) {
+    cfg.audit = (cfg.audit || []).map((a) => {
+      const to = remap.get(a.server_id);
+      return to ? { ...a, server_id: to } : a;
+    });
+  }
+  return merged;
+}
+
+function normalizeConfigWithMeta(raw: any, ownerEmail: string, cid: string): { config: McpConfig; deduped: McpDedupeMerge[] } {
   const cfg = emptyConfig(ownerEmail, cid);
-  if (!raw || typeof raw !== 'object') return cfg;
+  if (!raw || typeof raw !== 'object') return { config: cfg, deduped: [] };
   cfg.schema_version = 1;
   cfg.owner_email = String(raw.owner_email || ownerEmail || '').trim().toLowerCase();
   cfg.client_id = cleanClientId(raw.client_id || cid);
@@ -464,7 +575,12 @@ export function normalizeConfig(raw: any, ownerEmail: string, cid: string): McpC
       ferramentas: tools,
     };
   }
-  return cfg;
+  const deduped = dedupeConfigServers(cfg);
+  return { config: cfg, deduped };
+}
+
+export function normalizeConfig(raw: any, ownerEmail: string, cid: string): McpConfig {
+  return normalizeConfigWithMeta(raw, ownerEmail, cid).config;
 }
 
 async function ensureConfigFolder(deviceId: string, cid: string) {
@@ -484,12 +600,12 @@ async function ensureConfigFolder(deviceId: string, cid: string) {
 
 export async function loadMcpConfig(deviceId: string, cid: string) {
   const folder = await ensureConfigFolder(deviceId, cid);
-  if (!folder.ok) return { ok: false as const, error: folder.error, drv: null as any, folderId: '', config: null as any, restored: false };
+  if (!folder.ok) return { ok: false as const, error: folder.error, drv: null as any, folderId: '', config: null as any, restored: false, deduped: [] as McpDedupeMerge[] };
   const ownerEmail = String(folder.drv?.conn?.account_email || '').trim().toLowerCase();
   const raw = await readDriveJsonFile(folder.drv, folder.folderId, MCP_DRIVE_FILENAME);
   const restored = !!raw && typeof raw === 'object';
-  const config = normalizeConfig(raw, ownerEmail, cid);
-  return { ok: true as const, drv: folder.drv, folderId: folder.folderId, config, restored };
+  const { config, deduped } = normalizeConfigWithMeta(raw, ownerEmail, cid);
+  return { ok: true as const, drv: folder.drv, folderId: folder.folderId, config, restored, deduped };
 }
 
 export async function saveMcpConfig(drv: any, folderId: string, config: McpConfig) {
@@ -971,13 +1087,27 @@ export async function saveServer(deviceId: string, cid: string, input: Record<st
   const { config, drv, folderId } = loaded;
 
   const editId = cleanServerId(input.id || '');
-  const existing = editId ? config.servers[editId] : null;
+  let existing = editId ? config.servers[editId] : null;
   if (editId && !existing) throw new McpError('Servidor MCP nao encontrado', 404, 'not_found');
 
   const rawUrl = input.url !== undefined ? String(input.url || '').trim() : (existing?.url || '');
   const v = await validateMcpUrl(rawUrl);
   if (!v.ok) throw new McpError(v.error, 400, 'invalid_url');
   const url = v.url;
+  const urlKey = mcpUrlKey(url);
+
+  // Nunca cria duplicata para a mesma URL: reutiliza o servidor existente.
+  let id = editId;
+  if (editId) {
+    const other = Object.values(config.servers).find((s) => s.id !== editId && mcpUrlKey(s.url) === urlKey);
+    if (other) throw new McpError(`Ja existe um servidor MCP com esta URL: ${other.id}`, 409, 'duplicate_url');
+  } else {
+    const same = Object.values(config.servers).find((s) => mcpUrlKey(s.url) === urlKey);
+    if (same) {
+      existing = same;
+      id = same.id;
+    }
+  }
 
   let host = '';
   try {
@@ -985,7 +1115,6 @@ export async function saveServer(deviceId: string, cid: string, input: Record<st
   } catch (_) { /* ja validado */ }
   const nome = String(input.nome || existing?.nome || host || 'mcp').trim().slice(0, 80) || 'mcp';
 
-  let id = editId;
   if (!id) {
     const base = nome.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 24).replace(/^_+|_+$/g, '') || 'mcp';
     id = base;
@@ -1053,7 +1182,7 @@ export async function saveServer(deviceId: string, cid: string, input: Record<st
     }
   }
 
-  const urlChanged = !!prev && prev.url !== url;
+  const urlChanged = !!prev && mcpUrlKey(prev.url) !== urlKey;
   if (urlChanged) {
     delete secrets.tokens;
     delete secrets.cliente;
@@ -1094,6 +1223,43 @@ export async function saveServer(deviceId: string, cid: string, input: Record<st
     ...conn,
     drive_saved: saved2.ok,
     drive_path: MCP_DRIVE_PATH,
+  };
+}
+
+export async function dedupeServers(deviceId: string, cid: string) {
+  const loaded = await loadMcpConfig(deviceId, cid);
+  if (!loaded.ok) throw new McpError(loaded.error || 'Google Drive nao conectado', 403, 'drive_required');
+  const merged = loaded.deduped || [];
+  if (!merged.length) {
+    return {
+      ok: true,
+      merged: [],
+      removed: [],
+      servers: listMcpServers(loaded.config),
+      drive_saved: false,
+    };
+  }
+  const map = new Map(merged.map((m) => [m.from, m.to]));
+  const pending = await readPending(loaded.config);
+  let pendingChanged = false;
+  for (const [k, v] of Object.entries(pending)) {
+    const sid = cleanServerId(v?.server_id || '');
+    const to = sid ? map.get(sid) : '';
+    if (to) {
+      pending[k] = { ...v, server_id: to };
+      pendingChanged = true;
+    }
+  }
+  if (pendingChanged) await writePending(loaded.config, pending);
+  const saved = await saveMcpConfig(loaded.drv, loaded.folderId, loaded.config);
+  if (!saved.ok) throw new McpError(saved.error || 'Falha ao salvar no Drive', 502, 'drive_error');
+  invalidateMcpCache(deviceId, cid);
+  return {
+    ok: true,
+    merged,
+    removed: merged.map((m) => m.from),
+    servers: listMcpServers(loaded.config),
+    drive_saved: true,
   };
 }
 

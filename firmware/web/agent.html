@@ -6164,12 +6164,114 @@ function mcpStatusColor(st){return st==='conectado'?'#81c784':(st==='autorizar'?
 function mcpServerStateLabel(s){if(!s)return '';return s.ativo===false?'Pausado':mcpStatusLabel(s.status);}
 function mcpServerStateColor(s){if(!s)return '';return s.ativo===false?'#ffb74d':mcpStatusColor(s.status);}
 function mcpServerNameOf(s){return String((s&&(s.nome||s.id))||'MCP');}
+function mcpUrlKey(raw){
+  const s=String(raw||'').trim();
+  if(!s)return '';
+  try{
+    const u=new URL(s);
+    u.hash='';
+    let p=(u.pathname||'/').replace(/\/+$/,'');
+    if(!p)p='/';
+    return u.protocol+'//'+u.host+p+u.search;
+  }catch(e){
+    return s.toLowerCase().replace(/#.*$/,'').replace(/\/+$/,'');
+  }
+}
+function mcpDedupeServers(list){
+  const arr=Array.isArray(list)?list.filter(function(s){return s&&typeof s==='object';}):[];
+  const groups={},order=[];
+  arr.forEach(function(s){
+    const k=mcpUrlKey(s.url);
+    if(!k){order.push([s]);return;}
+    if(!groups[k]){groups[k]=[];order.push(groups[k]);}
+    groups[k].push(s);
+  });
+  function score(s){
+    const tools=Array.isArray(s.tools)?s.tools:[];
+    const enabled=tools.filter(function(t){return t&&t.habilitada;}).length;
+    const suff=/_\d+$/.test(String(s.id||''))?0:1;
+    const conn=s.status==='conectado'?1:0;
+    const last=s.ultima_conexao?(Date.parse(s.ultima_conexao)||0):0;
+    return [suff,enabled,tools.length,conn,last];
+  }
+  function cmp(a,b){
+    const sa=score(a),sb=score(b);
+    for(let i=0;i<sa.length;i++){if(sa[i]!==sb[i])return sb[i]-sa[i];}
+    return String(a.id||'').localeCompare(String(b.id||''));
+  }
+  function bestConn(items){
+    return items.slice().sort(function(a,b){
+      const ac=a.status==='conectado'?1:0,bc=b.status==='conectado'?1:0;
+      if(ac!==bc)return bc-ac;
+      const at=a.ultima_conexao?(Date.parse(a.ultima_conexao)||0):0;
+      const bt=b.ultima_conexao?(Date.parse(b.ultima_conexao)||0):0;
+      if(at!==bt)return bt-at;
+      const as=a.has_secrets?1:0,bs=b.has_secrets?1:0;
+      if(as!==bs)return bs-as;
+      const ap=a.protocolo?1:0,bp=b.protocolo?1:0;
+      if(ap!==bp)return bp-ap;
+      return String(a.id||'').localeCompare(String(b.id||''));
+    })[0];
+  }
+  const out=[];
+  order.forEach(function(g){
+    if(g.length<=1){if(g[0])out.push(g[0]);return;}
+    const sorted=g.slice().sort(cmp);
+    const base=Object.assign({},sorted[0]);
+    base.tools=Array.isArray(sorted[0].tools)?sorted[0].tools.map(function(t){return Object.assign({},t);}):[];
+    const dups=sorted.slice(1);
+    dups.forEach(function(d){
+      const dt=Array.isArray(d.tools)?d.tools:[];
+      dt.forEach(function(t){
+        if(!t||!t.name)return;
+        const ex=base.tools.find(function(x){return x&&x.name===t.name;});
+        if(!ex){base.tools.push(Object.assign({},t));}
+        else if(!ex.habilitada&&t.habilitada){ex.habilitada=true;ex.exigeAprovacao=t.exigeAprovacao!==false;}
+      });
+    });
+    const all=[sorted[0]].concat(dups);
+    const conn=bestConn(all);
+    if(conn&&conn!==sorted[0]){
+      base.status=conn.status;
+      base.erro=conn.erro||null;
+      base.protocolo=conn.protocolo||base.protocolo||'';
+      base.ultima_conexao=conn.ultima_conexao||base.ultima_conexao||null;
+      if(conn.has_secrets)base.has_secrets=true;
+      if(conn.oauth_redirect_url&&!base.oauth_redirect_url)base.oauth_redirect_url=conn.oauth_redirect_url;
+    }
+    base.ativo=all.some(function(s){return s.ativo!==false;});
+    const tc=base.tools.length;
+    if(tc){
+      base.tool_count=tc;
+      base.enabled_tool_count=base.tools.filter(function(t){return t&&t.habilitada;}).length;
+      base.auto_tool_count=base.tools.filter(function(t){return t&&t.habilitada&&t.exigeAprovacao===false;}).length;
+    }else{
+      base.tool_count=Math.max.apply(null,all.map(function(s){return Number(s.tool_count||0);}).concat([0]));
+      base.enabled_tool_count=Math.max.apply(null,all.map(function(s){return Number(s.enabled_tool_count||0);}).concat([0]));
+      base.auto_tool_count=Math.max.apply(null,all.map(function(s){return Number(s.auto_tool_count||0);}).concat([0]));
+    }
+    out.push(base);
+  });
+  out.sort(function(a,b){return String(a.nome||a.id||'').localeCompare(String(b.nome||b.id||''));});
+  return out;
+}
+function mcpNameDupSet(list){
+  const cnt={};
+  (list||[]).forEach(function(s){const n=mcpServerNameOf(s);cnt[n]=(cnt[n]||0)+1;});
+  const dup={};Object.keys(cnt).forEach(function(k){if(cnt[k]>1)dup[k]=true;});
+  return dup;
+}
+function mcpDisplayName(s,dups){
+  const n=mcpServerNameOf(s);
+  if(dups&&dups[n]&&s&&s.id&&String(s.id)!==n)return n+' ('+String(s.id)+')';
+  return n;
+}
 function syncMcpSessionBar(){
   const bar=$('mcpSessBar'),info=$('mcpSessInfo');
   if(!bar)return;
   if(!curMcpServerId){bar.classList.add('hide');return;}
   const s=mcpFindServer(curMcpServerId);
-  const name=curMcpServerName||(s?mcpServerNameOf(s):curMcpServerId);
+  const name=curMcpServerName||(s?mcpDisplayName(s,mcpNameDupSet(mcpServers)):curMcpServerId);
   const stt=s?mcpServerStateLabel(s):'';
   if(info)info.innerHTML='<b><i class="fas fa-plug" aria-hidden="true"></i> Sess\u00e3o MCP:</b> '+esc(name)+(stt?' <span class="pill" style="opacity:1">'+esc(stt)+'</span>':'')+' <span style="font-size:11.5px;opacity:.85">&middot; usando apenas as ferramentas deste servidor</span>';
   bar.classList.remove('hide');
@@ -6177,6 +6279,7 @@ function syncMcpSessionBar(){
 function renderMcpBranch(){
   const box=$('branchMcp'),cnt=$('cntMcp');
   const servers=(mcpServers||[]);
+  const nameDups=mcpNameDupSet(servers);
   if(cnt)cnt.textContent=String(servers.length);
   if(!box)return;
   const parts=sbranchParts(box,true),head=parts.head,list=parts.list;
@@ -6216,7 +6319,7 @@ function renderMcpBranch(){
   servers.forEach(function(s){
     const sid=String(s.id||'');
     known.add(sid);
-    const name=mcpServerNameOf(s);
+    const name=mcpDisplayName(s,nameDups);
     const row=document.createElement('div');
     row.className='sit'+((curMcpServerId===sid&&!curSessId)?' on':'');
     row.title='Criar nova sess\u00e3o baseada no MCP '+name+' ('+mcpServerStateLabel(s)+')';
@@ -6559,11 +6662,12 @@ function renderMcp(errMsg){
       box.innerHTML='<p class="hint">Nenhum servidor MCP conectado ainda. Cole a URL de um servidor HTTPS acima para come\u00e7ar.</p>';
     }else{
       box.innerHTML='';
+      const nameDups=mcpNameDupSet(mcpServers);
       (mcpServers||[]).forEach(function(s){
         const card=document.createElement('div');card.className='frow';card.style.display='block';
         const tools=Array.isArray(s.tools)?s.tools:[];
         let h='<div style="display:flex;gap:8px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap">'
-          +'<div class="fl" style="min-width:200px"><b>'+esc(s.nome||s.id)+' <span class="pill" style="color:'+mcpStatusColor(s.status)+';opacity:1">'+esc(mcpStatusLabel(s.status))+'</span></b>'
+          +'<div class="fl" style="min-width:200px"><b>'+esc(mcpDisplayName(s,nameDups))+' <span class="pill" style="color:'+mcpStatusColor(s.status)+';opacity:1">'+esc(mcpStatusLabel(s.status))+'</span></b>'
           +'<span><code>'+esc(s.url||'')+'</code><br>Transporte: '+esc(s.transporte||'auto')+' &middot; Auth: '+esc(s.auth||'auto')+' &middot; '+tools.length+' ferramenta(s) ('+(s.enabled_tool_count||0)+' habilitada(s), '+(s.auto_tool_count||0)+' autom\u00e1tica(s))'
           +(s.oauth_redirect_url?(' &middot; OAuth redirect: <code>'+esc(s.oauth_redirect_url)+'</code>'):'')
           +(s.ultima_conexao?(' &middot; \u00daltima conex\u00e3o: '+esc(String(s.ultima_conexao).replace('T',' ').slice(0,19))):'')
@@ -6645,7 +6749,7 @@ async function loadMcp(silent){
           const j=await mcpApi({action:'list'},30000);
           if(!(drv&&drv.connected))return;
           if(j&&j.ok){
-            mcpServers=Array.isArray(j.servers)?j.servers:[];
+            mcpServers=mcpDedupeServers(Array.isArray(j.servers)?j.servers:[]);
             mcpMeta={owner_email:j.owner_email||'',drive_path:j.drive_path||'CanalQb_AI/config/config_mcp.json',audit:Array.isArray(j.audit)?j.audit:[]};
             mcpLoadedAt=Date.now();mcpLastError='';
             saveLocalTree();
@@ -6804,7 +6908,7 @@ async function mcpToggleServer(id,ativo){
 }
 async function mcpDeleteServer(id){
   const s=mcpFindServer(id);if(!s)return;
-  if(!await qConfirm('Excluir o servidor MCP "'+(s.nome||id)+'" e todos os segredos salvos no seu Google Drive?','Excluir servidor',true))return;
+  if(!await qConfirm('Excluir o servidor MCP "'+mcpDisplayName(s,mcpNameDupSet(mcpServers))+'" e todos os segredos salvos no seu Google Drive?','Excluir servidor',true))return;
   try{
     const j=await mcpApi({action:'delete_server',id:id});
     if(!(j&&j.ok)){toast('Erro: '+((j&&j.error)||'falha ao excluir'));return;}
@@ -9543,7 +9647,7 @@ function saveLocalTree(){
     if(prev&&prev.cid&&prev.cid!==CID)prev={};
     const out={cid:CID,sessions:sessions||[],projects:projects||[],sharedProjects:sharedProjects||[],network:(typeof netCompactData==='function'?netCompactData():(netData||{consent:false,devices:[]})),ts:Date.now()};
     if((mcpServers&&mcpServers.length)||mcpLoadedAt){
-      out.mcpServers=(mcpServers||[]).slice(0,20).map(function(s){
+      out.mcpServers=mcpDedupeServers(mcpServers).slice(0,20).map(function(s){
         const tools=Array.isArray(s.tools)?s.tools.slice(0,120).map(function(t){
           return {name:String((t&&t.name)||''),descricao:String((t&&t.descricao)||'').slice(0,160),habilitada:!!(t&&t.habilitada),exigeAprovacao:t?t.exigeAprovacao!==false:true};
         }):[];
@@ -9613,7 +9717,7 @@ function loadLocalTree(){
     if(d.network&&Array.isArray(d.network.devices))netData=d.network;
     let rMcp=false,rWa=false,rWaCfg=false,rPortals=false,rLib=false;
     if(Array.isArray(d.mcpServers)&&!mcpServers.length&&d.mcpServers.length){
-      mcpServers=d.mcpServers;mcpLoadedAt=Number(d.mcpTs||0)||Date.now();rMcp=true;
+      mcpServers=mcpDedupeServers(d.mcpServers);mcpLoadedAt=Number(d.mcpTs||0)||Date.now();rMcp=true;
     }
     if(d.mcpMeta&&typeof d.mcpMeta==='object'&&(!mcpMeta||!mcpMeta.owner_email)){
       mcpMeta={owner_email:d.mcpMeta.owner_email||'',drive_path:d.mcpMeta.drive_path||'CanalQb_AI/config/config_mcp.json',audit:Array.isArray(d.mcpMeta.audit)?d.mcpMeta.audit:[]};
