@@ -1214,6 +1214,23 @@ export function isValidGtin(digits: string): boolean {
   return check === (d.charCodeAt(d.length - 1) - 48);
 }
 
+/** Le campos TLV (tag 2 digitos + tamanho 2 digitos + valor) de um payload EMV/PIX. */
+function parseEmvTlv(s: string): Map<string, string> {
+  const out = new Map<string, string>();
+  let i = 0;
+  while (i + 4 <= s.length) {
+    const tag = s.slice(i, i + 2);
+    const lenStr = s.slice(i + 2, i + 4);
+    if (!/^\d{2}$/.test(tag) || !/^\d{2}$/.test(lenStr)) break;
+    const len = Number(lenStr);
+    const val = s.slice(i + 4, i + 4 + len);
+    if (val.length < len) break;
+    out.set(tag, val);
+    i += 4 + len;
+  }
+  return out;
+}
+
 /** Classifica um payload de QR Code ou codigo de barras enviado em texto. */
 export function detectCodePayload(raw: string): CodeDetection {
   const s = String(raw || '').trim();
@@ -1221,6 +1238,33 @@ export function detectCodePayload(raw: string): CodeDetection {
 
   // PIX EMV (BR Code)
   if (/^000201/.test(s) && /br\.gov\.bcb\.pix/i.test(s)) {
+    const tlv = parseEmvTlv(s);
+    const merchant = (tlv.get('59') || '').trim();
+    const city = (tlv.get('60') || '').trim();
+    const amountRaw = (tlv.get('54') || '').trim();
+    const amount = amountRaw && /^\d+(\.\d{1,2})?$/.test(amountRaw)
+      ? `R$ ${amountRaw.replace('.', ',')}`
+      : '';
+    let pixKey = '';
+    const acc = tlv.get('26') || '';
+    if (acc) {
+      const sub = parseEmvTlv(acc);
+      pixKey = (sub.get('01') || '').trim();
+    }
+    let txid = '';
+    const add = tlv.get('62') || '';
+    if (add) {
+      const sub = parseEmvTlv(add);
+      txid = (sub.get('05') || '').trim();
+    }
+    const parts = [
+      'Pagamento PIX',
+      merchant ? `Recebedor: ${merchant}` : '',
+      city ? `Cidade: ${city}` : '',
+      amount ? `Valor: ${amount}` : '',
+      pixKey ? `Chave PIX: ${pixKey}` : '',
+      txid && txid !== '***' ? `Identificador: ${txid}` : '',
+    ].filter(Boolean);
     return {
       detected: true,
       kind: 'pix',
@@ -1228,7 +1272,7 @@ export function detectCodePayload(raw: string): CodeDetection {
       value: s,
       format: 'EMV-PIX',
       isProduct: false,
-      details: 'Payload de pagamento PIX.',
+      details: parts.join(' | '),
     };
   }
   // Wi-Fi QR
@@ -1334,4 +1378,80 @@ export async function lookupProductByBarcode(code: string, timeoutMs = 2500): Pr
   } catch (_) {
     return { found: false };
   }
+}
+
+export type DecodedImageCode = {
+  format: string;
+  value: string;
+};
+
+/** Classifica um codigo lido localmente de uma imagem (QR Code / codigo de barras). */
+export function classifyDecodedCode(code: DecodedImageCode): CodeDetection {
+  const raw = String(code?.value || '').trim();
+  const fmt = String(code?.format || 'UNKNOWN').toUpperCase();
+  const det = detectCodePayload(raw);
+  if (det.detected) {
+    return { ...det, format: det.format || fmt };
+  }
+  const isProductFmt = ['EAN_13', 'EAN_8', 'UPC_A', 'UPC_E', 'GTIN_14'].includes(fmt);
+  if (isProductFmt) {
+    const digits = raw.replace(/\D/g, '');
+    const labelFmt =
+      fmt === 'EAN_13' ? 'EAN-13' :
+      fmt === 'EAN_8' ? 'EAN-8' :
+      fmt === 'UPC_A' ? 'UPC-A' :
+      fmt === 'UPC_E' ? 'UPC-E' : 'GTIN-14';
+    return {
+      detected: true,
+      kind: 'product_barcode',
+      label: `Codigo de barras de produto (${labelFmt})`,
+      value: digits || raw,
+      format: fmt,
+      isProduct: true,
+      details: `Codigo comercial lido de codigo de barras ${labelFmt} (digito verificador nao validado).`,
+    };
+  }
+  return {
+    detected: true,
+    kind: 'unknown',
+    label: `Codigo lido (${fmt})`,
+    value: raw,
+    format: fmt,
+    isProduct: false,
+    details: 'Conteudo lido automaticamente do codigo na imagem.',
+  };
+}
+
+/**
+ * Monta o relatorio de codigos lidos localmente de uma imagem para enviar no contexto da IA.
+ * Para codigos de produto (GTIN), faz consulta opcional no Open Food Facts (ate 2 consultas).
+ */
+export async function buildImageCodeReport(
+  codes: DecodedImageCode[],
+): Promise<{ report: string; detections: CodeDetection[] }> {
+  const detections: CodeDetection[] = [];
+  const lines: string[] = [];
+  let lookups = 0;
+  for (const c of (codes || []).slice(0, 5)) {
+    const det = classifyDecodedCode(c);
+    if (!det.value) continue;
+    detections.push(det);
+    const fmt = String(c?.format || '').toUpperCase();
+    const fmtLabel = fmt && det.format && det.format !== fmt ? `${fmt} (${det.format})` : (det.format || fmt || 'UNKNOWN');
+    lines.push('[Codigo lido automaticamente na imagem]');
+    lines.push(`Formato: ${fmtLabel}`);
+    lines.push(`Tipo identificado: ${det.label}`);
+    lines.push(`Conteudo: ${det.value}`);
+    if (det.details) lines.push(`Detalhes: ${det.details}`);
+    if (det.isProduct && lookups < 2) {
+      lookups++;
+      const prod = await lookupProductByBarcode(det.value).catch(() => ({ found: false }));
+      if (prod.found) {
+        const parts = [prod.name, prod.brand, prod.quantity].filter(Boolean);
+        lines.push(`Produto encontrado (${prod.source}): ${parts.join(' - ')}`);
+      }
+    }
+    lines.push('');
+  }
+  return { report: lines.join('\n').trim(), detections };
 }

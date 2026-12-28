@@ -13,6 +13,8 @@
 //     exigindo numero autorizado.
 //   - Audios recebidos sao salvos em CanalQb_AI/biblioteca/whatsapp/<contato|grupo>/,
 //     transcritos com Gemini e respondidos em texto ou voz (OGG/Opus, mensagem de voz nativa).
+//   - Imagens PNG/JPEG (ate 4 MP) tem QR Code e codigos de barras decodificados localmente
+//     (_shared/code_image.ts) e o valor exato entra no contexto da IA (com fallback local).
 //   - Idempotencia por (device_id, owner_email, wa_message_id).
 
 import { cors, db, json, log } from '../_shared/util.ts';
@@ -74,12 +76,15 @@ import {
 } from '../_shared/image_engine.ts';
 import {
   buildFileReportForAi,
+  buildImageCodeReport,
   detectCodePayload,
   lookupProductByBarcode,
   MAX_WHATSAPP_DOC_BYTES,
   readAnyFile,
+  type CodeDetection,
   type ReadAnyFileResult,
 } from '../_shared/file_reader.ts';
+import { decodeCodesFromImage } from '../_shared/code_image.ts';
 
 const KEY_ENV: Record<string, string> = {
   nvidia_nim: 'NVIDIA_API_KEY',
@@ -165,6 +170,21 @@ function normalizeImageMime(raw: unknown): string {
   if (m === 'image/jpg') return 'image/jpeg';
   if (IMAGE_MIME_RE.test(m)) return m;
   return '';
+}
+
+function formatLocalCodeFallback(dets: CodeDetection[]): string {
+  const d = dets[0];
+  if (!d) return '';
+  const fmt = d.format ? ` (${d.format})` : '';
+  if (d.kind === 'product_barcode') {
+    return `Li o c\u00f3digo de barras${fmt}: ${d.value}. Voc\u00ea est\u00e1 pesquisando pre\u00e7o desse produto?`;
+  }
+  if (d.kind === 'url') return `Li o QR Code${fmt}: ${d.value} (link).`;
+  if (d.kind === 'pix') return `Li o QR Code PIX${fmt}: ${d.details || 'pagamento PIX'}.`;
+  if (d.kind === 'wifi') return `Li o QR Code de Wi-Fi${fmt}: ${d.details || d.value}.`;
+  if (d.kind === 'vcard') return `Li o QR Code de contato${fmt}: ${d.details || d.value}.`;
+  if (d.kind === 'boleto') return `Li o c\u00f3digo de boleto${fmt}: ${d.value}.`;
+  return `Li o c\u00f3digo na imagem${fmt}: ${d.value} (${d.label || 'c\u00f3digo'}).`;
 }
 
 function imageExtension(mime: string): string {
@@ -1312,6 +1332,7 @@ Deno.serve(async (req) => {
         let docRead: ReadAnyFileResult | null = null;
         let docReport = '';
         let docErr = '';
+        let docCodeDetections: CodeDetection[] = [];
         if (isDocFile) {
           if (!accessToken) {
             docErr = 'Access Token da Meta nao configurado';
@@ -1341,6 +1362,18 @@ Deno.serve(async (req) => {
               docRead = await readAnyFile(dl.bytes, docFilename, dl.mimeType || docMimeRaw);
               if (docRead.mime) mediaMime = docRead.mime;
               docReport = buildFileReportForAi(docRead);
+              if (docRead.category === 'image') {
+                try {
+                  const cd = await decodeCodesFromImage(dl.bytes, docFilename, docRead.mime || dl.mimeType || docMimeRaw);
+                  if (cd.codes.length) {
+                    const built = await buildImageCodeReport(cd.codes);
+                    if (built.report) {
+                      docReport += `\n\n${built.report}`;
+                      docCodeDetections = built.detections;
+                    }
+                  }
+                } catch (_) { /* decodificacao local opcional */ }
+              }
               if (!textBody && docRead.summary) {
                 bodyForLog = `[arquivo: ${docFilename}] ${docRead.summary}`;
               }
@@ -1399,6 +1432,21 @@ Deno.serve(async (req) => {
             }
           }
         }
+
+        // ---- Decodificacao local de QR Code / codigo de barras em imagens (PNG/JPEG ate 4 MP) ----
+        let imageCodeReport = '';
+        let imageCodeDetections: CodeDetection[] = [];
+        if (isImage && imageBytes && imageMime) {
+          try {
+            const cd = await decodeCodesFromImage(imageBytes, `imagem.${imageExtension(imageMime)}`, imageMime);
+            if (cd.codes.length) {
+              const built = await buildImageCodeReport(cd.codes);
+              imageCodeReport = built.report;
+              imageCodeDetections = built.detections;
+            }
+          } catch (_) { /* decodificacao local opcional; visao continua analisando a imagem */ }
+        }
+        const localCodeDetections = isImage ? imageCodeDetections : (isDocFile ? docCodeDetections : []);
 
         const mediaFileId = docFileId || imageFileId;
         const mediaErr = audioErr || imageErr || docErr;
@@ -1966,12 +2014,20 @@ Deno.serve(async (req) => {
             'Se houver QR Code ou c\u00f3digo de barras, leia o conte\u00fado/n\u00famero vis\u00edvel e informe claramente o que \u00e9: link/URL, produto (c\u00f3digo comercial/embalagem), PIX, Wi-Fi, contato (vCard), boleto/fatura, texto ou outro tipo. ' +
             'Se for um PRODUTO (c\u00f3digo de barras de produto, QR Code de produto ou embalagem com c\u00f3digo), informe o c\u00f3digo e o produto identificado (quando reconhec\u00edvel) e PERGUNTE explicitamente se o usu\u00e1rio est\u00e1 pesquisando pre\u00e7o (ex.: "Voc\u00ea est\u00e1 pesquisando pre\u00e7o desse produto?"). ' +
             'Se o QR Code ou c\u00f3digo de barras estiver borrado, cortado ou ileg\u00edvel, informe isso honestamente sem inventar o link ou os d\u00edgitos. ';
+          if (imageCodeReport) {
+            sysBase +=
+              'O bloco [Codigo lido automaticamente na imagem] abaixo contem o conteudo exato lido localmente do QR Code/codigo de barras; use-o como fonte confiavel do valor, nao invente nem altere digitos/URLs, e siga a regra de perguntar se o usuario esta pesquisando preco quando for produto. ';
+          }
         }
         if (isDocFile) {
           sysBase +=
             'O usu\u00e1rio enviou um arquivo/documento pelo WhatsApp. O relat\u00f3rio de reconhecimento e o conte\u00fado extra\u00eddo (quando leg\u00edvel) est\u00e3o anexados abaixo na mensagem do usu\u00e1rio. ' +
             'Se a leitura direta foi poss\u00edvel, responda usando fielmente o conte\u00fado extra\u00eddo (tabelas, linhas, colunas, dados, c\u00f3digos ou texto). ' +
             'Se a leitura direta N\u00c3O foi poss\u00edvel, informe claramente qual tipo de arquivo foi identificado (nome, extens\u00e3o, MIME, tamanho) e explique o que \u00e9 necess\u00e1rio para conseguir ler aquele arquivo, sem nunca inventar conte\u00fado que n\u00e3o est\u00e1 no relat\u00f3rio. ';
+          if (docCodeDetections.length) {
+            sysBase +=
+              'O arquivo e uma imagem e o bloco [Codigo lido automaticamente na imagem] abaixo contem o conteudo exato lido localmente do QR Code/codigo de barras; use-o como fonte confiavel do valor, nao invente nem altere digitos/URLs, e siga a regra de perguntar se o usuario esta pesquisando preco quando for produto. ';
+          }
         }
         if (codeDet.detected) {
           sysBase +=
@@ -2033,7 +2089,8 @@ Deno.serve(async (req) => {
           currentUserContent = `${currentUserContent}\n\n${codeReport}`;
         }
         if (isImage && imageBytes && imageMime) {
-          const textPart = isGroup ? `[${personName}]: ${userPrompt}` : userPrompt;
+          const textPart = (isGroup ? `[${personName}]: ${userPrompt}` : userPrompt) +
+            (imageCodeReport ? `\n\n${imageCodeReport}` : '');
           currentUserContent = [
             { type: 'text', text: textPart },
             { type: 'image_url', image_url: { url: `data:${imageMime};base64,${bytesToBase64(imageBytes)}` } },
@@ -2047,6 +2104,27 @@ Deno.serve(async (req) => {
           long: isDocReq,
         });
         if (!ai.ok || !ai.content) {
+          if (localCodeDetections.length && accessToken) {
+            const fbText = formatLocalCodeFallback(localCodeDetections);
+            const r = await sendWhatsAppText(phoneNumberId, accessToken, target, fbText, graphVer, recipientType);
+            const fbErr = r.ok ? '' : (r.error || 'falha ao enviar fallback');
+            await updateRow({
+              body: bodyForLog.slice(0, 2000),
+              reply: fbText.slice(0, 4000),
+              media_file_id: mediaFileId,
+              media_type: mediaType,
+              media_mime: mediaMime,
+              session_id: session?.id || null,
+              audio_file_id: audioFileId,
+              audio_transcript: transcript.slice(0, 4000),
+              model: 'local-code-decoder',
+              reply_mode: 'text',
+              status: r.ok ? 'replied' : 'error',
+              error: fbErr.slice(0, 300),
+            });
+            processed++;
+            continue;
+          }
           const failText = isImage
             ? 'Desculpe, n\u00e3o consegui analisar a imagem agora. Tente novamente em instantes.'
             : (isDocFile
