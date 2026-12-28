@@ -24,6 +24,7 @@ nao existir) e envia os anexos que faltarem, sem duplicar assets. O workflow
 <!-- RELEASES_TABLE_START -->
 | Versao | Data | Firmware | Tamanho | SHA-256 (firmware.bin) | Documentacao |
 |---|---|---|---|---|---|
+| [v0.8.105](v0.8.105/RELEASE_NOTES.md) | 2026-12-28 | 0.8.105 | 1842416 B | `fe4dba7c761fe4244b45125116d59b0aa9f21ca5408132d7cf2d99348f334099` | [Notas](v0.8.105/RELEASE_NOTES.md) - [Manifesto](v0.8.105/manifest.json) - [SHA256SUMS](v0.8.105/SHA256SUMS.txt) |
 | [v0.8.104](v0.8.104/RELEASE_NOTES.md) | 2026-12-27 | 0.8.104 | 1837280 B | `8a9c2d36004f635d85d1ddcc9d48faca231ded15b958aa69c43155964e7160f8` | [Notas](v0.8.104/RELEASE_NOTES.md) - [Manifesto](v0.8.104/manifest.json) - [SHA256SUMS](v0.8.104/SHA256SUMS.txt) |
 | [v0.8.103](v0.8.103/RELEASE_NOTES.md) | 2026-12-27 | 0.8.103 | 1836144 B | `2690999e911638087f9916b8e56a359cada395c3af4f0446e312c0c5308fd779` | [Notas](v0.8.103/RELEASE_NOTES.md) - [Manifesto](v0.8.103/manifest.json) - [SHA256SUMS](v0.8.103/SHA256SUMS.txt) |
 | [v0.8.102](v0.8.102/RELEASE_NOTES.md) | 2026-12-27 | 0.8.102 | 1835104 B | `0ee6269620334b069e46fa89ac3abf20e2cc2025b260ddc5c6894a7094ff829c` | [Notas](v0.8.102/RELEASE_NOTES.md) - [Manifesto](v0.8.102/manifest.json) - [SHA256SUMS](v0.8.102/SHA256SUMS.txt) |

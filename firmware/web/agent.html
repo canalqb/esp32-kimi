@@ -880,27 +880,28 @@ textarea#q{padding:12px 64px 12px 14px}
   </div>
   <input class="srch" id="search" placeholder="Pesquisar na conversa" oninput="filterMsgs()">
   <nav>
-    <button class="ic-only it on" data-p="chat" onclick="goChat()" data-tip="Chat" aria-label="Chat"><i class="fas fa-comments ic" aria-hidden="true"></i></button>
-    <button class="it" id="navChamados" data-p="pChamados" onclick="toggleBranch('Chamados')" data-tip="Chamados" aria-label="Chamados"><i class="fas fa-clipboard-list ic" aria-hidden="true"></i><span class="cnt" id="cntChamados">0</span><i class="fas fa-chevron-right chev" aria-hidden="true"></i></button>
+    <button class="it on" data-p="chat" onclick="goChat()" data-tip="Chat" aria-label="Chat"><i class="fas fa-comments ic" aria-hidden="true"></i> Chat</button>
+    <button class="it" id="navChamados" data-p="pChamados" onclick="toggleBranch('Chamados')" data-tip="Chamados" aria-label="Chamados"><i class="fas fa-clipboard-list ic" aria-hidden="true"></i> Chamados<span class="cnt" id="cntChamados">0</span><i class="fas fa-chevron-right chev" aria-hidden="true"></i></button>
     <div class="sbranch" id="branchChamados"></div>
-    <button class="it" id="navSess" data-p="pSessoes" onclick="toggleBranch('Sess')" data-tip="Sess&#245;es" aria-label="Sess&#245;es"><i class="fas fa-clock-rotate-left ic" aria-hidden="true"></i><span class="cnt" id="cntSess">0</span><i class="fas fa-chevron-right chev" aria-hidden="true"></i></button>
+    <button class="it" id="navSess" data-p="pSessoes" onclick="toggleBranch('Sess')" data-tip="Sess&#245;es" aria-label="Sess&#245;es"><i class="fas fa-clock-rotate-left ic" aria-hidden="true"></i> Sess&#245;es<span class="cnt" id="cntSess">0</span><i class="fas fa-chevron-right chev" aria-hidden="true"></i></button>
     <div class="sbranch" id="branchSess"></div>
-    <button class="it" id="navMcp" data-p="pMcp" onclick="toggleBranch('Mcp')" data-tip="MCP" aria-label="MCP"><i class="fas fa-plug ic" aria-hidden="true"></i><span class="cnt" id="cntMcp">0</span><i class="fas fa-chevron-right chev" aria-hidden="true"></i></button>
+    <button class="it" id="navMcp" data-p="pMcp" onclick="toggleBranch('Mcp')" data-tip="MCP" aria-label="MCP"><i class="fas fa-plug ic" aria-hidden="true"></i> MCP<span class="cnt" id="cntMcp">0</span><i class="fas fa-chevron-right chev" aria-hidden="true"></i></button>
     <div class="sbranch" id="branchMcp"></div>
-    <button class="it" id="navProj" data-p="pProjetos" onclick="toggleBranch('Proj')" data-tip="Projetos" aria-label="Projetos"><i class="fas fa-folder-open ic" aria-hidden="true"></i><span class="cnt" id="cntProj">0</span><i class="fas fa-chevron-right chev" aria-hidden="true"></i></button>
+    <button class="it" id="navMcpCatalog" data-p="pMcpCatalog" onclick="openPanel('pMcpCatalog')" data-tip="Lista de MCPs" aria-label="Lista de MCPs"><i class="fas fa-list ic" aria-hidden="true"></i> Lista de MCPs</button>
+    <button class="it" id="navProj" data-p="pProjetos" onclick="toggleBranch('Proj')" data-tip="Projetos" aria-label="Projetos"><i class="fas fa-folder-open ic" aria-hidden="true"></i> Projetos<span class="cnt" id="cntProj">0</span><i class="fas fa-chevron-right chev" aria-hidden="true"></i></button>
     <div class="sbranch" id="branchProj"></div>
-    <button class="it" id="navNet" data-p="pRede" onclick="toggleBranch('Net')" data-tip="Rede" aria-label="Rede"><i class="fas fa-globe ic" aria-hidden="true"></i><span class="cnt" id="cntNet">0</span><i class="fas fa-chevron-right chev" aria-hidden="true"></i></button>
+    <button class="it" id="navNet" data-p="pRede" onclick="toggleBranch('Net')" data-tip="Rede" aria-label="Rede"><i class="fas fa-globe ic" aria-hidden="true"></i> Rede<span class="cnt" id="cntNet">0</span><i class="fas fa-chevron-right chev" aria-hidden="true"></i></button>
     <div class="sbranch" id="branchNet"></div>
-    <button class="it" id="navBt" data-p="pBluetooth" onclick="toggleBranch('Bt')" data-tip="Bluetooth" aria-label="Bluetooth"><i class="fas fa-tower-broadcast ic" aria-hidden="true"></i><span class="cnt" id="cntBt">0</span><i class="fas fa-chevron-right chev" aria-hidden="true"></i></button>
+    <button class="it" id="navBt" data-p="pBluetooth" onclick="toggleBranch('Bt')" data-tip="Bluetooth" aria-label="Bluetooth"><i class="fas fa-tower-broadcast ic" aria-hidden="true"></i> Bluetooth<span class="cnt" id="cntBt">0</span><i class="fas fa-chevron-right chev" aria-hidden="true"></i></button>
     <div class="sbranch" id="branchBt"></div>
-    <button class="ic-only it" data-p="pBiblioteca" onclick="openPanel('pBiblioteca')" data-tip="Biblioteca" aria-label="Biblioteca"><i class="fas fa-book ic" aria-hidden="true"></i></button>
-    <button class="it" id="navWhats" data-p="pWhatsapp" onclick="toggleBranch('Whats')" data-tip="WhatsApp" aria-label="WhatsApp"><i class="fas fa-comment-dots ic" aria-hidden="true"></i><span class="cnt" id="cntWhats">0</span><i class="fas fa-chevron-right chev" aria-hidden="true"></i></button>
+    <button class="it" data-p="pBiblioteca" onclick="openPanel('pBiblioteca')" data-tip="Biblioteca" aria-label="Biblioteca"><i class="fas fa-book ic" aria-hidden="true"></i> Biblioteca</button>
+    <button class="it" id="navWhats" data-p="pWhatsapp" onclick="toggleBranch('Whats')" data-tip="WhatsApp" aria-label="WhatsApp"><i class="fas fa-comment-dots ic" aria-hidden="true"></i> WhatsApp<span class="cnt" id="cntWhats">0</span><i class="fas fa-chevron-right chev" aria-hidden="true"></i></button>
     <div class="sbranch" id="branchWhats"></div>
   </nav>
   <div class="sfoot">
-    <button class="cfgbtn drive" id="openDriveCfgBtn" onclick="openCfg('drive')" data-tip="Google Drive" aria-label="Google Drive"><i class="fas fa-cloud" aria-hidden="true"></i><span class="sdrv" id="sideDrvState">desconectado</span></button>
-    <button class="ic-only cfgbtn" id="openCfgBtn" onclick="openCfg()" data-tip="Configura&#231;&#245;es" aria-label="Configura&#231;&#245;es"><i class="fas fa-gear" aria-hidden="true"></i></button>
-    <button class="ic-only cfgbtn" id="logoutOAuthBtn" onclick="logoutGoogleOAuth()" style="display:none" data-tip="Sair (Google)" aria-label="Sair (Google)"><i class="fas fa-right-from-bracket" aria-hidden="true"></i></button>
+    <button class="cfgbtn drive" id="openDriveCfgBtn" onclick="openCfg('drive')" data-tip="Google Drive" aria-label="Google Drive"><i class="fas fa-cloud" aria-hidden="true"></i> Google Drive <span class="sdrv" id="sideDrvState">desconectado</span></button>
+    <button class="cfgbtn" id="openCfgBtn" onclick="openCfg()" data-tip="Configura&#231;&#245;es" aria-label="Configura&#231;&#245;es"><i class="fas fa-gear" aria-hidden="true"></i> Configura&#231;&#245;es</button>
+    <button class="cfgbtn" id="logoutOAuthBtn" onclick="logoutGoogleOAuth()" style="display:none" data-tip="Sair (Google)" aria-label="Sair (Google)"><i class="fas fa-right-from-bracket" aria-hidden="true"></i> Sair (Google)</button>
     <div class="smeta" id="sfw">fw -</div>
   </div>
   <div class="sres" id="sideRes" role="separator" aria-orientation="vertical" aria-label="Ajustar largura do menu" aria-valuemin="200" aria-valuemax="520" aria-valuenow="250" tabindex="0" data-tip="Arraste para ajustar a largura do menu. Duplo clique restaura."></div>
@@ -1816,24 +1817,53 @@ textarea#q{padding:12px 64px 12px 14px}
 
         <!-- 11b. MCP (Model Context Protocol) -->
         <section class="csec" id="cs-mcp">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px">
             <h2 style="margin:0">MCP (Model Context Protocol)</h2>
-            <div class="btnrow" style="margin:0"><button class="act ghost" type="button" onclick="loadMcp()" data-tip="Atualizar" aria-label="Atualizar"><i class="fas fa-rotate" aria-hidden="true"></i></button><button class="act ghost" type="button" onclick="mcpResetForm()" data-tip="Limpar formul&#225;rio" aria-label="Limpar formul&#225;rio"><i class="fas fa-eraser" aria-hidden="true"></i></button></div>
+            <div class="btnrow" style="margin:0">
+              <button class="act ghost" type="button" onclick="openPanel('pMcpCatalog')" data-tip="Abrir lista completa de MCPs" aria-label="Lista de MCPs"><i class="fas fa-list" aria-hidden="true"></i> Lista de MCPs</button>
+              <button class="act ghost" type="button" onclick="loadMcp()" data-tip="Atualizar" aria-label="Atualizar"><i class="fas fa-rotate" aria-hidden="true"></i></button>
+              <button class="act" type="button" onclick="mcpFocusAdd()" data-tip="Adicionar servidor MCP" aria-label="Adicionar"><i class="fas fa-plus" aria-hidden="true"></i> Adicionar</button>
+            </div>
           </div>
           <p class="lead">Conecte servidores MCP remotos por HTTPS para dar ferramentas ao agente. Tudo fica salvo no seu Google Drive em <code>CanalQb_AI/config/config_mcp.json</code>; tokens e segredos s&atilde;o cifrados (AES-256-GCM) e nunca voltam para o navegador.</p>
-          <p class="hint" id="mcpOwnerTag">Conta Google Drive: -</p>
+          <p class="hint" id="mcpOwnerTag" style="margin:0 0 10px">Conta Google Drive: -</p>
+          <div class="grp" style="padding:10px 12px">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <input class="fi" id="mcpCfgSearch" type="search" style="flex:1;min-width:190px" placeholder="Procurar MCP cadastrado ou localizado..." oninput="mcpCfgScheduleSearch()" autocomplete="off">
+              <div class="btnrow" style="margin:0" role="radiogroup" aria-label="Filtrar MCPs por tipo">
+                <button class="act" type="button" id="mcpCfgKindAll" onclick="mcpCfgSetKind('')" data-tip="Todos" aria-label="Todos">Todos</button>
+                <button class="act ghost" type="button" id="mcpCfgKindServer" onclick="mcpCfgSetKind('server')" data-tip="Somente Server" aria-label="Server">Server</button>
+                <button class="act ghost" type="button" id="mcpCfgKindClient" onclick="mcpCfgSetKind('client')" data-tip="Somente Cliente" aria-label="Cliente">Cliente</button>
+              </div>
+            </div>
+          </div>
+          <div class="grp" style="padding:12px">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+              <b style="font-size:13.5px">Seus MCPs cadastrados (<span id="mcpCount">0</span>)</b>
+              <button class="act ghost" type="button" style="padding:5px 10px;font-size:11.5px" onclick="loadMcp()" data-tip="Recarregar cadastrados" aria-label="Recarregar cadastrados"><i class="fas fa-rotate" aria-hidden="true"></i> Atualizar</button>
+            </div>
+            <div id="mcpList"><p class="hint">Carregando servidores MCP...</p></div>
+            <p class="hint" style="margin-top:8px">Ferramentas novas ou alteradas entram <b>desligadas</b> e exigindo aprova&ccedil;&atilde;o. O agente s&oacute; executa automaticamente ferramentas <b>Habilitadas</b> com <b>Exige aprova&ccedil;&atilde;o</b> desmarcado.</p>
+          </div>
+          <div class="grp" style="padding:12px">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+              <b style="font-size:13.5px">MCPs localizados <span class="pill" id="mcpCfgCatTotal" style="font-size:11px">...</span></b>
+              <button class="act ghost" type="button" style="padding:5px 10px;font-size:11.5px" onclick="openPanel('pMcpCatalog')" data-tip="Mostrar tudo na Lista de MCPs" aria-label="Mostrar tudo">Mostrar tudo <i class="fas fa-chevron-right" aria-hidden="true"></i></button>
+            </div>
+            <div id="mcpCfgCatalogGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:8px"><p class="hint">Carregando cat&aacute;logo de MCPs...</p></div>
+          </div>
           <div class="grp" style="padding:12px">
             <b style="font-size:13px;display:block;margin-bottom:4px">MCPs gratuitos recomendados (o protocolo MCP &eacute; gr&aacute;tis; execu&ccedil;&otilde;es podem consumir cr&eacute;ditos)</b>
             <p class="hint" style="margin:0 0 8px">Conecte com um clique para preencher URL, transporte e autentica&ccedil;&atilde;o. O MCP em si n&atilde;o cobra assinatura; gera&ccedil;&otilde;es/buscas feitas pelas ferramentas usam o saldo do provedor. Brave Search MCP &eacute; local (STDIO) e n&atilde;o &eacute; permitido na nuvem; Unsplash/Pixabay s&oacute; t&ecirc;m MCPs da comunidade.</p>
             <div class="btnrow" style="flex-wrap:wrap">
-              <button class="act ghost" type="button" onclick="mcpPreset('fal')" data-tip="fal.ai" aria-label="fal.ai"><i class="fas fa-bolt" aria-hidden="true"></i></button>
-              <button class="act ghost" type="button" onclick="mcpPreset('huggingface')" data-tip="Hugging Face" aria-label="Hugging Face"><i class="fas fa-face-smile" aria-hidden="true"></i></button>
-              <button class="act ghost" type="button" onclick="mcpPreset('replicate')" data-tip="Replicate" aria-label="Replicate"><i class="fas fa-cubes" aria-hidden="true"></i></button>
-              <button class="act ghost" type="button" onclick="mcpPreset('bfl')" data-tip="Black Forest Labs" aria-label="Black Forest Labs"><i class="fas fa-tree" aria-hidden="true"></i></button>
-              <button class="act ghost" type="button" onclick="mcpPreset('serpapi')" data-tip="SerpApi" aria-label="SerpApi"><i class="fas fa-magnifying-glass" aria-hidden="true"></i></button>
+              <button class="act ghost" type="button" onclick="mcpPreset('fal')" data-tip="fal.ai" aria-label="fal.ai"><i class="fas fa-bolt" aria-hidden="true"></i> fal.ai</button>
+              <button class="act ghost" type="button" onclick="mcpPreset('huggingface')" data-tip="Hugging Face" aria-label="Hugging Face"><i class="fas fa-face-smile" aria-hidden="true"></i> Hugging Face</button>
+              <button class="act ghost" type="button" onclick="mcpPreset('replicate')" data-tip="Replicate" aria-label="Replicate"><i class="fas fa-cubes" aria-hidden="true"></i> Replicate</button>
+              <button class="act ghost" type="button" onclick="mcpPreset('bfl')" data-tip="Black Forest Labs" aria-label="Black Forest Labs"><i class="fas fa-tree" aria-hidden="true"></i> Black Forest Labs</button>
+              <button class="act ghost" type="button" onclick="mcpPreset('serpapi')" data-tip="SerpApi" aria-label="SerpApi"><i class="fas fa-magnifying-glass" aria-hidden="true"></i> SerpApi</button>
             </div>
           </div>
-          <div class="grp">
+          <div class="grp" id="mcpAddBox">
             <b style="font-size:13px;display:block;margin-bottom:8px">Conex&atilde;o r&aacute;pida (cole o link do servidor)</b>
             <div class="tok" style="grid-template-columns:1fr 1fr auto">
               <input class="fi" id="mcpUrl" placeholder="https://servidor.exemplo.com/mcp">
@@ -1877,11 +1907,6 @@ textarea#q{padding:12px 64px 12px 14px}
             </div>
           </div>
           <div class="grp" style="padding:12px">
-            <b style="font-size:13px;display:block;margin-bottom:8px">Servidores MCP (<span id="mcpCount">0</span>)</b>
-            <div id="mcpList"><p class="hint">Carregando servidores MCP...</p></div>
-            <p class="hint" style="margin-top:8px">Ferramentas novas ou alteradas entram <b>desligadas</b> e exigindo aprova&ccedil;&atilde;o. O agente s&oacute; executa automaticamente ferramentas <b>Habilitadas</b> com <b>Exige aprova&ccedil;&atilde;o</b> desmarcado. As demais podem ser executadas manualmente aqui com confirma&ccedil;&atilde;o.</p>
-          </div>
-          <div class="grp" style="padding:12px">
             <b style="font-size:13px;display:block;margin-bottom:8px">Resultado da &uacute;ltima execu&ccedil;&atilde;o</b>
             <pre id="mcpRunOut" style="white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto;margin:0;font-size:12px">-</pre>
           </div>
@@ -1915,24 +1940,24 @@ textarea#q{padding:12px 64px 12px 14px}
 
       <!-- Menu a direita conforme refazer.txt -->
       <aside class="cmenu" id="cMenu" aria-label="Secoes de configuracao">
-        <button class="cmi on" data-s="drive" onclick="showSec('drive')" data-tip="Google Drive" aria-label="Google Drive"><i class="fas fa-cloud" aria-hidden="true"></i></button>
-        <button class="cmi" data-s="geral" onclick="showSec('geral')" data-tip="Geral" aria-label="Geral"><i class="fas fa-gear" aria-hidden="true"></i></button>
-        <button class="cmi" data-s="aparencia" onclick="showSec('aparencia')" data-tip="Apar&#234;ncia" aria-label="Apar&#234;ncia"><i class="fas fa-palette" aria-hidden="true"></i></button>
-        <button class="cmi" data-s="notif" onclick="showSec('notif')" data-tip="Notifica&#231;&#245;es" aria-label="Notifica&#231;&#245;es"><i class="fas fa-bell" aria-hidden="true"></i></button>
-        <button class="cmi" data-s="voz" onclick="showSec('voz')" data-tip="Voz" aria-label="Voz"><i class="fas fa-microphone" aria-hidden="true"></i></button>
-        <button class="cmi" data-s="vocal" onclick="showSec('vocal')" data-tip="Intelig&#234;ncia Vocal" aria-label="Intelig&#234;ncia Vocal"><i class="fas fa-wave-square" aria-hidden="true"></i></button>
-        <button class="cmi" data-s="pers" onclick="showSec('pers')" data-tip="Personaliza&#231;&#227;o" aria-label="Personaliza&#231;&#227;o"><i class="fas fa-sliders" aria-hidden="true"></i></button>
-        <button class="cmi" data-s="teclado" onclick="showSec('teclado')" data-tip="Teclado" aria-label="Teclado"><i class="fas fa-keyboard" aria-hidden="true"></i></button>
-        <button class="cmi" data-s="chats" onclick="showSec('chats')" data-tip="Chats / Sess&#245;es" aria-label="Chats / Sess&#245;es"><i class="fas fa-comments" aria-hidden="true"></i></button>
-        <button class="cmi" data-s="dados" onclick="showSec('dados')" data-tip="Controlar dados" aria-label="Controlar dados"><i class="fas fa-database" aria-hidden="true"></i></button>
-        <button class="cmi" data-s="tokens" onclick="showSec('tokens')" data-tip="Tokens e APIs" aria-label="Tokens e APIs"><i class="fas fa-key" aria-hidden="true"></i></button>
-        <button class="cmi" data-s="imagens" onclick="showSec('imagens')" data-tip="Imagens e Gera&#231;&#227;o" aria-label="Imagens e Gera&#231;&#227;o"><i class="fas fa-image" aria-hidden="true"></i></button>
-        <button class="cmi" data-s="portais" onclick="showSec('portais')" data-tip="Portais / Credenciais" aria-label="Portais / Credenciais"><i class="fas fa-shield-halved" aria-hidden="true"></i></button>
-        <button class="cmi" data-s="whatsapp" onclick="showSec('whatsapp')" data-tip="WhatsApp" aria-label="WhatsApp"><i class="fas fa-comment-dots" aria-hidden="true"></i></button>
-        <button class="cmi admin-only" data-s="ext" onclick="showSec('ext')" data-tip="Cloudflare / Acesso externo" aria-label="Cloudflare / Acesso externo"><i class="fas fa-cloud-arrow-up" aria-hidden="true"></i></button>
-        <button class="cmi" data-s="extensoes" onclick="showSec('extensoes')" data-tip="Modelos / Extens&#245;es" aria-label="Modelos / Extens&#245;es"><i class="fas fa-cubes" aria-hidden="true"></i></button>
-        <button class="cmi" data-s="mcp" onclick="showSec('mcp')" data-tip="MCP" aria-label="MCP"><i class="fas fa-plug" aria-hidden="true"></i></button>
-        <button class="cmi" data-s="sobre" onclick="showSec('sobre')" data-tip="Rede e Sobre" aria-label="Rede e Sobre"><i class="fas fa-network-wired" aria-hidden="true"></i></button>
+        <button class="cmi on" data-s="drive" onclick="showSec('drive')" data-tip="Google Drive" aria-label="Google Drive"><span><i class="fas fa-cloud" aria-hidden="true"></i> Google Drive</span></button>
+        <button class="cmi" data-s="geral" onclick="showSec('geral')" data-tip="Geral" aria-label="Geral"><span><i class="fas fa-gear" aria-hidden="true"></i> Geral</span></button>
+        <button class="cmi" data-s="aparencia" onclick="showSec('aparencia')" data-tip="Apar&#234;ncia" aria-label="Apar&#234;ncia"><span><i class="fas fa-palette" aria-hidden="true"></i> Apar&#234;ncia</span></button>
+        <button class="cmi" data-s="notif" onclick="showSec('notif')" data-tip="Notifica&#231;&#245;es" aria-label="Notifica&#231;&#245;es"><span><i class="fas fa-bell" aria-hidden="true"></i> Notifica&#231;&#245;es</span></button>
+        <button class="cmi" data-s="voz" onclick="showSec('voz')" data-tip="Voz" aria-label="Voz"><span><i class="fas fa-microphone" aria-hidden="true"></i> Voz</span></button>
+        <button class="cmi" data-s="vocal" onclick="showSec('vocal')" data-tip="Intelig&#234;ncia Vocal" aria-label="Intelig&#234;ncia Vocal"><span><i class="fas fa-wave-square" aria-hidden="true"></i> Intelig&#234;ncia Vocal</span></button>
+        <button class="cmi" data-s="pers" onclick="showSec('pers')" data-tip="Personaliza&#231;&#227;o" aria-label="Personaliza&#231;&#227;o"><span><i class="fas fa-sliders" aria-hidden="true"></i> Personaliza&#231;&#227;o</span></button>
+        <button class="cmi" data-s="teclado" onclick="showSec('teclado')" data-tip="Teclado" aria-label="Teclado"><span><i class="fas fa-keyboard" aria-hidden="true"></i> Teclado</span></button>
+        <button class="cmi" data-s="chats" onclick="showSec('chats')" data-tip="Chats / Sess&#245;es" aria-label="Chats / Sess&#245;es"><span><i class="fas fa-comments" aria-hidden="true"></i> Chats / Sess&#245;es</span></button>
+        <button class="cmi" data-s="dados" onclick="showSec('dados')" data-tip="Controlar dados" aria-label="Controlar dados"><span><i class="fas fa-database" aria-hidden="true"></i> Controlar dados</span></button>
+        <button class="cmi" data-s="tokens" onclick="showSec('tokens')" data-tip="Tokens e APIs" aria-label="Tokens e APIs"><span><i class="fas fa-key" aria-hidden="true"></i> Tokens e APIs</span></button>
+        <button class="cmi" data-s="imagens" onclick="showSec('imagens')" data-tip="Imagens e Gera&#231;&#227;o" aria-label="Imagens e Gera&#231;&#227;o"><span><i class="fas fa-image" aria-hidden="true"></i> Imagens e Gera&#231;&#227;o</span></button>
+        <button class="cmi" data-s="portais" onclick="showSec('portais')" data-tip="Portais / Credenciais" aria-label="Portais / Credenciais"><span><i class="fas fa-shield-halved" aria-hidden="true"></i> Portais / Credenciais</span></button>
+        <button class="cmi" data-s="whatsapp" onclick="showSec('whatsapp')" data-tip="WhatsApp" aria-label="WhatsApp"><span><i class="fas fa-comment-dots" aria-hidden="true"></i> WhatsApp</span></button>
+        <button class="cmi admin-only" data-s="ext" onclick="showSec('ext')" data-tip="Cloudflare / Acesso externo" aria-label="Cloudflare / Acesso externo"><span><i class="fas fa-cloud-arrow-up" aria-hidden="true"></i> Cloudflare / Externo</span></button>
+        <button class="cmi" data-s="extensoes" onclick="showSec('extensoes')" data-tip="Modelos / Extens&#245;es" aria-label="Modelos / Extens&#245;es"><span><i class="fas fa-cubes" aria-hidden="true"></i> Modelos / Extens&#245;es</span></button>
+        <button class="cmi" data-s="mcp" onclick="showSec('mcp')" data-tip="MCP" aria-label="MCP"><span><i class="fas fa-plug" aria-hidden="true"></i> MCP</span></button>
+        <button class="cmi" data-s="sobre" onclick="showSec('sobre')" data-tip="Rede e Sobre" aria-label="Rede e Sobre"><span><i class="fas fa-network-wired" aria-hidden="true"></i> Rede e Sobre</span></button>
       </aside>
     </div>
   </div>
@@ -1989,6 +2014,44 @@ textarea#q{padding:12px 64px 12px 14px}
       <p class="hint">Clique em um comando para inserir no prompt na posi&ccedil;&atilde;o do cursor. Comandos desabilitados aparecem em cinza e n&atilde;o podem ser inseridos.</p>
       <input class="fi" id="mcpHelpSearch" type="search" placeholder="Buscar comando MCP..." oninput="renderMcpHelpList()" autocomplete="off">
       <div id="mcpHelpBody" style="margin-top:10px"></div>
+    </div>
+  </div>
+
+  <div class="panel" id="pMcpCatalog" style="max-width:980px">
+    <div class="ph">
+      <b><i class="fas fa-list" aria-hidden="true"></i> Lista de MCPs</b>
+      <span class="pill" id="mcpCatTotal" style="font-size:12px">Carregando...</span>
+      <button class="act ghost" type="button" style="margin-left:auto;padding:5px 10px" onclick="loadMcpCatalog(mcpCatState.page||1,true)" data-tip="Atualizar lista de MCPs" aria-label="Atualizar lista de MCPs"><i class="fas fa-rotate" aria-hidden="true"></i> Atualizar</button>
+      <button class="x" style="margin-left:6px" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+    </div>
+    <div class="pb">
+      <div class="grp" style="padding:12px">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <input class="fi" id="mcpCatSearch" type="search" style="flex:1;min-width:210px" placeholder="Procurar MCP por nome, explica&#231;&#227;o, autor ou link..." oninput="mcpCatScheduleSearch()" autocomplete="off">
+          <div class="btnrow" style="margin:0" role="radiogroup" aria-label="Tipo de MCP">
+            <button class="act" type="button" id="mcpCatKindAll" onclick="mcpCatSetKind('')" data-tip="Mostrar todos" aria-label="Todos">Todos</button>
+            <button class="act ghost" type="button" id="mcpCatKindServer" onclick="mcpCatSetKind('server')" data-tip="Somente servidores MCP" aria-label="Server">Server</button>
+            <button class="act ghost" type="button" id="mcpCatKindClient" onclick="mcpCatSetKind('client')" data-tip="Somente clientes MCP" aria-label="Cliente">Cliente</button>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
+          <select id="mcpCatSource" onchange="mcpCatFilterChange()" aria-label="Fonte do catalogo">
+            <option value="">Todas as fontes</option>
+            <option value="pulsemcp">PulseMCP</option>
+            <option value="mcp.so">mcp.so</option>
+            <option value="glama">Glama</option>
+          </select>
+          <select id="mcpCatCategory" onchange="mcpCatFilterChange()" aria-label="Categoria" style="max-width:240px">
+            <option value="">Todas as categorias</option>
+          </select>
+          <label class="sw"><input type="checkbox" id="mcpCatRemoteOnly" onchange="mcpCatFilterChange()"> Somente remotos (HTTPS)</label>
+          <button class="act ghost" type="button" style="margin-left:auto" onclick="openCfg('mcp')" data-tip="Gerenciar meus MCPs cadastrados" aria-label="Gerenciar meus MCPs"><i class="fas fa-plug" aria-hidden="true"></i> Meus MCPs</button>
+        </div>
+        <div class="hint" id="mcpCatSources" style="margin-top:8px">Fontes investigadas: mcp.so, PulseMCP, Glama, MCPMarket e LobeHub.</div>
+      </div>
+      <div id="mcpCatStatus" class="hint" style="margin:0 0 8px"></div>
+      <div id="mcpCatGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr));gap:10px"></div>
+      <div class="btnrow" id="mcpCatPager" style="justify-content:center;align-items:center;margin-top:12px"></div>
     </div>
   </div>
 
@@ -3569,6 +3632,7 @@ function openPanel(id){
   if(id==='pChamados'){setDrvEl('chamadosSt');renderTickets();loadTickets();}
   if(id==='pProjetos')setDrvEl('prjSt');
   if(id==='pMcpHelp'){renderMcpHelpList();}
+  if(id==='pMcpCatalog'){loadMcpCatalog(mcpCatState.page||1);}
   if(id==='pBiblioteca'){setDrvEl('bibSt');loadLibrary();}
   if(id==='pWhatsapp'){waRepStatus(drv&&drv.connected?'Google Drive conectado':'Google Drive n\u00e3o conectado',!!(drv&&drv.connected));if(!(drv&&drv.connected)){renderWhatsappReport('Conecte o Google Drive primeiro');}else{renderWhatsappReport();loadWhatsReport(true);}}
   $(id).classList.add('on');$('mask').classList.add('on');navOn(id);
@@ -3596,7 +3660,7 @@ function showSec(id){
   if(id==='vocal')loadVoiceEngine();
   if(id==='portais')loadPortals();
   if(id==='whatsapp')loadWhatsapp();
-  if(id==='mcp'&&!mcpOAuthSkipLoad)loadMcp();
+  if(id==='mcp'&&!mcpOAuthSkipLoad){loadMcp();if(typeof loadMcpCfgCatalog==='function')loadMcpCfgCatalog();}
   if(id==='extensoes'&&drv&&drv.connected)loadMcp(true);
 }
 function soon(n){toast(n+' depende de recurso ainda n\u00e3o ativado')}
@@ -6278,18 +6342,24 @@ function syncMcpSessionBar(){
 }
 function renderMcpBranch(){
   const box=$('branchMcp'),cnt=$('cntMcp');
-  const servers=(mcpServers||[]);
+  const rawServers=(mcpServers||[]);
+  const servers=(typeof mcpDedupeServers==='function')?mcpDedupeServers(rawServers):rawServers;
+  if(servers.length!==rawServers.length)mcpServers=servers;
   const nameDups=mcpNameDupSet(servers);
   if(cnt)cnt.textContent=String(servers.length);
   if(!box)return;
   const parts=sbranchParts(box,true),head=parts.head,list=parts.list;
   const mgr=document.createElement('button');
-  mgr.className='sadd';mgr.type='button';mgr.innerHTML='<i class="fas fa-gear" aria-hidden="true"></i>';mgr.setAttribute('data-tip','Gerenciar MCP');mgr.setAttribute('aria-label','Gerenciar MCP');
+  mgr.className='sadd';mgr.type='button';mgr.innerHTML='<i class="fas fa-gear" aria-hidden="true"></i> Gerenciar MCP';mgr.setAttribute('data-tip','Gerenciar MCP');mgr.setAttribute('aria-label','Gerenciar MCP');
   mgr.onclick=function(){try{closeSide();}catch(e){}openCfg('mcp');};
   head.appendChild(mgr);
+  const catBtn=document.createElement('button');
+  catBtn.className='sadd';catBtn.type='button';catBtn.innerHTML='<i class="fas fa-list" aria-hidden="true"></i> Lista de MCPs';catBtn.setAttribute('data-tip','Lista de MCPs');catBtn.setAttribute('aria-label','Lista de MCPs');
+  catBtn.onclick=function(){openPanel('pMcpCatalog');};
+  head.appendChild(catBtn);
   if(!(drv&&drv.connected)){
     const cbtn=document.createElement('button');
-    cbtn.className='sadd';cbtn.type='button';cbtn.innerHTML='<i class="fas fa-cloud-arrow-up" aria-hidden="true"></i>';cbtn.setAttribute('data-tip','Conectar Google Drive');cbtn.setAttribute('aria-label','Conectar Google Drive');
+    cbtn.className='sadd';cbtn.type='button';cbtn.innerHTML='<i class="fas fa-cloud-arrow-up" aria-hidden="true"></i> Conectar Google Drive';cbtn.setAttribute('data-tip','Conectar Google Drive');cbtn.setAttribute('aria-label','Conectar Google Drive');
     cbtn.onclick=function(){openCfg('drive');};
     list.appendChild(cbtn);
     return;
@@ -6305,7 +6375,7 @@ function renderMcpBranch(){
       emp.textContent='Falha ao carregar MCP: '+String(mcpLastError).slice(0,140);
       const rbtn=document.createElement('button');
       rbtn.className='sadd';rbtn.type='button';
-      rbtn.innerHTML='<i class="fas fa-rotate" aria-hidden="true"></i>';
+      rbtn.innerHTML='<i class="fas fa-rotate" aria-hidden="true"></i> Tentar novamente';
       rbtn.setAttribute('data-tip','Tentar carregar MCP novamente');
       rbtn.setAttribute('aria-label','Tentar carregar MCP novamente');
       rbtn.onclick=function(ev){if(ev&&ev.stopPropagation)ev.stopPropagation();mcpRetryLoad();};
@@ -6643,65 +6713,96 @@ async function mcpHandleOAuthReturn(){
 function renderMcp(errMsg){
   const meta=mcpMeta||{};
   if($('mcpOwnerTag'))$('mcpOwnerTag').textContent='Conta Google Drive: '+(meta.owner_email||(drv&&drv.account)||'-')+' \u00b7 Arquivo: '+(meta.drive_path||'CanalQb_AI/config/config_mcp.json');
-  if($('mcpCount'))$('mcpCount').textContent=String((mcpServers||[]).length);
+  const rawList=(mcpServers||[]);
+  const allServers=(typeof mcpDedupeServers==='function')?mcpDedupeServers(rawList):rawList;
+  if(allServers.length!==rawList.length)mcpServers=allServers;
+  if($('mcpCount'))$('mcpCount').textContent=String(allServers.length);
   const stEl=$('cMcpSt');
   if(stEl){
-    const n=(mcpServers||[]).length;
-    const conn=(mcpServers||[]).filter(function(s){return s&&s.status==='conectado'}).length;
+    const n=allServers.length;
+    const conn=allServers.filter(function(s){return s&&s.status==='conectado'}).length;
     stEl.textContent=n?(conn+'/'+n+' conectado(s)'):(mcpLoading?'Carregando...':((errMsg||mcpLastError)?'Erro ao carregar':'Nenhum servidor'));
     stEl.style.opacity='1';
   }
   const box=$('mcpList');
   if(box){
-    if(errMsg&&!(mcpServers||[]).length){
+    if(errMsg&&!allServers.length){
       box.innerHTML='<p class="hint" style="color:#ff8a80">'+esc(errMsg)+'</p>'
-        +'<div class="btnrow" style="margin-top:8px"><button class="act" type="button" onclick="mcpRetryLoad()" data-tip="Tentar novamente" aria-label="Tentar novamente"><i class="fas fa-rotate" aria-hidden="true"></i></button></div>';
-    }else if(mcpLoading&&!(mcpServers||[]).length){
+        +'<div class="btnrow" style="margin-top:8px"><button class="act" type="button" onclick="mcpRetryLoad()" data-tip="Tentar novamente" aria-label="Tentar novamente"><i class="fas fa-rotate" aria-hidden="true"></i> Tentar novamente</button></div>';
+    }else if(mcpLoading&&!allServers.length){
       box.innerHTML='<p class="hint">Carregando servidores MCP...</p>';
-    }else if(!(mcpServers||[]).length){
-      box.innerHTML='<p class="hint">Nenhum servidor MCP conectado ainda. Cole a URL de um servidor HTTPS acima para come\u00e7ar.</p>';
+    }else if(!allServers.length){
+      box.innerHTML='<p class="hint">Nenhum servidor MCP conectado ainda. Use <b>Adicionar</b> ou escolha um MCP localizado abaixo.</p>';
     }else{
-      box.innerHTML='';
-      const nameDups=mcpNameDupSet(mcpServers);
-      (mcpServers||[]).forEach(function(s){
-        const card=document.createElement('div');card.className='frow';card.style.display='block';
-        const tools=Array.isArray(s.tools)?s.tools:[];
-        let h='<div style="display:flex;gap:8px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap">'
-          +'<div class="fl" style="min-width:200px"><b>'+esc(mcpDisplayName(s,nameDups))+' <span class="pill" style="color:'+mcpStatusColor(s.status)+';opacity:1">'+esc(mcpStatusLabel(s.status))+'</span></b>'
-          +'<span><code>'+esc(s.url||'')+'</code><br>Transporte: '+esc(s.transporte||'auto')+' &middot; Auth: '+esc(s.auth||'auto')+' &middot; '+tools.length+' ferramenta(s) ('+(s.enabled_tool_count||0)+' habilitada(s), '+(s.auto_tool_count||0)+' autom\u00e1tica(s))'
-          +(s.oauth_redirect_url?(' &middot; OAuth redirect: <code>'+esc(s.oauth_redirect_url)+'</code>'):'')
-          +(s.ultima_conexao?(' &middot; \u00daltima conex\u00e3o: '+esc(String(s.ultima_conexao).replace('T',' ').slice(0,19))):'')
-          +(s.protocolo?(' &middot; Protocolo: '+esc(s.protocolo)):'')
-          +'</span>'
-          +(s.erro?('<span style="color:#ff8a80">Erro: '+esc(s.erro)+'</span>'):'')
-          +((mcpIsBase44Url(s.url)&&!(s.oauth_redirect_url&&mcpIsLocalRedirect(s.oauth_redirect_url))&&s.status!=='conectado')?'<span style="color:#ffb74d">Para o Base44, o retorno OAuth s&oacute; pode ser localhost/127.0.0.1 (o aparelho com o navegador, n&atilde;o o ESP32); o Base44 recusa HTTPS do ESP32. No PC com o relay local a conclus&atilde;o &eacute; autom&aacute;tica; no celular/outro aparelho, copie a URL da p&aacute;gina de erro e use <b>Concluir OAuth pelo ESP32</b> (<b>Colar e abrir pelo ESP32</b>).</span>':'')
-          +'</div>'
-          +'<div class="fc" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">'
-          +(s.status==='autorizar'?'<button class="act" type="button" onclick="mcpOAuthStart(\''+mcpJsArg(s.id)+'\')" data-tip="Autorizar" aria-label="Autorizar"><i class="fas fa-shield-halved" aria-hidden="true"></i></button>':'')
-          +'<button class="act ghost" type="button" onclick="mcpReconnect(\''+mcpJsArg(s.id)+'\')" data-tip="'+(s.status==='personalizar'?'Tentar novamente':'Reconectar')+'" aria-label="'+(s.status==='personalizar'?'Tentar novamente':'Reconectar')+'"><i class="fas fa-rotate" aria-hidden="true"></i></button>'
-          +'<button class="act ghost" type="button" onclick="mcpToggleServer(\''+mcpJsArg(s.id)+'\','+(s.ativo!==false?'false':'true')+')" data-tip="'+(s.ativo!==false?'Pausar':'Ativar')+'" aria-label="'+(s.ativo!==false?'Pausar':'Ativar')+'"><i class="fas '+(s.ativo!==false?'fa-pause':'fa-play')+'" aria-hidden="true"></i></button>'
-          +'<button class="act ghost" type="button" onclick="mcpEdit(\''+mcpJsArg(s.id)+'\')" data-tip="Editar servidor MCP" aria-label="Editar servidor MCP"><i class="fas fa-pen-to-square" aria-hidden="true"></i></button>'
-          +'<button class="act danger" type="button" onclick="mcpDeleteServer(\''+mcpJsArg(s.id)+'\')" data-tip="Excluir servidor MCP" aria-label="Excluir servidor MCP"><i class="fas fa-trash" aria-hidden="true"></i></button>'
-          +'</div></div>';
-        if(tools.length){
-          h+='<div style="margin-top:8px;border-top:1px solid var(--line);padding-top:6px">';
-          tools.forEach(function(t){
-            const tn=String(t.name||'');
-            h+='<div style="display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap;padding:4px 0">'
-              +'<div class="fl" style="min-width:180px"><b>'+esc(tn)+'</b><span>'+esc(String(t.descricao||'').slice(0,220))+'</span></div>'
-              +'<div class="fc" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'
-              +'<label class="sw"><input type="checkbox" '+(t.habilitada?'checked':'')+' onchange="mcpSetTool(\''+mcpJsArg(s.id)+'\',\''+mcpJsArg(tn)+'\',{habilitada:this.checked})"> Habilitada</label>'
-              +'<label class="sw"><input type="checkbox" '+(t.exigeAprovacao!==false?'checked':'')+' onchange="mcpSetTool(\''+mcpJsArg(s.id)+'\',\''+mcpJsArg(tn)+'\',{exigeAprovacao:this.checked})"> Exige aprova\u00e7\u00e3o</label>'
-              +'<button class="act ghost" type="button" '+(t.habilitada?'':'disabled')+' onclick="mcpRunTool(\''+mcpJsArg(s.id)+'\',\''+mcpJsArg(tn)+'\')" data-tip="Executar ferramenta" aria-label="Executar ferramenta"><i class="fas fa-play" aria-hidden="true"></i></button>'
-              +'</div></div>';
-          });
-          h+='</div>';
-        }else{
-          h+='<p class="hint" style="margin:6px 0 0">Nenhuma ferramenta descoberta. Use Reconectar ou ajuste o modo personalizado.</p>';
-        }
-        card.innerHTML=h;
-        box.appendChild(card);
+      const qVal=($('mcpCfgSearch')?String($('mcpCfgSearch').value||''):'').trim().toLowerCase();
+      const kindVal=(typeof mcpCfgState!=='undefined'&&mcpCfgState&&mcpCfgState.kind)?String(mcpCfgState.kind):'';
+      const filtered=allServers.filter(function(s){
+        if(kindVal==='client')return false;
+        if(!qVal)return true;
+        const hay=(String(s.nome||'')+' '+String(s.id||'')+' '+String(s.url||'')).toLowerCase();
+        return hay.indexOf(qVal)>=0;
       });
+      if(!filtered.length){
+        box.innerHTML='<p class="hint">'+(kindVal==='client'?'Seus MCPs cadastrados s\u00e3o do tipo Server (conectores HTTPS). Veja clientes na se\u00e7\u00e3o MCPs localizados abaixo.':'Nenhum MCP cadastrado corresponde ao filtro.')+'</p>';
+      }else{
+        box.innerHTML='';
+        const nameDups=mcpNameDupSet(allServers);
+        const openMap=(typeof mcpToolsOpen!=='undefined'&&mcpToolsOpen)?mcpToolsOpen:{};
+        filtered.forEach(function(s){
+          const card=document.createElement('div');
+          card.className='fcard';
+          card.style.display='block';
+          card.style.background='var(--card)';
+          const tools=Array.isArray(s.tools)?s.tools:[];
+          const sid=String(s.id||'');
+          const dname=mcpDisplayName(s,nameDups);
+          let host='';
+          try{host=new URL(String(s.url||'')).hostname||'';}catch(e){}
+          const toolsOpen=!!openMap[sid];
+          let h='<div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap">'
+            +'<div class="fcard-ic" aria-hidden="true"><i class="fas fa-plug" aria-hidden="true" style="font-size:14px"></i></div>'
+            +'<div class="fcard-info" style="min-width:200px">'
+            +'<div class="fcard-nm" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span>'+esc(dname)+'</span>'
+            +'<span class="pill" style="font-size:11px;color:'+mcpServerStateColor(s)+';opacity:1">'+esc(mcpServerStateLabel(s))+'</span>'
+            +'<span class="pill" style="font-size:10.5px;opacity:.85">Server</span></div>'
+            +'<div class="fcard-meta">Conector MCP'+(host?(' &middot; '+esc(host)):'')+' &middot; '+tools.length+' ferramenta(s) ('+(s.enabled_tool_count||0)+' habilitada(s), '+(s.auto_tool_count||0)+' autom\u00e1tica(s))'
+            +(s.ultima_conexao?(' &middot; '+esc(String(s.ultima_conexao).replace('T',' ').slice(0,16))):'')
+            +'</div>'
+            +'<div class="fcard-meta" style="word-break:break-all"><code>'+esc(s.url||'')+'</code>'
+            +(s.protocolo?(' &middot; Protocolo: '+esc(s.protocolo)):'')
+            +(s.oauth_redirect_url?(' &middot; Redirect: <code>'+esc(s.oauth_redirect_url)+'</code>'):'')
+            +'</div>'
+            +(s.erro?('<div class="fcard-meta" style="color:#ff8a80">Erro: '+esc(s.erro)+'</div>'):'')
+            +((mcpIsBase44Url(s.url)&&!(s.oauth_redirect_url&&mcpIsLocalRedirect(s.oauth_redirect_url))&&s.status!=='conectado')?'<div class="fcard-meta" style="color:#ffb74d">Para o Base44, o retorno OAuth s&oacute; pode ser localhost/127.0.0.1; use o relay local no PC ou <b>Concluir OAuth pelo ESP32</b> no celular.</div>':'')
+            +'</div>'
+            +'<div class="fcard-act" style="margin-left:auto;align-items:center">'
+            +(tools.length?'<button class="act ghost" type="button" onclick="mcpToggleToolsPanel(\''+mcpJsArg(sid)+'\')" data-tip="'+(toolsOpen?'Ocultar ferramentas':'Ver ferramentas ('+tools.length+')')+'" aria-label="Ferramentas"><i class="fas fa-sliders" aria-hidden="true"></i> '+tools.length+'</button>':'')
+            +(s.status==='autorizar'?'<button class="act" type="button" onclick="mcpOAuthStart(\''+mcpJsArg(sid)+'\')" data-tip="Autorizar" aria-label="Autorizar"><i class="fas fa-shield-halved" aria-hidden="true"></i></button>':'')
+            +'<button class="act ghost" type="button" onclick="mcpReconnect(\''+mcpJsArg(sid)+'\')" data-tip="'+(s.status==='personalizar'?'Tentar novamente':'Reconectar')+'" aria-label="'+(s.status==='personalizar'?'Tentar novamente':'Reconectar')+'"><i class="fas fa-rotate" aria-hidden="true"></i></button>'
+            +'<button class="act ghost" type="button" onclick="mcpToggleServer(\''+mcpJsArg(sid)+'\','+(s.ativo!==false?'false':'true')+')" data-tip="'+(s.ativo!==false?'Pausar':'Ativar')+'" aria-label="'+(s.ativo!==false?'Pausar':'Ativar')+'"><i class="fas '+(s.ativo!==false?'fa-pause':'fa-play')+'" aria-hidden="true"></i></button>'
+            +'<button class="act ghost" type="button" onclick="mcpEdit(\''+mcpJsArg(sid)+'\')" data-tip="Editar servidor MCP" aria-label="Editar servidor MCP"><i class="fas fa-pen-to-square" aria-hidden="true"></i></button>'
+            +'<button class="act danger" type="button" onclick="mcpDeleteServer(\''+mcpJsArg(sid)+'\')" data-tip="Excluir servidor MCP" aria-label="Excluir servidor MCP"><i class="fas fa-trash" aria-hidden="true"></i></button>'
+            +'</div></div>';
+          if(tools.length&&toolsOpen){
+            h+='<div style="margin-top:8px;border-top:1px solid var(--line);padding-top:6px">';
+            tools.forEach(function(t){
+              const tn=String(t.name||'');
+              h+='<div style="display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap;padding:4px 0;border-bottom:1px solid var(--line)">'
+                +'<div class="fl" style="min-width:180px"><b>'+esc(tn)+'</b><span>'+esc(String(t.descricao||'').slice(0,220))+'</span></div>'
+                +'<div class="fc" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'
+                +'<label class="sw"><input type="checkbox" '+(t.habilitada?'checked':'')+' onchange="mcpSetTool(\''+mcpJsArg(sid)+'\',\''+mcpJsArg(tn)+'\',{habilitada:this.checked})"> Habilitada</label>'
+                +'<label class="sw"><input type="checkbox" '+(t.exigeAprovacao!==false?'checked':'')+' onchange="mcpSetTool(\''+mcpJsArg(sid)+'\',\''+mcpJsArg(tn)+'\',{exigeAprovacao:this.checked})"> Exige aprova\u00e7\u00e3o</label>'
+                +'<button class="act ghost" type="button" '+(t.habilitada?'':'disabled')+' onclick="mcpRunTool(\''+mcpJsArg(sid)+'\',\''+mcpJsArg(tn)+'\')" data-tip="Executar ferramenta" aria-label="Executar ferramenta"><i class="fas fa-play" aria-hidden="true"></i></button>'
+                +'</div></div>';
+            });
+            h+='</div>';
+          }else if(!tools.length){
+            h+='<p class="hint" style="margin:6px 0 0">Nenhuma ferramenta descoberta. Use Reconectar ou ajuste o modo personalizado.</p>';
+          }
+          card.innerHTML=h;
+          box.appendChild(card);
+        });
+      }
     }
   }
   const au=$('mcpAudit');
@@ -6720,6 +6821,7 @@ function renderMcp(errMsg){
     }
   }
   try{renderMcpBranch();}catch(e){}
+  try{if(typeof renderMcpCfgCatalog==='function'&&$('mcpCfgCatalogGrid')&&mcpCfgState.loaded)renderMcpCfgCatalog();}catch(e){}
 }
 function mcpErrRetryable(err){
   const s=String(err||'').toLowerCase();
@@ -6968,6 +7070,304 @@ async function mcpRunTool(id,tool){
   }catch(e){
     if(out)out.textContent='Falha ao executar ferramenta MCP';
     mcpMsg('Falha ao executar ferramenta MCP',false);
+  }
+}
+/* ===== Lista de MCPs (Catalogo dos diretorios) ===== */
+const mcpToolsOpen={};
+const mcpCatState={page:1,limit:24,total:0,pages:1,items:[],facets:null,kind:'',source:'',category:'',remoteOnly:false,q:'',loading:false,error:'',timer:null,reqSeq:0};
+const mcpCfgState={kind:'',q:'',items:[],total:0,loading:false,loaded:false,error:'',timer:null,reqSeq:0};
+function mcpToggleToolsPanel(id){
+  const sid=String(id||'');if(!sid)return;
+  mcpToolsOpen[sid]=!mcpToolsOpen[sid];
+  renderMcp();
+}
+function mcpFocusAdd(){
+  const box=$('mcpAddBox'),inp=$('mcpUrl');
+  try{if(box&&box.scrollIntoView)box.scrollIntoView({behavior:'smooth',block:'start'});}catch(e){}
+  if(inp)setTimeout(function(){try{inp.focus();}catch(e){}},120);
+}
+function mcpCatalogIsRegistered(it){
+  if(!it)return false;
+  const targets=[];
+  if(it.endpoint)targets.push(mcpUrlKey(it.endpoint));
+  if(it.link)targets.push(mcpUrlKey(it.link));
+  const nm=String(it.name||'').trim().toLowerCase();
+  return (mcpServers||[]).some(function(s){
+    if(!s)return false;
+    const sk=mcpUrlKey(s.url);
+    if(sk&&targets.indexOf(sk)>=0)return true;
+    if(nm&&String(s.nome||'').trim().toLowerCase()===nm)return true;
+    return false;
+  });
+}
+function mcpCatalogKindLabel(kind){return kind==='client'?'Cliente':'Server';}
+function mcpCatalogSourceLabel(src){
+  const s=String(src||'').toLowerCase();
+  if(s==='pulsemcp')return 'PulseMCP';
+  if(s==='mcp.so')return 'mcp.so';
+  if(s==='glama')return 'Glama';
+  return src||'Diret\u00f3rio';
+}
+function mcpCatalogCardHtml(it,compact){
+  const name=String(it.name||'MCP');
+  const kind=it.kind==='client'?'client':'server';
+  const kindLbl=mcpCatalogKindLabel(kind);
+  const srcLbl=mcpCatalogSourceLabel(it.source);
+  const link=String(it.link||'');
+  const endpoint=String(it.endpoint||'');
+  const desc=String(it.description||'').trim()||(kind==='client'?('Cliente MCP listado em '+srcLbl+'.'):('Servidor MCP listado em '+srcLbl+'.'));
+  const maxDesc=compact?120:220;
+  const shortDesc=desc.length>maxDesc?(desc.slice(0,maxDesc-3)+'...'):desc;
+  const reg=mcpCatalogIsRegistered(it);
+  const iconCls=kind==='client'?'fa-laptop':'fa-server';
+  const canConnect=kind==='server'&&(endpoint.indexOf('https://')===0||it.remote);
+  const connectUrl=endpoint.indexOf('https://')===0?endpoint:link;
+  const metaParts=[kindLbl,srcLbl];
+  if(it.category)metaParts.push(String(it.category));
+  if(it.author)metaParts.push('Por '+String(it.author));
+  let h='<div class="fcard" style="margin:0;align-items:flex-start;flex-direction:column;background:var(--card);height:100%;justify-content:space-between">';
+  h+='<div style="display:flex;gap:10px;width:100%;align-items:flex-start">'
+    +'<div class="fcard-ic" aria-hidden="true"><i class="fas '+iconCls+'" aria-hidden="true" style="font-size:14px"></i></div>'
+    +'<div class="fcard-info" style="min-width:0">'
+    +'<div class="fcard-nm" style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;word-break:break-word">'
+    +'<span>'+esc(name)+'</span>'
+    +(it.verified?'<i class="fas fa-circle-check" style="color:var(--ac);font-size:11px" title="Verificado" aria-hidden="true"></i>':'')
+    +'<span class="pill" style="font-size:10px;opacity:.9">'+esc(kindLbl)+'</span>'
+    +(it.remote?'<span class="pill" style="font-size:10px;color:var(--ac);opacity:.9">Remoto</span>':'')
+    +(reg?'<span class="pill" style="font-size:10px;color:#81c784;opacity:1">Cadastrado</span>':'')
+    +'</div>'
+    +'<div class="fcard-meta" style="margin-top:3px;line-height:1.4">'+esc(shortDesc)+'</div>'
+    +'<div class="fcard-meta" style="margin-top:4px">'+esc(metaParts.join(' \u00b7 '))+'</div>';
+  if(link){
+    h+='<div class="fcard-meta" style="margin-top:3px;word-break:break-all"><a href="'+esc(link)+'" target="_blank" rel="noopener noreferrer" style="color:var(--ac);text-decoration:none">'+esc(link)+'</a></div>';
+  }
+  if(endpoint&&endpoint!==link){
+    h+='<div class="fcard-meta" style="margin-top:2px;word-break:break-all">Endpoint: <code>'+esc(endpoint)+'</code></div>';
+  }
+  h+='</div></div>';
+  h+='<div class="fcard-act" style="width:100%;justify-content:flex-end;margin-top:6px">';
+  if(link){
+    h+='<a class="act ghost" style="text-decoration:none;padding:5px 9px;font-size:11.5px;display:inline-flex;align-items:center;gap:5px" href="'+esc(link)+'" target="_blank" rel="noopener noreferrer" data-tip="Abrir p\u00e1gina do MCP" aria-label="Abrir link"><i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i> Abrir</a>';
+    h+='<button type="button" onclick="mcpCatCopyLink(\''+mcpJsArg(endpoint||link)+'\')" data-tip="Copiar link do MCP" aria-label="Copiar link"><i class="fas fa-copy" aria-hidden="true"></i></button>';
+  }
+  if(reg){
+    h+='<button type="button" class="dl" onclick="openCfg(\'mcp\')" data-tip="J\u00e1 cadastrado em Configura\u00e7\u00f5es" aria-label="Cadastrado"><i class="fas fa-check" aria-hidden="true"></i> Cadastrado</button>';
+  }else if(canConnect){
+    h+='<button type="button" class="dl" onclick="mcpCatConnect(\''+mcpJsArg(name)+'\',\''+mcpJsArg(connectUrl)+'\','+(endpoint.indexOf('https://')===0?'true':'false')+')" data-tip="Preencher em Configura\u00e7\u00f5es > MCP" aria-label="Adicionar MCP"><i class="fas fa-plus" aria-hidden="true"></i> Adicionar</button>';
+  }
+  h+='</div></div>';
+  return h;
+}
+function mcpCatCopyLink(url){
+  const u=String(url||'').trim();if(!u)return;
+  try{
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+      navigator.clipboard.writeText(u).then(function(){toast('Link copiado');},function(){toast(u);});
+      return;
+    }
+  }catch(e){}
+  toast(u);
+}
+function mcpCatConnect(name,url,hasEndpoint){
+  openCfg('mcp');
+  if($('mcpNome'))$('mcpNome').value=String(name||'');
+  if($('mcpFName'))$('mcpFName').value=String(name||'');
+  if(hasEndpoint){
+    if($('mcpUrl'))$('mcpUrl').value=String(url||'');
+    if($('mcpFUrl'))$('mcpFUrl').value=String(url||'');
+    mcpMsg(String(name||'MCP')+': endpoint preenchido. Clique em Conectar.',null);
+  }else{
+    mcpMsg(String(name||'MCP')+': abra o link do diret\u00f3rio para copiar a URL HTTPS do servidor MCP e cole abaixo.',null);
+  }
+  mcpFocusAdd();
+}
+function mcpCatSyncButtons(){
+  const k=mcpCatState.kind||'';
+  const map=[['mcpCatKindAll',''],['mcpCatKindServer','server'],['mcpCatKindClient','client']];
+  map.forEach(function(p){
+    const b=$(p[0]);if(!b)return;
+    b.className=(k===p[1])?'act':'act ghost';
+  });
+}
+function mcpCatSetKind(kind){
+  mcpCatState.kind=String(kind||'');
+  mcpCatSyncButtons();
+  loadMcpCatalog(1);
+}
+function mcpCatFilterChange(){
+  mcpCatState.source=$('mcpCatSource')?String($('mcpCatSource').value||''):'';
+  mcpCatState.category=$('mcpCatCategory')?String($('mcpCatCategory').value||''):'';
+  mcpCatState.remoteOnly=!!($('mcpCatRemoteOnly')&&$('mcpCatRemoteOnly').checked);
+  loadMcpCatalog(1);
+}
+function mcpCatScheduleSearch(){
+  if(mcpCatState.timer)clearTimeout(mcpCatState.timer);
+  mcpCatState.q=$('mcpCatSearch')?String($('mcpCatSearch').value||''):'';
+  mcpCatState.timer=setTimeout(function(){loadMcpCatalog(1);},320);
+}
+function mcpCatPopulateCategories(facets){
+  const sel=$('mcpCatCategory');if(!sel||!facets||!Array.isArray(facets.categories))return;
+  const cur=mcpCatState.category||'';
+  if(sel.options.length>1&&!cur)return;
+  let h='<option value="">Todas as categorias</option>';
+  facets.categories.forEach(function(c){
+    if(!c||!c.name)return;
+    const n=String(c.name);
+    h+='<option value="'+esc(n)+'"'+(cur===n?' selected':'')+'>'+esc(n)+' ('+Number(c.count||0)+')</option>';
+  });
+  sel.innerHTML=h;
+}
+function mcpCatRenderSources(facets){
+  const el=$('mcpCatSources');if(!el||!facets)return;
+  const srcs=Array.isArray(facets.sources)?facets.sources:[];
+  const bk=facets.by_kind||{};
+  let parts=[];
+  if(facets.total)parts.push('<b>'+Number(facets.total).toLocaleString('pt-BR')+' MCPs</b> ('+Number(bk.server||0).toLocaleString('pt-BR')+' servers, '+Number(bk.client||0).toLocaleString('pt-BR')+' clientes)');
+  srcs.forEach(function(s){
+    if(!s||!s.source)return;
+    const lbl=mcpCatalogSourceLabel(s.source);
+    const link=s.url?('<a href="'+esc(s.url)+'" target="_blank" rel="noopener noreferrer" style="color:var(--ac)">'+esc(lbl)+'</a>'):esc(lbl);
+    if(s.status==='blocked'){
+      parts.push(link+': bloqueado ('+esc(s.note||'acesso bloqueado')+')');
+    }else if(s.status==='partial'){
+      parts.push(link+': '+Number(s.items_count||0).toLocaleString('pt-BR')+' (amostra)');
+    }else{
+      parts.push(link+': '+Number(s.items_count||0).toLocaleString('pt-BR'));
+    }
+  });
+  el.innerHTML=parts.join(' &middot; ');
+}
+function renderMcpCatalog(){
+  const grid=$('mcpCatGrid'),st=$('mcpCatStatus'),tot=$('mcpCatTotal'),pager=$('mcpCatPager');
+  if(tot){
+    const ft=(mcpCatState.facets&&mcpCatState.facets.total)||mcpCatState.total||0;
+    tot.textContent=ft?(Number(ft).toLocaleString('pt-BR')+' MCPs'):(mcpCatState.loading?'Carregando...':'0 MCPs');
+  }
+  if(mcpCatState.facets){
+    mcpCatPopulateCategories(mcpCatState.facets);
+    mcpCatRenderSources(mcpCatState.facets);
+  }
+  if(st){
+    if(mcpCatState.loading){st.textContent='Consultando cat\u00e1logo de MCPs...';st.style.color='';}
+    else if(mcpCatState.error){st.textContent='Erro ao carregar lista de MCPs: '+mcpCatState.error;st.style.color='#ff8a80';}
+    else{
+      st.style.color='';
+      st.textContent='Exibindo '+mcpCatState.items.length+' de '+Number(mcpCatState.total||0).toLocaleString('pt-BR')+' resultado(s) \u00b7 P\u00e1gina '+mcpCatState.page+' de '+mcpCatState.pages;
+    }
+  }
+  if(grid){
+    if(mcpCatState.loading&&!mcpCatState.items.length){
+      grid.innerHTML='<p class="hint">Carregando cards de MCPs...</p>';
+    }else if(mcpCatState.error&&!mcpCatState.items.length){
+      grid.innerHTML='<div class="pcard"><b>Falha ao carregar cat\u00e1logo</b><span>'+esc(mcpCatState.error)+'</span><div class="btnrow"><button class="act" type="button" onclick="loadMcpCatalog(1,true)"><i class="fas fa-rotate" aria-hidden="true"></i> Tentar novamente</button></div></div>';
+    }else if(!mcpCatState.items.length){
+      grid.innerHTML='<p class="hint">Nenhum MCP encontrado com os filtros atuais.</p>';
+    }else{
+      grid.innerHTML=mcpCatState.items.map(function(it){return mcpCatalogCardHtml(it,false);}).join('');
+    }
+  }
+  if(pager){
+    if(mcpCatState.pages<=1){pager.innerHTML='';return;}
+    pager.innerHTML='<button class="act ghost" type="button" '+(mcpCatState.page<=1?'disabled':'')+' onclick="loadMcpCatalog('+(mcpCatState.page-1)+')"><i class="fas fa-arrow-left" aria-hidden="true"></i> Anterior</button>'
+      +'<span class="hint" style="margin:0">P\u00e1gina '+mcpCatState.page+' de '+mcpCatState.pages+'</span>'
+      +'<button class="act ghost" type="button" '+(mcpCatState.page>=mcpCatState.pages?'disabled':'')+' onclick="loadMcpCatalog('+(mcpCatState.page+1)+')">Pr\u00f3xima <i class="fas fa-chevron-right" aria-hidden="true"></i></button>';
+  }
+}
+async function loadMcpCatalog(page,force){
+  const p=Math.max(1,Number(page||1)||1);
+  mcpCatState.page=p;
+  mcpCatState.loading=true;mcpCatState.error='';
+  mcpCatSyncButtons();
+  renderMcpCatalog();
+  const seq=++mcpCatState.reqSeq;
+  try{
+    const j=await mcpApi({
+      action:'catalog',
+      q:mcpCatState.q||'',
+      kind:mcpCatState.kind||'',
+      source:mcpCatState.source||'',
+      category:mcpCatState.category||'',
+      remote_only:!!mcpCatState.remoteOnly,
+      page:p,
+      limit:mcpCatState.limit||24
+    },30000);
+    if(seq!==mcpCatState.reqSeq)return;
+    if(j&&j.ok){
+      mcpCatState.items=Array.isArray(j.items)?j.items:[];
+      mcpCatState.total=Number(j.total||0);
+      mcpCatState.page=Number(j.page||p);
+      mcpCatState.pages=Number(j.pages||1);
+      if(j.facets)mcpCatState.facets=j.facets;
+      mcpCatState.error='';
+    }else{
+      mcpCatState.error=(j&&j.error)||'falha ao consultar cat\u00e1logo';
+    }
+  }catch(e){
+    if(seq!==mcpCatState.reqSeq)return;
+    mcpCatState.error=(e&&e.message==='timeout')?'tempo esgotado ao consultar cat\u00e1logo':'falha de conex\u00e3o ao consultar cat\u00e1logo';
+  }finally{
+    if(seq===mcpCatState.reqSeq){mcpCatState.loading=false;renderMcpCatalog();}
+  }
+}
+function mcpCfgSyncButtons(){
+  const k=mcpCfgState.kind||'';
+  [['mcpCfgKindAll',''],['mcpCfgKindServer','server'],['mcpCfgKindClient','client']].forEach(function(p){
+    const b=$(p[0]);if(!b)return;
+    b.className=(k===p[1])?'act':'act ghost';
+  });
+}
+function mcpCfgSetKind(kind){
+  mcpCfgState.kind=String(kind||'');
+  mcpCfgSyncButtons();
+  renderMcp();
+  loadMcpCfgCatalog();
+}
+function mcpCfgScheduleSearch(){
+  mcpCfgState.q=$('mcpCfgSearch')?String($('mcpCfgSearch').value||''):'';
+  renderMcp();
+  if(mcpCfgState.timer)clearTimeout(mcpCfgState.timer);
+  mcpCfgState.timer=setTimeout(function(){loadMcpCfgCatalog();},320);
+}
+function renderMcpCfgCatalog(){
+  const grid=$('mcpCfgCatalogGrid'),tot=$('mcpCfgCatTotal');
+  if(tot)tot.textContent=mcpCfgState.total?(Number(mcpCfgState.total).toLocaleString('pt-BR')):(mcpCfgState.loading?'...':'0');
+  if(!grid)return;
+  if(mcpCfgState.loading&&!mcpCfgState.items.length){
+    grid.innerHTML='<p class="hint">Carregando MCPs localizados...</p>';
+    return;
+  }
+  if(mcpCfgState.error&&!mcpCfgState.items.length){
+    grid.innerHTML='<p class="hint" style="color:#ff8a80">Falha ao carregar cat\u00e1logo: '+esc(mcpCfgState.error)+'</p>';
+    return;
+  }
+  if(!mcpCfgState.items.length){
+    grid.innerHTML='<p class="hint">Nenhum MCP localizado para este filtro.</p>';
+    return;
+  }
+  grid.innerHTML=mcpCfgState.items.map(function(it){return mcpCatalogCardHtml(it,true);}).join('');
+}
+async function loadMcpCfgCatalog(){
+  mcpCfgState.loading=true;mcpCfgState.error='';
+  mcpCfgSyncButtons();
+  renderMcpCfgCatalog();
+  const seq=++mcpCfgState.reqSeq;
+  try{
+    const j=await mcpApi({action:'catalog',q:mcpCfgState.q||'',kind:mcpCfgState.kind||'',page:1,limit:12},30000);
+    if(seq!==mcpCfgState.reqSeq)return;
+    if(j&&j.ok){
+      mcpCfgState.items=Array.isArray(j.items)?j.items:[];
+      mcpCfgState.total=Number(j.total||0);
+      mcpCfgState.loaded=true;
+      mcpCfgState.error='';
+      if(j.facets&&!mcpCatState.facets)mcpCatState.facets=j.facets;
+    }else{
+      mcpCfgState.error=(j&&j.error)||'falha ao carregar cat\u00e1logo';
+    }
+  }catch(e){
+    if(seq!==mcpCfgState.reqSeq)return;
+    mcpCfgState.error=(e&&e.message==='timeout')?'tempo esgotado':'falha de conex\u00e3o';
+  }finally{
+    if(seq===mcpCfgState.reqSeq){mcpCfgState.loading=false;renderMcpCfgCatalog();}
   }
 }
 function renderWhatsapp(errMsg){
@@ -7307,13 +7707,13 @@ function renderWhatsappBranch(){
   if(!box)return;
   const parts=sbranchParts(box,true),head=parts.head,list=parts.list;
   const allBtn=document.createElement('button');
-  allBtn.className='sadd';allBtn.type='button';allBtn.innerHTML='<i class="fas fa-chart-column" aria-hidden="true"></i>';allBtn.setAttribute('data-tip','Relat\u00f3rio completo');allBtn.setAttribute('aria-label','Relat\u00f3rio completo');
+  allBtn.className='sadd';allBtn.type='button';allBtn.innerHTML='<i class="fas fa-chart-column" aria-hidden="true"></i> Relat\u00f3rio completo';allBtn.setAttribute('data-tip','Relat\u00f3rio completo');allBtn.setAttribute('aria-label','Relat\u00f3rio completo');
   allBtn.onclick=()=>openWhatsappReport('');
   head.appendChild(allBtn);
   if(!contacts.length){
     if(!(drv&&drv.connected)){
       const cbtn=document.createElement('button');
-      cbtn.className='sadd';cbtn.type='button';cbtn.innerHTML='<i class="fas fa-cloud-arrow-up" aria-hidden="true"></i>';cbtn.setAttribute('data-tip','Conectar Google Drive');cbtn.setAttribute('aria-label','Conectar Google Drive');
+      cbtn.className='sadd';cbtn.type='button';cbtn.innerHTML='<i class="fas fa-cloud-arrow-up" aria-hidden="true"></i> Conectar Google Drive';cbtn.setAttribute('data-tip','Conectar Google Drive');cbtn.setAttribute('aria-label','Conectar Google Drive');
       cbtn.onclick=function(){openCfg('drive');};
       list.appendChild(cbtn);
       return;
@@ -9718,6 +10118,7 @@ function loadLocalTree(){
     let rMcp=false,rWa=false,rWaCfg=false,rPortals=false,rLib=false;
     if(Array.isArray(d.mcpServers)&&!mcpServers.length&&d.mcpServers.length){
       mcpServers=mcpDedupeServers(d.mcpServers);mcpLoadedAt=Number(d.mcpTs||0)||Date.now();rMcp=true;
+      if(mcpServers.length!==d.mcpServers.length){try{saveLocalTree();}catch(e){}}
     }
     if(d.mcpMeta&&typeof d.mcpMeta==='object'&&(!mcpMeta||!mcpMeta.owner_email)){
       mcpMeta={owner_email:d.mcpMeta.owner_email||'',drive_path:d.mcpMeta.drive_path||'CanalQb_AI/config/config_mcp.json',audit:Array.isArray(d.mcpMeta.audit)?d.mcpMeta.audit:[]};
@@ -9961,7 +10362,7 @@ function renderSessions(){
     if(!rows.length){
       if(!(drv&&drv.connected)){
         const cbtn=document.createElement('button');
-        cbtn.className='sadd';cbtn.type='button';cbtn.innerHTML='<i class="fas fa-cloud-arrow-up" aria-hidden="true"></i>';cbtn.setAttribute('data-tip','Conectar Google Drive');cbtn.setAttribute('aria-label','Conectar Google Drive');
+        cbtn.className='sadd';cbtn.type='button';cbtn.innerHTML='<i class="fas fa-cloud-arrow-up" aria-hidden="true"></i> Conectar Google Drive';cbtn.setAttribute('data-tip','Conectar Google Drive');cbtn.setAttribute('aria-label','Conectar Google Drive');
         cbtn.onclick=function(){openCfg('drive');};
         blist.appendChild(cbtn);
       }
@@ -10027,13 +10428,13 @@ function renderProjects(){
   if(!box)return;
   const parts=sbranchParts(box,true),head=parts.head,list=parts.list;
   const addBtn=document.createElement('button');
-  addBtn.className='sadd';addBtn.type='button';addBtn.innerHTML='<i class="fas fa-folder-plus" aria-hidden="true"></i>';addBtn.setAttribute('data-tip','Novo projeto');addBtn.setAttribute('aria-label','Novo projeto');
+  addBtn.className='sadd';addBtn.type='button';addBtn.innerHTML='<i class="fas fa-folder-plus" aria-hidden="true"></i> Novo projeto';addBtn.setAttribute('data-tip','Novo projeto');addBtn.setAttribute('aria-label','Novo projeto');
   addBtn.onclick=createProjectPrompt;
   head.appendChild(addBtn);
   if(!total){
     if(!(drv&&drv.connected)){
       const cbtn=document.createElement('button');
-      cbtn.className='sadd';cbtn.type='button';cbtn.innerHTML='<i class="fas fa-cloud-arrow-up" aria-hidden="true"></i>';cbtn.setAttribute('data-tip','Conectar Google Drive');cbtn.setAttribute('aria-label','Conectar Google Drive');
+      cbtn.className='sadd';cbtn.type='button';cbtn.innerHTML='<i class="fas fa-cloud-arrow-up" aria-hidden="true"></i> Conectar Google Drive';cbtn.setAttribute('data-tip','Conectar Google Drive');cbtn.setAttribute('aria-label','Conectar Google Drive');
       cbtn.onclick=function(){openCfg('drive');};
       list.appendChild(cbtn);
     }
@@ -15763,12 +16164,12 @@ function renderTickets(){
     const parts=sbranchParts(box,true);
     if(parts){
       const openBtn=document.createElement('button');
-      openBtn.className='sadd';openBtn.type='button';openBtn.innerHTML='<i class="fas fa-clipboard-list" aria-hidden="true"></i>';openBtn.setAttribute('data-tip','Abrir painel de chamados');openBtn.setAttribute('aria-label','Abrir painel de chamados');
+      openBtn.className='sadd';openBtn.type='button';openBtn.innerHTML='<i class="fas fa-clipboard-list" aria-hidden="true"></i> Abrir painel de chamados';openBtn.setAttribute('data-tip','Abrir painel de chamados');openBtn.setAttribute('aria-label','Abrir painel de chamados');
       openBtn.onclick=()=>openChamados();
       parts.head.appendChild(openBtn);
       if(!(drv&&drv.connected)){
         const cbtn=document.createElement('button');
-        cbtn.className='sadd';cbtn.type='button';cbtn.innerHTML='<i class="fas fa-cloud-arrow-up" aria-hidden="true"></i>';cbtn.setAttribute('data-tip','Conectar Google Drive');cbtn.setAttribute('aria-label','Conectar Google Drive');
+        cbtn.className='sadd';cbtn.type='button';cbtn.innerHTML='<i class="fas fa-cloud-arrow-up" aria-hidden="true"></i> Conectar Google Drive';cbtn.setAttribute('data-tip','Conectar Google Drive');cbtn.setAttribute('aria-label','Conectar Google Drive');
         cbtn.onclick=function(){openCfg('drive');};
         parts.head.appendChild(cbtn);
       }

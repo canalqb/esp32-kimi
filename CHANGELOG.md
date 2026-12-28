@@ -2,6 +2,31 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.105] — 2026-12-28
+### Adicionado
+- **Nova aba "Lista de MCPs" com catálogo de 37.802 MCPs (37.232 servers e 570 clientes) (`supabase/migrations/0029_mcp_catalog.sql`, `supabase/functions/_shared/mcp_catalog.ts`, `supabase/functions/mcp/index.ts`, `firmware/web/agent.html`, `firmware/src/agent_html.h`):**
+  - **Investigação dos 5 diretórios solicitados (`leitura/mcp_plugins.txt`):**
+    - `https://www.pulsemcp.com/`: **21.351** servidores coletados via AI Catalog público (`global.json` — 64 partes), incluindo 6.160 com endpoint remoto HTTPS.
+    - `https://mcp.so/`: **14.776** itens únicos (servidores, 1.201 remotos e 396 clientes), com categorias e autores.
+    - `https://glama.ai/mcp/servers`: **1.675** itens únicos (página inicial, 40 categorias, feed de recentes e 174 clientes; o registro total anuncia ~154.982, mas a API oficial exige chave e a paginação interna é por cursor).
+    - `https://mcpmarket.com/server`: bloqueado por anti-bot (`HTTP 429 — Vercel Security Checkpoint`); exibido honestamente no resumo de fontes com link direto.
+    - `https://lobehub.com/mcp`: bloqueado para coleta automatizada (`HTTP 402 — exige plano de API`); exibido honestamente no resumo de fontes com link direto.
+  - **Banco de dados e Backend:** nova migração `0029_mcp_catalog.sql` (`esp32.mcp_catalog`, `esp32.mcp_catalog_sources`, `esp32.mcp_catalog_facets()`, índices B-Tree + `pg_trgm`); novo `_shared/mcp_catalog.ts` (`searchCatalog`, `getCatalogFacets`); novas ações `catalog` (aliases `list_catalog`/`catalog_search`) e `catalog_facets` na Edge Function `mcp`.
+  - **Nova aba `Lista de MCPs` (`#navMcpCatalog` / `#pMcpCatalog`):** exibe os MCPs em cards usando exclusivamente o padrão CSS do ESP32 (`.fcard`, `.fcard-ic`, `.fcard-info`, `.fcard-nm`, `.fcard-meta`, `.fcard-act`, `.pill`, `.grp`, `.fi`, `.act`), com nome, explicação simples, link clicável, indicação clara de **Server** ou **Cliente**, selo **Remoto** e **Cadastrado** (quando já existe em `mcpServers`), busca, filtros por tipo (`Todos` / `Server` / `Cliente`), fonte, categoria, somente remotos, paginação e botões **Abrir**, **Copiar** e **Adicionar**.
+- **Configurações → MCP (`#cs-mcp`) no visual de referência usando o CSS padrão do ESP32:**
+  - Cabeçalho com busca (`#mcpCfgSearch`), filtro segmentado (`Todos` / `Server` / `Cliente`), botão **Lista de MCPs** e botão **Adicionar** (`mcpFocusAdd`).
+  - Seção **Seus MCPs cadastrados** com cards `.fcard` limpos (ícone, nome, badge de status e `Server`, domínio, contagem de ferramentas, ações e painel expansível de ferramentas via `mcpToggleToolsPanel`).
+  - Seção **MCPs localizados** (`#mcpCfgCatalogGrid`) logo abaixo com prévia filtrada em cards e botão **Mostrar tudo** para abrir a aba completa.
+### Corrigido
+- **Restauração dos nomes na sidebar e no menu de Configurações (`firmware/web/agent.html`):** restaurados os rótulos visíveis ao lado dos ícones Font Awesome em todos os itens da barra lateral (`Chat`, `Chamados`, `Sessões`, `MCP`, `Lista de MCPs`, `Projetos`, `Rede`, `Bluetooth`, `Biblioteca`, `WhatsApp`, `Google Drive`, `Configurações`, `Sair (Google)`), nos botões `.sadd` das branches (`Gerenciar MCP`, `Lista de MCPs`, `Abrir painel de chamados`, `Novo projeto`, `Relatório completo`, `Conectar Google Drive`) e nos 18 itens `.cmi` do menu de Configurações.
+- **Deduplicação defensiva de MCPs no frontend e cache `qb_tree`:** `renderMcpBranch()` e `renderMcp()` agora deduplicam `mcpServers` defensivamente em tempo de renderização e `loadLocalTree()` regrava `qb_tree` imediatamente se remover duplicatas herdadas de cache anterior.
+- **Firmware (`firmware/platformio.ini`):** `FW_VERSION` 0.8.105; HTML embutido reconstruído via `build_web.py` (`agent_html.h` gzip 350.323 bytes / HTML 1.282.200 bytes; ASCII puro e JS validado).
+### Verificação
+- `node --check supabase/functions/_shared/mcp_catalog.ts` e `node --check supabase/functions/mcp/index.ts` OK; migração `0029_mcp_catalog.sql` aplicada (37.802 linhas carregadas); Edge Function `mcp` publicada em produção.
+- Testes Node: `test_mcp_catalog_0_8_105.mjs` **54/54 PASS**; regressões `test_mcp_dedupe_0_8_104.mjs` **27/27 PASS**, `test_mcp_dedupe_frontend_0_8_104.mjs` **34/34 PASS**, `test_mcp_load_0_8_103.mjs` **58/58 PASS**, `test_slash_mcp_0_8_100.mjs` **59/59 PASS**, `test_side_drive_0_8_90.mjs` **38/38 PASS**, `test_gochat_0_8_100.mjs` **30/30 PASS**, `test_mcp_oauth_0_8_89.mjs` **44/44 PASS**, `test_edge_player_0_8_101.mjs` **ALL PASSED**, `test_edge_player_codecs_0_8_102.mjs` **ALL PASSED**, `test_whatsapp_post_9_6_0_8_99.mjs` **PASS**; `python ferramentas/security-check.py` (0 críticos / 10 avisos conhecidos).
+- Build PlatformIO `esp32s3` OK (RAM 33,2%, Flash 92,4%, `firmware.bin` 1.842.416 bytes, sha256 `fe4dba7c761fe4244b45125116d59b0aa9f21ca5408132d7cf2d99348f334099`).
+- OTA 0.8.105 aplicada via LAN `192.168.0.15` (`verified: true`) e verificada ao vivo (`fw=0.8.105`, `state=connected`, HTML live 1.282.567 chars, 63/63 marcadores, `non_ascii_bytes: 0`; `POST /api/mcp {"action":"catalog"}` HTTP 200 com 37.802 MCPs, `q=postgres` 266 resultados, `kind=client` 570 clientes). Release GitHub `v0.8.105`.
+
 ## [0.8.104] — 2026-12-27
 ### Corrigido
 - **Servidores MCP duplicados (`base44_2`, `fal_ai_2`) e nomes repetidos na sidebar/menu `/` (`supabase/functions/_shared/mcp.ts`, `supabase/functions/mcp/index.ts`, `firmware/web/agent.html`, `firmware/src/agent_html.h`):**

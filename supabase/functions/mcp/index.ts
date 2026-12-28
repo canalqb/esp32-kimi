@@ -10,6 +10,7 @@
 
 import { authDevice, cors, json, log } from '../_shared/util.ts';
 import { cleanClientId } from '../_shared/drive.ts';
+import { getCatalogFacets, searchCatalog } from '../_shared/mcp_catalog.ts';
 import {
   buildMcpToolResultForModel,
   dedupeServers,
@@ -296,6 +297,25 @@ Deno.serve(async (req) => {
       }
       const res = await finishOAuth(params);
       return json(res, res.ok ? 200 : 400);
+    }
+
+    if (action === 'catalog' || action === 'list_catalog' || action === 'catalog_search') {
+      const res = await searchCatalog({
+        q: body.q,
+        kind: body.kind,
+        source: body.source,
+        category: body.category,
+        page: body.page,
+        limit: body.limit,
+        remote_only: body.remote_only === true || body.remote_only === '1' || body.remote_only === 'true',
+      });
+      const facets = await getCatalogFacets().catch(() => null);
+      return json({ ...res, facets });
+    }
+
+    if (action === 'catalog_facets') {
+      const facets = await getCatalogFacets(true);
+      return json({ ok: true, facets });
     }
 
     return json({ ok: false, error: `acao desconhecida: ${action}` }, 400);
