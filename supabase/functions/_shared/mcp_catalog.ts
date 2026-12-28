@@ -9,6 +9,7 @@ export interface McpCatalogItem {
   link: string;
   kind: 'server' | 'client';
   source: string;
+  sources: string[];
   category: string;
   author: string;
   remote: boolean;
@@ -51,13 +52,13 @@ export async function searchCatalog(opts: McpCatalogQuery) {
 
   let query = db
     .from('mcp_catalog')
-    .select('id,name,description,link,kind,source,category,author,remote,endpoint,repo_url,verified,slug', { count: 'exact' });
+    .select('id,name,description,link,kind,source,sources,category,author,remote,endpoint,repo_url,verified,slug', { count: 'exact' });
 
   const kind = String(opts.kind || '').trim().toLowerCase();
   if (ALLOWED_KINDS.has(kind)) query = query.eq('kind', kind);
 
   const source = String(opts.source || '').trim().toLowerCase();
-  if (ALLOWED_SOURCES.has(source)) query = query.eq('source', source);
+  if (ALLOWED_SOURCES.has(source)) query = query.contains('sources', [source]);
 
   const category = String(opts.category || '').trim().slice(0, 100);
   if (category) query = query.eq('category', category);
@@ -86,6 +87,7 @@ export async function searchCatalog(opts: McpCatalogQuery) {
     link: r.link || '',
     kind: r.kind === 'client' ? 'client' : 'server',
     source: r.source || 'other',
+    sources: Array.isArray(r.sources) && r.sources.length ? r.sources.map((s: any) => String(s || '').toLowerCase()).filter(Boolean) : [r.source || 'other'],
     category: r.category || '',
     author: r.author || '',
     remote: !!r.remote,

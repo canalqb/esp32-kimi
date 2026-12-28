@@ -413,12 +413,39 @@ export function mcpUrlKey(raw: unknown): string {
   try {
     const u = new URL(s);
     u.hash = '';
+    u.searchParams.sort();
     let path = (u.pathname || '/').replace(/\/+$/, '');
     if (!path) path = '/';
     return `${u.protocol}//${u.host}${path}${u.search}`;
   } catch (_) {
     return s.toLowerCase().replace(/#.*$/, '').replace(/\/+$/, '');
   }
+}
+
+export function mcpOriginPathKey(raw: unknown): string {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  try {
+    const u = new URL(s);
+    let path = (u.pathname || '/').replace(/\/+$/, '');
+    if (!path) path = '/';
+    return `${u.protocol}//${u.host}${path}`;
+  } catch (_) {
+    return '';
+  }
+}
+
+function mcpBaseId(id: unknown): string {
+  return String(id || '').trim().replace(/_\d+$/, '');
+}
+
+function mcpNormName(nome: unknown): string {
+  return String(nome || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
 }
 
 function serverDedupeScore(s: McpServer): [number, number, number, number, number] {
@@ -451,13 +478,49 @@ function pickBestConnection(servers: McpServer[]): McpServer {
 }
 
 export function dedupeConfigServers(cfg: McpConfig): McpDedupeMerge[] {
-  const groups = new Map<string, McpServer[]>();
-  for (const s of Object.values(cfg.servers || {})) {
-    const key = mcpUrlKey(s.url);
-    if (!key) continue;
-    const list = groups.get(key) || [];
-    list.push(s);
-    groups.set(key, list);
+  const list = Object.values(cfg.servers || {});
+  if (list.length <= 1) return [];
+  const parent = list.map((_, i) => i);
+  const find = (x: number): number => {
+    let cur = x;
+    while (parent[cur] !== cur) {
+      parent[cur] = parent[parent[cur]];
+      cur = parent[cur];
+    }
+    return cur;
+  };
+  const union = (a: number, b: number) => {
+    const ra = find(a), rb = find(b);
+    if (ra !== rb) parent[rb] = ra;
+  };
+  const seen = new Map<string, number>();
+  const linkKey = (key: string, idx: number) => {
+    if (!key) return;
+    const prev = seen.get(key);
+    if (prev !== undefined) union(prev, idx);
+    else seen.set(key, idx);
+  };
+  for (let i = 0; i < list.length; i++) {
+    const s = list[i];
+    const uk = mcpUrlKey(s.url);
+    const op = mcpOriginPathKey(s.url);
+    const bid = mcpBaseId(s.id);
+    const nn = mcpNormName(s.nome);
+    if (uk) linkKey(`url:${uk}`, i);
+    if (s.id) linkKey(`id:${s.id}`, i);
+    if (op) {
+      if (bid) linkKey(`op:${bid}|${op}`, i);
+      if (nn) linkKey(`np:${nn}|${op}`, i);
+    } else if (bid) {
+      linkKey(`bid:${bid}`, i);
+    }
+  }
+  const groups = new Map<number, McpServer[]>();
+  for (let i = 0; i < list.length; i++) {
+    const r = find(i);
+    const g = groups.get(r) || [];
+    g.push(list[i]);
+    groups.set(r, g);
   }
   const merged: McpDedupeMerge[] = [];
   const remap = new Map<string, string>();
@@ -1095,25 +1158,34 @@ export async function saveServer(deviceId: string, cid: string, input: Record<st
   if (!v.ok) throw new McpError(v.error, 400, 'invalid_url');
   const url = v.url;
   const urlKey = mcpUrlKey(url);
-
-  // Nunca cria duplicata para a mesma URL: reutiliza o servidor existente.
-  let id = editId;
-  if (editId) {
-    const other = Object.values(config.servers).find((s) => s.id !== editId && mcpUrlKey(s.url) === urlKey);
-    if (other) throw new McpError(`Ja existe um servidor MCP com esta URL: ${other.id}`, 409, 'duplicate_url');
-  } else {
-    const same = Object.values(config.servers).find((s) => mcpUrlKey(s.url) === urlKey);
-    if (same) {
-      existing = same;
-      id = same.id;
-    }
-  }
+  const originPathKey = mcpOriginPathKey(url);
 
   let host = '';
   try {
     host = new URL(url).hostname.replace(/^\[|\]$/g, '');
   } catch (_) { /* ja validado */ }
   const nome = String(input.nome || existing?.nome || host || 'mcp').trim().slice(0, 80) || 'mcp';
+  const nomeKey = mcpNormName(nome);
+  const sameServer = (s: McpServer) => {
+    if (mcpUrlKey(s.url) === urlKey) return true;
+    if (!originPathKey) return false;
+    if (mcpOriginPathKey(s.url) !== originPathKey) return false;
+    const sn = mcpNormName(s.nome);
+    return !!(nomeKey && sn && nomeKey === sn);
+  };
+
+  // Nunca cria duplicata para a mesma URL (ou mesmo host/caminho + nome): reutiliza o servidor existente.
+  let id = editId;
+  if (editId) {
+    const other = Object.values(config.servers).find((s) => s.id !== editId && sameServer(s));
+    if (other) throw new McpError(`Ja existe um servidor MCP com esta URL: ${other.id}`, 409, 'duplicate_url');
+  } else {
+    const same = Object.values(config.servers).find(sameServer);
+    if (same) {
+      existing = same;
+      id = same.id;
+    }
+  }
 
   if (!id) {
     const base = nome.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 24).replace(/^_+|_+$/g, '') || 'mcp';
