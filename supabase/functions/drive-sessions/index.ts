@@ -63,6 +63,30 @@ async function syncProjectToDrive(
   return folderId;
 }
 
+function parseHistoryJsonl(raw: string | null) {
+  const out: Array<{ role: string; content: string; model?: string; ts?: string; sender_email?: string }> = [];
+  if (!raw) return out;
+  for (const line of raw.split(/\r?\n/)) {
+    const s = line.trim();
+    if (!s) continue;
+    try {
+      const o = JSON.parse(s);
+      if (!o || o.type === 'meta') continue;
+      const role = o.role === 'user' ? 'user' : (o.role === 'assistant' ? 'assistant' : '');
+      const content = typeof o.content === 'string' ? o.content : '';
+      if (!role || !content) continue;
+      out.push({
+        role,
+        content,
+        model: String(o.model || ''),
+        ts: String(o.ts || o.created_at || ''),
+        sender_email: String(o.sender_email || o.sender || ''),
+      });
+    } catch (_) { /* ignora linha corrompida */ }
+  }
+  return out;
+}
+
 async function listSharedProjectsForEmail(email: string) {
   const em = String(email || '').trim().toLowerCase();
   if (!em) return [];
@@ -297,29 +321,44 @@ function mapSessionFile(f: any) {
 }
 
 async function listSessions(access: DriveAccess, sessionsFolderId: string) {
-  const q = encodeURIComponent(`'${sessionsFolderId}' in parents and trashed = false`);
   const fields = 'files(id,name,modifiedTime,size,description,appProperties)';
-  const url = `https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime%20desc&pageSize=60&fields=${fields}`;
-  const r = await driveFetch(access, url);
-  if (r.ok) {
-    const j = await r.json();
-    const list = (j.files || [])
-      .filter((f: any) => String(f.name || '').toLowerCase().endsWith('.jsonl'))
-      .map(mapSessionFile);
-    if (list.length) return list;
-  }
-  // Rede de seguranca: se a pasta atual estiver vazia (ex.: pasta "sessoes"
-  // duplicada criada por uma falha transitoria da API), procura as sessoes
-  // da conta inteira pelo padrao de nome. O usuario nunca fica sem a lista.
+  const q1 = encodeURIComponent(`'${sessionsFolderId}' in parents and trashed = false`);
+  const url1 = `https://www.googleapis.com/drive/v3/files?q=${q1}&orderBy=modifiedTime%20desc&pageSize=100&fields=${fields}`;
+  // Busca tambem na conta inteira por arquivos no padrao de sessao para
+  // recuperar sessoes antigas gravadas em pastas "sessoes" duplicadas.
   const q2 = encodeURIComponent("trashed = false and name contains '.jsonl'");
-  const url2 = `https://www.googleapis.com/drive/v3/files?q=${q2}&orderBy=modifiedTime%20desc&pageSize=60&fields=${fields}`;
-  const r2 = await driveFetch(access, url2);
-  if (!r2.ok) return [];
-  const j2 = await r2.json();
-  return (j2.files || [])
-    .filter((f: any) => SESSION_NAME_RE.test(String(f.name || '')))
-    .slice(0, 60)
-    .map(mapSessionFile);
+  const url2 = `https://www.googleapis.com/drive/v3/files?q=${q2}&orderBy=modifiedTime%20desc&pageSize=100&fields=${fields}`;
+  const [r1, r2] = await Promise.all([driveFetch(access, url1), driveFetch(access, url2)]);
+  const byName = new Map<string, { item: any; fromCurrent: boolean }>();
+  const add = (f: any, fromCurrent: boolean) => {
+    const name = String((f && f.name) || '');
+    if (!f || !f.id || !name.toLowerCase().endsWith('.jsonl')) return;
+    if (!fromCurrent && !SESSION_NAME_RE.test(name)) return;
+    const mapped = mapSessionFile(f);
+    const key = name.toLowerCase();
+    const prev = byName.get(key);
+    if (!prev) {
+      byName.set(key, { item: mapped, fromCurrent });
+      return;
+    }
+    const newer = String(mapped.updated_at || '') > String(prev.item.updated_at || '');
+    const sameTime = String(mapped.updated_at || '') === String(prev.item.updated_at || '');
+    if (newer || (sameTime && fromCurrent && !prev.fromCurrent)) {
+      byName.set(key, { item: mapped, fromCurrent });
+    }
+  };
+  if (r1.ok) {
+    const j1 = await r1.json().catch(() => ({}));
+    for (const f of (j1.files || [])) add(f, true);
+  }
+  if (r2.ok) {
+    const j2 = await r2.json().catch(() => ({}));
+    for (const f of (j2.files || [])) add(f, false);
+  }
+  return Array.from(byName.values())
+    .map((x) => x.item)
+    .sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')))
+    .slice(0, 60);
 }
 
 async function listProjects(access: DriveAccess, projectsFolderId: string) {
@@ -2064,11 +2103,62 @@ Deno.serve(async (req) => {
       const t = String(s || '').trim();
       return t.length > max ? `${t.slice(0, max).trimEnd()}\n...[truncado]` : t;
     };
+    let projectMessages: Array<{ role: string; content: string; model?: string; ts?: string; sender_email?: string }> = [];
+    if (canReadDrive) {
+      const [chatHistId, histId] = await Promise.all([
+        findChild(drv, 'chat_historico.jsonl', folderId),
+        findChild(drv, 'historico.jsonl', folderId),
+      ]);
+      const [chatTxt, histTxt] = await Promise.all([
+        chatHistId ? readTextFile(drv, chatHistId) : Promise.resolve(null),
+        histId ? readTextFile(drv, histId) : Promise.resolve(null),
+      ]);
+      const seen = new Set<string>();
+      for (const m of [...parseHistoryJsonl(histTxt), ...parseHistoryJsonl(chatTxt)]) {
+        const k = `${m.role}|${m.ts || ''}|${m.content}`;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        projectMessages.push(m);
+      }
+      projectMessages.sort((a, b) => String(a.ts || '').localeCompare(String(b.ts || '')));
+    }
+    if (dbProj?.id) {
+      const { data: dbMsgs } = await db
+        .from('shared_project_messages')
+        .select('id, sender_email, role, content, model, created_at')
+        .eq('project_id', dbProj.id)
+        .order('id', { ascending: true })
+        .limit(120);
+      const seen = new Set<string>();
+      for (const m of projectMessages) seen.add(`${m.role}|${m.ts || ''}|${m.content}`);
+      for (const m of (dbMsgs || [])) {
+        const role = m.role === 'user' ? 'user' : 'assistant';
+        const content = String(m.content || '');
+        const ts = String(m.created_at || '');
+        const k = `${role}|${ts}|${content}`;
+        if (!content || seen.has(k)) continue;
+        seen.add(k);
+        projectMessages.push({ role, content, model: String(m.model || ''), ts, sender_email: String(m.sender_email || '') });
+      }
+      projectMessages.sort((a, b) => String(a.ts || '').localeCompare(String(b.ts || '')));
+    }
+    const recentMessages = projectMessages.slice(-20).map((m) => ({
+      role: m.role,
+      content: m.content.length > 3000 ? `${m.content.slice(0, 3000)}\n...[truncado]` : m.content,
+      model: m.model || '',
+      ts: m.ts || '',
+      sender_email: m.sender_email || '',
+    }));
+    const histSummary = projectMessages.slice(-6).map((m) => {
+      const who = m.role === 'user' ? (m.sender_email || 'Usuario') : `IA${m.model ? ` (${m.model})` : ''}`;
+      return `- ${who}: ${trimTxt(m.content, 1200)}`;
+    }).join('\n');
     const parts: string[] = [`# Projeto ativo: ${projName || 'Projeto'}`];
     if (instrucoes) parts.push('## Instrucoes do projeto\n' + trimTxt(instrucoes, 3000));
     if (resumo) parts.push('## Resumo do projeto importado\n' + trimTxt(resumo, 5000));
     if (readme) parts.push('## README\n' + trimTxt(readme, 2500));
     if (projectJson) parts.push('## project.json\n' + trimTxt(JSON.stringify(projectJson), 1200));
+    if (histSummary) parts.push('## Historico recente do projeto\n' + histSummary);
     let context = parts.join('\n\n');
     if (context.length > 12000) context = context.slice(0, 12000);
     return json({
@@ -2079,6 +2169,8 @@ Deno.serve(async (req) => {
       resumo_md: resumo,
       readme_md: readme,
       project_json: projectJson,
+      messages: recentMessages,
+      message_count: projectMessages.length,
     });
   }
 

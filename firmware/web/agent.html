@@ -2001,7 +2001,7 @@ textarea#q{padding:12px 64px 12px 14px}
       <div class="pcard"><b>project.json</b><span>provedor, modelo, contexto_tokens, trechos_por_pergunta, mensagens_de_historico</span></div>
       <div class="pcard"><b>instrucoes.md</b><span>regras fixas do projeto enviadas antes de cada pergunta</span></div>
       <div class="pcard"><b>conhecimento/</b><span>arquivos .md .txt .py .html .csv .json</span></div>
-      <div class="pcard"><b>historico.jsonl</b><span>mensagens do projeto em <code>CanalQb_AI/projetos/&lt;id&gt;/</code></span></div>
+      <div class="pcard"><b>chat_historico.jsonl</b><span>mensagens do projeto em <code>CanalQb_AI/projetos/&lt;id&gt;/</code> (tamb&eacute;m l&ecirc; <code>historico.jsonl</code>)</span></div>
       <div class="pcard"><b>conhecimento/base44/</b><span>projeto importado do Base44: resumo, estrutura, entidades, c&oacute;digo completo e arquivos individuais</span></div>
       <button class="row" type="button" onclick="createProjectPrompt()" data-tip="Novo projeto" aria-label="Novo projeto"><span class="nm"><i class="fas fa-folder-plus" aria-hidden="true"></i> + Novo projeto</span><span class="ck">Drive ativo</span></button>
       <button class="row" type="button" onclick="importBase44ProjectPrompt()" data-tip="Importar do Base44" aria-label="Importar do Base44"><span class="nm"><i class="fas fa-file-import" aria-hidden="true"></i> Importar do Base44</span><span class="ck">MCP Base44</span></button>
@@ -2436,7 +2436,7 @@ let mcpLoading=false,mcpLoadPromise=null,portalsLoading=false,bgHeavyBusy=false,
 let gateChecking=false,gateCheckPending=0,silentOAuthBusy=false,silentOAuthTried=false,silentOAuthFrame=null,silentOAuthTimer=null;
 let driveEpoch=0,manualLoggedOut=false;
 try{manualLoggedOut=sessionStorage.getItem('qb_manual_logout')==='1';}catch(e){}
-let st={},drv={},prefs={},toks=[],provs=[],portals=[],portalLastRef='',techubTicketState=null,portalsLoadedAt=0,portalEditId='',portalsMeta={ok:false,error:'',has_key:true},waCfg=null,waNumbers=[],waLogs=[],waReport=null,waRepFilter='',waRepSession=null,waRepSessionData=null,waRepLoading=false,waRepLoadedAt=0,sessions=[],projects=[],sharedProjects=[],netData={consent:false,devices:[],client_devices:[],client_network:null,client_last_scan_at:'',client_scan_count:0,client_last_scan_new:0,bluetooth:{pin:'1234',devices:[]}},netScanning=false,curSessId=null,curSessTitle='',curSessParent='',curSessSubIndex=0,curSessTitleManual=false,curMcpServerId='',curMcpServerName='',curProjId=null,curProjName='',curProjCtx='',curProjCtxKey='',curSharedProjId=null,curSharedLastId=0,sharedPollTimer=null,busy=false,modelDirty=false,gateOpen=false,oauthWin=null,oauthWatch=null,tickets=[],curTicketId=null,mcpServers=[],mcpMeta={owner_email:'',drive_path:'CanalQb_AI/config/config_mcp.json',audit:[]},mcpEditId='',mcpLoadedAt=0,mcpLastAuthUrl='',slashItems=[],slashRange=null,slashLoading=false,slashMcpTriedAt=0,mcpHelpItems=[],mcpHelpRange=null,mcpHelpServerFocus='';
+let st={},drv={},prefs={},toks=[],provs=[],portals=[],portalLastRef='',techubTicketState=null,portalsLoadedAt=0,portalEditId='',portalsMeta={ok:false,error:'',has_key:true},waCfg=null,waNumbers=[],waLogs=[],waReport=null,waRepFilter='',waRepSession=null,waRepSessionData=null,waRepLoading=false,waRepLoadedAt=0,sessions=[],projects=[],sharedProjects=[],netData={consent:false,devices:[],client_devices:[],client_network:null,client_last_scan_at:'',client_scan_count:0,client_last_scan_new:0,bluetooth:{pin:'1234',devices:[]}},netScanning=false,curSessId=null,curSessTitle='',curSessParent='',curSessSubIndex=0,curSessTitleManual=false,curMcpServerId='',curMcpServerName='',curProjId=null,curProjName='',curProjCtx='',curProjCtxKey='',curProjMsgs=[],curSharedProjId=null,curSharedLastId=0,curSharedMsgs=[],projFilterOn=false,sharedPollTimer=null,busy=false,modelDirty=false,gateOpen=false,oauthWin=null,oauthWatch=null,tickets=[],curTicketId=null,mcpServers=[],mcpMeta={owner_email:'',drive_path:'CanalQb_AI/config/config_mcp.json',audit:[]},mcpEditId='',mcpLoadedAt=0,mcpLastAuthUrl='',slashItems=[],slashRange=null,slashLoading=false,slashMcpTriedAt=0,mcpHelpItems=[],mcpHelpRange=null,mcpHelpServerFocus='';
 let waLogSelMode=false,waLogSelIds={},waLogDeleting=false;
 let apiQueue=Promise.resolve();
 let projEditTarget=null,projEditShared=false,projEditMembers=[];
@@ -10365,8 +10365,70 @@ function sbranchList(box,longList){
   box.appendChild(list);
   return list;
 }
-function sessionTreeData(){
-  const list=(sessions||[]).filter(s=>s&&s.id);
+function sessCacheKey(id){return 'qb_sess_'+String(id||'');}
+function sessCacheSave(s){
+  try{
+    if(!s||!s.id)return;
+    const msgs=(s.messages||[]).slice(-120).map(function(m){return {role:m.role==='user'?'user':'assistant',content:String(m.content||'').slice(0,12000)};});
+    localStorage.setItem(sessCacheKey(s.id),JSON.stringify({id:s.id,title:s.title||'',parent_id:s.parent_id||'',subsession_index:Number(s.subsession_index||0)||0,title_source:s.title_source||'',project_id:s.project_id||'',project_name:s.project_name||'',project_drive_folder_id:s.project_drive_folder_id||'',mcp_server_id:s.mcp_server_id||'',mcp_server_name:s.mcp_server_name||'',messages:msgs,ts:Date.now()}));
+  }catch(e){}
+}
+function sessCacheLoad(id){
+  try{
+    const raw=localStorage.getItem(sessCacheKey(id));
+    if(!raw)return null;
+    const d=JSON.parse(raw);
+    return (d&&d.id===id&&Array.isArray(d.messages))?d:null;
+  }catch(e){return null;}
+}
+function sharedCacheKey(pid){return 'qb_spmsg_'+String(pid||'');}
+function sharedCacheSave(pid,msgs){
+  try{
+    if(!pid)return;
+    const arr=(msgs||[]).slice(-120).map(function(m){return {id:Number(m.id||0),role:m.role||'user',sender_email:m.sender_email||'',content:String(m.content||'').slice(0,12000),model:m.model||'',created_at:m.created_at||''};});
+    localStorage.setItem(sharedCacheKey(pid),JSON.stringify(arr));
+  }catch(e){}
+}
+function sharedCacheLoad(pid){
+  try{
+    const raw=localStorage.getItem(sharedCacheKey(pid));
+    if(!raw)return null;
+    const arr=JSON.parse(raw);
+    return Array.isArray(arr)?arr:null;
+  }catch(e){return null;}
+}
+function projCacheKey(key){return 'qb_projmsg_'+String(key||'');}
+function projCacheSave(key,msgs){
+  try{
+    if(!key)return;
+    const arr=(msgs||[]).slice(-40).map(function(m){return {role:m.role==='user'?'user':'assistant',content:String(m.content||'').slice(0,12000),model:m.model||'',ts:m.ts||'',sender_email:m.sender_email||''};});
+    localStorage.setItem(projCacheKey(key),JSON.stringify(arr));
+  }catch(e){}
+}
+function projCacheLoad(key){
+  try{
+    const raw=localStorage.getItem(projCacheKey(key));
+    if(!raw)return null;
+    const arr=JSON.parse(raw);
+    return Array.isArray(arr)?arr:null;
+  }catch(e){return null;}
+}
+function sessionMatchesProject(s,pid,fid,pname){
+  if(!s)return false;
+  const spid=String(s.project_id||'').trim();
+  const sfid=String(s.project_drive_folder_id||'').trim();
+  const sname=normSessionTitle(s.project_name||'');
+  if(pid&&spid&&spid===String(pid))return true;
+  if(fid&&sfid&&sfid===String(fid))return true;
+  if(pname&&sname&&sname===normSessionTitle(pname))return true;
+  return false;
+}
+function activeProjectSessions(){
+  if(!curProjId&&!curSharedProjId)return [];
+  return (sessions||[]).filter(function(s){return sessionMatchesProject(s,curSharedProjId,curProjId,curProjName);});
+}
+function sessionTreeData(srcList){
+  const list=(Array.isArray(srcList)?srcList:(sessions||[])).filter(s=>s&&s.id);
   const byId=new Map();
   list.forEach(s=>byId.set(String(s.id),s));
   const childrenOf=new Map();
@@ -10416,8 +10478,8 @@ function sessionTreeData(){
   roots.forEach(r=>sortKids(String(r.session.id)));
   return {roots,childrenOf};
 }
-function sessionTreeRows(){
-  const {roots,childrenOf}=sessionTreeData();
+function sessionTreeRows(srcList){
+  const {roots,childrenOf}=sessionTreeData(srcList);
   const out=[],seen=new Set();
   const walk=(node,depth,parentTitle)=>{
     const s=node.session,id=String(s.id);
@@ -10433,10 +10495,22 @@ function sessionTreeRows(){
 }
 function renderSessions(){
   const box=$('branchSess'),cnt=$('cntSess'),list=$('sesList');
-  if(cnt)cnt.textContent=String(sessions.length);
-  const rows=sessionTreeRows();
+  const projActive=!!(curProjId||curSharedProjId);
+  const allRows=sessionTreeRows();
+  const projList=projActive?activeProjectSessions():[];
+  const filtered=projActive&&projFilterOn;
+  const rows=filtered?sessionTreeRows(projList):allRows;
+  if(cnt)cnt.textContent=String(filtered?rows.length:sessions.length);
   if(box){
     const blist=sbranchList(box,true);
+    if(projActive){
+      const ph=document.createElement('div');ph.className='smeta';ph.style.padding='4px 8px';ph.style.display='flex';ph.style.alignItems='center';ph.style.gap='6px';ph.style.flexWrap='wrap';
+      const lbl=document.createElement('span');lbl.style.flex='1';lbl.style.minWidth='90px';lbl.innerHTML='<b>Projeto:</b> '+esc(curProjName||'Projeto')+' ('+projList.length+')';
+      const tbtn=document.createElement('button');tbtn.className='sadd';tbtn.type='button';tbtn.style.margin='0';tbtn.style.padding='2px 6px';tbtn.style.fontSize='11px';
+      tbtn.textContent=filtered?'Ver todas ('+sessions.length+')':'Filtrar ('+projList.length+')';
+      tbtn.onclick=function(){projFilterOn=!projFilterOn;renderSessions();};
+      ph.appendChild(lbl);ph.appendChild(tbtn);blist.appendChild(ph);
+    }
     if(!rows.length){
       if(!(drv&&drv.connected)){
         const cbtn=document.createElement('button');
@@ -10445,7 +10519,7 @@ function renderSessions(){
         blist.appendChild(cbtn);
       }
       const emp=document.createElement('div');emp.className='smeta';emp.style.padding='6px 8px';
-      emp.textContent=(drv&&drv.connected)?'Nenhuma sess\u00e3o salva':'Conecte o Drive para listar sess\u00f5es';
+      emp.textContent=filtered?'Nenhuma sess\u00e3o vinculada a este projeto ainda':((drv&&drv.connected)?'Nenhuma sess\u00e3o salva':'Conecte o Drive para listar sess\u00f5es');
       blist.appendChild(emp);
     }else{
       rows.forEach(it=>{
@@ -10469,16 +10543,26 @@ function renderSessions(){
         const del=document.createElement('button');
         del.className='sdel danger';del.type='button';del.title='Excluir sess\u00e3o';del.innerHTML='<i class="fas fa-trash" aria-hidden="true"></i>';del.setAttribute('data-tip','Excluir sess\u00e3o');del.setAttribute('aria-label','Excluir sess\u00e3o');
         del.onclick=(ev)=>{ev.stopPropagation();deleteSession(s.id)};
-        row.appendChild(sp);if(s.mcp_server_id){const mb=document.createElement('span');mb.className='sbadge';mb.textContent='MCP';mb.title='Sess\u00e3o MCP: '+(s.mcp_server_name||s.mcp_server_id);row.appendChild(mb);}row.appendChild(ed);row.appendChild(del);
+        row.appendChild(sp);if(s.project_name&&!filtered){const pb=document.createElement('span');pb.className='sbadge';pb.textContent=String(s.project_name).slice(0,18);pb.title='Projeto: '+s.project_name;row.appendChild(pb);}if(s.mcp_server_id){const mb=document.createElement('span');mb.className='sbadge';mb.textContent='MCP';mb.title='Sess\u00e3o MCP: '+(s.mcp_server_name||s.mcp_server_id);row.appendChild(mb);}row.appendChild(ed);row.appendChild(del);
         blist.appendChild(row);
       });
     }
   }
   if(list){
+    list.innerHTML='';
+    if(projActive){
+      const bar=document.createElement('div');bar.className='smeta';bar.style.padding='4px 2px 8px';bar.style.display='flex';bar.style.alignItems='center';bar.style.gap='6px';bar.style.flexWrap='wrap';
+      const lbl=document.createElement('span');lbl.style.flex='1';lbl.innerHTML='<b>Projeto:</b> '+esc(curProjName||'Projeto')+' ('+projList.length+')';
+      const tbtn=document.createElement('button');tbtn.className='act ghost';tbtn.type='button';tbtn.style.padding='4px 8px';tbtn.style.fontSize='11.5px';
+      tbtn.textContent=filtered?'Ver todas ('+sessions.length+')':'Filtrar ('+projList.length+')';
+      tbtn.onclick=function(){projFilterOn=!projFilterOn;renderSessions();};
+      bar.appendChild(lbl);bar.appendChild(tbtn);list.appendChild(bar);
+    }
     if(!rows.length){
-      list.innerHTML='<p class="hint">Nenhuma sess\u00e3o encontrada em <code>CanalQb_AI/sessoes/</code>. Inicie uma conversa que ela ser\u00e1 salva automaticamente aqui.</p>';
+      const p=document.createElement('p');p.className='hint';
+      p.innerHTML=filtered?'Nenhuma sess\u00e3o vinculada a este projeto ainda.':'Nenhuma sess\u00e3o encontrada em <code>CanalQb_AI/sessoes/</code>. Inicie uma conversa que ela ser\u00e1 salva automaticamente aqui.';
+      list.appendChild(p);
     }else{
-      list.innerHTML='';
       rows.forEach(it=>{
         const s=it.session;
         const d=document.createElement('div');d.className='frow';
@@ -10487,7 +10571,8 @@ function renderSessions(){
         const title=sessionDisplayTitle(s)||s.name||'Sess\u00e3o';
         const prefix=it.depth>0?('<span class="sbadge" style="margin-right:6px">Sub '+it.subIndex+'</span>'):'';
         const mcpBadge=s.mcp_server_id?('<span class="sbadge" style="margin-right:6px" title="'+esc(s.mcp_server_name||s.mcp_server_id)+'">MCP</span>'):'';
-        d.innerHTML='<div class="fl"><b>'+prefix+mcpBadge+esc(title)+'</b><span>'+esc(dt)+'</span></div>'
+        const projBadge=s.project_name?('<span class="sbadge" style="margin-right:6px" title="Projeto">'+esc(String(s.project_name).slice(0,24))+'</span>'):'';
+        d.innerHTML='<div class="fl"><b>'+prefix+projBadge+mcpBadge+esc(title)+'</b><span>'+esc(dt)+'</span></div>'
           +'<div class="fc"><button class="act" style="padding:6px 10px;font-size:11.5px" onclick="openSession(\''+esc(s.id)+'\')" data-tip="Abrir sess\u00e3o" aria-label="Abrir sess\u00e3o"><i class="fas fa-folder-open" aria-hidden="true"></i></button>'
           +'<button class="act ghost" style="padding:6px 9px;font-size:11.5px" onclick="renameSession(\''+esc(s.id)+'\')" data-tip="Renomear" aria-label="Renomear"><i class="fas fa-pen-to-square" aria-hidden="true"></i></button>'
           +'<button class="act ghost danger" style="padding:6px 9px;font-size:11.5px" onclick="deleteSession(\''+esc(s.id)+'\')" data-tip="Excluir" aria-label="Excluir"><i class="fas fa-trash" aria-hidden="true"></i></button></div>';
@@ -10677,9 +10762,9 @@ function stopSharedPoll(){
 }
 function exitSharedProject(){
   stopSharedPoll();
-  curSharedProjId=null;curSharedLastId=0;curProjId=null;curProjName='';curProjCtx='';curProjCtxKey='';
+  curSharedProjId=null;curSharedLastId=0;curSharedMsgs=[];curProjId=null;curProjName='';curProjCtx='';curProjCtxKey='';curProjMsgs=[];projFilterOn=false;
   const bar=$('sharedProjBar');if(bar)bar.classList.add('hide');
-  renderProjects();
+  renderProjects();renderSessions();
   toast('Saiu do projeto compartilhado');
 }
 function renderSharedMsg(m){
@@ -10702,7 +10787,13 @@ async function pollSharedProject(){
     const j=await safeJson(r);
     if(!curSharedProjId||!drv.connected)return;
     if(j.ok&&Array.isArray(j.messages)&&j.messages.length){
-      j.messages.forEach(renderSharedMsg);
+      const seen=new Set((curSharedMsgs||[]).map(function(m){return String(m.id||0);}));
+      j.messages.forEach(function(m){
+        if(seen.has(String(m.id||0)))return;
+        curSharedMsgs.push(m);
+        renderSharedMsg(m);
+      });
+      sharedCacheSave(curSharedProjId,curSharedMsgs);
     }
   }catch(e){}
 }
@@ -10710,8 +10801,8 @@ async function openSharedProject(p){
   if(!p||!p.id)return;
   if(curSharedProjId===p.id){exitSharedProject();return;}
   stopSharedPoll();
-  curSharedProjId=p.id;curSharedLastId=0;
-  curProjId=p.drive_folder_id||p.id;curProjName=p.name||'Projeto';curProjCtx='';curProjCtxKey='';
+  curSharedProjId=p.id;curSharedLastId=0;curSharedMsgs=[];
+  curProjId=p.drive_folder_id||p.id;curProjName=p.name||'Projeto';curProjCtx='';curProjCtxKey='';curProjMsgs=[];
   curSessId=null;curSessTitle='';curSessParent='';curSessSubIndex=0;curSessTitleManual=false;
   _arts.length=0;_curArt=null;closeCanvas();syncToolbar();
   const bar=$('sharedProjBar'),info=$('sharedProjInfo');
@@ -10721,8 +10812,18 @@ async function openSharedProject(p){
   $('msgs').innerHTML='';
   try{syncChatAd()}catch(e){}
   try{chatHistReset([])}catch(e){}
-  renderProjects();closeSide();
-  try{loadProjectContext(true);}catch(e){}
+  renderProjects();renderSessions();closeSide();
+  const cached=sharedCacheLoad(p.id);
+  if(cached&&cached.length){
+    curSharedMsgs=cached.slice();
+    cached.forEach(renderSharedMsg);
+  }
+  let loadedOk=false,errMsg='';
+  try{
+    await loadProjectContext(true);
+    if(curSharedProjId!==p.id)return;
+    loadedOk=lastProjCtxOk;
+  }catch(e){errMsg=String(e&&e.message?e.message:e);}
   try{
     const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
       action:'shared_project_messages',client_id:CID,project_id:p.id
@@ -10730,11 +10831,33 @@ async function openSharedProject(p){
     const j=await safeJson(r);
     if(!curSharedProjId||!drv.connected)return;
     if(j.ok){
+      loadedOk=true;
       const msgs=j.messages||[];
-      if(!msgs.length)add('bot','Projeto compartilhado **'+esc(p.name)+'** ativo. Membros: `'+esc(memTxt)+'`. Envie mensagens para conversar entre os ESP32.');
-      else msgs.forEach(renderSharedMsg);
+      if(msgs.length){
+        if(!curSharedMsgs.length){
+          curSharedMsgs=msgs.slice();
+          msgs.forEach(renderSharedMsg);
+        }else{
+          const seen=new Set(curSharedMsgs.map(function(m){return String(m.id||0);}));
+          msgs.forEach(function(m){if(!seen.has(String(m.id||0))){curSharedMsgs.push(m);renderSharedMsg(m);}});
+        }
+        sharedCacheSave(p.id,curSharedMsgs);
+      }
+    }else if(!errMsg){
+      errMsg=j.error||'falha ao carregar mensagens';
     }
-  }catch(e){}
+  }catch(e){if(!errMsg)errMsg=String(e&&e.message?e.message:e);}
+  if(!curSharedProjId)return;
+  if(!curSharedMsgs.length&&curProjMsgs.length){
+    curProjMsgs.slice(-20).forEach(function(m){
+      const who=m.role==='user'?(m.sender_email||'Projeto'):('IA'+(m.model?' ('+m.model+')':''));
+      add(m.role==='user'?'user':'bot','**'+esc(who)+'**\n'+(m.content||''),{saveToLibrary:false});
+    });
+  }
+  if(!curSharedMsgs.length&&!curProjMsgs.length){
+    if(loadedOk)add('bot','Projeto compartilhado **'+esc(p.name)+'** ativo. Membros: `'+esc(memTxt)+'`. Envie mensagens para conversar entre os ESP32.');
+    else add('err','N\u00e3o foi poss\u00edvel carregar o hist\u00f3rico do projeto: '+esc(errMsg||'sem resposta do servidor')+'. Toque no projeto novamente para tentar de novo.');
+  }
   sharedPollTimer=setInterval(pollSharedProject,6000);
 }
 async function inviteSharedProject(){
@@ -10755,16 +10878,49 @@ async function inviteSharedProject(){
     }else toast('Erro ao convidar: '+(j.error||'falha'));
   }catch(e){toast('Falha: '+e)}
 }
-function selectProject(id,name){
-  exitSharedProject();
-  if(curProjId===id){
-    curProjId=null;curProjName='';curProjCtx='';curProjCtxKey='';
-    renderProjects();toast('Contexto de projeto desativado');return;
+async function selectProject(id,name){
+  const wasShared=!!curSharedProjId;
+  if(curSharedProjId){stopSharedPoll();curSharedProjId=null;curSharedLastId=0;curSharedMsgs=[];const bar=$('sharedProjBar');if(bar)bar.classList.add('hide');}
+  if(!wasShared&&curProjId===id){
+    curProjId=null;curProjName='';curProjCtx='';curProjCtxKey='';curProjMsgs=[];projFilterOn=false;
+    renderProjects();renderSessions();toast('Contexto de projeto desativado');return;
   }
-  curProjId=id;curProjName=name;curProjCtx='';curProjCtxKey='';
-  renderProjects();closeSide();
-  try{loadProjectContext(true);}catch(e){}
-  toast('Projeto ativo no chat: '+name);
+  curProjId=id;curProjName=name||'Projeto';curProjCtx='';curProjCtxKey='';curProjMsgs=[];projFilterOn=true;
+  renderProjects();renderSessions();closeSide();
+  const cached=projCacheLoad('f:'+id);
+  let renderedProj=false;
+  if(cached&&cached.length){
+    curProjMsgs=cached.slice();
+    renderedProj=true;
+    cached.slice(-20).forEach(function(m){
+      const who=m.role==='user'?(m.sender_email||'Projeto'):('IA'+(m.model?' ('+m.model+')':''));
+      add(m.role==='user'?'user':'bot','**'+esc(who)+'**\n'+(m.content||''),{saveToLibrary:false});
+    });
+  }
+  let loadedOk=false,errMsg='';
+  try{
+    await loadProjectContext(true);
+    if(curProjId!==id||curSharedProjId)return;
+    loadedOk=lastProjCtxOk;
+    if(!renderedProj&&curProjMsgs.length){
+      renderedProj=true;
+      curProjMsgs.slice(-20).forEach(function(m){
+        const who=m.role==='user'?(m.sender_email||'Projeto'):('IA'+(m.model?' ('+m.model+')':''));
+        add(m.role==='user'?'user':'bot','**'+esc(who)+'**\n'+(m.content||''),{saveToLibrary:false});
+      });
+    }
+  }catch(e){errMsg=String(e&&e.message?e.message:e);}
+  if(curProjId!==id||curSharedProjId)return;
+  const linked=activeProjectSessions().slice().sort(function(a,b){return String(b.updated_at||'').localeCompare(String(a.updated_at||''));});
+  if(!renderedProj&&linked.length){
+    const opened=await openSession(linked[0].id);
+    if(opened){toast('Projeto ativo: '+(name||'Projeto')+' ('+linked.length+' sess\u00e3o(\u00f5es))');return;}
+  }
+  if(!renderedProj){
+    if(loadedOk)add('bot','Projeto **'+esc(name||'Projeto')+'** ativo. '+(linked.length?('Sess\u00f5es vinculadas: '+linked.length+'.'):'Nenhuma conversa registrada neste projeto ainda.')+' Envie uma mensagem para continuar.');
+    else add('err','N\u00e3o foi poss\u00edvel carregar o projeto: '+esc(errMsg||'sem resposta do servidor')+'. Toque no projeto novamente para tentar de novo.');
+  }
+  toast('Projeto ativo no chat: '+(name||'Projeto'));
 }
 async function createProjectPrompt(){
   if(!drv.connected){toast('Conecte o Google Drive primeiro');return}
@@ -10779,7 +10935,7 @@ async function createProjectPrompt(){
     const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
       action:'create_project',client_id:CID,name:name,collaborators:collaborators,shared:!!collaborators
     })});
-    const j=await r.json();
+    const j=await safeJson(r);
     if(j.ok){
       if(Array.isArray(j.projects))projects=j.projects;
       if(Array.isArray(j.shared_projects))sharedProjects=j.shared_projects;
@@ -10791,12 +10947,12 @@ async function createProjectPrompt(){
   }catch(e){toast('Falha: '+e)}
 }
 async function loadSessions(){
-  if(!drv.connected)return;
+  if(!drv.connected)return false;
   try{
     const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'list_all',client_id:CID})});
-    const j=await r.json();
-    if(!drv.connected)return;
-      if(j.ok){
+    const j=await safeJson(r);
+    if(!drv.connected)return false;
+    if(j&&j.ok){
       lastSessionsLoadAt=Date.now();
       if(Array.isArray(j.sessions))sessions=j.sessions;
       if(Array.isArray(j.projects))projects=j.projects;
@@ -10806,8 +10962,16 @@ async function loadSessions(){
       netNormalize();
       if(typeof netSanitizeForRole==='function')netSanitizeForRole();
       saveLocalTree();renderSideAll();
+      return true;
     }
-  }catch(e){}
+    if(!(sessions&&sessions.length)&&!(projects&&projects.length)&&!(sharedProjects&&sharedProjects.length)){
+      toast('N\u00e3o foi poss\u00edvel listar sess\u00f5es: '+((j&&j.error)||'sem resposta do servidor'));
+    }
+    return false;
+  }catch(e){
+    if(!(sessions&&sessions.length))toast('Falha ao listar sess\u00f5es: '+(e&&e.message?e.message:e));
+    return false;
+  }
 }
 function netNormalize(){
   if(!netData||typeof netData!=='object')netData={consent:false,devices:[]};
@@ -14343,25 +14507,43 @@ function pickAtHost(slug){
   q.focus();q.selectionStart=q.selectionEnd=before.length;
   if(menu)menu.classList.remove('on');
 }
-async function openSession(sid){
+async function openSession(sid,retry){
   if(!sid)return false;
   try{
     const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'load',client_id:CID,session_id:sid})});
-    const j=await r.json();
-    if(!j.ok||!j.session){toast('N\u00e3o foi poss\u00edvel abrir sess\u00e3o: '+(j.error||'erro'));return false}
+    const j=await safeJson(r);
+    if((!j.ok||!j.session)&&!retry){
+      const err=String((j&&j.error)||'');
+      if(/sem resposta|incompleto|vazia|ocupado|reiniciando|HTTP 5/i.test(err)){
+        await new Promise(function(res){setTimeout(res,900);});
+        const ok2=await openSession(sid,true);
+        if(ok2)return true;
+      }
+    }
+    if(!j.ok||!j.session){
+      const cached=sessCacheLoad(sid);
+      if(cached&&cached.messages&&cached.messages.length){
+        j.ok=true;j.session=cached;
+        toast('Sess\u00e3o aberta do cache local (servidor indispon\u00edvel)');
+      }else{
+        toast('N\u00e3o foi poss\u00edvel abrir sess\u00e3o: '+((j&&j.error)||'erro'));
+        return false;
+      }
+    }
+    if(j.ok&&j.session&&j.session.id)sessCacheSave(j.session);
     await qFetch('/api/clear',{method:'POST'}).catch(()=>{});
     curSessId=j.session.id;curSessTitle=j.session.title||'Sess\u00e3o';
     curSessParent=String(j.session.parent_id||'');curSessSubIndex=Number(j.session.subsession_index||0)||0;curSessTitleManual=(j.session.title_source==='manual');
     curMcpServerId=String(j.session.mcp_server_id||'');curMcpServerName=String(j.session.mcp_server_name||'');
     if(curMcpServerId&&!curMcpServerName){const ms=mcpFindServer(curMcpServerId);if(ms)curMcpServerName=mcpServerNameOf(ms);}
-    if(curMcpServerId&&curSharedProjId){try{stopSharedPoll();}catch(e){}curSharedProjId=null;curSharedLastId=0;const sb=$('sharedProjBar');if(sb)sb.classList.add('hide');}
+    if(curMcpServerId&&curSharedProjId){try{stopSharedPoll();}catch(e){}curSharedProjId=null;curSharedLastId=0;curSharedMsgs=[];const sb=$('sharedProjBar');if(sb)sb.classList.add('hide');}
     const pjId=String(j.session.project_drive_folder_id||'');
     const pjName=String(j.session.project_name||'');
     if(pjId||pjName){
       stopSharedPoll();
-      curSharedProjId=null;curSharedLastId=0;
+      curSharedProjId=null;curSharedLastId=0;curSharedMsgs=[];
       const bar=$('sharedProjBar');if(bar)bar.classList.add('hide');
-      curProjId=pjId||null;curProjName=pjName||'Projeto';curProjCtx='';curProjCtxKey='';
+      curProjId=pjId||null;curProjName=pjName||'Projeto';curProjCtx='';curProjCtxKey='';curProjMsgs=[];
       renderProjects();
       try{loadProjectContext(true);}catch(e){}
     }
@@ -14371,21 +14553,24 @@ async function openSession(sid){
     (j.session.messages||[]).forEach(m=>{
       add(m.role==='user'?'user':'bot',m.content||'',{saveToLibrary:false});
     });
-    if(!(j.session.messages||[]).length)add('bot','Sess\u00e3o vazia. Envie uma mensagem para continuar.',{saveToLibrary:false});
+    if(!(j.session.messages||[]).length){
+      if(Number(j.session.size||0)>0)add('bot','Sess\u00e3o sem mensagens carregadas (arquivo com '+Number(j.session.size)+' bytes). Tente abrir novamente.',{saveToLibrary:false});
+      else add('bot','Sess\u00e3o vazia. Envie uma mensagem para continuar.',{saveToLibrary:false});
+    }
     syncMcpSessionBar();renderMcpBranch();renderSessions();closeModal();
     toast('Sess\u00e3o aberta: '+curSessTitle);
     return true;
-  }catch(e){toast('Falha ao abrir sess\u00e3o: '+e);return false}
+  }catch(e){toast('Falha ao abrir sess\u00e3o: '+(e&&e.message?e.message:e));return false}
 }
 async function deleteSession(sid){
   if(!await qConfirm('Mover esta sess\u00e3o para a lixeira do Google Drive?','Mover para lixeira',true))return;
   try{
     const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete',client_id:CID,session_id:sid})});
-    const j=await r.json();
+    const j=await safeJson(r);
     if(j.ok){
       if(curSessId===sid){curSessId=null;curSessTitle='';curSessParent='';curSessSubIndex=0;curSessTitleManual=false;curMcpServerId='';curMcpServerName='';syncMcpSessionBar();}
       sessions=j.sessions||[];saveLocalTree();renderSessions();renderMcpBranch();toast('Sess\u00e3o removida');
-    }
+    }else toast('Erro ao remover sess\u00e3o: '+(j.error||'falha'));
   }catch(e){toast('Falha ao remover sess\u00e3o')}
 }
 async function renameSession(sid){
@@ -14475,7 +14660,7 @@ async function saveTurnToSession(userMsg,botMsg,model,title){
     }
     if(curMcpServerId){body.mcp_server_id=curMcpServerId;body.mcp_server_name=curMcpServerName||'';}
     const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-    const j=await r.json();
+    const j=await safeJson(r);
     if(j.ok&&j.session&&j.session.id){
       curSessId=j.session.id;
       curSessTitle=j.session.title||desiredTitle||prevRaw||prevTitle||'';
@@ -16318,7 +16503,7 @@ async function loadTickets(){
   if(!drv.connected){ticketsLastSync={ok:false,at:Date.now(),error:'desconectado'};return false;}
   try{
     const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'list_tickets',client_id:CID})});
-    const j=await r.json();
+    const j=await safeJson(r);
     if(!drv.connected)return false;
     if(j&&j.ok&&Array.isArray(j.tickets)){
       tickets=mergeTicketLists(tickets,j.tickets);
@@ -16344,7 +16529,7 @@ async function saveTicketRecord(rec){
   try{
     const body={action:'save_ticket',client_id:CID,ticket_id:r.drive_id||'',title:r.title,script:r.script,data:r.data,serial:r.serial,ticket_number:r.ticket_number,created_at:r.created_at};
     const resp=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-    const j=await resp.json();
+    const j=await safeJson(resp);
     if(j&&j.ok&&j.ticket){
       const remote=normalizeTicketRecord(Object.assign({},r,j.ticket,{id:r.id,drive_id:j.ticket.id||r.drive_id,updated_at:j.ticket.updated_at||new Date().toISOString()}));
       tickets=mergeTicketLists([remote],(tickets||[]).filter(x=>(x.drive_id||x.id)!==(remote.drive_id||remote.id)&&x.id!==r.id));
@@ -16722,7 +16907,7 @@ async function deleteTicket(id){
   if(drv.connected&&t.drive_id){
     try{
       const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete_ticket',client_id:CID,ticket_id:t.drive_id})});
-      const j=await r.json();
+      const j=await safeJson(r);
       if(j&&j.ok&&Array.isArray(j.tickets)){
         tickets=mergeTicketLists(tickets,j.tickets);
         saveLocalTickets(tickets);
@@ -19360,18 +19545,36 @@ function base44AppNameFromText(text){
   if(m)return m[1].trim();
   return '';
 }
-async function loadProjectContext(force){
+let lastProjCtxOk=false;
+async function loadProjectContext(force,retry){
   if(!drv.connected)return '';
   if(!curProjId&&!curSharedProjId){curProjCtx='';curProjCtxKey='';return '';}
   const key=(curSharedProjId?'s:'+curSharedProjId:'f:'+curProjId);
   if(!force&&curProjCtx&&curProjCtxKey===key)return curProjCtx;
+  lastProjCtxOk=false;
   try{
     const body={action:'project_context',client_id:CID};
     if(curSharedProjId)body.project_id=curSharedProjId;
     else body.drive_folder_id=curProjId;
     const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const j=await safeJson(r);
-    if(j&&j.ok&&j.context){curProjCtx=String(j.context);curProjCtxKey=key;return curProjCtx;}
+    if(j&&j.ok){
+      lastProjCtxOk=true;
+      curProjCtx=String(j.context||'');
+      curProjCtxKey=key;
+      if(Array.isArray(j.messages)){
+        curProjMsgs=j.messages.slice();
+        projCacheSave(key,curProjMsgs);
+      }
+      return curProjCtx;
+    }
+    const err=String((j&&j.error)||'');
+    if(!retry&&/sem resposta|incompleto|vazia|ocupado|reiniciando|HTTP 5/i.test(err)){
+      await new Promise(function(res){setTimeout(res,900);});
+      const k2=(curSharedProjId?'s:'+curSharedProjId:'f:'+curProjId);
+      if(k2!==key)return curProjCtx||'';
+      return await loadProjectContext(true,true);
+    }
   }catch(e){}
   return curProjCtx||'';
 }

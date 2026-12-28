@@ -6,6 +6,7 @@
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
 #include <esp_https_server.h>
+#include <esp_heap_caps.h>
 #include <freertos/semphr.h>
 #include <Update.h>
 #include <SHA2Builder.h>
@@ -61,7 +62,7 @@ static int histCount = 0;
 static int histPos = 0;
 static String selectedModel;
 static String lastUsedModel;
-static String availableModels[64];   // catalogo operacional do backend (Gemini, NVIDIA, TokenRouter, OpenRouter)
+static char availableModels[64][48];  // catalogo operacional do backend (BSS fixo, sem fragmentar heap)
 static int availableModelCount = 0;
 static bool agentBusy = false;
 static volatile bool bgTlsBusy = false;  // heartbeat/config em TLS fora do httpd
@@ -144,6 +145,29 @@ static String trimUtf8Safe(const String& s, size_t maxBytes) {
 // ---------------------------------------------------------------------------
 // JSON minimo (evita JsonDocument grande e fragmentacao de heap no ESP32)
 // ---------------------------------------------------------------------------
+static void jsonEscapeAppend(String& out, const char* s) {
+  if (!s) return;
+  for (size_t i = 0; s[i]; i++) {
+    unsigned char c = (unsigned char)s[i];
+    switch (c) {
+      case '"': out += "\\\""; break;
+      case '\\': out += "\\\\"; break;
+      case '\b': out += "\\b"; break;
+      case '\f': out += "\\f"; break;
+      case '\n': out += "\\n"; break;
+      case '\r': out += "\\r"; break;
+      case '\t': out += "\\t"; break;
+      default:
+        if (c < 0x20) {
+          char buf[8];
+          snprintf(buf, sizeof(buf), "\\u%04x", (unsigned)c);
+          out += buf;
+        } else {
+          out += (char)c;
+        }
+    }
+  }
+}
 static void jsonEscapeAppend(String& out, const String& s) {
   for (size_t i = 0; i < s.length(); i++) {
     unsigned char c = (unsigned char)s[i];
@@ -472,6 +496,68 @@ public:
   size_t write(uint8_t) override { return 0; }
 };
 
+// Le o corpo da requisicao httpd sob demanda (durante o envio TLS), sem
+// alocar o JSON inteiro no heap antes do handshake. O prefixo ja lido fica
+// em buffer estatico e permite repetir a tentativa se o handshake falhar
+// antes de consumir o restante do socket.
+class HttpdBodyStream : public Stream {
+public:
+  httpd_req_t* req;
+  const char* prefix;
+  size_t prefixLen;
+  size_t prefixPos;
+  size_t remaining;
+  size_t totalLen;
+  size_t consumed;
+  bool failed;
+
+  HttpdBodyStream(httpd_req_t* r, const char* pre, size_t preLen, size_t total)
+      : req(r), prefix(pre), prefixLen(preLen), prefixPos(0),
+        remaining(total > preLen ? total - preLen : 0),
+        totalLen(total), consumed(0), failed(false) {}
+
+  bool canRetry() const { return consumed <= prefixLen; }
+  void reset() {
+    if (!canRetry()) return;
+    prefixPos = 0;
+    remaining = totalLen > prefixLen ? totalLen - prefixLen : 0;
+    consumed = 0;
+    failed = false;
+  }
+  int available() override {
+    if (failed) return 0;
+    size_t rem = totalLen > consumed ? totalLen - consumed : 0;
+    return rem > 0x3FFFFFFF ? 0x3FFFFFFF : (int)rem;
+  }
+  int read() override {
+    uint8_t b = 0;
+    return readBytes((char*)&b, 1) == 1 ? (int)b : -1;
+  }
+  size_t readBytes(char* buffer, size_t length) override {
+    if (!buffer || !length || failed) return 0;
+    size_t out = 0;
+    while (out < length && prefixPos < prefixLen) {
+      buffer[out++] = prefix[prefixPos++];
+      consumed++;
+    }
+    while (out < length && remaining > 0) {
+      size_t want = length - out;
+      if (want > remaining) want = remaining;
+      if (want > 1024) want = 1024;
+      int ret = httpd_req_recv(req, buffer + out, want);
+      if (ret == HTTPD_SOCK_ERR_TIMEOUT) continue;
+      if (ret <= 0) { failed = true; break; }
+      out += (size_t)ret;
+      remaining -= (size_t)ret;
+      consumed += (size_t)ret;
+    }
+    return out;
+  }
+  int peek() override { return -1; }
+  void flush() override {}
+  size_t write(uint8_t) override { return 0; }
+};
+
 static String sanitizeMcpServerId(const String& raw) {
   String out;
   for (size_t i = 0; i < raw.length() && out.length() < 64; i++) {
@@ -583,42 +669,56 @@ static bool adminKnownCached(const String& cid);
 
 String statusJson(bool includeHome = true) {
   const bool showHome = includeHome || portalActive;
-  JsonDocument doc;
-  doc["model"] = "ESP32-S3";
-  if (showHome) doc["mac"] = WiFi.macAddress();
-  doc["fw"] = fwVersion();
-  doc["uptime"] = millis() / 1000;
-  doc["heap"] = ESP.getFreeHeap();
-  doc["max_alloc"] = ESP.getMaxAllocHeap();
-  doc["agent_model"] = agentModel;
-  doc["backend"] = backendReady ? "ready" : "offline";
-  doc["selected_model"] = selectedModel;
-  doc["last_model"] = lastUsedModel;
-  doc["turns"] = histCount;
-  if (showHome) doc["cfg_debug"] = lastConfigDebug;
-  doc["home_restricted"] = !showHome;
-  JsonArray mods = doc["models"].to<JsonArray>();
-  for (int i = 0; i < availableModelCount; i++) mods.add(availableModels[i]);
+  String out;
+  out.reserve(2300);
+  out += "{\"model\":\"ESP32-S3\"";
+  if (showHome) { out += ",\"mac\":\""; jsonEscapeAppend(out, WiFi.macAddress()); out += "\""; }
+  out += ",\"fw\":\""; jsonEscapeAppend(out, fwVersion()); out += "\"";
+  out += ",\"uptime\":" + String((unsigned long)(millis() / 1000));
+  out += ",\"heap\":" + String((unsigned)ESP.getFreeHeap());
+  out += ",\"max_alloc\":" + String((unsigned)ESP.getMaxAllocHeap());
+  out += ",\"heap_total\":" + String((unsigned)ESP.getHeapSize());
+  out += ",\"psram\":" + String((unsigned)ESP.getPsramSize());
+  out += ",\"free_psram\":" + String((unsigned)ESP.getFreePsram());
+  out += ",\"max_alloc_psram\":" + String((unsigned)ESP.getMaxAllocPsram());
+  multi_heap_info_t hinfo;
+  heap_caps_get_info(&hinfo, MALLOC_CAP_INTERNAL);
+  out += ",\"heap_free_blocks\":" + String((unsigned)hinfo.free_blocks);
+  out += ",\"heap_alloc_blocks\":" + String((unsigned)hinfo.allocated_blocks);
+  out += ",\"heap_largest\":" + String((unsigned)hinfo.largest_free_block);
+  out += ",\"agent_model\":\""; jsonEscapeAppend(out, agentModel); out += "\"";
+  out += ",\"backend\":\""; out += backendReady ? "ready" : "offline"; out += "\"";
+  out += ",\"selected_model\":\""; jsonEscapeAppend(out, selectedModel); out += "\"";
+  out += ",\"last_model\":\""; jsonEscapeAppend(out, lastUsedModel); out += "\"";
+  out += ",\"turns\":" + String(histCount);
+  if (showHome) { out += ",\"cfg_debug\":\""; jsonEscapeAppend(out, lastConfigDebug); out += "\""; }
+  out += ",\"home_restricted\":"; out += showHome ? "false" : "true";
+  out += ",\"models\":[";
+  for (int i = 0; i < availableModelCount; i++) {
+    if (i) out += ",";
+    out += "\"";
+    jsonEscapeAppend(out, availableModels[i]);
+    out += "\"";
+  }
+  out += "]";
   if (portalActive) {
-    doc["state"] = "configuration";
-    doc["ssid"] = "";
-    doc["ip"] = WiFi.softAPIP().toString();
+    out += ",\"state\":\"configuration\",\"ssid\":\"\",\"ip\":\"";
+    jsonEscapeAppend(out, WiFi.softAPIP().toString());
+    out += "\"";
   } else if (WiFi.status() == WL_CONNECTED) {
-    doc["state"] = "connected";
+    out += ",\"state\":\"connected\"";
     if (showHome) {
-      doc["ssid"] = WiFi.SSID();
-      doc["ip"] = WiFi.localIP().toString();
-      doc["rssi"] = WiFi.RSSI();
+      out += ",\"ssid\":\""; jsonEscapeAppend(out, WiFi.SSID()); out += "\"";
+      out += ",\"ip\":\""; jsonEscapeAppend(out, WiFi.localIP().toString()); out += "\"";
+      out += ",\"rssi\":" + String(WiFi.RSSI());
     }
   } else {
-    doc["state"] = "connecting";
+    out += ",\"state\":\"connecting\"";
     if (showHome) {
-      doc["ssid"] = profile.ssid;
-      doc["ip"] = "";
+      out += ",\"ssid\":\""; jsonEscapeAppend(out, profile.ssid); out += "\",\"ip\":\"\"";
     }
   }
-  String out;
-  serializeJson(doc, out);
+  out += "}";
   return out;
 }
 
@@ -850,7 +950,7 @@ bool fetchDeviceConfig() {
         String id;
         if (jsonExtractString(obj.c_str(), "model_id", id, 96) && id.length()) {
           parsed++;
-          if (availableModelCount < 64) availableModels[availableModelCount++] = id;
+          if (availableModelCount < 64) { strlcpy(availableModels[availableModelCount], id.c_str(), sizeof(availableModels[0])); availableModelCount++; }
         }
         q = objEnd;
       } else {
@@ -878,7 +978,7 @@ bool fetchDeviceConfig() {
   if (availableModelCount > 0) {
     bool aindaExiste = false;
     for (int i = 0; i < availableModelCount; i++) {
-      if (availableModels[i] == selectedModel) { aindaExiste = true; break; }
+      if (selectedModel == availableModels[i]) { aindaExiste = true; break; }
     }
     if (!aindaExiste) {
       if (selectedModel != agentModel) {
@@ -2137,42 +2237,125 @@ esp_err_t httpsKeysPostHandler(httpd_req_t* req) {
   return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
 }
 
+// Buffer compartilhado pelos proxies JSON de configuracao no servidor
+// (httpd do ESP-IDF processa um handler por vez; economiza 4 KB de RAM).
+static char sbProxyBuf[4096];
+
+// Envia o corpo em streaming ao Supabase e encaminha a resposta JSON em chunks
+// direto para o navegador, sem alocar a resposta inteira nem o corpo grande.
+static esp_err_t sbPostStreamToHttpd(httpd_req_t* req, const String& path, HttpdBodyStream& bodyStream, uint32_t timeoutMs, int maxAttempts) {
+  if (!sbTlsMutex) sbTlsMutex = xSemaphoreCreateRecursiveMutex();
+  if (sbTlsMutex && xSemaphoreTakeRecursive(sbTlsMutex, pdMS_TO_TICKS(30000)) != pdTRUE) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"servidor ocupado, tente novamente\"}");
+  }
+  sbTlsActive = sbTlsActive + 1;
+  bool authRetried = false;
+  bool sent = false;
+  int lastCode = 0;
+  for (int attempt = 0; attempt < maxAttempts && !sent; attempt++) {
+    if (!bodyStream.canRetry()) break;
+    bodyStream.reset();
+    waitTlsHeap(24000, 2500);
+    WiFiClientSecure client;
+    client.setCACert(SUPABASE_ROOT_CA);
+    uint32_t secTimeout = (timeoutMs / 1000) + 5;
+    client.setTimeout(secTimeout);
+    client.setHandshakeTimeout(15);
+    HTTPClient http;
+    http.setTimeout(timeoutMs);
+    if (!http.begin(client, String(SB_FUNCTIONS_URL) + path)) {
+      sbLastFail = "begin"; sbLastCode = 0;
+      sbLastHeap = ESP.getFreeHeap(); sbLastMaxAlloc = ESP.getMaxAllocHeap();
+      delay(400);
+      continue;
+    }
+    http.addHeader("Content-Type", "application/json");
+    if (deviceToken.length()) http.addHeader("Authorization", String("Bearer ") + deviceToken);
+    uint32_t t0 = millis();
+    int code = http.sendRequest("POST", &bodyStream, bodyStream.totalLen);
+    lastCode = code;
+    if (code == 401 && !authRetried) {
+      authRetried = true;
+      http.end();
+      if (deviceAuth(true)) { attempt--; continue; }
+      break;
+    }
+    if (code <= 0) {
+      uint32_t spent = millis() - t0;
+      sbLastFail = "http"; sbLastCode = code;
+      sbLastHeap = ESP.getFreeHeap(); sbLastMaxAlloc = ESP.getMaxAllocHeap();
+      http.end();
+      Serial.printf("[API] %s falhou (code=%d heap=%u max=%u em %us); %s\n",
+                    path.c_str(), code, (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap(),
+                    (unsigned)(spent / 1000), (spent <= 12000 && bodyStream.canRetry()) ? "tentando de novo" : "sem nova tentativa");
+      if (spent > 12000 || !bodyStream.canRetry()) break;
+      delay(500);
+      continue;
+    }
+    if (code == 200) {
+      httpd_resp_set_status(req, "200 OK");
+      httpd_resp_set_type(req, "application/json; charset=utf-8");
+      httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+      httpd_resp_set_hdr(req, "Connection", "close");
+      JsonForwardStream fwd(req);
+      int wr = http.writeToStream(&fwd);
+      http.end();
+      if (fwd.bytesForwarded == 0) {
+        const char* fallback = "{\"ok\":false,\"error\":\"resposta vazia do servidor\"}";
+        httpd_resp_send_chunk(req, fallback, strlen(fallback));
+      } else if (wr < 0 || (fwd.firstChar != '{' && fwd.firstChar != '[') ||
+                 (fwd.firstChar == '{' && fwd.lastChar != '}') ||
+                 (fwd.firstChar == '[' && fwd.lastChar != ']')) {
+        queueLog("warn", String("sessions stream incompleto: ") + String((unsigned)fwd.bytesForwarded) + " bytes wr=" + String(wr));
+      }
+      if (!fwd.clientClosed) httpd_resp_send_chunk(req, NULL, 0);
+      sent = true;
+      break;
+    }
+    String out = http.getString();
+    http.end();
+    if (code == 404 && out.indexOf("\"ok\"") < 0) {
+      out = "{\"ok\":false,\"error\":\"endpoint ainda nao publicado no servidor (HTTP 404)\"}";
+    }
+    sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
+    sent = true;
+    break;
+  }
+  sbTlsActive = sbTlsActive - 1;
+  if (sbTlsMutex) xSemaphoreGiveRecursive(sbTlsMutex);
+  if (!sent) {
+    queueLog("warn", String("drive-sessions sem resposta: ") + (sbLastFail.length() ? sbLastFail : String("http")) +
+             " code=" + String(lastCode) + " heap=" + String((unsigned)ESP.getFreeHeap()) +
+             " max=" + String((unsigned)ESP.getMaxAllocHeap()));
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
+  }
+  return ESP_OK;
+}
+
 esp_err_t httpsSessionsPostHandler(httpd_req_t* req) {
   int total = req->content_len;
   if (total <= 0 || total >= 24576) {
     return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido\"}");
   }
-  char* sbuf = (char*)malloc((size_t)total + 1);
-  if (!sbuf) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"memoria insuficiente\"}");
-  int got = 0;
-  while (got < total) {
-    int ret = httpd_req_recv(req, sbuf + got, total - got);
-    if (ret == HTTPD_SOCK_ERR_TIMEOUT) continue;
-    if (ret <= 0) { free(sbuf); return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido\"}"); }
-    got += ret;
-  }
-  sbuf[got] = 0;
   if (!deviceToken.length() && !deviceAuth(false)) {
-    free(sbuf);
     return sendHttpsJson(req, "{\"ok\":false,\"error\":\"dispositivo nao autenticado\"}");
   }
-  String out; int code = 0;
-  String act;
-  jsonExtractString(sbuf, "action", act, 32);
-  bool isImport = (act == "project_import_base44");
-  bool ok = sbRequestRaw("POST", "/drive-sessions", sbuf, (size_t)got, out, code, 65000, isImport ? 1 : 3);
-  if (ok && code == 401 && deviceAuth(true)) ok = sbRequestRaw("POST", "/drive-sessions", sbuf, (size_t)got, out, code, 65000, isImport ? 1 : 3);
-  free(sbuf);
-  if (!ok) {
-    queueLog("warn", String("drive-sessions sem resposta: ") + sbLastFail + " code=" + String(code) + " heap=" + String((unsigned)ESP.getFreeHeap()));
-    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
+  size_t preLen = (size_t)total;
+  if (preLen > 512) preLen = 512;
+  size_t got = 0;
+  while (got < preLen) {
+    int ret = httpd_req_recv(req, sbProxyBuf + got, preLen - got);
+    if (ret == HTTPD_SOCK_ERR_TIMEOUT) continue;
+    if (ret <= 0) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido\"}");
+    got += (size_t)ret;
   }
-  return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
+  sbProxyBuf[got] = 0;
+  String act;
+  jsonExtractString(sbProxyBuf, "action", act, 32);
+  bool isImport = (act == "project_import_base44");
+  HttpdBodyStream body(req, sbProxyBuf, got, (size_t)total);
+  return sbPostStreamToHttpd(req, "/drive-sessions", body, 65000, isImport ? 1 : 3);
 }
-
-// Buffer compartilhado pelos proxies JSON de configuracao no servidor
-// (httpd do ESP-IDF processa um handler por vez; economiza 4 KB de RAM).
-static char sbProxyBuf[4096];
 
 // Portais e credenciais compartilhadas (Edge Function portal-credentials).
 // A senha fica criptografada no banco e nunca trafega de volta para o navegador.
@@ -2922,7 +3105,7 @@ esp_err_t httpsChatHandler(httpd_req_t* req) {
   if (escolhida.length()) {
     bool encontrada = availableModelCount == 0;  // sem catalogo: confia no pedido
     for (int i = 0; i < availableModelCount; i++) {
-      if (availableModels[i] == escolhida) { encontrada = true; break; }
+      if (escolhida == availableModels[i]) { encontrada = true; break; }
     }
     if (encontrada) {
       selectedModel = escolhida;
@@ -3361,7 +3544,7 @@ esp_err_t httpsModelHandler(httpd_req_t* req) {
         if (ok && availableModelCount > 0) {
           ok = false;
           for (int i = 0; i < availableModelCount; i++) {
-            if (availableModels[i] == m) { ok = true; break; }
+            if (m == availableModels[i]) { ok = true; break; }
           }
         }
         if (ok) {
@@ -3404,6 +3587,69 @@ esp_err_t httpsStatusHandler(httpd_req_t* req) {
   httpd_resp_set_hdr(req, "Cache-Control", "no-store");
   httpd_resp_set_hdr(req, "Connection", "close");
   return httpd_resp_send(req, j.c_str(), j.length());
+}
+
+
+struct HeapWalkCtx {
+  int freeCount;
+  int usedCount;
+  int ge16k;
+  int ge32k;
+  size_t freeTotal;
+  size_t usedTotal;
+  size_t topFree[12];
+  size_t topUsed[12];
+};
+
+static bool heapWalkCb(walker_heap_into_t, walker_block_info_t b, void* ud) {
+  HeapWalkCtx* c = (HeapWalkCtx*)ud;
+  if (b.used) {
+    c->usedCount++; c->usedTotal += b.size;
+    for (int i = 0; i < 12; i++) {
+      if (b.size > c->topUsed[i]) {
+        for (int j = 11; j > i; j--) c->topUsed[j] = c->topUsed[j - 1];
+        c->topUsed[i] = b.size;
+        break;
+      }
+    }
+  } else {
+    c->freeCount++; c->freeTotal += b.size;
+    if (b.size >= 16000) c->ge16k++;
+    if (b.size >= 32000) c->ge32k++;
+    for (int i = 0; i < 12; i++) {
+      if (b.size > c->topFree[i]) {
+        for (int j = 11; j > i; j--) c->topFree[j] = c->topFree[j - 1];
+        c->topFree[i] = b.size;
+        break;
+      }
+    }
+  }
+  return true;
+}
+
+esp_err_t httpsHeapGetHandler(httpd_req_t* req) {
+  HeapWalkCtx c = {};
+  heap_caps_walk(MALLOC_CAP_INTERNAL, heapWalkCb, &c);
+  String out;
+  out.reserve(700);
+  out += "{\"ok\":true,\"heap\":" + String((unsigned)ESP.getFreeHeap());
+  out += ",\"max_alloc\":" + String((unsigned)ESP.getMaxAllocHeap());
+  out += ",\"heap_total\":" + String((unsigned)ESP.getHeapSize());
+  out += ",\"psram\":" + String((unsigned)ESP.getPsramSize());
+  out += ",\"free_psram\":" + String((unsigned)ESP.getFreePsram());
+  out += ",\"max_alloc_psram\":" + String((unsigned)ESP.getMaxAllocPsram());
+  out += ",\"free_blocks\":" + String(c.freeCount);
+  out += ",\"used_blocks\":" + String(c.usedCount);
+  out += ",\"free_total\":" + String((unsigned)c.freeTotal);
+  out += ",\"used_total\":" + String((unsigned)c.usedTotal);
+  out += ",\"ge16k\":" + String(c.ge16k);
+  out += ",\"ge32k\":" + String(c.ge32k);
+  out += ",\"top_free\":[";
+  for (int i = 0; i < 12; i++) { if (i) out += ","; out += String((unsigned)c.topFree[i]); }
+  out += "],\"top_used\":[";
+  for (int i = 0; i < 12; i++) { if (i) out += ","; out += String((unsigned)c.topUsed[i]); }
+  out += "]}";
+  return sendHttpsJson(req, out);
 }
 
 static const char* KB_DEFAULT_BASE = "http://192.168.0.2:8772";
@@ -3687,7 +3933,7 @@ void startStationWeb() {
   conf.prvtkey_len = strlen(DEVICE_KEY_PEM) + 1;
   conf.httpd.max_uri_handlers = 60;
   conf.httpd.max_open_sockets = 3;
-  conf.httpd.stack_size = 32768;
+  conf.httpd.stack_size = 20480;
   // Cloudflare/cloudflared injeta muitos cabecalhos (Cf-*, Cdn-Loop,
   // X-Forwarded-*, Cookie...). O padrao de 1024 bytes estoura e o servidor
   // responde "Header fields are too long", por isso o buffer maior aqui.
@@ -3707,6 +3953,11 @@ void startStationWeb() {
     st.method = HTTP_GET;
     st.handler = httpsStatusHandler;
     httpd_register_uri_handler(httpsServer, &st);
+    httpd_uri_t hst = {};
+    hst.uri = "/api/heap";
+    hst.method = HTTP_GET;
+    hst.handler = httpsHeapGetHandler;
+    httpd_register_uri_handler(httpsServer, &hst);
     httpd_uri_t cfg = {};
     cfg.uri = "/config";
     cfg.method = HTTP_GET;

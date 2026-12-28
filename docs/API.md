@@ -25,9 +25,20 @@ Pagina de configuracoes com menu por secoes: Dispositivo, Modelos, Rede Wi-Fi, A
   "state": "connected",
   "ssid": "Vivian",
   "ip": "192.168.0.15",
-  "rssi": -42
+  "rssi": -42,
+  "heap": 64948,
+  "max_alloc": 31732,
+  "heap_total": 301792,
+  "psram": 0,
+  "free_psram": 0,
+  "max_alloc_psram": 0,
+  "heap_free_blocks": 24,
+  "heap_alloc_blocks": 549,
+  "heap_largest": 31732
 }
 ```
+
+Desde o firmware 0.8.107, `heap`, `max_alloc`, `heap_total`, `psram`, `free_psram`, `max_alloc_psram`, `heap_free_blocks`, `heap_alloc_blocks` e `heap_largest` expoem memoria interna/PSRAM e blocos do heap (`heap_caps_get_info`); `psram=0` indica placa sem PSRAM.
 
 Campo opcional `drive` (contrato com o backend, ainda nao implementado):
 ```json
@@ -85,11 +96,13 @@ Todas as chamadas exigem o header `apikey` (anon key). As autenticadas (`device-
 
 - `GET /` - página do agente (chat com memória de 6 trocas, seletor de modelo e Edge Player lateral para vídeos/streams/portais/arquivos).
 - `GET /config` - configurações do ESP32.
-- `GET /api/status` - estado, `selected_model`, `last_model`, `models`, `turns` e `cfg_debug`.
+- `GET /api/status` - estado, `selected_model`, `last_model`, `models`, `turns`, `cfg_debug` e memoria (`heap`, `max_alloc`, `heap_total`, `psram`, `free_psram`, `max_alloc_psram`, `heap_free_blocks`, `heap_alloc_blocks`, `heap_largest`). Gerado sem `JsonDocument` (string direta) para reduzir fragmentacao.
+- `GET /api/heap` - diagnostico detalhado do heap interno via `heap_caps_walk`: `heap`, `max_alloc`, `heap_total`, `psram`, `free_psram`, `max_alloc_psram`, `free_blocks`, `used_blocks`, `free_total`, `used_total`, `ge16k`, `ge32k`, `top_free` (12 maiores blocos livres) e `top_used` (12 maiores blocos alocados).
 - `POST /api/chat` - `{ "message": "...", "model"?: "..." }` - responde `{ ok, reply, model }`. Corpo aceito ate ~8 KB (cobre 2000 caracteres com acentos em UTF-8).
 - `POST /api/model` - `{ "model": "..." }` - troca o modelo ativo e grava na NVS.
 - `POST /api/clear` - limpa a memória da conversa.
 - `POST /api/reset` - apaga credenciais Wi-Fi e reinicia no portal AP.
+- `POST /api/sessions` - proxy autenticado para a Edge Function `drive-sessions` em streaming (`HttpdBodyStream`, `stack_size` 20480), sem bufferizar corpo/resposta na RAM interna; acoes de sessoes, projetos, chamados, biblioteca e `project_context`/`shared_project_messages`.
 - `POST /api/mcp` - proxy autenticado para a Edge Function `mcp` (acoes de configuracao/execucao de servidores MCP; corpo limitado a 4 KB; `execute` usa timeout de 90 s e 1 tentativa; demais acoes usam ate 3 tentativas com espera de heap contiguo `waitTlsHeap(24000, 2500)` antes do handshake TLS e log `mcp sem resposta` em falha final).
 - `POST /api/images` - proxy autenticado para a Edge Function `image-engine` (configuracao, teste, pesquisa e geracao de imagens; corpo ate 16 KB; timeout de 90 s em `search`/`generate`/`auto`/`test`).
 - `POST /api/voice` - proxy autenticado para a Edge Function `voice-config` (configuracao vocal, provedores, teste de voz e ticket assinado; corpo ate 16 KB; timeout de 90 s em `test`).
@@ -132,7 +145,7 @@ Acoes adicionadas em `drive-sessions` (autenticadas com o token do dispositivo):
 |---|---|
 | `project_import_base44` | Importa um app do Base44 (via MCP ja conectado) para `CanalQb_AI/projetos/<nome>` e cria/atualiza o projeto compartilhado e uma sessao em `CanalQb_AI/sessoes/` vinculada (`project_id`, `project_drive_folder_id`, `source: "base44"`). Por padrao executa em segundo plano: cria um job em `esp32.import_jobs` (migracao 0024) e retorna `{ok, async:true, job_id, status:"running"}`. Com `sync:true` executa de forma sincrona (testes). Aceita `app_id`, `app_name`, `request_text` e `session_title`. Se houver varios apps sem correspondencia, retorna `code:"escolher_app"` com a lista. Le apenas ferramentas read-only do MCP (`list_user_apps`, `get_app_status`, `get_app_preview_url`, `list_branches`, `list_entity_schemas`, `list_directory`, `read_file`). |
 | `project_import_status` | Consulta o job (`job_id`): retorna `status` (`running`/`done`/`error`), `result` e `error`. O painel faz polling a cada 2 s (ate 6 min). |
-| `project_context` | Le o contexto do projeto (`instrucoes.md`, `readme.md`, `project.json` e `conhecimento/base44/base44_resumo.md`) por `project_id` ou `drive_folder_id`, validando que a pasta esta em `CanalQb_AI/projetos`. Retorna `{ok, project, context, instrucoes_md, resumo_md, readme_md, project_json}`; o painel injeta o contexto (limitado) no prompt do chat. |
+| `project_context` | Le o contexto do projeto (`instrucoes.md`, `readme.md`, `project.json`, `conhecimento/base44/base44_resumo.md`, `chat_historico.jsonl` e `historico.jsonl`) por `project_id` ou `drive_folder_id`, validando que a pasta esta em `CanalQb_AI/projetos`. Mescla o historico do Drive com `esp32.shared_project_messages` (dedupe por `role|ts|content`, ordenado por `ts`) e retorna `{ok, project, context, instrucoes_md, resumo_md, readme_md, project_json, messages, message_count}`; o `context` inclui `## Historico recente do projeto` e o painel injeta o contexto (limitado) no prompt do chat. |
 
 Arquivos gerados no projeto: `project.json`, `instrucoes.md`, `readme.md`, `release.md`, `conhecimento/base44_resumo.md`, `conhecimento/base44_estrutura.md`, `conhecimento/base44_entidades.json`, `conhecimento/base44_readme.md`, `conhecimento/base44_manifest.json`, `conhecimento/base44_codigo.json` e os arquivos individuais em `conhecimento/base44/<caminho>`. A `previewUrl` do Base44 e sanitizada (sem `_preview_token`).
 
@@ -148,4 +161,4 @@ Acoes de biblioteca em `CanalQb_AI/biblioteca/` (autenticadas com o token do dis
 | `read_library` | Le o conteudo de um arquivo da biblioteca (`file_id`). |
 | `delete_library` | Remove um arquivo da biblioteca (`file_id`). |
 
-Sessoes: `append` (novo titulo), `rename` e `project_import_base44` garantem o prefixo `YYYY-MM-DD HH:MM - ` no titulo (fuso `America/Sao_Paulo` no backend; o prefixo enviado pelo painel e preservado). `normSessionTitle` ignora o prefixo e o nome do arquivo no Drive (`sessionFilename`) nao inclui a data.
+Sessoes: `append` (novo titulo), `rename` e `project_import_base44` garantem o prefixo `YYYY-MM-DD HH:MM - ` no titulo (fuso `America/Sao_Paulo` no backend; o prefixo enviado pelo painel e preservado). `normSessionTitle` ignora o prefixo e o nome do arquivo no Drive (`sessionFilename`) nao inclui a data. `list_all`/`listSessions` mescla a pasta `CanalQb_AI/sessoes/` atual com a busca na conta inteira (`trashed = false and name contains '.jsonl'`), deduplica por nome em minusculas (preferindo `updated_at` mais novo / pasta atual), aplica `SESSION_NAME_RE` a arquivos fora da pasta e retorna ate 60 sessoes ordenadas por data decrescente.
