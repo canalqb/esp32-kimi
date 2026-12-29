@@ -772,3 +772,397 @@ export async function checkDueSerialsOncePerDay(
 
   return { ok: true, today, checked: results.length, changes: totalChanges, results };
 }
+
+// ---------------------------------------------------------------------------
+// Integracao WhatsApp: abrir, consultar status, atualizar e encerrar chamados
+// (compartilha a mesma base esp32.ticket_monitors da sidebar direita do painel)
+// ---------------------------------------------------------------------------
+
+export interface WaTicketCommand {
+  action: 'list' | 'status' | 'open' | 'update' | 'close';
+  query: string;
+  raw: string;
+  brand?: string;
+  serial?: string;
+  unit?: string;
+  incident_number?: string;
+  protocolo?: string;
+  problem?: string;
+  solution?: string;
+  status?: string;
+  note?: string;
+  contato?: string;
+  tel?: string;
+  departamento?: string;
+  endereco?: string;
+  horario?: string;
+}
+
+function foldPt(s: string): string {
+  return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+function extractLabeledField(raw: string, keysRe: string): string {
+  const re = new RegExp(`(?:^|[,;\\n])\\s*(?:${keysRe})\\s*[:=\\-]\\s*([^,;\\n]+)`, 'i');
+  const m = raw.match(re);
+  return m ? m[1].trim() : '';
+}
+
+export function parseWhatsAppTicketCommand(text: string): WaTicketCommand | null {
+  const raw = String(text || '').replace(/\r\n/g, '\n').trim();
+  if (!raw || raw.length > 1800) return null;
+  const fold = foldPt(raw).replace(/\s+/g, ' ').trim();
+
+  // 1) Listar chamados
+  if (/^(?:\/chamados|listar\s+chamados|meus\s+chamados|ver\s+chamados|chamados\s+acompanhados|chamados\s+abertos)\s*$/i.test(fold)) {
+    return { action: 'list', query: '', raw };
+  }
+
+  // 2) Encerrar / fechar chamado (nunca conflita com "encerrar"/"fechar" sozinho da sessao)
+  const closeM = raw.match(/^\s*(?:encerrar|fechar|finalizar|concluir)\s+(?:o\s+)?chamado(?:\s+(?:da\s+)?(?:s[e\u00e9]rie|incidente|n[\u00ba\u00b0o.]*))?\s+([A-Za-z0-9._-]{3,40})(?:[\s,;:.\-]+([\s\S]+))?$/i);
+  if (closeM) {
+    const query = closeM[1].trim();
+    const rest = String(closeM[2] || '').trim();
+    const sol = extractLabeledField(rest, 'solucao|solu\u00e7\u00e3o|resolucao|resolu\u00e7\u00e3o') || rest.replace(/^(?:solu[c\u00e7][a\u00e3]o|resolu[c\u00e7][a\u00e3]o)\s*[:=-]?\s*/i, '').trim();
+    return { action: 'close', query, raw, solution: sol };
+  }
+
+  // 3) Consultar status / acompanhar chamado
+  const stM = raw.match(/^\s*(?:(?:status|consultar|ver|acompanhar|checar|verificar)\s+(?:do\s+|o\s+)?chamado|\/acompanhar|acompanhar(?:\s+(?:s[e\u00e9]rie|incidente))?)\s+(?:(?:s[e\u00e9]rie|incidente|n[\u00ba\u00b0o.]*)\s*[:#-]?\s*)?([A-Za-z0-9._-]{3,40})\s*$/i);
+  if (stM) {
+    return { action: 'status', query: stM[1].trim(), raw };
+  }
+
+  // 4) Atualizar / alimentar chamado ("atualizar chamado <q> ..." ou "serie <q> inserir ...")
+  const updM = raw.match(/^\s*(?:atualizar|editar|alimentar|alterar|completar)\s+(?:o\s+)?chamado(?:\s+(?:da\s+)?(?:s[e\u00e9]rie|incidente))?\s+([A-Za-z0-9._-]{3,40})[\s,;:\-]+([\s\S]+)$/i)
+    || raw.match(/^\s*s[e\u00e9]rie\s+([A-Za-z0-9._-]{3,40})\s+(?:inserir|adicionar|atualizar|registrar|colocar|incluir)\s+([\s\S]+)$/i);
+  if (updM) {
+    const query = updM[1].trim();
+    const rest = updM[2].trim();
+    const inc = extractLabeledField(rest, 'incidente|n[\\u00ba\\u00b0o.]*\\s*(?:do\\s+)?incidente|numero\\s+(?:do\\s+)?incidente')
+      || (rest.match(/\bincidente\s*[:#-]?\s*([A-Za-z0-9._-]{3,40})/i)?.[1] || '');
+    const proto = extractLabeledField(rest, 'protocolo')
+      || (rest.match(/\bprotocolo\s*[:#-]?\s*([A-Za-z0-9._-]{3,40})/i)?.[1] || '');
+    const prob = extractLabeledField(rest, 'defeito|problema');
+    const sol = extractLabeledField(rest, 'solucao|solu\u00e7\u00e3o|resolucao|resolu\u00e7\u00e3o');
+    const st = extractLabeledField(rest, 'status|situacao|situa\u00e7\u00e3o');
+    const obs = extractLabeledField(rest, 'obs|observacao|observa\u00e7\u00e3o|nota|mensagem|comentario|coment\u00e1rio');
+    const note = obs || ((!inc && !proto && !prob && !sol && !st) ? rest : '');
+    return {
+      action: 'update',
+      query,
+      raw,
+      incident_number: inc,
+      protocolo: proto,
+      problem: prob,
+      solution: sol,
+      status: st,
+      note,
+    };
+  }
+
+  // 5) Abrir novo chamado
+  const openM = raw.match(/^\s*(?:(?:quero|preciso|pode|por\s+favor,?\s*)?\s*)?(?:\/chamado|abrir\s+(?:um\s+)?chamado|novo\s+chamado)\b[\s,;:\-]*([\s\S]*)$/i);
+  if (openM) {
+    const rest = String(openM[1] || '').trim();
+    const fRest = foldPt(rest);
+    let brand = '';
+    if (/\bzebra\b/.test(fRest)) brand = 'Zebra';
+    else if (/\bxerox\b/.test(fRest)) brand = 'Xerox';
+    else if (/\blexmark\b/.test(fRest)) brand = 'Lexmark';
+    const unitM = rest.match(/\b(BR[A-Z]{2}\d{2,4})\b/i);
+    const unit = unitM ? unitM[1].toUpperCase() : '';
+    let serial = extractLabeledField(rest, 'serie|s\u00e9rie|serial|n[\\u00ba\\u00b0o.]*\\s*s[e\\u00e9]rie')
+      || (rest.match(/\bs[e\u00e9]ries?\s*[:#-]?\s*([A-Za-z0-9._-]{3,40})/i)?.[1] || '');
+    if (!serial && rest) {
+      const cleaned = rest.replace(/\bBR[A-Z]{2}\d{2,4}\b/ig, ' ').replace(/\b\d{5}-\d{3}\b/g, ' ');
+      const toks = cleaned.match(/\b[A-Z0-9][A-Z0-9._-]{4,30}\b/ig) || [];
+      for (const tk of toks) {
+        if (!/\d/.test(tk)) continue;
+        if (/^(?:19|20)\d{2}$/.test(tk) || /^\d{10,13}$/.test(tk)) continue;
+        if (/^(?:zt|zd|zq|zm|gx|gk|gc|xi|mx|ms|cs|cx|mb)\d{2,4}[a-z]?$/i.test(tk) && toks.length > 1) continue;
+        serial = tk;
+        break;
+      }
+    }
+    if (serial && unit && serial.toUpperCase() === unit) serial = '';
+    const inc = extractLabeledField(rest, 'incidente|numero\\s+(?:do\\s+)?incidente');
+    const problem = extractLabeledField(rest, 'defeito|problema|descricao|descri\u00e7\u00e3o')
+      || rest
+        .replace(/\b(?:zebra|xerox|lexmark|impressora|s[e\u00e9]rie|serial)\b/ig, ' ')
+        .replace(serial ? new RegExp(serial.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'ig') : /(?!)/, ' ')
+        .replace(unit ? new RegExp(`\\b${unit}\\b`, 'ig') : /(?!)/, ' ')
+        .replace(/[,;:\-]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    return {
+      action: 'open',
+      query: serial || inc || '',
+      raw,
+      brand,
+      serial,
+      unit,
+      incident_number: inc,
+      problem: problem.slice(0, 280),
+      contato: extractLabeledField(rest, 'contato|nome|solicitante'),
+      tel: extractLabeledField(rest, 'tel|telefone|fone|celular'),
+      departamento: extractLabeledField(rest, 'departamento|setor'),
+      endereco: extractLabeledField(rest, 'endereco|endere\u00e7o'),
+      horario: extractLabeledField(rest, 'horario|hor\u00e1rio'),
+    };
+  }
+
+  return null;
+}
+
+export async function findMonitorByQuery(deviceId: string, userKey: string, query: string) {
+  const q = cleanStr(query, 80);
+  if (!q) return null;
+  const qNorm = normKey(q);
+  const { data } = await db
+    .from('ticket_monitors')
+    .select('*')
+    .eq('device_id', deviceId)
+    .eq('user_key', userKey)
+    .order('last_update_at', { ascending: false })
+    .limit(100);
+  const rows = data || [];
+  return (
+    rows.find((r: any) => normKey(r.incident_number) === qNorm || normKey(r.serial) === qNorm || normKey(r.portal_ticket_id) === qNorm) ||
+    rows.find((r: any) => normKey(r.incident_number).includes(qNorm) || normKey(r.serial).includes(qNorm)) ||
+    null
+  );
+}
+
+export function formatTicketStatusWhatsApp(mon: any, events: any[]): string {
+  const lines: string[] = [];
+  const head = [
+    mon.serial ? `S\u00e9rie: *${mon.serial}*` : '',
+    mon.incident_number ? `Incidente: *${mon.incident_number}*` : '',
+  ].filter(Boolean).join(' | ');
+  lines.push(`*Acompanhamento de Chamado*`);
+  if (head) lines.push(head);
+  lines.push(`Status: *${mon.status || 'Aberto'}*`);
+  if (mon.model_location) lines.push(`Modelo/Localidade: ${mon.model_location}`);
+  if (mon.problem) lines.push(`Problema: ${mon.problem}`);
+  if (mon.solution) lines.push(`Solu\u00e7\u00e3o: ${mon.solution}`);
+  if (mon.requester) lines.push(`Solicitante: ${mon.requester}`);
+  if (mon.opened_at) lines.push(`Abertura: ${mon.opened_at}`);
+  if (mon.closed_at) lines.push(`Fechamento: ${mon.closed_at}`);
+  if (mon.last_checked_date) lines.push(`\u00daltima verifica\u00e7\u00e3o: ${mon.last_checked_date}`);
+  const recent = (events || []).slice(-4);
+  if (recent.length) {
+    lines.push('');
+    lines.push('*Linha do tempo recente:*');
+    recent.forEach((ev: any, idx: number) => {
+      const dt = String(ev.event_at || ev.created_at || '').slice(0, 16).replace('T', ' ');
+      lines.push(`${idx + 1}. ${ev.title || 'Atualiza\u00e7\u00e3o'}${dt ? ` (${dt})` : ''}: ${String(ev.content || '').slice(0, 220)}`);
+    });
+  }
+  return lines.join('\n');
+}
+
+export function formatTicketListWhatsApp(monitors: any[]): string {
+  if (!monitors.length) {
+    return 'Nenhum chamado em acompanhamento no momento.\n\nPara abrir, envie: `abrir chamado zebra serie <numero> <defeito>`\nPara consultar: `status chamado <serie ou incidente>`';
+  }
+  const lines = [`*Chamados em acompanhamento (${monitors.length}):*`];
+  monitors.slice(0, 15).forEach((m: any, i: number) => {
+    const idTxt = [m.serial || '', m.incident_number ? `Inc. ${m.incident_number}` : ''].filter(Boolean).join(' · ') || 'Chamado';
+    lines.push(`${i + 1}. *${idTxt}* — ${m.status || 'Aberto'}${m.problem ? ` (${String(m.problem).slice(0, 60)})` : ''}`);
+  });
+  lines.push('');
+  lines.push('Envie `status chamado <s\u00e9rie>` para detalhes, `atualizar chamado <s\u00e9rie> ...` para atualizar ou `encerrar chamado <s\u00e9rie> solu\u00e7\u00e3o: ...` para encerrar.');
+  return lines.join('\n');
+}
+
+export async function openTicketFromWhatsApp(
+  deviceId: string,
+  userKey: string,
+  cmd: WaTicketCommand,
+  requesterFallback = '',
+) {
+  const serial = cleanStr(cmd.serial, 80).toUpperCase();
+  const inc = cleanStr(cmd.incident_number, 64);
+  if (!serial && !inc) {
+    return {
+      ok: false,
+      reply: 'Para abrir o chamado, informe pelo menos o n\u00famero de s\u00e9rie da impressora.\nEx.: `abrir chamado zebra serie 99N253402347 brsp38 pe\u00e7a danificada`',
+    };
+  }
+  const nowIso = new Date().toISOString();
+  const today = localDateYmd();
+  const mk = buildMonitorKey({ serial, incident_number: inc });
+  const modelLoc = [cmd.brand || '', cmd.unit || ''].filter(Boolean).join(' / ');
+  const requester = cleanStr(cmd.contato || requesterFallback, 160);
+  const problem = cleanStr(cmd.problem, 300) || 'Defeito informado via WhatsApp';
+
+  const scriptLines = [
+    `Contato no local: ${requester || 'N\u00e3o informado'}`,
+    `Tel.: ${cmd.tel || 'N\u00e3o informado'}`,
+    `N\u00ba s\u00e9rie da impressora: ${serial || 'N\u00e3o informado'}`,
+    `Defeito: ${problem}`,
+    `Descri\u00e7\u00e3o: ${problem}`,
+    `Testes Realizados: N\u00e3o informado`,
+    `Departamento: ${cmd.departamento || 'N\u00e3o informado'}`,
+    `Desvio/Backup ativado: N\u00e3o`,
+    `Hor\u00e1rio de atendimento: ${cmd.horario || 'N\u00e3o informado'}`,
+    `Endere\u00e7o atualizado: ${[cmd.unit, cmd.endereco].filter(Boolean).join(' - ') || 'N\u00e3o informado'}`,
+    `Necess\u00e1rio integra\u00e7\u00e3o/Libera\u00e7\u00e3o: N\u00e3o`,
+    `Necess\u00e1rio Atendimento Presencial: Sim`,
+  ];
+  const script = scriptLines.join('\n');
+
+  const { data: existing } = await db
+    .from('ticket_monitors')
+    .select('*')
+    .eq('device_id', deviceId)
+    .eq('user_key', userKey)
+    .eq('monitor_key', mk)
+    .maybeSingle();
+
+  let mon = existing;
+  if (!existing) {
+    const { data: created, error } = await db
+      .from('ticket_monitors')
+      .insert({
+        device_id: deviceId,
+        user_key: userKey,
+        monitor_key: mk,
+        serial,
+        incident_number: inc,
+        portal_slug: 'techub',
+        model_location: modelLoc,
+        problem,
+        requester,
+        status: 'Aberto',
+        opened_at: today,
+        summary_text: script,
+        has_unread: true,
+        last_checked_at: nowIso,
+        last_checked_date: today,
+        last_update_at: nowIso,
+        updated_at: nowIso,
+      })
+      .select('*')
+      .single();
+    if (error || !created) throw new Error('Falha ao salvar chamado: ' + (error?.message || 'erro'));
+    mon = created;
+  } else {
+    const { data: updated } = await db
+      .from('ticket_monitors')
+      .update({
+        problem: problem || existing.problem,
+        model_location: modelLoc || existing.model_location,
+        requester: requester || existing.requester,
+        summary_text: script,
+        has_unread: true,
+        last_update_at: nowIso,
+        updated_at: nowIso,
+      })
+      .eq('id', existing.id)
+      .select('*')
+      .single();
+    mon = updated || existing;
+  }
+
+  await insertEventDedup(mon.id, deviceId, {
+    event_type: 'created',
+    new_status: mon.status || 'Aberto',
+    title: 'Chamado aberto via WhatsApp',
+    content: `S\u00e9rie ${serial || '-'}${cmd.unit ? ' (' + cmd.unit + ')' : ''} — ${problem}`,
+    event_at: nowIso,
+  });
+  if (serial) await ensureSerialWatch(deviceId, userKey, serial, 'techub');
+
+  const reply = [
+    `*Chamado registrado e monitoramento di\u00e1rio ativado!*`,
+    serial ? `S\u00e9rie: *${serial}*${cmd.brand ? ` (${cmd.brand})` : ''}${cmd.unit ? ` · Unidade: *${cmd.unit}*` : ''}` : '',
+    '',
+    '*Script padronizado:*',
+    script,
+    '',
+    `J\u00e1 dispon\u00edvel na sidebar de Acompanhamento do painel web.`,
+    `Comandos: \`status chamado ${serial || inc}\`, \`atualizar chamado ${serial || inc} incidente <num>\`, \`encerrar chamado ${serial || inc} solu\u00e7\u00e3o: ...\``,
+  ].filter(Boolean).join('\n');
+
+  return { ok: true, monitor: mon, reply };
+}
+
+export async function updateTicketFromWhatsApp(
+  deviceId: string,
+  userKey: string,
+  cmd: WaTicketCommand,
+) {
+  const mon = await findMonitorByQuery(deviceId, userKey, cmd.query);
+  if (!mon) {
+    return { ok: false, reply: `N\u00e3o encontrei chamado acompanhado para *${cmd.query}*. Envie \`listar chamados\` para ver os dispon\u00edveis.` };
+  }
+  const nowIso = new Date().toISOString();
+  const patch: Record<string, any> = { updated_at: nowIso, last_update_at: nowIso, has_unread: true };
+  const changes: string[] = [];
+
+  if (cmd.incident_number) { patch.incident_number = cmd.incident_number; changes.push(`Incidente: ${cmd.incident_number}`); }
+  if (cmd.problem) { patch.problem = cmd.problem; changes.push(`Problema: ${cmd.problem}`); }
+  if (cmd.solution) { patch.solution = cmd.solution; changes.push(`Solu\u00e7\u00e3o: ${cmd.solution}`); }
+  if (cmd.status) { patch.status = cmd.status; changes.push(`Status: ${cmd.status}`); }
+  if (cmd.protocolo) changes.push(`Protocolo: ${cmd.protocolo}`);
+  if (cmd.note) changes.push(`Observa\u00e7\u00e3o: ${cmd.note}`);
+
+  if (!changes.length) {
+    return { ok: false, reply: `Informe o que deseja atualizar no chamado *${mon.serial || mon.incident_number}* (ex.: \`incidente: 261228-000107\`, \`protocolo: ABC\`, \`status: Em andamento\` ou uma observa\u00e7\u00e3o).` };
+  }
+
+  await db.from('ticket_monitors').update(patch).eq('id', mon.id);
+  await insertEventDedup(mon.id, deviceId, {
+    event_type: cmd.status ? 'status_change' : 'user_note',
+    prev_status: mon.status || '',
+    new_status: cmd.status || mon.status || '',
+    title: 'Atualiza\u00e7\u00e3o via WhatsApp',
+    content: changes.join(' | '),
+    event_at: nowIso,
+  });
+
+  const det = await getMonitorDetail(deviceId, userKey, mon.id, false);
+  return {
+    ok: true,
+    reply: `*Chamado atualizado!*\n${changes.join('\n')}\n\n${det.ok ? formatTicketStatusWhatsApp(det.monitor, det.events) : ''}`.trim(),
+  };
+}
+
+export async function closeTicketFromWhatsApp(
+  deviceId: string,
+  userKey: string,
+  cmd: WaTicketCommand,
+) {
+  const mon = await findMonitorByQuery(deviceId, userKey, cmd.query);
+  if (!mon) {
+    return { ok: false, reply: `N\u00e3o encontrei chamado acompanhado para *${cmd.query}*. Envie \`listar chamados\` para ver os dispon\u00edveis.` };
+  }
+  const nowIso = new Date().toISOString();
+  const today = localDateYmd();
+  const sol = cleanStr(cmd.solution, 600);
+  const patch: Record<string, any> = {
+    status: 'Encerrado',
+    closed_at: today,
+    has_unread: true,
+    last_update_at: nowIso,
+    updated_at: nowIso,
+  };
+  if (sol) patch.solution = sol;
+
+  await db.from('ticket_monitors').update(patch).eq('id', mon.id);
+  await insertEventDedup(mon.id, deviceId, {
+    event_type: 'closed',
+    prev_status: mon.status || 'Aberto',
+    new_status: 'Encerrado',
+    title: 'Chamado encerrado via WhatsApp',
+    content: sol ? `Solu\u00e7\u00e3o: ${sol}` : 'Chamado marcado como Encerrado pelo usu\u00e1rio. Conversa mantida no hist\u00f3rico.',
+    event_at: nowIso,
+  });
+
+  return {
+    ok: true,
+    reply: `*Chamado encerrado!*\nS\u00e9rie: *${mon.serial || '-'}*${mon.incident_number ? ` | Incidente: *${mon.incident_number}*` : ''}\nStatus: *Encerrado* (${today})${sol ? `\nSolu\u00e7\u00e3o: ${sol}` : ''}\n\nA conversa continua salva na sidebar de Acompanhamento at\u00e9 voc\u00ea pedir para remover.`,
+  };
+}

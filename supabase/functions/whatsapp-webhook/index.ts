@@ -90,6 +90,19 @@ import {
   formatWebSearchContext,
   searchWebKeyless,
 } from '../_shared/web_search.ts';
+import { decryptPortalPassword, type PortalConfig } from '../_shared/portal.ts';
+import {
+  closeTicketFromWhatsApp,
+  findMonitorByQuery,
+  formatTicketListWhatsApp,
+  formatTicketStatusWhatsApp,
+  getMonitorDetail,
+  listMonitors,
+  openTicketFromWhatsApp,
+  parseWhatsAppTicketCommand,
+  searchAndTrackTickets,
+  updateTicketFromWhatsApp,
+} from '../_shared/ticket_monitor.ts';
 
 const KEY_ENV: Record<string, string> = {
   nvidia_nim: 'NVIDIA_API_KEY',
@@ -1671,6 +1684,88 @@ Deno.serve(async (req) => {
             reply_mode: 'text',
             status: 'error',
             error: errSendMsg.slice(0, 300),
+          });
+          processed++;
+          continue;
+        }
+
+        // ---- Chamados via WhatsApp (abrir, consultar status, atualizar, encerrar) ----
+        const waTicketCmd = (!isImage && !isDocFile && userPrompt) ? parseWhatsAppTicketCommand(userPrompt) : null;
+        if (waTicketCmd) {
+          const tUserKey = String(ownerEmail || 'default').trim().toLowerCase() || 'default';
+          let tReply = '';
+          try {
+            if (waTicketCmd.action === 'list') {
+              const ls = await listMonitors(device.id, tUserKey);
+              tReply = formatTicketListWhatsApp(ls.monitors || []);
+            } else if (waTicketCmd.action === 'open') {
+              const r = await openTicketFromWhatsApp(device.id, tUserKey, waTicketCmd, personName || '');
+              tReply = r.reply;
+            } else if (waTicketCmd.action === 'update') {
+              const r = await updateTicketFromWhatsApp(device.id, tUserKey, waTicketCmd);
+              tReply = r.reply;
+            } else if (waTicketCmd.action === 'close') {
+              const r = await closeTicketFromWhatsApp(device.id, tUserKey, waTicketCmd);
+              tReply = r.reply;
+            } else if (waTicketCmd.action === 'status') {
+              // Tenta sincronizar com portal Techub se credencial existir
+              try {
+                const pKey = Deno.env.get('PORTAL_CREDENTIALS_KEY') || '';
+                if (pKey) {
+                  const { data: pRows } = await db
+                    .from('portal_credentials')
+                    .select('*')
+                    .eq('device_id', device.id)
+                    .eq('is_active', true)
+                    .order('name');
+                  const rows = pRows || [];
+                  const pRow = rows.find((r: any) => /portal\.techub\.com\.br/i.test(String(r.url || '')))
+                    || rows.find((r: any) => String(r.kind || '').toLowerCase() === 'techub')
+                    || rows.find((r: any) => /techub/i.test(String(r.slug || r.name || '')))
+                    || null;
+                  if (pRow && pRow.password_ciphertext) {
+                    const pwd = await decryptPortalPassword(pRow.password_ciphertext, pKey);
+                    const pCfg: PortalConfig = {
+                      id: pRow.id,
+                      name: pRow.name,
+                      slug: pRow.slug,
+                      url: pRow.url,
+                      kind: pRow.kind,
+                      username: pRow.username || '',
+                      extra: pRow.extra || {},
+                    };
+                    await searchAndTrackTickets(device.id, tUserKey, pCfg, pwd, { query: waTicketCmd.query, days: 30 }).catch(() => null);
+                  }
+                }
+              } catch (_) { /* fallback para dados salvos no banco */ }
+              const mon = await findMonitorByQuery(device.id, tUserKey, waTicketCmd.query);
+              if (mon) {
+                const det = await getMonitorDetail(device.id, tUserKey, mon.id, false);
+                tReply = det.ok ? formatTicketStatusWhatsApp(det.monitor, det.events) : formatTicketStatusWhatsApp(mon, []);
+              } else {
+                tReply = `N\u00e3o encontrei chamado para *${waTicketCmd.query}*. Envie \`abrir chamado zebra serie ${waTicketCmd.query} <defeito>\` para cadastrar ou \`listar chamados\` para ver os acompanhados.`;
+              }
+            }
+          } catch (te: any) {
+            tReply = `Erro ao processar chamado: ${String(te?.message || te).slice(0, 200)}`;
+          }
+
+          let tSentOk = false;
+          let tSendErr = '';
+          if (accessToken && tReply) {
+            const sendRes = await sendWhatsAppText(phoneNumberId, accessToken, target, tReply, graphVer, recipientType);
+            tSentOk = sendRes.ok;
+            tSendErr = sendRes.ok ? '' : String(sendRes.error || 'falha ao enviar').slice(0, 300);
+          } else if (!accessToken) {
+            tSendErr = 'Access Token da Meta nao configurado';
+          }
+          await updateRow({
+            body: bodyForLog.slice(0, 1000),
+            reply: tReply,
+            model: 'ticket-monitor',
+            reply_mode: 'text',
+            status: tSentOk ? 'replied' : 'error',
+            error: tSentOk ? '' : tSendErr,
           });
           processed++;
           continue;

@@ -2,6 +2,14 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.115] — 2026-12-29 (backend)
+### Adicionado
+- **Gestão completa de chamados pelo WhatsApp (`supabase/functions/_shared/ticket_monitor.ts`, `supabase/functions/whatsapp-webhook/index.ts`):**
+  - **Abrir chamado:** `abrir chamado zebra serie <num> <unidade> <defeito>` — gera o script padronizado, salva em `esp32.ticket_monitors` e ativa o monitoramento diário em `esp32.ticket_serial_watches` (sincronizado com a sidebar direita do painel web via `ownerEmail`).
+  - **Consultar status / listar:** `status chamado <série|incidente>`, `acompanhar <série|incidente>` (tenta sincronizar com o portal Techub + retorna resumo e linha do tempo) e `listar chamados` / `meus chamados`.
+  - **Atualizar informações:** `atualizar chamado <série> incidente: ..., protocolo: ..., status: ..., obs: ...` ou `serie <série> inserir ...` — registra na linha do tempo sem duplicar.
+  - **Encerrar chamado:** `encerrar chamado <série> solução: ...` — marca como `Encerrado` com solução e data de fechamento **mantendo a conversa na sidebar** até remoção explícita (sem conflitar com `fechar`/`encerrar` de sessão de chat).
+
 ## [0.8.114] — 2026-12-29 (firmware + backend + GitHub Actions)
 ### Adicionado e corrigido
 - **Nomes dos subitens de Rede e Bluetooth + formato enxuto em Chamados (`firmware/web/agent.html`):**
