@@ -1476,6 +1476,31 @@ textarea#q{padding:12px 64px 12px 14px}
           </div>
         </section>
 
+        <!-- 5B. CHAMADOS (PADROES) -->
+        <section class="csec" id="cs-chamados">
+          <h2>Chamados (Padr&otilde;es)</h2>
+          <p class="lead">Preencha os campos padr&atilde;o abaixo para agilizar a abertura de chamados (Zebra, Xerox, Lexmark e outros). Os demais campos s&atilde;o preenchidos durante a conversa.</p>
+          <div class="grp">
+            <div class="frow">
+              <div class="fl"><b>Nome (Contato no local)</b><span>Preenchido automaticamente no campo Contato no local do script</span></div>
+              <div class="fc" style="min-width:240px"><input class="fi" id="pTktNome" placeholder="Ex.: Seu nome completo" onchange="savePrefs(true)"></div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Telefone</b><span>Telefone com DDD preenchido automaticamente no script e no portal</span></div>
+              <div class="fc" style="min-width:240px"><input class="fi" id="pTktTel" type="tel" placeholder="Ex.: (11) 99999-9999" onchange="savePrefs(true)"></div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Departamento</b><span>Setor/departamento padr&atilde;o preenchido automaticamente no script</span></div>
+              <div class="fc" style="min-width:240px"><input class="fi" id="pTktDept" placeholder="Ex.: TI / Opera&ccedil;&otilde;es / Expedi&ccedil;&atilde;o" onchange="savePrefs(true)"></div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>E-mail (opcional)</b><span>Usado na abertura autom&aacute;tica em portais (ex.: Tecnoset / Zebra)</span></div>
+              <div class="fc" style="min-width:240px"><input class="fi" id="pTktEmail" type="email" placeholder="Ex.: seu.email@empresa.com.br" onchange="savePrefs(true)"></div>
+            </div>
+          </div>
+          <p class="hint">Quando voc&ecirc; informar um c&oacute;digo de unidade (ex.: <code>BRSP38</code>), o agente tamb&eacute;m reaproveita endere&ccedil;o/hor&aacute;rio de chamados anteriores daquela unidade quando dispon&iacute;vel.</p>
+        </section>
+
         <!-- 6. TECLADO -->
         <section class="csec" id="cs-teclado">
           <h2>Teclado</h2>
@@ -1946,6 +1971,7 @@ textarea#q{padding:12px 64px 12px 14px}
         <button class="cmi" data-s="voz" onclick="showSec('voz')" data-tip="Voz" aria-label="Voz"><span><i class="fas fa-microphone" aria-hidden="true"></i> Voz</span></button>
         <button class="cmi" data-s="vocal" onclick="showSec('vocal')" data-tip="Intelig&#234;ncia Vocal" aria-label="Intelig&#234;ncia Vocal"><span><i class="fas fa-wave-square" aria-hidden="true"></i> Intelig&#234;ncia Vocal</span></button>
         <button class="cmi" data-s="pers" onclick="showSec('pers')" data-tip="Personaliza&#231;&#227;o" aria-label="Personaliza&#231;&#227;o"><span><i class="fas fa-sliders" aria-hidden="true"></i> Personaliza&#231;&#227;o</span></button>
+        <button class="cmi" data-s="chamados" onclick="showSec('chamados')" data-tip="Chamados (Padr&#245;es)" aria-label="Chamados (Padr&#245;es)"><span><i class="fas fa-clipboard-list" aria-hidden="true"></i> Chamados</span></button>
         <button class="cmi" data-s="teclado" onclick="showSec('teclado')" data-tip="Teclado" aria-label="Teclado"><span><i class="fas fa-keyboard" aria-hidden="true"></i> Teclado</span></button>
         <button class="cmi" data-s="chats" onclick="showSec('chats')" data-tip="Chats / Sess&#245;es" aria-label="Chats / Sess&#245;es"><span><i class="fas fa-comments" aria-hidden="true"></i> Chats / Sess&#245;es</span></button>
         <button class="cmi" data-s="dados" onclick="showSec('dados')" data-tip="Controlar dados" aria-label="Controlar dados"><span><i class="fas fa-database" aria-hidden="true"></i> Controlar dados</span></button>
@@ -2551,6 +2577,8 @@ const TICKET_FEED_VERB_RE=/\b(?:inserir|insira|insere|adicionar|adicione|adicion
 const TICKET_PROMPT='Abertura de chamado (uso pessoal do usu\u00e1rio): quando o usu\u00e1rio pedir para abrir chamado, preencha o script abaixo. Se faltar algum dado, pergunte um campo por vez, uma pergunta por linha, na ordem do modelo. Ao final, entregue exatamente o script preenchido em bloco de c\u00f3digo para copiar e colar. O chamado fica salvo na aba Chamados e, de forma privada, no Google Drive da conta configurada do usu\u00e1rio (CanalQb_AI/chamados/), sem compartilhar com outros usu\u00e1rios. O usu\u00e1rio pode pedir a abertura de chamado em texto livre, sem comando fixo: interprete a inten\u00e7\u00e3o e extraia os dados. Se o usu\u00e1rio informar os dados em texto livre, extraia e corrija automaticamente os campos (endere\u00e7o completo a partir do CEP, telefone, hor\u00e1rio e respostas Sim/N\u00e3o). Modelo:\n'+TICKET_TEMPLATE.join('\n')+' Quando houver dados faltantes (protocolo, solu\u00e7\u00e3o, data de solu\u00e7\u00e3o, n\u00famero do incidente), o usu\u00e1rio pode enviar no chat, por exemplo, "serie XXX inserir protocolo abc" para alimentar o \u00faltimo chamado da s\u00e9rie. Nunca permita dois chamados com a mesma s\u00e9rie+protocolo ou mesma s\u00e9rie+n\u00famero do incidente. Converse em linguagem natural: aproveite todas as informa\u00e7\u00f5es da mensagem, independentemente da ordem, sem obrigar o usu\u00e1rio a responder pergunta por pergunta. Pergunte todos os campos faltantes de uma \u00fanica vez e pe\u00e7a que o usu\u00e1rio separe as respostas por v\u00edrgula (,) ou ponto e v\u00edrgula (;), na ordem das perguntas, ou use o formato Campo: valor. Use o nome completo do usu\u00e1rio autenticado no Google como Contato no local quando dispon\u00edvel. Consulte os manuais t\u00e9cnicos locais (Knowledge API) antes e durante a abertura do chamado para recomendar testes, pe\u00e7as/part numbers e imagens, citando documento e p\u00e1gina. Diferencie testes recomendados de testes realizados: s\u00f3 registre um teste como realizado quando o usu\u00e1rio confirmar. N\u00e3o invente dados, procedimentos ou part numbers. Apresente o resumo do chamado e pe\u00e7a confirma\u00e7\u00e3o antes de abrir/gerar o script.';
 const TICKET_PROMPT_SHORT='Abertura de chamado: o sistema conduz o formul\u00e1rio e salva na aba Chamados/Drive. Quando o usu\u00e1rio pedir para abrir chamado, siga o fluxo do sistema; n\u00e3o invente dados, procedimentos ou part numbers e diferencie testes recomendados de realizados.';
 let ticketState=null;
+let ticketOpenConfirmPending=null;
+let ticketPostActionPending=null;
 let ticketLinkPending=null;
 let lastTicketReport=null;
 let ticketsLastSync={ok:false,at:0,error:''};
@@ -4985,6 +5013,10 @@ function fillPrefs(p){
   }
   updateDocFormatStatus();
   if($('pTicketOn'))$('pTicketOn').checked=(prefs.ticket_on!==false);
+  if($('pTktNome'))$('pTktNome').value=prefs.ticket_default_nome||'';
+  if($('pTktTel'))$('pTktTel').value=prefs.ticket_default_tel||'';
+  if($('pTktDept'))$('pTktDept').value=prefs.ticket_default_dept||'';
+  if($('pTktEmail'))$('pTktEmail').value=prefs.ticket_default_email||'';
   if($('pPreValidate'))$('pPreValidate').checked=(prefs.prevalidate!==false);
   if($('pVoiceDict'))$('pVoiceDict').value=prefs.voice_dict||'';
   if($('pKbUrl'))$('pKbUrl').value=prefs.kb_url||'';
@@ -5031,7 +5063,7 @@ function collectPrefs(){
     voice_auto:!!$('pAutoSpeak').checked,voice_autosend:!!$('pVoiceAutoSend').checked,
     dict_lang:$('pDictLang').value||'pt-BR',dict_on:!!$('pDictOn').checked,
     tone:$('pTone').value,emoji:$('pEmoji').value,
-    instr:$('pInstr').value.trim(),doc_format_url:dfu,doc_format_rules:dfr,doc_format_rules_url:dfru,doc_format_version:dfv,doc_format_rules_at:dfat,ticket_on:$('pTicketOn')?!!$('pTicketOn').checked:true,prevalidate:$('pPreValidate')?!!$('pPreValidate').checked:true,voice_dict:$('pVoiceDict')?$('pVoiceDict').value.trim():'',kb_url:$('pKbUrl')?$('pKbUrl').value.trim():'',ext_url:$('pExtUrl').value.trim(),ext_mode:$('pExtMode').value,
+    instr:$('pInstr').value.trim(),doc_format_url:dfu,doc_format_rules:dfr,doc_format_rules_url:dfru,doc_format_version:dfv,doc_format_rules_at:dfat,ticket_on:$('pTicketOn')?!!$('pTicketOn').checked:true,ticket_default_nome:$('pTktNome')?$('pTktNome').value.trim():'',ticket_default_tel:$('pTktTel')?$('pTktTel').value.trim():'',ticket_default_dept:$('pTktDept')?$('pTktDept').value.trim():'',ticket_default_email:$('pTktEmail')?$('pTktEmail').value.trim():'',prevalidate:$('pPreValidate')?!!$('pPreValidate').checked:true,voice_dict:$('pVoiceDict')?$('pVoiceDict').value.trim():'',kb_url:$('pKbUrl')?$('pKbUrl').value.trim():'',ext_url:$('pExtUrl').value.trim(),ext_mode:$('pExtMode').value,
     cf_name:$('pCfName').value.trim(),cf_id:$('pCfId').value.trim(),cf_acc:$('pCfAcc').value.trim(),
     cf_zone:$('pCfZone').value.trim(),cf_notls:!!$('pCfNoTls').checked,
     ads_on:$('pAdsOn')?!!$('pAdsOn').checked:true,
@@ -5292,7 +5324,7 @@ function cfgAutoSaveKind(el){
     if(n.id&&n.id.indexOf('cs-')===0){sec=n.id;break;}
     n=n.parentNode;
   }
-  if(sec==='cs-geral'||sec==='cs-aparencia'||sec==='cs-notif'||sec==='cs-voz'||sec==='cs-pers')return 'prefs';
+  if(sec==='cs-geral'||sec==='cs-aparencia'||sec==='cs-notif'||sec==='cs-voz'||sec==='cs-pers'||sec==='cs-chamados')return 'prefs';
   if(sec==='cs-whatsapp'){
     if(el.id==='waNewPhone'||el.id==='waNewLabel')return '';
     return 'whatsapp';
@@ -6518,7 +6550,7 @@ async function startMcpSession(serverId){
   closeSide();
   try{await qFetch('/api/clear',{method:'POST'})}catch(e){}
   if(curSharedProjId){try{stopSharedPoll();}catch(e){}curSharedProjId=null;curSharedLastId=0;const sb=$('sharedProjBar');if(sb)sb.classList.add('hide');}
-  curSessId=null;curSessTitle='';curSessParent='';curSessSubIndex=0;curSessTitleManual=false;portalLastRef='';techubTicketState=null;
+  curSessId=null;curSessTitle='';curSessParent='';curSessSubIndex=0;curSessTitleManual=false;portalLastRef='';techubTicketState=null;ticketOpenConfirmPending=null;ticketPostActionPending=null;
   curMcpServerId=sid;curMcpServerName=mcpServerNameOf(s);
   _arts.length=0;_curArt=null;closeCanvas();syncToolbar();
   const active=mcpServerActive(s);
@@ -15993,12 +16025,145 @@ function ticketNextQuestion(){
   const idx=TICKET_FIELDS.indexOf(f)+1;
   return '**Chamado ('+idx+'/'+TICKET_FIELDS.length+') \u2014 '+f.label+'**\n'+f.q+(f.bool?' (Sim ou N\u00e3o)':'')+'\nResponda abaixo. Digite "pular" para "N\u00e3o informado" ou "cancelar" para sair.';
 }
+function ticketDefaults(){
+  const nome=(prefs&&prefs.ticket_default_nome?String(prefs.ticket_default_nome).trim():'')||(($('pTktNome')&&$('pTktNome').value)?$('pTktNome').value.trim():'');
+  const tel=(prefs&&prefs.ticket_default_tel?String(prefs.ticket_default_tel).trim():'')||(($('pTktTel')&&$('pTktTel').value)?$('pTktTel').value.trim():'');
+  const dept=(prefs&&prefs.ticket_default_dept?String(prefs.ticket_default_dept).trim():'')||(($('pTktDept')&&$('pTktDept').value)?$('pTktDept').value.trim():'');
+  const email=(prefs&&prefs.ticket_default_email?String(prefs.ticket_default_email).trim():'')||(($('pTktEmail')&&$('pTktEmail').value)?$('pTktEmail').value.trim():'');
+  return {contato:nome,tel:tel?ticketFormatPhone(tel):'',departamento:dept,email:email};
+}
 function ticketDefaultContact(){
   try{
+    const d=ticketDefaults();
+    if(d.contato)return d.contato;
     if(typeof drv==='undefined'||!drv)return '';
     const n=drv.name||drv.account_name||drv.full_name||'';
     return String(n||'').trim();
   }catch(e){return '';}
+}
+function ticketDetectPrinterAndUnit(text){
+  const raw=String(text||'').trim();
+  if(!raw)return null;
+  const fold=ticketFold(raw);
+  let brand='';
+  if(/\bzebra\b/.test(fold))brand='Zebra';
+  else if(/\bxerox\b/.test(fold))brand='Xerox';
+  else if(/\blexmark\b/.test(fold))brand='Lexmark';
+  const unitM=raw.match(/\b(BR[A-Z]{2}\d{2,4})\b/i);
+  const unit=unitM?unitM[1].toUpperCase():'';
+  let serial=ticketSerialFromText(raw);
+  if(!serial){
+    const h=ticketHeuristicParse(raw);
+    if(h&&h.serie)serial=String(h.serie).trim();
+  }
+  if(!serial&&brand){
+    const cleaned=raw.replace(/\bBR[A-Z]{2}\d{2,4}\b/ig,' ').replace(/\b\d{5}-\d{3}\b/g,' ');
+    const toks=cleaned.match(/\b[A-Z0-9][A-Z0-9._-]{4,30}\b/ig)||[];
+    for(const tk of toks){
+      if(!/\d/.test(tk))continue;
+      if(/^(?:19|20)\d{2}$/.test(tk))continue;
+      if(/^\d{10,13}$/.test(tk))continue;
+      if(/^(?:zt|zd|zq|zm|gx|gk|gc|xi|mx|ms|cs|cx|mb|xm|xc|wc|b|c)\d{2,4}[a-z]?$/i.test(tk)&&toks.length>1)continue;
+      serial=tk;break;
+    }
+  }
+  if(serial&&unit&&serial.toUpperCase()===unit)serial='';
+  if(!brand&&!unit&&!serial)return null;
+  return {brand:brand,serial:serial,unit:unit};
+}
+function ticketLookupUnitFromHistory(unit){
+  const u=String(unit||'').trim().toUpperCase();
+  if(!u)return null;
+  try{
+    const list=mergeTicketLists(loadLocalTickets(),tickets||[]);
+    for(const t of list){
+      const d=(t&&t.data&&typeof t.data==='object')?t.data:{};
+      const loc=String(d.local||'').toUpperCase();
+      const end=String(d.endereco||'').toUpperCase();
+      const txt=String(t.script||'').toUpperCase();
+      if(loc===u||end.indexOf(u)>=0||txt.indexOf(u)>=0){
+        const out={};
+        if(d.endereco&&ticketNorm(d.endereco)!=='nao informado')out.endereco=d.endereco;
+        if(d.horario&&ticketNorm(d.horario)!=='nao informado')out.horario=d.horario;
+        if(d.departamento&&ticketNorm(d.departamento)!=='nao informado')out.departamento=d.departamento;
+        if(Object.keys(out).length)return out;
+      }
+    }
+  }catch(e){}
+  return null;
+}
+function ticketOfferOpen(rawText,meta){
+  const info=meta||ticketDetectPrinterAndUnit(rawText)||{};
+  ticketOpenConfirmPending={text:String(rawText||''),brand:info.brand||'',serial:info.serial||'',unit:info.unit||'',ts:Date.now()};
+  const parts=[];
+  if(info.brand)parts.push('impressora **'+esc(info.brand)+'**');
+  if(info.serial)parts.push('s\u00e9rie **'+esc(info.serial)+'**');
+  if(info.unit)parts.push('unidade **'+esc(info.unit)+'**');
+  const det=parts.length?('Identifiquei '+parts.join(' \u00b7 ')+'. '):'';
+  add('bot',det+'Deseja abrir um chamado?\n\nResponda **Sim** para iniciar o preenchimento do script (j\u00e1 aproveitando os dados informados e os padr\u00f5es de **Configura\u00e7\u00f5es > Chamados**) ou **N\u00e3o** para cancelar.');
+  return true;
+}
+async function ticketOpenConfirmAnswer(text){
+  const pend=ticketOpenConfirmPending;
+  if(!pend)return false;
+  const fold=ticketNorm(text);
+  if(/^(?:sim|s|ok|okay|pode|pode abrir|abrir|abra|confirmar|confirmo|quero|claro|bora|yes|y)$/.test(fold)||/\b(?:pode abrir|sim|quero abrir|abrir chamado|confirmar)\b/.test(fold)){
+    ticketOpenConfirmPending=null;
+    return await startTicket(pend.text,false,pend);
+  }
+  if(/^(?:nao|n|cancelar|cancela|sair|parar|deixa|agora nao|no)$/.test(fold)){
+    ticketOpenConfirmPending=null;
+    add('bot','Certo, n\u00e3o vou abrir o chamado.');
+    return true;
+  }
+  if(ticketHeuristicParse(text)&&Object.keys(ticketHeuristicParse(text)).length){
+    ticketOpenConfirmPending=null;
+    return await startTicket((pend.text?pend.text+'\n':'')+String(text||''),false,pend);
+  }
+  add('bot','Responda **Sim** para iniciar a abertura do chamado ou **N\u00e3o** para cancelar.');
+  return true;
+}
+async function ticketPostActionAnswer(text){
+  const pend=ticketPostActionPending;
+  if(!pend)return false;
+  const fold=ticketNorm(text);
+  const isManual=/^(?:manual|manualmente|eu faco|fazer manual|nao|n|cancelar|sair)$/.test(fold)||/\b(?:manual|manualmente|eu mesmo|fazer sozinho)\b/.test(fold);
+  const isAuto=/^(?:automatico|auto|sim|s|pode|tentar|abrir|portal|yes|y)$/.test(fold)||/\b(?:automatico|abrir automatico|tentar abrir|pode abrir|pelo portal)\b/.test(fold);
+  if(isManual){
+    ticketPostActionPending=null;
+    const isZebra=pend.brand==='Zebra';
+    const hint=isZebra
+      ?'Use o script acima no portal **Tecnoset / TRSERVICE** (campo **Detalhes Adicionais**).'
+      :'Use o script acima no **Portal Techub**: https://portal.techub.com.br/#/user/login';
+    add('bot','Perfeito, abertura marcada como **manual**. '+hint);
+    return true;
+  }
+  if(isAuto){
+    ticketPostActionPending=null;
+    const brand=pend.brand||'';
+    const d=(pend.data&&typeof pend.data==='object')?pend.data:{};
+    const defs=ticketDefaults();
+    const isZebra=brand==='Zebra';
+    if(isZebra){
+      const tecMap=[
+        '**Abertura autom\u00e1tica \u2014 Zebra (Tecnoset)**',
+        '- Tipo (`RequestType`): **Hardware**',
+        '- S\u00e9rie / Modelo (`model`): **'+esc(pend.serial||d.serie||'-')+'**',
+        '- Unidade / Endere\u00e7o: **'+esc((pend.unit?pend.unit+' \u2014 ':'')+(d.endereco||'-'))+'**',
+        '- Contato / Telefone / E-mail: **'+esc(d.contato||defs.contato||'-')+'** / **'+esc(d.tel||defs.tel||'-')+'** / **'+esc(defs.email||'n\u00e3o configurado')+'**',
+        '- Detalhes Adicionais (`additionalDetails`): script j\u00e1 preenchido acima.'
+      ].join('\n');
+      add('bot',tecMap);
+    }
+    const intent=portalTicketOpenIntent('abrir chamado '+(isZebra?'tecnoset':'techub'))||{target:isZebra?'tecnoset':'techub'};
+    const ok=await runPortalTicketOpen('abrir chamado '+(pend.serial?('serie '+pend.serial):''),intent);
+    if(!ok){
+      add('bot','N\u00e3o encontrei um portal ativo autenticado para abertura autom\u00e1tica agora. Voc\u00ea pode copiar o script gerado acima e abrir manualmente (ou cadastrar/ativar o portal em **Configura\u00e7\u00f5es > Portais**).');
+    }
+    return true;
+  }
+  add('bot','Responda **Autom\u00e1tico** para tentar abrir o chamado no portal ou **Manual** se voc\u00ea preferir abrir manualmente.');
+  return true;
 }
 function ticketMissingPrompt(){
   const miss=ticketMissing(ticketState?ticketState.data:{});
@@ -17432,12 +17597,24 @@ const numMsg=ticketNumber?(' Chamado n\u00ba **'+esc(ticketNumber)+'** mantido n
 const feedHint=' Para completar dados faltantes depois (protocolo, solu\u00e7\u00e3o, data de solu\u00e7\u00e3o, incidente), envie ex.: "serie '+esc(serial)+' inserir protocolo abc".';
 add('bot',(updating?'S\u00e9rie **'+esc(serial)+'** atualizada na aba **Chamados**.':'S\u00e9rie **'+esc(serial)+'** registrada na aba **Chamados**.')+numMsg+feedHint);
 }
+ticketPostActionPending={
+  record:savedRec,
+  brand:st.brand||'',
+  unit:st.unit||(st.data&&st.data.local)||'',
+  serial:serial,
+  script:script,
+  data:Object.assign({},st.data),
+  ts:Date.now()
+};
+add('bot','Script criado e salvo! Deseja que eu tente **abrir o chamado automaticamente** no portal ou voc\u00ea ir\u00e1 fazer **manualmente**?\n\nResponda **Autom\u00e1tico** ou **Manual**.');
 ticketState=null;
 }
-async function startTicket(initialText,fromModal){
+async function startTicket(initialText,fromModal,meta){
 if(!ticketEnabled()){const m='Ative o prompt de abertura de chamado em Configura\u00e7\u00f5es > Personaliza\u00e7\u00e3o.';toast(m);add('err',m);return false;}
 if(curSharedProjId)exitSharedProject();
+ticketOpenConfirmPending=null;ticketPostActionPending=null;
 const raw=String(initialText||'');
+const detInfo=Object.assign({},ticketDetectPrinterAndUnit(raw)||{},meta||{});
 const rest=raw.replace(/^\s*(?:(?:quero|preciso|vou|pode|gostaria\s+de)\s+)?(?:\/chamado|abrir\s+(?:um\s+)?chamado|novo\s+chamado)\b[:\s-]*/i,'').trim();
 const labeled=ticketParseData(rest);
 let data=Object.assign({},labeled);
@@ -17461,10 +17638,23 @@ data=ticketApplyAI(data,ai);
 }
 data=await ticketNormalizeData(data,true);
 }
+const defs=ticketDefaults();
+if(!data.serie&&detInfo.serial)data.serie=detInfo.serial;
+if(!data.local&&detInfo.unit)data.local=detInfo.unit;
+if(detInfo.unit){
+  const uHist=ticketLookupUnitFromHistory(detInfo.unit);
+  if(uHist){
+    if(!data.endereco&&uHist.endereco)data.endereco=uHist.endereco;
+    if(!data.horario&&uHist.horario)data.horario=uHist.horario;
+    if(!data.departamento&&uHist.departamento)data.departamento=uHist.departamento;
+  }
+}
 if(!data.contato){const dc=ticketDefaultContact();if(dc)data.contato=dc;}
+if(!data.tel&&defs.tel)data.tel=defs.tel;
+if(!data.departamento&&defs.departamento)data.departamento=defs.departamento;
 const ticketNumber=String(data.numero_incidente||'').trim();
 const createdAt=new Date().toISOString();
-ticketState={data:data,title:ticketTitle(data,createdAt),startedAt:Date.now(),ticketId:'tk_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7),createdAt:createdAt,ticketNumber:ticketNumber,kb:null,kbKey:'',awaitConfirm:false};
+ticketState={data:data,brand:detInfo.brand||'',unit:detInfo.unit||'',title:ticketTitle(data,createdAt),startedAt:Date.now(),ticketId:'tk_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7),createdAt:createdAt,ticketNumber:ticketNumber,kb:null,kbKey:'',awaitConfirm:false};
 const acct=esc(drv.account||'conectada');
 const dest=drv.connected?'na aba **Chamados** e no Google Drive da conta **'+acct+'** (`CanalQb_AI/chamados/`)':'na aba **Chamados** (Google Drive desconectado; salvamento local neste navegador)';
 const techubInfo=(drv&&drv.connected)?'\n\n**Portal Techub:** https://portal.techub.com.br/#/user/login\n- Lexmark e Xerox: escolha **TECNOSET**.\n- Zebra do cliente: escolha **TRSERVICE**.':'';
@@ -20960,33 +21150,38 @@ if(base44ImportIntent(text)){
   return;
 }
 const tState=!!techubTicketState;
-const pTkt=(!tState&&!ticketState&&!ticketLinkPending&&!curSharedProjId)?portalTicketOpenIntent(text):null;
-const tCmd=pTkt?false:ticketCommand(text);
-const tRep=(pTkt||tState)?false:(tCmd?false:ticketReportRequest(text));
-const tFeed=(pTkt||tState||tCmd||tRep||ticketLinkPending||curSharedProjId)?null:ticketFeedCommand(text);
-const tNum=(pTkt||tCmd||tRep||tFeed)?null:ticketNumberCommand(text);
-const eCmd=(!ticketState&&!ticketLinkPending&&!curSharedProjId&&!pTkt&&!tCmd&&!tRep&&!tFeed&&!tNum)?portalEngineCommand(text):null;
-const pCmd=(!eCmd&&!ticketState&&!ticketLinkPending&&!curSharedProjId&&!pTkt&&!tCmd&&!tRep&&!tFeed&&!tNum)?portalCommand(text):null;
+const tOpenConf=!!ticketOpenConfirmPending;
+const tPostAct=!!ticketPostActionPending;
+const pTkt=(!tState&&!tOpenConf&&!tPostAct&&!ticketState&&!ticketLinkPending&&!curSharedProjId)?portalTicketOpenIntent(text):null;
+const tCmd=(tOpenConf||tPostAct)?false:ticketCommand(text);
+const tRep=(pTkt||tState||tOpenConf||tPostAct)?false:(tCmd?false:ticketReportRequest(text));
+const tFeed=(pTkt||tState||tOpenConf||tPostAct||tCmd||tRep||ticketLinkPending||curSharedProjId)?null:ticketFeedCommand(text);
+const tNum=(pTkt||tOpenConf||tPostAct||tCmd||tRep||tFeed)?null:ticketNumberCommand(text);
+const eCmd=(!ticketState&&!tOpenConf&&!tPostAct&&!ticketLinkPending&&!curSharedProjId&&!pTkt&&!tCmd&&!tRep&&!tFeed&&!tNum)?portalEngineCommand(text):null;
+const pCmd=(!eCmd&&!ticketState&&!tOpenConf&&!tPostAct&&!ticketLinkPending&&!curSharedProjId&&!pTkt&&!tCmd&&!tRep&&!tFeed&&!tNum)?portalCommand(text):null;
 pMention=(!eCmd&&!pCmd&&!pTkt&&drv&&drv.connected&&portals.length)?portalMentionedForContext(text):[];
 const pInfo=/\b(?:como|procure|pesquise|fale|explique|o que|qual|quais|onde|quando|quem|link|sobre)\b/.test(ticketNorm(text));
-const kCmd=(!ticketState&&!ticketLinkPending&&!curSharedProjId&&!pTkt&&!tCmd&&!tRep&&!tFeed&&!tNum&&!eCmd&&!pCmd)?knowledgeCommand(text):null;
-const tLooks=(!ticketState&&!tNum&&!tFeed&&!ticketLinkPending&&!pTkt&&!tCmd&&!tRep&&!kCmd&&!eCmd&&!pCmd&&!curSharedProjId&&!(pMention.length&&pInfo))?ticketLooksLikeRequest(text):false;
-const tTime=(!ticketState&&!tNum&&!tFeed&&!ticketLinkPending&&!pTkt&&!tCmd&&!tLooks&&!tRep&&!kCmd&&!eCmd&&!pCmd&&!curSharedProjId)?userTimeQuickReply(text):null;
-const tQuick=(!ticketState&&!tNum&&!tFeed&&!ticketLinkPending&&!pTkt&&!tCmd&&!tLooks&&!tTime&&!tRep&&!kCmd&&!eCmd&&!pCmd&&!pMention.length&&!curSharedProjId)?techubQuickReply(text):null;
-if(pTkt||techubTicketState||ticketState||tNum||tFeed||ticketLinkPending||tCmd||tLooks||tTime||tQuick||tRep||kCmd||eCmd||pCmd){
+const kCmd=(!ticketState&&!tOpenConf&&!tPostAct&&!ticketLinkPending&&!curSharedProjId&&!pTkt&&!tCmd&&!tRep&&!tFeed&&!tNum&&!eCmd&&!pCmd)?knowledgeCommand(text):null;
+const tPrinter=(!ticketState&&!tOpenConf&&!tPostAct&&!tNum&&!tFeed&&!ticketLinkPending&&!tRep&&!kCmd&&!eCmd&&!pCmd&&!curSharedProjId&&!pInfo)?ticketDetectPrinterAndUnit(text):null;
+const tPrinterOffer=!!(tPrinter&&tPrinter.brand&&tPrinter.serial);
+const tLooks=(!ticketState&&!tOpenConf&&!tPostAct&&!tNum&&!tFeed&&!ticketLinkPending&&!pTkt&&!tCmd&&!tRep&&!kCmd&&!eCmd&&!pCmd&&!curSharedProjId&&!(pMention.length&&pInfo))?ticketLooksLikeRequest(text):false;
+const tTime=(!ticketState&&!tOpenConf&&!tPostAct&&!tNum&&!tFeed&&!ticketLinkPending&&!pTkt&&!tCmd&&!tLooks&&!tPrinterOffer&&!tRep&&!kCmd&&!eCmd&&!pCmd&&!curSharedProjId)?userTimeQuickReply(text):null;
+const tQuick=(!ticketState&&!tOpenConf&&!tPostAct&&!tNum&&!tFeed&&!ticketLinkPending&&!pTkt&&!tCmd&&!tLooks&&!tPrinterOffer&&!tTime&&!tRep&&!kCmd&&!eCmd&&!pCmd&&!pMention.length&&!curSharedProjId)?techubQuickReply(text):null;
+if(tOpenConf||tPostAct||pTkt||techubTicketState||ticketState||tNum||tFeed||ticketLinkPending||tCmd||tLooks||tPrinterOffer||tTime||tQuick||tRep||kCmd||eCmd||pCmd){
 q.value='';q.style.height='auto';add('user',text);
 busy=true;$('btn').disabled=true;
 try{
-if(tRep){ticketState=null;ticketLinkPending=null;await startTicketReport(text);}
-else if(tFeed){ticketState=null;ticketLinkPending=null;await applyTicketFeed(text);}
+if(tRep){ticketState=null;ticketOpenConfirmPending=null;ticketPostActionPending=null;ticketLinkPending=null;await startTicketReport(text);}
+else if(tFeed){ticketState=null;ticketOpenConfirmPending=null;ticketPostActionPending=null;ticketLinkPending=null;await applyTicketFeed(text);}
+else if(tOpenConf)await ticketOpenConfirmAnswer(text);
+else if(tPostAct)await ticketPostActionAnswer(text);
 else if(techubTicketState)await techubTicketAnswer(text);
 else if(ticketState)await ticketAnswer(text);
 else if(tNum)await linkTicketNumber(text);
 else if(ticketLinkPending)await ticketLinkAnswer(text);
-else if(pTkt)await runPortalTicketOpen(text,pTkt);
 else if(eCmd)await runPortalEngineCommand(text);
 else if(pCmd)await runPortalCommand(text);
-else if(tCmd||tLooks)await startTicket(text);
+else if(pTkt||tCmd||tLooks||tPrinterOffer)ticketOfferOpen(text,tPrinter);
 else if(kCmd)await runKnowledgeCommand(text);
 else if(tTime){const rep=withSessionTitleAtEnd(tTime,(curSessId&&curSessTitle)?curSessTitle:fallbackSessionTitle(text,tTime));add('bot',rep);await saveTurnToSession(text,rep,'sistema');}
 else if(tQuick){const rep=withSessionTitleAtEnd(tQuick,(curSessId&&curSessTitle)?curSessTitle:fallbackSessionTitle(text,tQuick));add('bot',rep);await saveTurnToSession(text,rep,'sistema');}

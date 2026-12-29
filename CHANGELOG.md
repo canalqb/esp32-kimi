@@ -2,6 +2,13 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.111] — 2026-12-28 (firmware)
+### Adicionado
+- **Novo fluxo inteligente de abertura de chamados (`firmware/web/agent.html`):**
+  - **Confirmação prévia:** ao pedir para abrir um chamado ou informar impressora **Zebra**, **Xerox** ou **Lexmark** com número de série (com ou sem unidade como `BRSP38`), o agente identifica marca, série e unidade e pergunta primeiro se o usuário deseja abrir o chamado (`Sim`/`Não`).
+  - **Padrões de Chamado em Configurações (`Configurações > Chamados`):** novos campos padronizados (**Nome / Contato no local**, **Telefone**, **Departamento** e **E-mail opcional**) salvos automaticamente em `prefs` (`localStorage` + Google Drive) e pré-preenchidos no script; códigos de unidade como `BRSP38` também reaproveitam endereço/horário de chamados anteriores daquela unidade.
+  - **Escolha pós-script (Automático vs. Manual):** após gerar e salvar o script, o agente pergunta se deve tentar abrir o chamado automaticamente no portal (Techub / Tecnoset Zebra, já mapeando os campos do formulário Tecnoset: `RequestType=Hardware`, `model`, `additionalDetails`, `Contato`, `E-mail`, `contactPhone`) ou se o usuário fará manualmente.
+
 ## [0.8.110] — 2026-12-28 (firmware + backend)
 ### Adicionado e corrigido
 - **MCPs 100% em português (`supabase/functions/_shared/mcp_catalog.ts`, `firmware/web/agent.html`):**
