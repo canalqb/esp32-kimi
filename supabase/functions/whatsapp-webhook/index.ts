@@ -85,6 +85,11 @@ import {
   type ReadAnyFileResult,
 } from '../_shared/file_reader.ts';
 import { decodeCodesFromImage } from '../_shared/code_image.ts';
+import {
+  detectWebOrPriceSearchIntent,
+  formatWebSearchContext,
+  searchWebKeyless,
+} from '../_shared/web_search.ts';
 
 const KEY_ENV: Record<string, string> = {
   nvidia_nim: 'NVIDIA_API_KEY',
@@ -2080,6 +2085,26 @@ Deno.serve(async (req) => {
           }
           if (r.reply) aiMessages.push({ role: 'assistant', content: String(r.reply).slice(0, 2000) });
         }
+        // Busca web sem chave (padrao Colibri web.py): pesquisa de precos (inclusive apos "sim" em produto/codigo de barras) ou pesquisa web
+        let webSearchReport = '';
+        if (!isImage && !isDocFile && !isDocReq && userPrompt) {
+          let webIntent = detectWebOrPriceSearchIntent(userPrompt);
+          if (!webIntent) {
+            const uFold = userPrompt.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+            const isYes = /^(?:sim|s|quero|pode|por favor|pesquisa|pesquise|pesquisar|preco|precos|sim,?\s*(?:pesquis|por favor|quero|pode|preco))/.test(uFold);
+            const lastBot = String(prevRows?.[0]?.reply || '');
+            if (isYes && /pesquisando\s+pre/i.test(lastBot)) {
+              const eanM = lastBot.match(/\b(\d{8,14})\b/);
+              const prodM = lastBot.match(/(?:produto|nome)\s*[:\-]\s*([^\n.,;]{3,80})/i);
+              const target = [prodM ? prodM[1].trim() : '', eanM ? eanM[1] : ''].filter(Boolean).join(' ').trim();
+              if (target) webIntent = { isPrice: true, query: `${target} preco brasil` };
+            }
+          }
+          if (webIntent && webIntent.query) {
+            const ws = await searchWebKeyless(webIntent.query, { maxResults: 6, timeoutMs: 6500 });
+            webSearchReport = formatWebSearchContext(webIntent.query, ws.results || []);
+          }
+        }
         let currentUserContent: any = isGroup
           ? `[${personName}]: ${userPrompt}`
           : userPrompt;
@@ -2087,6 +2112,9 @@ Deno.serve(async (req) => {
           currentUserContent = `${currentUserContent}\n\n${docReport}`;
         } else if (codeReport) {
           currentUserContent = `${currentUserContent}\n\n${codeReport}`;
+        }
+        if (webSearchReport) {
+          currentUserContent = `${currentUserContent}\n\n${webSearchReport}`;
         }
         if (isImage && imageBytes && imageMime) {
           const textPart = (isGroup ? `[${personName}]: ${userPrompt}` : userPrompt) +

@@ -2,6 +2,16 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.114] — 2026-12-29 (firmware + backend + GitHub Actions)
+### Adicionado e corrigido
+- **Nomes dos subitens de Rede e Bluetooth + formato enxuto em Chamados (`firmware/web/agent.html`):**
+  - Restaurados os nomes visíveis ao lado dos ícones em todos os 7 subitens de **Rede** (`Gerenciar scanner`, `Ver rede...`, `Parar varredura`, `Plug-and-Play DLNA/UPnP`, `Inteligência de Rede`, `Adicionar IP manual`, `Auditoria Wi-Fi com IA`) e nos 5 subitens de **Bluetooth** (`Discovery Bluetooth`, `Parear manual`, `Autoconectar pareados`, `Explorador GATT / Dispositivos`, `Módulos e periféricos`).
+  - Subitens de **Chamados** no `<nav>` agora exibem apenas **`<série> - <data>`** (sem o prefixo redundante `"Chamado — Série"`).
+- **Workflow diário no GitHub Actions (`.github/workflows/monitor-chamados.yml`):**
+  - Agenda verificação automática diária (`cron: '0 11 * * *'`, 08:00 BRT) + disparo manual (`workflow_dispatch`) chamando `monitor_check_due` no endpoint `/api/portals` sem depender do PC local.
+- **Busca web sem chave (`supabase/functions/_shared/web_search.ts`, `supabase/functions/whatsapp-webhook/index.ts`):**
+  - Módulo DuckDuckGo HTML público (padrão Colibri `ui/web.py`) com bloqueio de endereços privados/internos (SSRF guard), integrado ao `whatsapp-webhook` para pesquisas de preço (inclusive ao responder `sim` após leitura de código de barras de produto) e pesquisas web sem API key.
+
 ## [0.8.113] — 2026-12-28 (firmware + backend + SQL)
 ### Adicionado
 - **Módulo de Acompanhamento Automático de Chamados (`supabase/migrations/0031_ticket_monitors.sql`, `supabase/functions/_shared/ticket_monitor.ts`, `supabase/functions/portal-credentials/index.ts`, `firmware/web/agent.html`):**

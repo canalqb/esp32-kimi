@@ -1,0 +1,57 @@
+name: Monitoramento Diario de Chamados (1x/dia)
+
+on:
+  schedule:
+    # Roda todos os dias as 11:00 UTC (08:00 America/Sao_Paulo)
+    - cron: '0 11 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Forcar verificacao mesmo se ja checado hoje'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+
+permissions:
+  contents: read
+
+jobs:
+  check-due-tickets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Executar verificacao diaria (1x/dia por serie)
+        env:
+          ESP32_PORTALS_URL: ${{ secrets.ESP32_PORTALS_URL }}
+          MONITOR_USER_KEY: ${{ secrets.MONITOR_USER_KEY }}
+          MONITOR_CLIENT_ID: ${{ secrets.MONITOR_CLIENT_ID }}
+          FORCE_CHECK: ${{ inputs.force || 'false' }}
+        run: |
+          URL="${ESP32_PORTALS_URL:-https://esp32.canalqb.com.br/api/portals}"
+          USER_KEY="${MONITOR_USER_KEY:-default}"
+          CLIENT_ID="${MONITOR_CLIENT_ID:-github-actions-cron}"
+          FORCE_BOOL="false"
+          if [ "$FORCE_CHECK" = "true" ]; then FORCE_BOOL="true"; fi
+
+          PAYLOAD=$(printf '{"action":"monitor_check_due","client_id":"%s","user_key":"%s","force":%s,"limit":10}' \
+            "$CLIENT_ID" "$USER_KEY" "$FORCE_BOOL")
+
+          echo "Consultando $URL (force=$FORCE_BOOL)..."
+          RESP=$(curl -sS --max-time 60 -w "\nHTTP_CODE:%{http_code}" \
+            -X POST "$URL" \
+            -H "Content-Type: application/json" \
+            -d "$PAYLOAD")
+
+          CODE=$(echo "$RESP" | tail -n1 | sed 's/HTTP_CODE://')
+          BODY=$(echo "$RESP" | sed '$d')
+          echo "HTTP $CODE"
+          echo "$BODY"
+
+          if [ "$CODE" -lt 200 ] || [ "$CODE" -ge 300 ]; then
+            echo "Erro HTTP $CODE ao executar monitoramento diario"
+            exit 1
+          fi
+          echo "$BODY" | grep -q '"ok":true' || { echo "Resposta sem ok:true"; exit 1; }
