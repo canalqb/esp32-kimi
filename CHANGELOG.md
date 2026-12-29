@@ -2,6 +2,13 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.118] — 2026-12-29 (backend)
+### Corrigido
+- **Validação real de chamados e trava anti-alucinação no WhatsApp (`supabase/functions/_shared/ticket_monitor.ts`, `supabase/functions/whatsapp-webhook/index.ts`):**
+  - `parseWhatsAppTicketCommand` agora captura perguntas em linguagem natural sobre chamados (ex.: `"fale sobre o chamado para techub 99N253402347"`, `"como está o chamado 99N253402347?"`, `"resumo do chamado 261228-000107"`), impedindo que caiam para a IA livre sem dados.
+  - Consulta unificada das 3 fontes reais: Portal Techub + banco `esp32.ticket_monitors` + pasta `CanalQb_AI/chamados/` no Google Drive (`findDriveTicketByQuery`), declarando honestamente quando a API do portal não retornar novos eventos e exibindo apenas dados reais verificados.
+  - Adicionada trava explícita anti-alucinação no prompt do sistema do WhatsApp proibindo inventar status, peças, visitas técnicas ou andamento de chamados.
+
 ## [0.8.117] — 2026-12-29 (firmware + backend)
 ### Adicionado
 - **Anexo de imagens em chamados — Chat Web e WhatsApp (`supabase/functions/_shared/ticket_monitor.ts`, `supabase/functions/portal-credentials/index.ts`, `supabase/functions/whatsapp-webhook/index.ts`, `firmware/web/agent.html`):**

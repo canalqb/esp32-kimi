@@ -6,6 +6,7 @@
 // - Chamados encerrados NUNCA sao removidos automaticamente; apenas por acao explicita do usuario
 
 import { db } from './util.ts';
+import { driveFetch, ensureSubfolder } from './drive.ts';
 import { type PortalConfig, techubApi, techubArray, techubLogin } from './portal.ts';
 
 export interface NormalizedPortalTicket {
@@ -827,10 +828,18 @@ export function parseWhatsAppTicketCommand(text: string): WaTicketCommand | null
     return { action: 'close', query, raw, solution: sol };
   }
 
-  // 3) Consultar status / acompanhar chamado
+  // 3) Consultar status / acompanhar / falar sobre chamado (linguagem natural)
   const stM = raw.match(/^\s*(?:(?:status|consultar|ver|acompanhar|checar|verificar)\s+(?:do\s+|o\s+)?chamado|\/acompanhar|acompanhar(?:\s+(?:s[e\u00e9]rie|incidente))?)\s+(?:(?:s[e\u00e9]rie|incidente|n[\u00ba\u00b0o.]*)\s*[:#-]?\s*)?([A-Za-z0-9._-]{3,40})\s*$/i);
   if (stM) {
     return { action: 'status', query: stM[1].trim(), raw };
+  }
+  // Perguntas naturais: "fale sobre o chamado para techub 99N253402347", "como esta o chamado 99N253402347?", "resumo do chamado 261228-000107"
+  if (/\b(?:chamado|incidente|ticket)\b/.test(fold) && !/\b(?:abrir|novo|atualizar|editar|alimentar|encerrar|fechar|finalizar|concluir|inserir)\b/.test(fold)) {
+    const cleanedQ = raw.replace(/\bBR[A-Z]{2}\d{2,4}\b/ig, ' ');
+    const codeM = cleanedQ.match(/\b(\d{6}-\d{4,}|[A-Z0-9]{2,}[0-9][A-Z0-9._-]{3,30})\b/i);
+    if (codeM) {
+      return { action: 'status', query: codeM[1].trim(), raw };
+    }
   }
 
   // 4) Atualizar / alimentar chamado ("atualizar chamado <q> ..." ou "serie <q> inserir ...")
@@ -1239,4 +1248,58 @@ export async function attachMediaToTicket(
     monitor: det.ok ? det.monitor : mon,
     events: det.ok ? det.events : [],
   };
+}
+
+export async function findDriveTicketByQuery(ownerDrv: any, query: string): Promise<{
+  found: boolean;
+  fileName?: string;
+  link?: string;
+  script?: string;
+  data?: Record<string, any>;
+  title?: string;
+  updatedAt?: string;
+}> {
+  const q = cleanStr(query, 80);
+  if (!q || !ownerDrv || !ownerDrv.access_token || !ownerDrv.folder_id) return { found: false };
+  try {
+    const subId = await ensureSubfolder(ownerDrv, String(ownerDrv.folder_id), 'chamados');
+    const qNorm = normKey(q);
+    const listUrl = 'https://www.googleapis.com/drive/v3/files?fields=files(id,name,mimeType,modifiedTime,webViewLink)&orderBy=modifiedTime desc&pageSize=40&q=' +
+      encodeURIComponent(`'${subId}' in parents and trashed = false`);
+    const lr = await driveFetch(ownerDrv, listUrl, { method: 'GET' });
+    if (!lr.ok) return { found: false };
+    const ld = await lr.json();
+    const files = Array.isArray(ld?.files) ? ld.files : [];
+    const match = files.find((f: any) => normKey(f?.name || '').includes(qNorm));
+    if (!match || !match.id) return { found: false };
+    const dlUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(String(match.id))}?alt=media`;
+    const dr = await driveFetch(ownerDrv, dlUrl, { method: 'GET' });
+    if (!dr.ok) {
+      return { found: true, fileName: match.name, link: match.webViewLink || '', updatedAt: match.modifiedTime || '' };
+    }
+    const rawText = await dr.text();
+    try {
+      const obj = JSON.parse(rawText);
+      return {
+        found: true,
+        fileName: match.name,
+        link: match.webViewLink || '',
+        title: String(obj?.title || match.name || ''),
+        script: String(obj?.script || ''),
+        data: (obj?.data && typeof obj.data === 'object') ? obj.data : undefined,
+        updatedAt: String(obj?.updated_at || match.modifiedTime || ''),
+      };
+    } catch (_) {
+      return {
+        found: true,
+        fileName: match.name,
+        link: match.webViewLink || '',
+        title: String(match.name || ''),
+        script: rawText.slice(0, 1800),
+        updatedAt: String(match.modifiedTime || ''),
+      };
+    }
+  } catch (_) {
+    return { found: false };
+  }
 }
