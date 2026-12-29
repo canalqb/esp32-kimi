@@ -920,26 +920,26 @@ textarea#q{padding:12px 64px 12px 14px}
   <input class="srch" id="search" placeholder="Pesquisar na conversa" oninput="filterMsgs()">
   <nav>
     <button class="it on" data-p="chat" onclick="goChat()" data-tip="Chat" aria-label="Chat"><i class="fas fa-comments ic" aria-hidden="true"></i> Chat</button>
-    <button class="it" id="navChamados" data-p="pChamados" onclick="toggleBranch('Chamados')" data-tip="Chamados" aria-label="Chamados"><i class="fas fa-clipboard-list ic" aria-hidden="true"></i> Chamados<span class="cnt" id="cntChamados">0</span><i class="fas fa-chevron-right chev" aria-hidden="true"></i></button>
-    <div class="sbranch" id="branchChamados"></div>
-    <button class="it" id="navSess" data-p="pSessoes" onclick="toggleBranch('Sess')" data-tip="Sess&#245;es" aria-label="Sess&#245;es"><i class="fas fa-clock-rotate-left ic" aria-hidden="true"></i> Sess&#245;es<span class="cnt" id="cntSess">0</span><i class="fas fa-chevron-right chev" aria-hidden="true"></i></button>
-    <div class="sbranch" id="branchSess"></div>
-    <button class="it" id="navMcp" data-p="pMcp" onclick="toggleBranch('Mcp')" data-tip="MCP" aria-label="MCP"><i class="fas fa-plug ic" aria-hidden="true"></i> MCP<span class="cnt" id="cntMcp">0</span><i class="fas fa-chevron-right chev" aria-hidden="true"></i></button>
-    <div class="sbranch" id="branchMcp"></div>
-    <button class="it" id="navProj" data-p="pProjetos" onclick="toggleBranch('Proj')" data-tip="Projetos" aria-label="Projetos"><i class="fas fa-folder-open ic" aria-hidden="true"></i> Projetos<span class="cnt" id="cntProj">0</span><i class="fas fa-chevron-right chev" aria-hidden="true"></i></button>
-    <div class="sbranch" id="branchProj"></div>
-    <button class="it" id="navNet" data-p="pRede" onclick="toggleBranch('Net')" data-tip="Rede" aria-label="Rede"><i class="fas fa-globe ic" aria-hidden="true"></i> Rede<span class="cnt" id="cntNet">0</span><i class="fas fa-chevron-right chev" aria-hidden="true"></i></button>
-    <div class="sbranch" id="branchNet"></div>
-    <button class="it" id="navBt" data-p="pBluetooth" onclick="toggleBranch('Bt')" data-tip="Bluetooth" aria-label="Bluetooth"><i class="fas fa-tower-broadcast ic" aria-hidden="true"></i> Bluetooth<span class="cnt" id="cntBt">0</span><i class="fas fa-chevron-right chev" aria-hidden="true"></i></button>
-    <div class="sbranch" id="branchBt"></div>
-    <button class="it" data-p="pBiblioteca" onclick="openPanel('pBiblioteca')" data-tip="Biblioteca" aria-label="Biblioteca"><i class="fas fa-book ic" aria-hidden="true"></i> Biblioteca</button>
-    <button class="it" id="navWhats" data-p="pWhatsapp" onclick="toggleBranch('Whats')" data-tip="WhatsApp" aria-label="WhatsApp"><i class="fas fa-comment-dots ic" aria-hidden="true"></i> WhatsApp<span class="cnt" id="cntWhats">0</span><i class="fas fa-chevron-right chev" aria-hidden="true"></i></button>
-    <div class="sbranch" id="branchWhats"></div>
+    <button class="it auth-only" id="navChamados" data-p="pChamados" onclick="toggleBranch('Chamados')" data-tip="Chamados" aria-label="Chamados"><i class="fas fa-clipboard-list ic" aria-hidden="true"></i> Chamados<span class="cnt" id="cntChamados">0</span><i class="fas fa-chevron-right chev" aria-hidden="true"></i></button>
+    <div class="sbranch auth-only" id="branchChamados"></div>
+    <button class="it auth-only" id="navSess" data-p="pSessoes" onclick="toggleBranch('Sess')" data-tip="Sess&#245;es" aria-label="Sess&#245;es"><i class="fas fa-clock-rotate-left ic" aria-hidden="true"></i> Sess&#245;es<span class="cnt" id="cntSess">0</span><i class="fas fa-chevron-right chev" aria-hidden="true"></i></button>
+    <div class="sbranch auth-only" id="branchSess"></div>
+    <button class="it auth-only" id="navMcp" data-p="pMcp" onclick="toggleBranch('Mcp')" data-tip="MCP" aria-label="MCP"><i class="fas fa-plug ic" aria-hidden="true"></i> MCP<span class="cnt" id="cntMcp">0</span><i class="fas fa-chevron-right chev" aria-hidden="true"></i></button>
+    <div class="sbranch auth-only" id="branchMcp"></div>
+    <button class="it auth-only" id="navProj" data-p="pProjetos" onclick="toggleBranch('Proj')" data-tip="Projetos" aria-label="Projetos"><i class="fas fa-folder-open ic" aria-hidden="true"></i> Projetos<span class="cnt" id="cntProj">0</span><i class="fas fa-chevron-right chev" aria-hidden="true"></i></button>
+    <div class="sbranch auth-only" id="branchProj"></div>
+    <button class="it auth-only" id="navNet" data-p="pRede" onclick="toggleBranch('Net')" data-tip="Rede" aria-label="Rede"><i class="fas fa-globe ic" aria-hidden="true"></i> Rede<span class="cnt" id="cntNet">0</span><i class="fas fa-chevron-right chev" aria-hidden="true"></i></button>
+    <div class="sbranch auth-only" id="branchNet"></div>
+    <button class="it auth-only" id="navBt" data-p="pBluetooth" onclick="toggleBranch('Bt')" data-tip="Bluetooth" aria-label="Bluetooth"><i class="fas fa-tower-broadcast ic" aria-hidden="true"></i> Bluetooth<span class="cnt" id="cntBt">0</span><i class="fas fa-chevron-right chev" aria-hidden="true"></i></button>
+    <div class="sbranch auth-only" id="branchBt"></div>
+    <button class="it auth-only" id="navBib" data-p="pBiblioteca" onclick="openPanel('pBiblioteca')" data-tip="Biblioteca" aria-label="Biblioteca"><i class="fas fa-book ic" aria-hidden="true"></i> Biblioteca</button>
+    <button class="it auth-only" id="navWhats" data-p="pWhatsapp" onclick="toggleBranch('Whats')" data-tip="WhatsApp" aria-label="WhatsApp"><i class="fas fa-comment-dots ic" aria-hidden="true"></i> WhatsApp<span class="cnt" id="cntWhats">0</span><i class="fas fa-chevron-right chev" aria-hidden="true"></i></button>
+    <div class="sbranch auth-only" id="branchWhats"></div>
   </nav>
   <div class="sfoot">
-    <button class="cfgbtn drive" id="openDriveCfgBtn" onclick="openCfg('drive')" data-tip="Google Drive" aria-label="Google Drive"><i class="fas fa-cloud" aria-hidden="true"></i> Google Drive <span class="sdrv" id="sideDrvState">desconectado</span></button>
-    <button class="cfgbtn" id="openCfgBtn" onclick="openCfg()" data-tip="Configura&#231;&#245;es" aria-label="Configura&#231;&#245;es"><i class="fas fa-gear" aria-hidden="true"></i> Configura&#231;&#245;es</button>
-    <button class="cfgbtn" id="logoutOAuthBtn" onclick="logoutGoogleOAuth()" style="display:none" data-tip="Sair (Google)" aria-label="Sair (Google)"><i class="fas fa-right-from-bracket" aria-hidden="true"></i> Sair (Google)</button>
+    <button class="cfgbtn drive auth-only" id="openDriveCfgBtn" onclick="openCfg('drive')" data-tip="Google Drive" aria-label="Google Drive"><i class="fas fa-cloud" aria-hidden="true"></i> Google Drive <span class="sdrv" id="sideDrvState">desconectado</span></button>
+    <button class="cfgbtn auth-only" id="openCfgBtn" onclick="openCfg()" data-tip="Configura&#231;&#245;es" aria-label="Configura&#231;&#245;es"><i class="fas fa-gear" aria-hidden="true"></i> Configura&#231;&#245;es</button>
+    <button class="cfgbtn auth-only" id="logoutOAuthBtn" onclick="logoutGoogleOAuth()" style="display:none" data-tip="Sair (Google)" aria-label="Sair (Google)"><i class="fas fa-right-from-bracket" aria-hidden="true"></i> Sair (Google)</button>
     <div class="smeta" id="sfw">fw -</div>
   </div>
   <div class="sres" id="sideRes" role="separator" aria-orientation="vertical" aria-label="Ajustar largura do menu" aria-valuemin="200" aria-valuemax="520" aria-valuenow="250" tabindex="0" data-tip="Arraste para ajustar a largura do menu. Duplo clique restaura."></div>
@@ -951,13 +951,13 @@ textarea#q{padding:12px 64px 12px 14px}
     <span id="drvBannerTxt"><b>Google Drive n&atilde;o conectado:</b> conecte sua conta para sincronizar sess&otilde;es, projetos, chaves e configura&ccedil;&otilde;es.</span>
     <div class="bacts" id="drvBannerActs">
       <button type="button" class="pri" onclick="startOAuth()" data-tip="Conectar Google Drive" aria-label="Conectar Google Drive"><i class="fas fa-cloud-arrow-up" aria-hidden="true"></i></button>
-      <button type="button" onclick="openCfg('drive')" data-tip="Configura&#231;&#245;es do Drive" aria-label="Configura&#231;&#245;es do Drive"><i class="fas fa-gear" aria-hidden="true"></i></button>
+      <button type="button" class="auth-only" onclick="openCfg('drive')" data-tip="Configura&#231;&#245;es do Drive" aria-label="Configura&#231;&#245;es do Drive"><i class="fas fa-gear" aria-hidden="true"></i></button>
     </div>
   </div>
 
   <div class="work" id="work">
     <div class="chat" id="chat">
-      <div class="banner hide" id="sharedProjBar" style="margin:8px 12px 0;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <div class="banner hide auth-only" id="sharedProjBar" style="margin:8px 12px 0;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
         <span id="sharedProjInfo"><b>Projeto compartilhado</b></span>
         <div class="bacts">
           <label style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;cursor:pointer"><input type="checkbox" id="sharedAiOn" checked> Responder com IA</label>
@@ -965,7 +965,7 @@ textarea#q{padding:12px 64px 12px 14px}
           <button type="button" onclick="exitSharedProject()" data-tip="Sair" aria-label="Sair"><i class="fas fa-right-from-bracket" aria-hidden="true"></i></button>
         </div>
       </div>
-      <div class="banner on hide" id="mcpSessBar" style="margin:8px 12px 0;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <div class="banner on hide auth-only" id="mcpSessBar" style="margin:8px 12px 0;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
         <span id="mcpSessInfo"><b>&#128268; Sess&atilde;o MCP</b></span>
         <div class="bacts">
           <button type="button" onclick="openCfg('mcp')" data-tip="Configurar MCP" aria-label="Configurar MCP"><i class="fas fa-plug" aria-hidden="true"></i></button>
@@ -1058,7 +1058,7 @@ textarea#q{padding:12px 64px 12px 14px}
         </div>
       </div>
     </aside>
-    <aside class="tm-edge" id="tmEdge" aria-label="Acompanhamento de chamados">
+    <aside class="tm-edge auth-only" id="tmEdge" aria-label="Acompanhamento de chamados">
       <div class="tm-head">
         <b><i class="fas fa-clipboard-list" aria-hidden="true"></i> Acompanhamento</b>
         <span class="tm-sub" id="tmHeadSub">Monitoramento ativo</span>
@@ -1112,12 +1112,12 @@ textarea#q{padding:12px 64px 12px 14px}
       </div>
       <div class="ftools">
         <button class="tool ic" type="button" onclick="openPanel('pAdd')" data-tip="Adicionar anexo" aria-label="Adicionar anexo"><i class="fas fa-paperclip" aria-hidden="true"></i></button>
-        <button class="tool ic" type="button" id="useFileBtn" onclick="openInlineLibrary()" data-tip="Usar arquivo da Biblioteca no prompt" aria-label="Usar arquivo"><i class="fas fa-file-import" aria-hidden="true"></i></button>
+        <button class="tool ic auth-only" type="button" id="useFileBtn" onclick="openInlineLibrary()" data-tip="Usar arquivo da Biblioteca no prompt" aria-label="Usar arquivo"><i class="fas fa-file-import" aria-hidden="true"></i></button>
         <button class="tool ic" type="button" id="micBtn" onclick="toggleDictation()" data-tip="Falar e enviar automaticamente" aria-label="Falar e enviar automaticamente"><i class="fas fa-microphone" aria-hidden="true"></i></button>
         <button class="tool ic" type="button" id="wakeBtn" onclick="toggleWake()" data-tip="Escuta por palavra-chave CanalQb" aria-label="Escuta por palavra-chave CanalQb"><i class="fas fa-ear-listen" aria-hidden="true"></i></button>
         <button class="tool ic" type="button" id="spkBtn" onclick="toggleVoiceReply()" data-tip="Resposta por voz Humana HD" aria-label="Resposta por voz Humana HD"><i class="fas fa-volume-high" aria-hidden="true"></i></button>
         <button class="tool ic" type="button" id="epToggleBtn" onclick="edgePlayerToggle()" data-tip="Abrir/fechar Player de v&iacute;deo" aria-label="Abrir ou fechar Player de v&iacute;deo"><i class="fas fa-video" aria-hidden="true"></i></button>
-        <button class="tool ic" type="button" id="tmToggleBtn" style="position:relative" onclick="tmToggle()" data-tip="Acompanhamento de chamados (borda direita)" aria-label="Acompanhamento de chamados"><i class="fas fa-clipboard-list" aria-hidden="true"></i><span class="tm-badge-cnt" id="tmUnreadBadge">0</span></button>
+        <button class="tool ic auth-only" type="button" id="tmToggleBtn" style="position:relative" onclick="tmToggle()" data-tip="Acompanhamento de chamados (borda direita)" aria-label="Acompanhamento de chamados"><i class="fas fa-clipboard-list" aria-hidden="true"></i><span class="tm-badge-cnt" id="tmUnreadBadge">0</span></button>
       </div>
     </form>
     <div class="info">
@@ -1152,7 +1152,7 @@ textarea#q{padding:12px 64px 12px 14px}
 
 <div class="mask" id="mask" onclick="if(event.target===this)closeModal()">
   <!-- Modal de Configuracoes (menu a direita) -->
-  <div class="cmodal" id="cfgModal" role="dialog" aria-modal="true" aria-label="Configuracoes">
+  <div class="cmodal auth-only" id="cfgModal" role="dialog" aria-modal="true" aria-label="Configuracoes">
     <div class="ph"><b>Configura&ccedil;&otilde;es</b><span class="sub" id="cfgDriveTag" onclick="showSec('drive')" title="Abrir configura&ccedil;&otilde;es do Google Drive"></span><span class="sub" id="cfgSaveSt" aria-live="polite" style="margin-left:6px"></span><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>
     <div class="cbody">
       <div class="ccontent" id="cContent">
@@ -2064,7 +2064,7 @@ textarea#q{padding:12px 64px 12px 14px}
   </div>
 
   <!-- Paineis rapidos do menu esquerdo -->
-  <div class="panel" id="pModels">
+  <div class="panel auth-only" id="pModels">
     <div class="ph"><b>Modelos ativos</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>
     <div class="pb">
       <div class="grp" style="padding:11px;margin-bottom:12px">
@@ -2082,7 +2082,7 @@ textarea#q{padding:12px 64px 12px 14px}
     </div>
   </div>
 
-  <div class="panel" id="pSessoes">
+  <div class="panel auth-only" id="pSessoes">
     <div class="ph"><b>Sess&otilde;es no Google Drive</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>
     <div class="pb">
       <div class="st" id="sesSt"><span class="dot"></span>Google Drive n&atilde;o conectado</div>
@@ -2095,7 +2095,7 @@ textarea#q{padding:12px 64px 12px 14px}
     </div>
   </div>
 
-  <div class="panel" id="pProjetos">
+  <div class="panel auth-only" id="pProjetos">
     <div class="ph"><b>Projetos</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>
     <div class="pb">
       <div class="st" id="prjSt"><span class="dot"></span>Google Drive n&atilde;o conectado</div>
@@ -2109,7 +2109,7 @@ textarea#q{padding:12px 64px 12px 14px}
     </div>
   </div>
 
-  <div class="panel" id="pMcpHelp" style="max-width:780px">
+  <div class="panel auth-only" id="pMcpHelp" style="max-width:780px">
     <div class="ph"><b>Ajuda de comandos MCP</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>
     <div class="pb">
       <p class="hint">Clique em um comando para inserir no prompt na posi&ccedil;&atilde;o do cursor. Comandos desabilitados aparecem em cinza e n&atilde;o podem ser inseridos.</p>
@@ -2118,7 +2118,7 @@ textarea#q{padding:12px 64px 12px 14px}
     </div>
   </div>
 
-  <div class="panel" id="pMcpCatalog" style="max-width:980px">
+  <div class="panel auth-only" id="pMcpCatalog" style="max-width:980px">
     <div class="ph">
       <b><i class="fas fa-list" aria-hidden="true"></i> Lista de MCPs</b>
       <span class="pill" id="mcpCatTotal" style="font-size:12px">Carregando...</span>
@@ -2156,7 +2156,7 @@ textarea#q{padding:12px 64px 12px 14px}
     </div>
   </div>
 
-  <div class="panel" id="pChamados" style="max-width:1080px">
+  <div class="panel auth-only" id="pChamados" style="max-width:1080px">
     <div class="ph"><b>Chamados</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>
     <div class="pb">
       <div class="st" id="chamadosSt"><span class="dot"></span><span id="chamadosStTxt">Chamados salvos</span></div>
@@ -2171,7 +2171,7 @@ textarea#q{padding:12px 64px 12px 14px}
     </div>
   </div>
 
-  <div class="panel" id="pChamadosReport" style="max-width:1080px">
+  <div class="panel auth-only" id="pChamadosReport" style="max-width:1080px">
     <div class="ph"><b>Relat&oacute;rio de chamados</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>
     <div class="pb">
       <div class="st" id="ticketRepSt"><span class="dot"></span><span id="ticketRepStTxt">Relat&oacute;rio de chamados</span></div>
@@ -2196,7 +2196,7 @@ textarea#q{padding:12px 64px 12px 14px}
     </div>
   </div>
 
-  <div class="panel" id="pProjEdit" style="max-width:720px">
+  <div class="panel auth-only" id="pProjEdit" style="max-width:720px">
     <div class="ph"><b id="projEditTitle">Editar projeto</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>
     <div class="pb">
       <div class="st" id="projEditSt"><span class="dot"></span><span id="projEditStTxt">Projeto</span></div>
@@ -2216,7 +2216,7 @@ textarea#q{padding:12px 64px 12px 14px}
     </div>
   </div>
 
-  <div class="panel" id="pWhatsapp" style="max-width:1080px">
+  <div class="panel auth-only" id="pWhatsapp" style="max-width:1080px">
     <div class="ph"><b>WhatsApp &mdash; Relat&oacute;rio de envios</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>
     <div class="pb">
       <div class="st" id="waRepSt"><span class="dot"></span>Relat&oacute;rio do WhatsApp</div>
@@ -2236,7 +2236,7 @@ textarea#q{padding:12px 64px 12px 14px}
     </div>
   </div>
 
-  <div class="panel" id="pBiblioteca" style="max-width:920px">
+  <div class="panel auth-only" id="pBiblioteca" style="max-width:920px">
     <div class="ph"><b>Biblioteca (Google Drive)</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>
     <div class="pb" id="bibRoot">
       <div class="st" id="bibSt"><span class="dot"></span>Google Drive n&atilde;o conectado</div>
@@ -2272,12 +2272,12 @@ textarea#q{padding:12px 64px 12px 14px}
     </div>
   </div>
 
-  <div class="panel" id="pCfGuide" style="max-width:680px">
+  <div class="panel auth-only" id="pCfGuide" style="max-width:680px">
     <div class="ph"><b>Passo a passo no Cloudflare Zero Trust</b><button class="x" onclick="openCfg('ext')" data-tip="Voltar" aria-label="Voltar"><i class="fas fa-arrow-left" aria-hidden="true"></i></button></div>
     <div class="pb" id="cfGuideBody"></div>
   </div>
 
-  <div class="panel" id="pNetConsent" style="max-width:825px">
+  <div class="panel auth-only" id="pNetConsent" style="max-width:825px">
     <div class="ph"><b>Scanner da rede (dispositivo atual / ESP32)</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>
     <div class="pb">
       <div id="netCtxBox"><p class="hint"><span class="spin"></span>Identificando a rede do seu acesso...</p></div>
@@ -2307,7 +2307,7 @@ textarea#q{padding:12px 64px 12px 14px}
     </div>
   </div>
 
-  <div class="panel" id="pNetAdd">
+  <div class="panel auth-only" id="pNetAdd">
     <div class="ph"><b id="netAddTitle">Adicionar hardware manualmente</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>
     <div class="pb">
       <div class="grp">
@@ -2325,7 +2325,7 @@ textarea#q{padding:12px 64px 12px 14px}
     </div>
   </div>
 
-  <div class="panel" id="pWifiDiag" style="max-width:780px">
+  <div class="panel auth-only" id="pWifiDiag" style="max-width:780px">
     <div class="ph"><b>Diagn&oacute;stico Wi-Fi da sua rede</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>
     <div class="pb">
       <div class="pcard"><b>Somente leitura (sem invas&atilde;o)</b><span>Duas medi&ccedil;&otilde;es independentes: <b>(1)</b> a conex&atilde;o <b>deste computador</b>, onde voc&ecirc; est&aacute; logado, lida pelo pr&oacute;prio navegador (status, tipo efetivo, lat&ecirc;ncia e velocidade estimada); <b>(2)</b> o espectro Wi-Fi da rede onde voc&ecirc; est&aacute;, medido pelo <b>agente local no dispositivo que est&aacute; acessando</b> quando voc&ecirc; est&aacute; em outra rede &mdash; e, para o administrador, pela antena do <b>ESP32-S3</b> quando conectado &agrave; rede de casa. Mostra os SSIDs ao alcance, pot&ecirc;ncia (RSSI), canal, criptografia (aberta/WEP/WPA2/WPA3) e tecnologias prov&aacute;veis (PMF/802.11w, roaming 802.11r/k/v, mesh/repetidor, band steering). N&atilde;o captura tr&aacute;fego, n&atilde;o derruba clientes e n&atilde;o testa senhas.</span></div>
@@ -2350,7 +2350,7 @@ textarea#q{padding:12px 64px 12px 14px}
     </div>
   </div>
 
-  <div class="panel" id="pBtAdd">
+  <div class="panel auth-only" id="pBtAdd">
     <div class="ph"><b id="btAddTitle">Parear / Adicionar Bluetooth</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>
     <div class="pb">
       <div class="pcard"><b>PIN informado pelo dispositivo</b><span>Use <b>Descobrir Bluetooth</b> para parear via r&aacute;dio (Web Bluetooth) ou cadastre manualmente abaixo. Deixe o PIN em branco para <b>usar o PIN enviado pelo pr&oacute;prio equipamento</b> (o padr&atilde;o <code>1234</code> s&oacute; vale quando o aparelho n&atilde;o informa nenhum). Tudo fica salvo no seu Google Drive.</span></div>
@@ -2371,7 +2371,7 @@ textarea#q{padding:12px 64px 12px 14px}
     </div>
   </div>
 
-  <div class="panel" id="pNetIntel" style="max-width:880px">
+  <div class="panel auth-only" id="pNetIntel" style="max-width:880px">
     <div class="ph"><b>Intelig&ecirc;ncia de Rede</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>
     <div class="pb">
       <div class="ni-tabs" id="niTabs">
@@ -2391,7 +2391,7 @@ textarea#q{padding:12px 64px 12px 14px}
     </div>
   </div>
 
-  <div class="panel" id="pBtExplorer" style="max-width:900px">
+  <div class="panel auth-only" id="pBtExplorer" style="max-width:900px">
     <div class="ph"><b>Explorador Bluetooth / Dispositivos</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>
     <div class="pb">
       <div class="ni-tabs" id="btTabs">
@@ -2420,9 +2420,9 @@ textarea#q{padding:12px 64px 12px 14px}
       <button class="row" type="button" onclick="$('chatFileIn').click()" data-tip="Enviar arquivo de texto, c&oacute;digo, CSV, JSON ou m&iacute;dia" aria-label="Enviar arquivo de texto, c&oacute;digo, CSV, JSON ou m&iacute;dia"><span class="nm"><i class="fas fa-paperclip" aria-hidden="true"></i>Enviar arquivo de texto, c&oacute;digo, CSV, JSON ou m&iacute;dia</span><span class="ck">Drive + Chat</span></button>
       <button class="row" type="button" onclick="$('epFileIn').click()" data-tip="Abrir v&iacute;deo, &aacute;udio ou stream no Player" aria-label="Abrir v&iacute;deo, &aacute;udio ou stream no Player"><span class="nm"><i class="fas fa-video" aria-hidden="true"></i>Abrir v&iacute;deo, &aacute;udio ou stream no Player</span><span class="ck">Player</span></button>
       <button class="row" type="button" onclick="pasteImageFromClipboard()" data-tip="Colar imagem copiada (Ctrl+V no prompt)" aria-label="Colar imagem copiada (Ctrl+V no prompt)"><span class="nm"><i class="fas fa-image" aria-hidden="true"></i>Colar imagem copiada (Ctrl+V no prompt)</span><span class="ck">Vis&atilde;o IA</span></button>
-      <button class="row" type="button" onclick="openInlineLibrary()" data-tip="Escolher da Biblioteca do Google Drive" aria-label="Escolher da Biblioteca do Google Drive"><span class="nm"><i class="fas fa-folder-open" aria-hidden="true"></i>Escolher da Biblioteca do Google Drive</span><span class="ck">Drive ativo</span></button>
-      <button class="row" type="button" onclick="openLibraryFolder()" data-tip="Abrir pasta Biblioteca no Google Drive" aria-label="Abrir pasta Biblioteca no Google Drive"><span class="nm"><i class="fas fa-cloud" aria-hidden="true"></i>Abrir pasta Biblioteca no Google Drive</span><span class="ck">Acesso Full</span></button>
-      <p class="hint">Arquivos enviados ficam salvos em <code>CanalQb_AI/biblioteca/</code> no seu Google Drive e podem ser inseridos direto no prompt. Imagens copiadas podem ser coladas com Ctrl+V no campo de mensagem.</p>
+      <button class="row auth-only" type="button" onclick="openInlineLibrary()" data-tip="Escolher da Biblioteca do Google Drive" aria-label="Escolher da Biblioteca do Google Drive"><span class="nm"><i class="fas fa-folder-open" aria-hidden="true"></i>Escolher da Biblioteca do Google Drive</span><span class="ck">Drive ativo</span></button>
+      <button class="row auth-only" type="button" onclick="openLibraryFolder()" data-tip="Abrir pasta Biblioteca no Google Drive" aria-label="Abrir pasta Biblioteca no Google Drive"><span class="nm"><i class="fas fa-cloud" aria-hidden="true"></i>Abrir pasta Biblioteca no Google Drive</span><span class="ck">Acesso Full</span></button>
+      <p class="hint auth-only">Arquivos enviados ficam salvos em <code>CanalQb_AI/biblioteca/</code> no seu Google Drive e podem ser inseridos direto no prompt. Imagens copiadas podem ser coladas com Ctrl+V no campo de mensagem.</p>
     </div>
   </div>
 </div>
@@ -3728,6 +3728,7 @@ function sideInitResize(){
 function navOn(p){document.querySelectorAll('nav .it').forEach(b=>b.classList.toggle('on',b.getAttribute('data-p')===p))}
 function hideAllModals(){$('cfgModal').classList.remove('on');document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'))}
 function openPanel(id){
+  if(id!=='pAdd'&&!isLoggedIn()){authRequired();return false;}
   closeSide();
   hideAllModals();
   if(id==='pModels'){renderModels();loadProvKeys();}
@@ -3739,8 +3740,10 @@ function openPanel(id){
   if(id==='pBiblioteca'){setDrvEl('bibSt');loadLibrary();}
   if(id==='pWhatsapp'){waRepStatus(drv&&drv.connected?'Google Drive conectado':'Google Drive n\u00e3o conectado',!!(drv&&drv.connected));if(!(drv&&drv.connected)){renderWhatsappReport('Conecte o Google Drive primeiro');}else{renderWhatsappReport();loadWhatsReport(true);}}
   $(id).classList.add('on');$('mask').classList.add('on');navOn(id);
+  return true;
 }
 function openCfg(sec){
+  if(!isLoggedIn()){authRequired();return false;}
   closeSide();
   hideAllModals();
   const target=sec||(drv&&drv.connected?'geral':'drive');
@@ -3748,10 +3751,12 @@ function openCfg(sec){
   showSec(target);
   fillCfgStatus();
   if(target==='tokens')loadProvKeys();
+  return true;
 }
 function closeModal(){closeSide();$('mask').classList.remove('on');hideAllModals();navOn('chat')}
 async function goChat(){closeModal();if(busy){toast('Aguarde a resposta atual terminar');return}try{await newChat();}catch(e){}const q=$('q');if(q)setTimeout(()=>{try{q.focus()}catch(e){}},60)}
 function showSec(id){
+  if(!isLoggedIn()){authRequired();return false;}
   if(id==='ext'&&!drv.is_admin){toast('Acesso restrito ao administrador');id='geral';}
   if((id==='portais'||id==='whatsapp'||id==='mcp'||id==='imagens'||id==='vocal')&&!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');id='drive';}
   document.querySelectorAll('.csec').forEach(s=>s.classList.toggle('on',s.id==='cs-'+id));
@@ -3805,10 +3810,14 @@ function syncAuthNav(){
   const wasOn=lastAuthNavState===true;
   lastAuthNavState=on;
   try{document.body.classList.toggle('logged-in',on);}catch(e){}
-  if(wasOn&&!on){try{waLogResetSel();portals=[];portalLastRef='';techubTicketState=null;portalsLoadedAt=0;portalsMeta={ok:false,error:'',has_key:true};waCfg=null;waNumbers=[];waLogs=[];waReport=null;waRepFilter='';waRepSession=null;waRepSessionData=null;waRepLoadedAt=0;curMcpServerId='';curMcpServerName='';mcpServers=[];mcpMeta={owner_email:'',drive_path:'CanalQb_AI/config/config_mcp.json',audit:[]};mcpEditId='';mcpLoadedAt=0;mcpLastAuthUrl='';}catch(e){}}
+  if(wasOn&&!on){try{waLogResetSel();portals=[];portalLastRef='';techubTicketState=null;ticketState=null;ticketOpenConfirmPending=null;ticketPostActionPending=null;ticketLinkPending=null;lastTicketReport=null;portalsLoadedAt=0;portalsMeta={ok:false,error:'',has_key:true};waCfg=null;waNumbers=[];waLogs=[];waReport=null;waRepFilter='';waRepSession=null;waRepSessionData=null;waRepLoadedAt=0;curMcpServerId='';curMcpServerName='';mcpServers=[];mcpMeta={owner_email:'',drive_path:'CanalQb_AI/config/config_mcp.json',audit:[]};mcpEditId='';mcpLoadedAt=0;mcpLastAuthUrl='';}catch(e){}}
   if(!on){
-    const openRestricted=['pChamados','pProjetos','pRede','pWhatsapp'].some(function(id){const p=$(id);return !!(p&&p.classList&&p.classList.contains('on'));});
-    if(openRestricted&&$('mask')&&$('mask').classList.contains('on'))closeModal();
+    try{closeModal();}catch(e){}
+    try{closeSide();}catch(e){}
+    try{if(typeof tmState!=='undefined'&&tmState.open)tmClose();}catch(e){}
+    try{closeInlineLibrary();}catch(e){}
+    try{const sb=$('sharedProjBar');if(sb)sb.classList.add('hide');}catch(e){}
+    try{const mb=$('mcpSessBar');if(mb)mb.classList.add('hide');}catch(e){}
   }
   syncSideDrivePill(false);
   try{syncMcpSessionBar();}catch(e){}
@@ -3846,6 +3855,8 @@ function setDrvEl(id){
   el.innerHTML='<span class="dot"></span>'+(ok?'Google Drive conectado'+(drv.account?' ('+esc(drv.account)+')':''):'Google Drive n\u00e3o conectado');
 }
 function gMsg(id,txt,ok){const e=$(id);if(!e)return;if(!txt){e.className='gmsg';e.textContent='';return}e.textContent=txt;e.className='gmsg on'+(ok?' ok':'')}
+function isLoggedIn(){return !!(drv&&drv.connected);}
+function authRequired(msg){if(isLoggedIn())return true;try{toast(msg||'Entre com o Google Drive para acessar este recurso');}catch(e){}return false;}
 function isAdminUser(){return !!(drv&&drv.is_admin);}
 function netSanitizeForRole(){
   if(isAdminUser())return;
@@ -3894,13 +3905,15 @@ function resetUiLoggedOut(){
   if(msgs)msgs.innerHTML='<div class="msg bot"><div class="rt"><p>Ol&aacute;! Sou o agente da <b>Intelig&ecirc;ncia CanalQb</b>. Envie uma mensagem que eu respondo com texto rico, c&oacute;digo para download, tabelas, gr&aacute;ficos, imagens e previews interativos.</p></div></div>';
   try{syncChatAd();}catch(e){}
   const srch=$('search');if(srch)srch.value='';
-  sessions=[];projects=[];sharedProjects=[];portals=[];portalLastRef='';techubTicketState=null;portalsLoadedAt=0;portalEditId='';portalsMeta={ok:false,error:'',has_key:true};waLogResetSel();waCfg=null;waNumbers=[];waLogs=[];waReport=null;waRepFilter='';waRepSession=null;waRepSessionData=null;waRepLoadedAt=0;mcpServers=[];mcpMeta={owner_email:'',drive_path:'CanalQb_AI/config/config_mcp.json',audit:[]};mcpLoadedAt=0;curMcpServerId='';curMcpServerName='';sideLoadAllAt=0;lastSessionsLoadAt=0;bgSyncLastAt=0;bgSyncLastOk=0;
+  sessions=[];projects=[];sharedProjects=[];portals=[];portalLastRef='';techubTicketState=null;ticketState=null;ticketOpenConfirmPending=null;ticketPostActionPending=null;ticketLinkPending=null;lastTicketReport=null;portalsLoadedAt=0;portalEditId='';portalsMeta={ok:false,error:'',has_key:true};waLogResetSel();waCfg=null;waNumbers=[];waLogs=[];waReport=null;waRepFilter='';waRepSession=null;waRepSessionData=null;waRepLoadedAt=0;mcpServers=[];mcpMeta={owner_email:'',drive_path:'CanalQb_AI/config/config_mcp.json',audit:[]};mcpLoadedAt=0;curMcpServerId='';curMcpServerName='';sideLoadAllAt=0;lastSessionsLoadAt=0;bgSyncLastAt=0;bgSyncLastOk=0;
   libFiles=[];libFolderUrl='';libLoadedAt=0;
   curSessId=null;curSessTitle='';curSessParent='';curSessSubIndex=0;curSessTitleManual=false;
   curProjId=null;curProjName='';curSharedProjId=null;curSharedLastId=0;curTicketId=null;
   try{tickets=loadLocalTickets();}catch(e){tickets=[];}
   try{localStorage.removeItem('qb_tree');}catch(e){}
   try{renderSideAll();}catch(e){}
+  try{if(typeof tmState!=='undefined'&&tmState.open)tmClose();}catch(e){}
+  try{if(typeof portalEngine!=='undefined'&&portalEngine){portalEngine.portals=[];portalEngine.authChallenges=[];}}catch(e){}
   try{closeInlineLibrary();}catch(e){}
   try{clearPendingImgs();}catch(e){}
   try{renderLibrary([]);}catch(e){}
@@ -3990,15 +4003,15 @@ function enterAgent(){
   applyAdminUi();
   $('gate').classList.add('hide');
   syncDriveBanner(false);
-  fillCfgStatus();
+  if(isLoggedIn())fillCfgStatus();
   if(drv.connected&&drv.folder){
     sideLoadAll(false).then(function(){bgLoadHeavy(false).catch(function(){});}).catch(function(){});
     if(!libFiles.length)setTimeout(()=>{if(drv.connected&&!libFiles.length)loadLibrary()},1200);
+    loadPortals(true);
+    try{setTimeout(function(){try{tmInit();}catch(e){}},350);}catch(e){}
   }else{
-    loadTickets();
     renderSideAll();
   }
-  loadPortals(true);
   syncToolbar();
   if(st.fw)$('sfw').textContent='fw '+st.fw+' | '+(drv.account||'-');
 }
@@ -6289,6 +6302,7 @@ const MCP_PRESETS={
   serpapi:{nome:'SerpApi',url:'https://mcp.serpapi.com',transporte:'auto',auth:'auto',nota:'MCP oficial hospedado; requer API key do SerpApi.'}
 };
 function mcpPreset(key){
+  if(!isLoggedIn()){authRequired();return;}
   const p=MCP_PRESETS[key];if(!p)return;
   if(typeof showSec==='function')showSec('mcp');
   if($('mcpUrl'))$('mcpUrl').value=p.url;
@@ -6301,6 +6315,7 @@ function mcpPreset(key){
   try{const sec=document.getElementById('cs-mcp');if(sec&&sec.scrollIntoView)sec.scrollIntoView({behavior:'smooth',block:'start'});}catch(e){}
 }
 function mcpPresetByUrl(url){
+  if(!isLoggedIn()){authRequired();return;}
   const u=String(url||'');
   const keys=Object.keys(MCP_PRESETS);
   for(let i=0;i<keys.length;i++){if(MCP_PRESETS[keys[i]].url===u){mcpPreset(keys[i]);return;}}
@@ -6521,6 +6536,7 @@ function syncMcpSessionBar(){
   bar.classList.remove('hide');
 }
 function renderMcpBranch(){
+  if(!isLoggedIn())return;
   const box=$('branchMcp'),cnt=$('cntMcp');
   const servers=(typeof mcpEnsureDeduped==='function')?mcpEnsureDeduped():((typeof mcpDedupeServers==='function')?mcpDedupeServers(mcpServers||[]):(mcpServers||[]));
   const nameDups=mcpNameDupSet(servers);
@@ -6866,6 +6882,7 @@ function mcpOpenPanelAfterOAuth(attempt,ok,serverId,error){
   return false;
 }
 async function mcpHandleOAuthReturn(){
+  if(!isLoggedIn())return false;
   let mok=false,msrv='',merr='';
   try{
     const sp=new URLSearchParams(location.search);
@@ -7888,6 +7905,7 @@ function waFallbackContacts(){
   return out;
 }
 function renderWhatsappBranch(){
+  if(!isLoggedIn())return;
   const box=$('branchWhats'),cnt=$('cntWhats');
   const contacts=waReportContacts().length?waReportContacts():waFallbackContacts();
   if(cnt)cnt.textContent=String(contacts.length);
@@ -8117,14 +8135,14 @@ async function loadWhatsReport(silent){
   }finally{waRepLoading=false;}
 }
 function openWhatsappReport(key){
-  if(!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');return;}
+  if(!isLoggedIn()){authRequired('Conecte o Google Drive primeiro');return;}
   waRepFilter=String(key||'');
   waRepSession=null;waRepSessionData=null;
   openPanel('pWhatsapp');
   renderWhatsappBranch();
 }
 function openWhatsappSession(contactKey,sessionId){
-  if(!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');return;}
+  if(!isLoggedIn()){authRequired('Conecte o Google Drive primeiro');return;}
   const contacts=waReportContacts().length?waReportContacts():waFallbackContacts();
   const c=contacts.find(x=>x.key===contactKey);
   const s=c&&Array.isArray(c.sessions)?c.sessions.find(x=>String(x.id)===String(sessionId)):null;
@@ -8522,6 +8540,7 @@ function renderPortals(meta){
   });
 }
 async function loadPortals(silent){
+  if(!isLoggedIn())return;
   if(portalsLoading)return;
   portalsLoading=true;
   try{
@@ -8608,6 +8627,7 @@ async function deletePortal(id){
   }catch(e){toast('Falha ao excluir: '+e)}
 }
 function openPortal(id){
+  if(!isLoggedIn()){authRequired();return;}
   const p=portals.find(x=>x.id===id);
   if(!p||!p.url){toast('Portal nao encontrado');return}
   window.open(p.url,'_blank','noopener');
@@ -8932,6 +8952,7 @@ async function techubTicketFinish(st,raw){
   return true;
 }
 async function techubTicketAnswer(text){
+  if(!isLoggedIn()){authRequired('Conecte o Google Drive para usar chamados');return false;}
   const st=techubTicketState;
   if(!st)return false;
   const raw=String(text||'').trim();
@@ -9978,6 +9999,7 @@ function renderCfYaml(){
   const el=$('cfYaml');if(el)el.textContent=y;
 }
 function openCfGuide(){
+  if(!isLoggedIn()){authRequired();return;}
   if(!isAdminUser()){toast('Acesso restrito ao administrador');return;}
   const rawHost=($('pExtUrl').value.trim()||'https://esp32.canalqb.com.br').replace(/^https?:\/\//,'').replace(/\/.*$/,'');
   const parts=rawHost.split('.');
@@ -10362,6 +10384,12 @@ function sideRestoreBranches(){
   }catch(e){}
 }
 function renderSideAll(){
+  if(!isLoggedIn()){
+    ['branchChamados','branchSess','branchMcp','branchProj','branchNet','branchBt','branchWhats'].forEach(function(id){const b=$(id);if(b)b.innerHTML='';});
+    ['cntChamados','cntSess','cntMcp','cntProj','cntNet','cntBt','cntWhats'].forEach(function(id){const c=$(id);if(c)c.textContent='0';});
+    sideRenderReady=true;
+    return;
+  }
   try{renderTickets();}catch(e){}
   try{renderSessions();}catch(e){}
   try{renderMcpBranch();}catch(e){}
@@ -10441,6 +10469,7 @@ async function bgSyncTick(force){
   finally{bgSyncBusy=false;}
 }
 function toggleBranch(kind){
+  if(!isLoggedIn()){authRequired();return false;}
   const btn=$('nav'+kind),box=$('branch'+kind);
   if(!btn||!box)return;
   const open=box.classList.toggle('open');
@@ -10603,6 +10632,7 @@ function sessionTreeRows(srcList){
   return out;
 }
 function renderSessions(){
+  if(!isLoggedIn())return;
   const box=$('branchSess'),cnt=$('cntSess'),list=$('sesList');
   const projActive=!!(curProjId||curSharedProjId);
   const allRows=sessionTreeRows();
@@ -10691,6 +10721,7 @@ function renderSessions(){
   }
 }
 function renderProjects(){
+  if(!isLoggedIn())return;
   const box=$('branchProj'),cnt=$('cntProj');
   const sharedIds=new Set((sharedProjects||[]).map(p=>p.drive_folder_id).filter(Boolean));
   try{if(typeof renderSharedLinksInfo==='function')renderSharedLinksInfo();}catch(e){}
@@ -10907,6 +10938,7 @@ async function pollSharedProject(){
   }catch(e){}
 }
 async function openSharedProject(p){
+  if(!isLoggedIn()){authRequired();return;}
   if(!p||!p.id)return;
   if(curSharedProjId===p.id){exitSharedProject();return;}
   stopSharedPoll();
@@ -11178,6 +11210,7 @@ function netIcon(t){
   return ({router:'<i class="fas fa-wifi" aria-hidden="true"></i>',tv:'<i class="fas fa-tv" aria-hidden="true"></i>',mobile:'<i class="fas fa-mobile-screen" aria-hidden="true"></i>',pc:'<i class="fas fa-laptop" aria-hidden="true"></i>',server:'<i class="fas fa-server" aria-hidden="true"></i>',printer:'<i class="fas fa-print" aria-hidden="true"></i>',camera:'<i class="fas fa-camera" aria-hidden="true"></i>',iot:'<i class="fas fa-plug" aria-hidden="true"></i>'}[t||'']||'<i class="fas fa-laptop" aria-hidden="true"></i>');
 }
 function renderNetwork(){
+  if(!isLoggedIn())return;
   const box=$('branchNet'),cnt=$('cntNet');
   const devs=netActiveDevices();
   if(cnt)cnt.textContent=String(devs.length);
@@ -11264,6 +11297,7 @@ async function saveNetworkDrive(){
   }catch(e){}
 }
 async function loadNetContext(force){
+  if(!isLoggedIn())return null;
   if(netCtx&&!force)return netCtx;
   try{
     const r=await qFetch('/api/net/context?cid='+encodeURIComponent(CID||''));
@@ -11373,6 +11407,7 @@ function readSubnets(target){
   return netClientSubnets();
 }
 async function openNetDiscovery(){
+  if(!isLoggedIn()){authRequired();return;}
   if(netScanning){toast('Varredura j\u00e1 em andamento...');return}
   gMsg('netScanProg','',false);
   openPanel('pNetConsent');
@@ -11641,6 +11676,7 @@ async function runBrowserLayerCScan(skipConfirm){
   }
 }
 async function runDlnaOnly(){
+  if(!isLoggedIn()){authRequired();return;}
   if(netScanning){toast('Aguarde a varredura atual');return}
   await loadNetContext(false);
   const useClient=(typeof isAdminUser==='function'&&!isAdminUser())||netCurrentScope()==='client';
@@ -11690,6 +11726,7 @@ async function runDlnaOnly(){
 }
 let autoDiscoverAt=0;
 async function autoDiscover(force){
+  if(!isLoggedIn())return;
   if(netScanning)return;
   if(!force&&(Date.now()-autoDiscoverAt)<1800000)return;
   if(!force&&netData.consent===false)return;
@@ -11862,6 +11899,7 @@ async function runNetworkDiscovery(silent,opts){
   renderNetwork();syncScannerUi();
 }
 function openManualDeviceModal(dev){
+  if(!isLoggedIn()){authRequired();return;}
   $('netAddTitle').textContent=dev?'Editar hardware ('+dev.ip+')':'Adicionar hardware manualmente';
   $('naIp').value=dev?(dev.ip||''):'';
   $('naHost').value=dev?(dev.hostname||''):'';
@@ -12093,6 +12131,7 @@ async function runWifiRoamingScan(){
   }
 }
 async function openWifiDiag(){
+  if(!isLoggedIn()){authRequired();return;}
   openPanel('pWifiDiag');
   await loadNetContext(true);
   const admin=typeof isAdminUser==='function'&&isAdminUser();
@@ -12456,6 +12495,7 @@ function buildWifiAuditFallbackTable(j){
   return h;
 }
 async function runWifiAuditAI(){
+  if(!isLoggedIn()){authRequired();return;}
   if(busy){toast('Aguarde a resposta atual terminar');return}
   closeSide();navOn('chat');
   const userMsg='Auditoria Wi-Fi da rede atual (computador que est\u00e1 acessando) \u2014 todos os SSIDs em tabela com IA';
@@ -12565,6 +12605,7 @@ function btList(){
   return netData.bluetooth.devices;
 }
 function renderBluetooth(){
+  if(!isLoggedIn())return;
   const box=$('branchBt'),cnt=$('cntBt');
   try{btReclassifyAll()}catch(e){}
   const devs=btList();
@@ -12622,6 +12663,7 @@ function renderBluetooth(){
   });
 }
 function openBtModal(dev){
+  if(!isLoggedIn()){authRequired();return;}
   $('btAddTitle').textContent=dev?'Editar Bluetooth ('+(dev.name||dev.id)+')':'Parear / Adicionar Bluetooth';
   $('btName').value=dev?(dev.name||''):'';
   $('btId').value=dev?(dev.id||''):'';
@@ -12653,6 +12695,7 @@ async function removeBtDevice(id){
   await saveNetworkDrive();renderBluetooth();toast('Equipamento Bluetooth removido');
 }
 async function discoverBluetooth(){
+  if(!isLoggedIn()){authRequired();return;}
   if(!navigator.bluetooth){
     toast('Navegador sem Web Bluetooth (use Chrome/Edge em HTTPS) - abrindo cadastro manual');
     openBtModal();return;
@@ -13239,6 +13282,7 @@ function localNetQuery(q){
   return buildLocalNetReport();
 }
 function openNetIntel(){
+  if(!isLoggedIn()){authRequired();return;}
   openPanel('pNetIntel');
   renderNetIntel();
 }
@@ -13863,7 +13907,7 @@ async function btAgentImport(mode){
   toast('Importados via agente local: '+added+' novo(s), '+updated+' atualizado(s)');
 }
 function openBtExplorer(tab){
-  if(!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');return;}
+  if(!isLoggedIn()){authRequired('Conecte o Google Drive primeiro');return;}
   if(tab)btExplorerTab=tab;
   if(!btExplorerDeviceId){const l=btList();if(l.length)btExplorerDeviceId=l[0].id;}
   openPanel('pBtExplorer');
@@ -14529,6 +14573,7 @@ function pickSlashItem(idx){
   hideSlashMenu();
 }
 function openMcpHelp(serverId){
+  if(!isLoggedIn()){authRequired();return;}
   const q=$('q');if(!q)return;
   const tok=slashTokenAtCursor(q);
   let pos=(typeof q.selectionStart==='number')?q.selectionStart:q.value.length;
@@ -14617,6 +14662,7 @@ function pickAtHost(slug){
   if(menu)menu.classList.remove('on');
 }
 async function openSession(sid,retry){
+  if(!isLoggedIn()){authRequired();return false;}
   if(!sid)return false;
   try{
     const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'load',client_id:CID,session_id:sid})});
@@ -14822,6 +14868,7 @@ function openDriveFolder(){
   window.open(u,'_blank','noopener');
 }
 function openLibraryFolder(){
+  if(!isLoggedIn()){authRequired('Conecte o Google Drive para abrir a Biblioteca');return;}
   window.open(libFolderUrl||drv.folder_url||'https://drive.google.com/','_blank','noopener');
 }
 const LIB_TYPES={
@@ -15178,7 +15225,7 @@ function closeInlineLibrary(){
 }
 function openInlineLibUpload(){const f=$('ilibFileIn');if(f)f.click()}
 function openInlineLibrary(query){
-  if(!(drv&&drv.connected)){toast('Conecte o Google Drive para abrir a Biblioteca');return}
+  if(!isLoggedIn()){authRequired('Conecte o Google Drive para abrir a Biblioteca');return}
   const host=$('msgs');if(!host)return;
   const old=$('inlineLibMsg');if(old)old.remove();
   libBound.ilib=false;
@@ -16209,6 +16256,7 @@ function ticketLookupUnitFromHistory(unit){
   return null;
 }
 function ticketOfferOpen(rawText,meta){
+  if(!isLoggedIn()){authRequired('Conecte o Google Drive para usar chamados');return false;}
   const info=meta||ticketDetectPrinterAndUnit(rawText)||{};
   if(info.serialError){
     add('bot',info.serialError+'\nVerifique a etiqueta do equipamento e informe o n\u00famero de s\u00e9rie correto para abrir o chamado.');
@@ -16225,6 +16273,7 @@ function ticketOfferOpen(rawText,meta){
   return true;
 }
 async function ticketOpenConfirmAnswer(text){
+  if(!isLoggedIn()){authRequired('Conecte o Google Drive para usar chamados');return false;}
   const pend=ticketOpenConfirmPending;
   if(!pend)return false;
   const fold=ticketNorm(text);
@@ -16245,6 +16294,7 @@ async function ticketOpenConfirmAnswer(text){
   return true;
 }
 async function ticketPostActionAnswer(text){
+  if(!isLoggedIn()){authRequired('Conecte o Google Drive para usar chamados');return false;}
   const pend=ticketPostActionPending;
   if(!pend)return false;
   const fold=ticketNorm(text);
@@ -16356,6 +16406,7 @@ async function ticketKbSuggest(){
   add('bot',knowledgeFormat(res,q,{compact:true}));
 }
 async function ticketContinue(){
+  if(!isLoggedIn()){authRequired('Conecte o Google Drive para usar chamados');return;}
   if(!ticketState)return;
   const miss=ticketMissing(ticketState.data||{});
   if(miss.length){
@@ -16706,6 +16757,7 @@ function mergeTicketLists(local,remote){
   return kept.slice(0,500);
 }
 function renderTickets(){
+  if(!isLoggedIn())return;
   const cnt=$('cntChamados');
   if(cnt)cnt.textContent=String((tickets||[]).length);
   if(typeof document==='undefined')return;
@@ -17261,7 +17313,7 @@ function toggleTicketScript(id){
   if(el)el.style.display=(el.style.display==='none'||!el.style.display)?'table-row':'none';
 }
 function openChamados(id){
-  if(!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');openCfg('drive');return;}
+  if(!isLoggedIn()){authRequired('Conecte o Google Drive primeiro');return;}
   if(id)curTicketId=String(id);
   const btn=$('navChamados'),box=$('branchChamados');
   if(box&&box.classList&&!box.classList.contains('open')){box.classList.add('open');if(btn&&btn.classList)btn.classList.add('exp');try{sideSaveBranches();}catch(e){}}
@@ -17654,6 +17706,7 @@ function addTicketReportMessage(rep){
   return d;
 }
 async function openTicketReport(text){
+  if(!isLoggedIn()){authRequired('Conecte o Google Drive para consultar chamados');return null;}
   const f=ticketReportFilter(text||'');
   await loadTickets();
   const rep=buildTicketReport(tickets,f);
@@ -17662,10 +17715,12 @@ async function openTicketReport(text){
   return rep;
 }
 function openTicketReportPanel(){
+  if(!isLoggedIn()){authRequired('Conecte o Google Drive para consultar chamados');return;}
   if(!lastTicketReport){openTicketReport();return;}
   openPanel('pChamadosReport');
 }
 async function startTicketReport(text){
+  if(!isLoggedIn()){authRequired('Conecte o Google Drive para consultar chamados');return null;}
   if(curSharedProjId)exitSharedProject();
   await loadTickets();
   try{
@@ -17713,6 +17768,7 @@ async function ticketSyncSessionSerialTitle(serial,userMsg,botOut){
   return false;
 }
 async function finishTicket(userMsg){
+  if(!isLoggedIn()){authRequired('Conecte o Google Drive para usar chamados');return;}
   if(!ticketState)return;
   const st=ticketState;
   st.awaitConfirm=false;
@@ -17779,6 +17835,7 @@ add('bot','Script criado e salvo! Deseja que eu tente **abrir o chamado automati
 ticketState=null;
 }
 async function startTicket(initialText,fromModal,meta){
+if(!isLoggedIn()){authRequired('Conecte o Google Drive para usar chamados');return false;}
 if(!ticketEnabled()){const m='Ative o prompt de abertura de chamado em Configura\u00e7\u00f5es > Personaliza\u00e7\u00e3o.';toast(m);add('err',m);return false;}
 if(curSharedProjId)exitSharedProject();
 ticketOpenConfirmPending=null;ticketPostActionPending=null;
@@ -17851,6 +17908,7 @@ await ticketContinue();
 return true;
 }
 async function ticketAnswer(text){
+if(!isLoggedIn()){authRequired('Conecte o Google Drive para usar chamados');return false;}
 if(!ticketState)return false;
 const t=String(text||'').trim();
 if(ticketCommand(t)){ticketState=null;return await startTicket(t);}
@@ -18045,6 +18103,7 @@ if(!hasVerb&&keys.length===1&&keys[0]==='numero_incidente'&&ticketNumberCommand(
 return {serial:serial,fields:parsed.fields,empty:parsed.empty,hasVerb:hasVerb};
 }
 async function applyTicketFeed(text){
+if(!isLoggedIn()){authRequired('Conecte o Google Drive para usar chamados');return false;}
 const cmd=ticketFeedCommand(text);
 if(!cmd)return false;
 const serial=cmd.serial;
@@ -18194,6 +18253,7 @@ lines.push('- Registrado em: '+new Date().toISOString());
 return lines.join('\n');
 }
 async function finishTicketLink(num,serial,entry){
+if(!isLoggedIn()){authRequired('Conecte o Google Drive para usar chamados');return false;}
 const s=String(serial||'').trim();
 if(!s){toast('S\u00e9rie inv\u00e1lida');return false;}
 const hist=loadTicketHistory();
@@ -18267,6 +18327,7 @@ toast('Chamado n\u00ba '+num+' vinculado \u00e0 s\u00e9rie '+s+' \u2014 registro
 return true;
 }
 async function linkTicketNumber(text){
+if(!isLoggedIn()){authRequired('Conecte o Google Drive para usar chamados');return false;}
 const num=ticketNumberCommand(text);
 if(!num)return false;
 if(curSharedProjId)exitSharedProject();
@@ -18287,6 +18348,7 @@ return true;
 return await finishTicketLink(num,entry.serial,entry);
 }
 async function ticketLinkAnswer(text){
+if(!isLoggedIn()){authRequired('Conecte o Google Drive para usar chamados');return false;}
 if(!ticketLinkPending)return false;
 const t=String(text||'').trim();
 if(/^(cancelar|sair|parar|cancel)$/.test(ticketNorm(t))){
@@ -18788,6 +18850,7 @@ function portalEngineCommand(text){
 }
 async function runPortalEngineCommand(text){
   const cmd=portalEngineCommand(text);if(!cmd)return;
+  if(!isLoggedIn()){authRequired('Conecte o Google Drive para acessar os portais');return;}
   if(!await peCheck(false)){add('bot','**Motor de Portais offline.** Execute `portal_engine\\iniciar-portal-engine.bat` no PC para iniciar o servico automatico (porta 8790).');return;}
   if(cmd.action==='status'){
     const st=portalEngine.status||{};const a=portalEngine.auto||{};
@@ -18987,6 +19050,7 @@ return null;
 async function runPortalCommand(text){
 const cmd=portalCommand(text);
 if(!cmd)return;
+if(!isLoggedIn()){authRequired('Conecte o Google Drive para acessar os portais');return;}
 if(!(drv&&drv.connected)){add('bot','Conecte a conta Google Drive para acessar os portais internos.');return;}
 if(!portals.length){
 try{
@@ -21353,6 +21417,13 @@ const tLooks=(!ticketState&&!tOpenConf&&!tPostAct&&!tNum&&!tFeed&&!ticketLinkPen
 const tTime=(!ticketState&&!tOpenConf&&!tPostAct&&!tNum&&!tFeed&&!ticketLinkPending&&!pTkt&&!tCmd&&!tLooks&&!tPrinterOffer&&!tRep&&!kCmd&&!eCmd&&!pCmd&&!curSharedProjId)?userTimeQuickReply(text):null;
 const tQuick=(!ticketState&&!tOpenConf&&!tPostAct&&!tNum&&!tFeed&&!ticketLinkPending&&!pTkt&&!tCmd&&!tLooks&&!tPrinterOffer&&!tTime&&!tRep&&!kCmd&&!eCmd&&!pCmd&&!pMention.length&&!curSharedProjId)?techubQuickReply(text):null;
 const tMonCmd=(!ticketState&&!tOpenConf&&!tPostAct&&!curSharedProjId)?tmCommand(text):null;
+const guestBlockedFlow=!!(tMonCmd||tOpenConf||tPostAct||pTkt||techubTicketState||ticketState||tNum||tFeed||ticketLinkPending||tCmd||tLooks||tPrinterOffer||tRep||eCmd||pCmd);
+if(guestBlockedFlow&&!isLoggedIn()){
+q.value='';q.style.height='auto';add('user',text);
+add('bot','Conecte o Google Drive para usar chamados, portais, relat\u00f3rios e acompanhamento.');
+q.focus();
+return;
+}
 if(tMonCmd||tOpenConf||tPostAct||pTkt||techubTicketState||ticketState||tNum||tFeed||ticketLinkPending||tCmd||tLooks||tPrinterOffer||tTime||tQuick||tRep||kCmd||eCmd||pCmd){
 q.value='';q.style.height='auto';add('user',text);
 busy=true;$('btn').disabled=true;
@@ -21778,8 +21849,10 @@ tickets=mergeTicketLists(loadLocalTickets(),tickets);
 renderSideAll();
 btInitAvailability();
 syncToolbar();
+if(isLoggedIn()){
 if(location.search.includes('cfg=drive'))openCfg('drive');
 else if(location.search.includes('cfg=1'))openCfg();
+}
 try{
 const sp=new URLSearchParams(location.search);
 if(sp.get('mcp_oauth'))setTimeout(function(){try{mcpHandleOAuthReturn();}catch(e){}},250);
@@ -21831,6 +21904,7 @@ function tmSyncBadge(){
   if(btn)btn.classList.toggle('on',!!tmState.open);
 }
 function tmOpen(){
+  if(!isLoggedIn()){authRequired();return;}
   tmState.open=true;
   const w=$('work');if(w)w.classList.add('tm-open');
   tmSyncBadge();
@@ -21842,6 +21916,7 @@ function tmClose(){
   tmSyncBadge();
 }
 function tmToggle(){
+  if(!isLoggedIn()){authRequired();return;}
   if(tmState.open)tmClose();else tmOpen();
 }
 function tmBackToList(){
@@ -21934,6 +22009,7 @@ function tmRenderThread(){
   evBox.scrollTop=evBox.scrollHeight;
 }
 async function tmLoadList(silent){
+  if(!isLoggedIn())return;
   tmState.loading=true;
   if(!silent)tmRenderList();
   try{
@@ -21949,6 +22025,7 @@ async function tmLoadList(silent){
   else tmSyncBadge();
 }
 async function tmOpenDetail(id){
+  if(!isLoggedIn()){authRequired();return;}
   const key=String(id||'').trim();if(!key)return;
   tmState.selectedId=key;
   const st=$('tmStatusTxt');if(st)st.textContent='Carregando hist\u00f3rico do chamado...';
@@ -21968,6 +22045,7 @@ async function tmOpenDetail(id){
   if(st)st.textContent='Chamados encerrados permanecem dispon\u00edveis at\u00e9 voc\u00ea retirar.';
 }
 async function tmSearchTrack(queryOpt,daysOpt){
+  if(!isLoggedIn()){authRequired();return null;}
   const qIn=$('tmQuery');
   const q=String(queryOpt!==undefined?queryOpt:(qIn?qIn.value:'')).trim();
   const days=Number(daysOpt||($('tmDays')?$('tmDays').value:30)||30);
@@ -22122,6 +22200,7 @@ function tmCommand(text){
   return null;
 }
 async function tmRunChatCommand(cmd){
+  if(!isLoggedIn()){authRequired();return;}
   tmOpen();
   if(cmd&&cmd.query){
     add('bot','Consultando o acompanhamento de **'+esc(cmd.query)+'** na borda direita...');
@@ -22131,6 +22210,7 @@ async function tmRunChatCommand(cmd){
   }
 }
 async function tmInit(){
+  if(!isLoggedIn())return;
   if(tmState.inited)return;
   tmState.inited=true;
   await tmLoadList(true);

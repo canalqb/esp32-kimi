@@ -2,6 +2,13 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.123] — 2026-12-29 (firmware)
+### Alterado
+- **Acesso restrito para usuário não logado — apenas o Chat (`firmware/web/agent.html`, `firmware/src/agent_html.h`, `firmware/platformio.ini`):**
+  - Usuário sem Google Drive conectado (`!drv.connected`) passa a ver apenas o **Chat**; ficam ocultos no menu lateral, toolbar, borda direita e modal: **Chamados, Sessões, MCP, Projetos, Rede, Bluetooth, Biblioteca, WhatsApp, Google Drive e Configurações** (além de `#tmEdge`, `#sharedProjBar`, `#mcpSessBar`, `#useFileBtn`, `#tmToggleBtn` e dos botões de Biblioteca dentro do painel de anexos `#pAdd`).
+  - Bloqueios JS (`isLoggedIn()`/`authRequired()`) em `openPanel` (exceto `pAdd`), `openCfg`, `showSec`, `toggleBranch`, `renderSideAll`, renderizadores da sidebar, funções de Chamados/relatórios, acompanhamento `tm*`, Portais/Motor de Portais, Biblioteca, Rede, Bluetooth, WhatsApp, Sessões/Projetos e fluxos de chat restritos (`guestBlockedFlow` em `send()`), com limpeza de estado/UI ao deslogar (`syncAuthNav`/`resetUiLoggedOut`).
+  - O painel de anexos do chat (`#pAdd`) e o botão **Conectar** do banner do Google Drive permanecem disponíveis para visitantes; após conectar o Drive, todos os menus e recursos são liberados automaticamente.
+
 ## [0.8.122] — 2026-12-29 (firmware + backend)
 ### Adicionado
 - **Identificação automática e validação obrigatória de séries de impressoras em chamados — Chat Web e WhatsApp (`supabase/functions/_shared/ticket_monitor.ts`, `supabase/functions/_shared/wa_chat_parity.ts`, `supabase/functions/whatsapp-webhook/index.ts`, `firmware/web/agent.html`):**
