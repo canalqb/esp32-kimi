@@ -2,6 +2,20 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.110] — 2026-12-28 (firmware + backend)
+### Adicionado e corrigido
+- **MCPs 100% em português (`supabase/functions/_shared/mcp_catalog.ts`, `firmware/web/agent.html`):**
+  - Tradução automática em lote para `pt-BR` das descrições e categorias do catálogo MCP no backend `mcp` (com cache em memória de 2.500 entradas, dicionário PT-BR de categorias e 3 camadas de tradução com fallback: Google `gtx`, Google `dict-chrome-ex` e MyMemory), mantendo o filtro de categorias funcional via `{ name, label }`.
+  - Rótulos da interface de MCPs 100% em português (`Server` → `Servidor`, `servers` → `servidores`, `Endpoint:` → `Endereço:`).
+- **Proibição estrita de duplicidades de MCPs (`supabase/functions/_shared/mcp.ts`, `supabase/functions/_shared/mcp_catalog.ts`, `firmware/web/agent.html`):**
+  - `dedupeConfigServers` e `mcpDedupeServersWithMap` passam a unificar servidores também por nome normalizado (`nm:`) e ID base (`bid:`, sem sufixo `_2`), além de URL normalizada e `origin+path`.
+  - `saveServer` não gera mais IDs com sufixo `_2` para o mesmo nome/URL/ID base (reutiliza o servidor existente ou retorna HTTP 409 `duplicate_mcp` em conflito de edição).
+  - `searchCatalog` aplica deduplicação defensiva na resposta por nome+tipo, `endpoint`, `repo_url` e `link` normalizados.
+- **Navegação lateral e correções de interface (`firmware/web/agent.html`):**
+  - Removido o item `Lista de MCPs` (`#navMcpCatalog`) do `<nav>` principal da sidebar (o acesso permanece dentro do ramo **MCP** e em **Configurações > MCP**).
+  - Removidas as regras CSS residuais da 0.8.93 (`.sadd{justify-content:center;gap:0}` e `.cmi{justify-content:center;gap:0}`) que deixavam ícones colados ao texto e centralizados.
+  - Ajustada a ordem de `EP_CODEC_MIME.vp9` para iniciar com `video/webm; codecs="vp09.00.10.08"`, eliminando o aviso `Invalid (ambiguous) video codec string: video/webm; codecs=vp9` em `epMediaCapProbe`.
+
 ## [0.8.109] — 2026-12-28 (backend)
 ### Adicionado
 - **Decodificação local determinística de QR Code e códigos de barras em imagens (`supabase/functions/_shared/code_image.ts`, `supabase/functions/_shared/file_reader.ts`, `supabase/functions/whatsapp-webhook/index.ts`):**

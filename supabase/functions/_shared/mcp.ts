@@ -508,11 +508,11 @@ export function dedupeConfigServers(cfg: McpConfig): McpDedupeMerge[] {
     const nn = mcpNormName(s.nome);
     if (uk) linkKey(`url:${uk}`, i);
     if (s.id) linkKey(`id:${s.id}`, i);
+    if (bid) linkKey(`bid:${bid}`, i);
+    if (nn) linkKey(`nm:${nn}`, i);
     if (op) {
       if (bid) linkKey(`op:${bid}|${op}`, i);
       if (nn) linkKey(`np:${nn}|${op}`, i);
-    } else if (bid) {
-      linkKey(`bid:${bid}`, i);
     }
   }
   const groups = new Map<number, McpServer[]>();
@@ -1166,19 +1166,21 @@ export async function saveServer(deviceId: string, cid: string, input: Record<st
   } catch (_) { /* ja validado */ }
   const nome = String(input.nome || existing?.nome || host || 'mcp').trim().slice(0, 80) || 'mcp';
   const nomeKey = mcpNormName(nome);
+  const baseSlug = nome.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 24).replace(/^_+|_+$/g, '') || 'mcp';
   const sameServer = (s: McpServer) => {
     if (mcpUrlKey(s.url) === urlKey) return true;
-    if (!originPathKey) return false;
-    if (mcpOriginPathKey(s.url) !== originPathKey) return false;
     const sn = mcpNormName(s.nome);
-    return !!(nomeKey && sn && nomeKey === sn);
+    if (nomeKey && sn && nomeKey === sn) return true;
+    if (baseSlug && mcpBaseId(s.id) === baseSlug) return true;
+    if (originPathKey && mcpOriginPathKey(s.url) === originPathKey) return true;
+    return false;
   };
 
-  // Nunca cria duplicata para a mesma URL (ou mesmo host/caminho + nome): reutiliza o servidor existente.
+  // Nunca cria duplicata por URL, nome ou ID base: reutiliza o servidor existente ou bloqueia conflito.
   let id = editId;
   if (editId) {
     const other = Object.values(config.servers).find((s) => s.id !== editId && sameServer(s));
-    if (other) throw new McpError(`Ja existe um servidor MCP com esta URL: ${other.id}`, 409, 'duplicate_url');
+    if (other) throw new McpError(`Ja existe um servidor MCP cadastrado com este nome ou URL: ${other.nome || other.id}`, 409, 'duplicate_mcp');
   } else {
     const same = Object.values(config.servers).find(sameServer);
     if (same) {
@@ -1188,9 +1190,10 @@ export async function saveServer(deviceId: string, cid: string, input: Record<st
   }
 
   if (!id) {
-    const base = nome.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 24).replace(/^_+|_+$/g, '') || 'mcp';
-    id = base;
-    for (let n = 2; config.servers[id]; n++) id = `${base}_${n}`;
+    id = baseSlug;
+    if (config.servers[id]) {
+      existing = config.servers[id];
+    }
   }
 
   const prev = existing;

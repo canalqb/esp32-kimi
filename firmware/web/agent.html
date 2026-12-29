@@ -749,14 +749,14 @@ textarea#q{padding:12px 64px 12px 14px}
 .fprog .fprog-cancel{display:inline-flex;align-items:center;justify-content:center;min-width:24px;min-height:22px;padding:2px 6px}
 .patt .rm{display:inline-flex;align-items:center;justify-content:center;min-width:22px;min-height:22px;padding:2px 4px;font-size:14px}
 .sit .sdel,.sit .sedit{display:inline-flex;align-items:center;justify-content:center;min-width:22px;min-height:22px;padding:0 3px}
-.sadd{justify-content:center;gap:0;padding:0 8px}
+.sadd{justify-content:flex-start;gap:6px;padding:0 8px}
 .it{justify-content:flex-start}
 .it.ic-only{justify-content:center}
 .it .chev{margin-left:auto}
 .it .cnt+.chev{margin-left:2px}
 .cfgbtn{justify-content:flex-start}
 .cfgbtn.ic-only{justify-content:center}
-.cmi{justify-content:center;gap:0}
+.cmi{justify-content:space-between;gap:6px}
 .ni-tab{display:inline-flex;align-items:center;justify-content:center;gap:5px}
 .qmod{padding:5px 10px;gap:6px}
 .qmod-it .qm-nm{display:inline-flex;align-items:center;gap:6px;min-width:0}
@@ -887,7 +887,6 @@ textarea#q{padding:12px 64px 12px 14px}
     <div class="sbranch" id="branchSess"></div>
     <button class="it" id="navMcp" data-p="pMcp" onclick="toggleBranch('Mcp')" data-tip="MCP" aria-label="MCP"><i class="fas fa-plug ic" aria-hidden="true"></i> MCP<span class="cnt" id="cntMcp">0</span><i class="fas fa-chevron-right chev" aria-hidden="true"></i></button>
     <div class="sbranch" id="branchMcp"></div>
-    <button class="it" id="navMcpCatalog" data-p="pMcpCatalog" onclick="openPanel('pMcpCatalog')" data-tip="Lista de MCPs" aria-label="Lista de MCPs"><i class="fas fa-list ic" aria-hidden="true"></i> Lista de MCPs</button>
     <button class="it" id="navProj" data-p="pProjetos" onclick="toggleBranch('Proj')" data-tip="Projetos" aria-label="Projetos"><i class="fas fa-folder-open ic" aria-hidden="true"></i> Projetos<span class="cnt" id="cntProj">0</span><i class="fas fa-chevron-right chev" aria-hidden="true"></i></button>
     <div class="sbranch" id="branchProj"></div>
     <button class="it" id="navNet" data-p="pRede" onclick="toggleBranch('Net')" data-tip="Rede" aria-label="Rede"><i class="fas fa-globe ic" aria-hidden="true"></i> Rede<span class="cnt" id="cntNet">0</span><i class="fas fa-chevron-right chev" aria-hidden="true"></i></button>
@@ -1832,7 +1831,7 @@ textarea#q{padding:12px 64px 12px 14px}
               <input class="fi" id="mcpCfgSearch" type="search" style="flex:1;min-width:190px" placeholder="Procurar MCP cadastrado ou localizado..." oninput="mcpCfgScheduleSearch()" autocomplete="off">
               <div class="btnrow" style="margin:0" role="radiogroup" aria-label="Filtrar MCPs por tipo">
                 <button class="act" type="button" id="mcpCfgKindAll" onclick="mcpCfgSetKind('')" data-tip="Todos" aria-label="Todos">Todos</button>
-                <button class="act ghost" type="button" id="mcpCfgKindServer" onclick="mcpCfgSetKind('server')" data-tip="Somente Server" aria-label="Server">Server</button>
+                <button class="act ghost" type="button" id="mcpCfgKindServer" onclick="mcpCfgSetKind('server')" data-tip="Somente servidores" aria-label="Servidor">Servidor</button>
                 <button class="act ghost" type="button" id="mcpCfgKindClient" onclick="mcpCfgSetKind('client')" data-tip="Somente Cliente" aria-label="Cliente">Cliente</button>
               </div>
             </div>
@@ -2030,7 +2029,7 @@ textarea#q{padding:12px 64px 12px 14px}
           <input class="fi" id="mcpCatSearch" type="search" style="flex:1;min-width:210px" placeholder="Procurar MCP por nome, explica&#231;&#227;o, autor ou link..." oninput="mcpCatScheduleSearch()" autocomplete="off">
           <div class="btnrow" style="margin:0" role="radiogroup" aria-label="Tipo de MCP">
             <button class="act" type="button" id="mcpCatKindAll" onclick="mcpCatSetKind('')" data-tip="Mostrar todos" aria-label="Todos">Todos</button>
-            <button class="act ghost" type="button" id="mcpCatKindServer" onclick="mcpCatSetKind('server')" data-tip="Somente servidores MCP" aria-label="Server">Server</button>
+            <button class="act ghost" type="button" id="mcpCatKindServer" onclick="mcpCatSetKind('server')" data-tip="Somente servidores MCP" aria-label="Servidor">Servidor</button>
             <button class="act ghost" type="button" id="mcpCatKindClient" onclick="mcpCatSetKind('client')" data-tip="Somente clientes MCP" aria-label="Cliente">Cliente</button>
           </div>
         </div>
@@ -6275,11 +6274,11 @@ function mcpDedupeServersWithMap(list){
     const nn=mcpNormName(s.nome);
     if(uk)linkKey('url:'+uk,i);
     if(s.id)linkKey('id:'+String(s.id),i);
+    if(bid)linkKey('bid:'+bid,i);
+    if(nn)linkKey('nm:'+nn,i);
     if(op){
       if(bid)linkKey('op:'+bid+'|'+op,i);
       if(nn)linkKey('np:'+nn+'|'+op,i);
-    }else if(bid){
-      linkKey('bid:'+bid,i);
     }
   });
   const groups={},order=[];
@@ -7171,7 +7170,7 @@ function mcpCatalogIsRegistered(it){
     return false;
   });
 }
-function mcpCatalogKindLabel(kind){return kind==='client'?'Cliente':'Server';}
+function mcpCatalogKindLabel(kind){return kind==='client'?'Cliente':'Servidor';}
 function mcpCatalogSourceLabel(src){
   const s=String(src||'').toLowerCase();
   if(s==='pulsemcp')return 'PulseMCP';
@@ -7215,7 +7214,7 @@ function mcpCatalogCardHtml(it,compact){
     h+='<div class="fcard-meta" style="margin-top:3px;word-break:break-all"><a href="'+esc(link)+'" target="_blank" rel="noopener noreferrer" style="color:var(--ac);text-decoration:none">'+esc(link)+'</a></div>';
   }
   if(endpoint&&endpoint!==link){
-    h+='<div class="fcard-meta" style="margin-top:2px;word-break:break-all">Endpoint: <code>'+esc(endpoint)+'</code></div>';
+    h+='<div class="fcard-meta" style="margin-top:2px;word-break:break-all">Endere&ccedil;o: <code>'+esc(endpoint)+'</code></div>';
   }
   if(repoUrl&&repoUrl!==link){
     h+='<div class="fcard-meta" style="margin-top:2px;word-break:break-all">Reposit&oacute;rio: <a href="'+esc(repoUrl)+'" target="_blank" rel="noopener noreferrer" style="color:var(--ac);text-decoration:none">'+esc(repoUrl)+'</a></div>';
@@ -7289,7 +7288,8 @@ function mcpCatPopulateCategories(facets){
   facets.categories.forEach(function(c){
     if(!c||!c.name)return;
     const n=String(c.name);
-    h+='<option value="'+esc(n)+'"'+(cur===n?' selected':'')+'>'+esc(n)+' ('+Number(c.count||0)+')</option>';
+    const lbl=String(c.label||n);
+    h+='<option value="'+esc(n)+'"'+(cur===n?' selected':'')+'>'+esc(lbl)+' ('+Number(c.count||0)+')</option>';
   });
   sel.innerHTML=h;
 }
@@ -7298,7 +7298,7 @@ function mcpCatRenderSources(facets){
   const srcs=Array.isArray(facets.sources)?facets.sources:[];
   const bk=facets.by_kind||{};
   let parts=[];
-  if(facets.total)parts.push('<b>'+Number(facets.total).toLocaleString('pt-BR')+' MCPs \u00fanicos</b> (duplicatas entre diret\u00f3rios mescladas; '+Number(bk.server||0).toLocaleString('pt-BR')+' servers, '+Number(bk.client||0).toLocaleString('pt-BR')+' clientes)');
+  if(facets.total)parts.push('<b>'+Number(facets.total).toLocaleString('pt-BR')+' MCPs \u00fanicos</b> (duplicatas entre diret\u00f3rios mescladas; '+Number(bk.server||0).toLocaleString('pt-BR')+' servidores, '+Number(bk.client||0).toLocaleString('pt-BR')+' clientes)');
   srcs.forEach(function(s){
     if(!s||!s.source)return;
     const lbl=mcpCatalogSourceLabel(s.source);
@@ -19673,7 +19673,7 @@ const EP_CODEC_AUTO_VIDEO=['av1','vp9','hevc','h264'];
 const EP_CODEC_AUTO_AUDIO=['eac3','aac','heac','xhe-aac','ac3','opus','flac','mp3'];
 const EP_CODEC_MIME={
   h264:['video/mp4; codecs="avc1.42E01E"','video/mp4; codecs="avc1.4D401F"','video/mp4; codecs="avc1.640028"'],
-  vp9:['video/webm; codecs="vp9"','video/mp4; codecs="vp09.00.10.08"','video/mp4; codecs="vp09.02.10.10"'],
+  vp9:['video/webm; codecs="vp09.00.10.08"','video/mp4; codecs="vp09.00.10.08"','video/mp4; codecs="vp09.02.10.10"','video/webm; codecs="vp9"'],
   av1:['video/mp4; codecs="av01.0.05M.08"','video/webm; codecs="av01.0.05M.08"','video/mp4; codecs="av01.0.08M.10"'],
   hevc:['video/mp4; codecs="hvc1.1.6.L93.B0"','video/mp4; codecs="hev1.1.6.L93.B0"','video/mp4; codecs="hvc1.2.4.L120.B0"'],
   hdr:['video/mp4; codecs="hvc1.2.4.L153.B0"','video/mp4; codecs="dvh1.05.06"','video/mp4; codecs="dvhe.05.06"'],
