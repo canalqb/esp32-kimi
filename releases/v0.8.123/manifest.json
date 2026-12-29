@@ -32,7 +32,7 @@
   "flash_command": "python -m esptool --chip esp32s3 --port COM3 --baud 460800 --no-stub write-flash --no-compress 0x0 bootloader.bin 0x8000 partitions.bin 0x10000 firmware.bin",
   "source": {
     "platformio_env": "esp32s3",
-    "git_commit": "c54acbb595cdcf8232fa5240e72fc8888690110a",
+    "git_commit": "dc16ebcc7d898c8aef4bfe998096462d89f9d69e",
     "git_dirty": true
   }
 }

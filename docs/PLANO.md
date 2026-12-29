@@ -1,7 +1,7 @@
 # PLANO DE IMPLEMENTAÇÃO — INTELIGÊNCIA CANALQB (ESP32)
 
 - **Endereço ao vivo:** `https://esp32.canalqb.com.br/` (LAN: `https://192.168.0.15/`)
-- **Firmware em produção:** `0.8.122` (ESP32-S3, gravado via USB COM3 e verificado ao vivo em 29/12/2026 em `https://esp32.canalqb.com.br/` e `192.168.0.15`: `fw=0.8.122`, `state=connected`, `heap=112568`; commit `337a0a4`; releases GitHub `v0.8.121` e `v0.8.122`; backend 0.8.122 com `whatsapp-webhook` e `portal-credentials` atualizados; migrações `0001`–`0031` aplicadas; entregas 0.8.82–0.8.122 documentadas em `CHANGELOG.md` e `referencias_solicitacoes.md`; **auditoria consolidada de pendências em aberto em `referencias_solicitacoes.md` §11.1**).
+- **Firmware em produção:** `0.8.123` (ESP32-S3, gravado via USB COM3 e verificado ao vivo em 29/12/2026 em `https://esp32.canalqb.com.br/`: `fw=0.8.123`, `state=connected`, `heap=111988`; commit `dc16ebc`; release GitHub `v0.8.123`; backend 0.8.122 com `whatsapp-webhook` e `portal-credentials` atualizados; migrações `0001`–`0031` aplicadas; entregas 0.8.82–0.8.123 documentadas em `CHANGELOG.md` e `referencias_solicitacoes.md`; **auditoria consolidada de pendências em aberto em `referencias_solicitacoes.md` §11.1**).
 - **Fontes consolidadas:** `leitura/Reorganizeioplano.txt`, `leitura/projeto-unificado-canalqb.txt`, `leitura/solucao-anexos-agente-v2.txt`, auditoria direta do código-fonte em 22/12/2026 e auditoria de pendências de 29/12/2026 (`referencias_solicitacoes.md` §11.1).
 
 ## Como ler
@@ -194,7 +194,7 @@
 
 ## Próxima ordem de execução recomendada
 
-> **Atualização 29/12/2026 (FW 0.8.122):** as etapas abaixo foram parcialmente concluídas entre 0.8.14 e 0.8.122 (E01 testes automatizados OK, E03 concluído, Flash atual em ~94,7% com gzip, MCP real, WhatsApp completo, Edge Player, Diretrizes 7/8, chamados Techub/WhatsApp). A lista atual e priorizada de pendências reais está em **`referencias_solicitacoes.md` §11.1**; ordem recomendada para retomar:
+> **Atualização 29/12/2026 (FW 0.8.123):** as etapas abaixo foram parcialmente concluídas entre 0.8.14 e 0.8.123 (E01 testes automatizados OK, E03 concluído, Flash atual em ~93,5% com gzip, MCP real, WhatsApp completo, Edge Player, Diretrizes 7/8, chamados Techub/WhatsApp, restrição de visitante — apenas Chat). A lista atual e priorizada de pendências reais está em **`referencias_solicitacoes.md` §11.1**; ordem recomendada para retomar:
 > 1. **P39 (atenção imediata):** revisar/descartar modificações locais em `supabase/functions/ai-router/index.ts` e `device-config/index.ts` (revertem `PROVIDER_RANK`/dedupe da 0.8.91).
 > 2. **P37 (estabilidade ESP32):** habilitar PSRAM (`psram=0` atualmente) para eliminar falhas intermitentes de TLS de saída.
 > 3. **P38 (chamados Techub):** capturar o endpoint real da tela `#/app/requests/follow` (API `ByCreateDate` retornou `found: 0` para `99N253402347`) e ajustar `ticket_monitor.ts`.
