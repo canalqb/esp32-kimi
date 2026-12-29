@@ -25,6 +25,12 @@ import {
   removeMonitorExplicit,
   searchAndTrackTickets,
 } from '../_shared/ticket_monitor.ts';
+import {
+  computeTicketAnalytics,
+  detectTicketAnalyticsQuery,
+  formatTicketAnalyticsMarkdown,
+  loadAllTicketsForAnalytics,
+} from '../_shared/ticket_analytics.ts';
 
 function slugifyPortalName(text: string) {
   return (
@@ -557,6 +563,28 @@ Deno.serve(async (req) => {
     if (action === 'monitor_list') {
       const res = await listMonitors(deviceId, userKey);
       return json(res);
+    }
+
+    if (action === 'monitor_analytics') {
+      const qText = String(body.query || body.text || 'relatorio de chamados').trim();
+      const parsedQ = detectTicketAnalyticsQuery(qText) || {
+        raw: qText,
+        focus: 'general' as const,
+        filterTerm: String(body.filter_term || body.part_code || '').trim(),
+        partCode: String(body.part_code || '').trim().toUpperCase(),
+        months: Number(body.months || 0) || 0,
+        days: Number(body.days || 0) || 0,
+        serial: String(body.serial || '').trim().toUpperCase(),
+      };
+      let drvAuth: any = null;
+      if (cid) {
+        try { drvAuth = await getDriveAuth(deviceId, cid); } catch (_) { /* opcional */ }
+      }
+      const extraTickets = Array.isArray(body.tickets) ? body.tickets : [];
+      const loaded = await loadAllTicketsForAnalytics(deviceId, userKey, drvAuth, extraTickets);
+      const report = computeTicketAnalytics(loaded.records, parsedQ, loaded.sources);
+      const markdown = formatTicketAnalyticsMarkdown(report);
+      return json({ ok: true, report, markdown });
     }
 
     if (action === 'monitor_detail') {

@@ -2,6 +2,23 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.121] — 2026-12-29 (firmware + backend)
+### Adicionado
+- **Acesso persistente aos portais e sistemas corporativos — Chat Web e WhatsApp (`supabase/functions/_shared/portal_persistent.ts`, `supabase/functions/whatsapp-webhook/index.ts`, `firmware/web/agent.html`):**
+  - **Diretriz 8** aplicada nas instruções globais do Chat Web e do WhatsApp: os portais autorizados (`portal_credentials`) passam a ser uma capacidade permanente da estrutura do agente, disponíveis em todas as sessões e nos dois canais, sem exigir nova configuração ou acesso manual a cada conversa.
+  - **Consulta automática no WhatsApp:** o webhook carrega os portais ativos do dispositivo em toda mensagem, injeta a lista autorizada no prompt do sistema e consulta automaticamente ao vivo (`portalBrowse` + `portalExec` para clientes/fila de chamados Techub) quando a pergunta depende de dados corporativos (clientes, chamados, contratos, faturas, suprimentos, despesas, projetos, arquivos) ou menciona um portal. Registra o acesso/falha em `portal_access_logs` para monitoramento.
+  - **Persistência entre sessões no Chat Web (`firmware/web/agent.html`):** removida a dependência de conexão ativa do Google Drive para carregar e consultar portais (`loadPortals`, `ensurePortalsLoaded`, `portalContextForPrompt`, `pMention`, `doPortal`); os portais permanecem disponíveis mesmo após encerrar sessões ou trocar de conversa, e a consulta automática seleciona o portal Techub/ativo principal quando a pergunta envolve dados corporativos.
+  - **Encerramento de sessão no WhatsApp:** confirma explicitamente que as conexões com portais e integrações permanecem ativas após o encerramento da conversa.
+  - **Segurança e permissões:** credenciais permanecem criptografadas no servidor, nunca são expostas em prompts ou respostas, e falhas/expiracao orientam o agente a informar claramente o problema ao usuário sem inventar dados.
+
+## [0.8.120] — 2026-12-29 (firmware + backend)
+### Adicionado
+- **Inteligência na análise de chamados e geração automática de relatórios — Chat Web e WhatsApp (`supabase/functions/_shared/ticket_analytics.ts`, `supabase/functions/whatsapp-webhook/index.ts`, `supabase/functions/portal-credentials/index.ts`, `firmware/web/agent.html`):**
+  - Qualquer pergunta sobre quantidade ou histórico de chamados por peça (ex.: `"Quero saber quantos chamados temos da peça P1058930-052"`), máquina, problema recorrente, cliente, região, evolução mensal ou tempo de solução agora aciona automaticamente o motor analítico operacional (em vez de devolver apenas um número).
+  - Cruza e deduplica dados reais de **Postgres (`esp32.ticket_monitors`) + Google Drive (`CanalQb_AI/chamados/`) + cache local**, gerando automaticamente os 6 blocos: **1. Visão geral** (total, abertos, em andamento, encerrados, período), **2. Análise mensal** (evolução e meses de pico), **3. Análise geográfica** (localidades/estados/cidades), **4. Tempo de solução** (média, mínimo, máximo, por mês/localidade e pendentes em aberto), **5. Detalhamento dos chamados** e **6. Conclusões e indicadores** (diferenciando dados reais, cálculos e lacunas sem jamais inventar ou estimar).
+  - **Chat Web:** nova ação `monitor_analytics` em `/api/portals` devolvendo Markdown estruturado com tabelas e gráficos interativos (blocos `` ```chart ``) direto na conversa, além da Diretriz 7 no prompt do sistema.
+  - **WhatsApp:** relatório analítico formatado para leitura rápida (resumo executivo primeiro + mini barras visuais + detalhamento e conclusões) e Diretriz 7 no prompt do sistema.
+
 ## [0.8.119] — 2026-12-29 (backend)
 ### Alterado
 - **Comunicação natural, assertiva e execução direta no WhatsApp (`supabase/functions/whatsapp-webhook/index.ts`):**

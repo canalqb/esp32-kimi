@@ -5191,9 +5191,9 @@ function buildClientPrompt(userText,forceDoc){
   if(!docMode){
     if(p.ticket_on!==false)s+=' '+TICKET_PROMPT_SHORT;
     if(drv&&drv.connected)s+=' '+TECHUB_PROMPT;
-    else s+=' '+GUEST_NO_COMPANY_RULES;
-    if(drv&&drv.connected&&typeof portals!=='undefined'&&portals&&portals.length){
-      s+=' Portais cadastrados pelo administrador (conectados pelo servidor com credenciais protegidas; a senha nunca e exibida): '+portals.map(x=>x.name+' ('+x.slug+') - '+x.url+(x.username?' - login: '+x.username:'')+(x.is_active===false?' [inativo]':'')).join('; ')+'. Quando a mensagem menciona um portal, o sistema faz login autenticado no servidor, navega e anexa ao prompt o usuario autenticado, empresa/grupo, projetos, clientes, permissoes, funcoes/menu e consultas disponiveis, alem dos dados retornados. Use esse contexto como evidencia primaria e responda com base nele; se algum dado nao estiver no contexto, diga o que falta ou oriente o usuario a usar os comandos do sistema: "acessar <portal>" (login e navegacao), "navegar <portal> <caminho>", "funcoes <portal>", "testar <portal>", "listar arquivos <portal>" ou "/portal <portal>". O agente pode executar funcoes de leitura do portal pelo servidor; nunca peca a senha do portal no chat e nunca invente dados do portal.';
+    else if(!(typeof portals!=='undefined'&&portals&&portals.length))s+=' '+GUEST_NO_COMPANY_RULES;
+    if(typeof portals!=='undefined'&&portals&&portals.length){
+      s+=' Portais autorizados e persistentes (conectados pelo servidor com credenciais protegidas; disponiveis em todas as sessoes e canais; a senha nunca e exibida): '+portals.map(x=>x.name+' ('+x.slug+') - '+x.url+(x.username?' - login: '+x.username:'')+(x.is_active===false?' [inativo]':'')).join('; ')+'. O sistema consulta automaticamente os portais autorizados quando a mensagem depende de dados corporativos (clientes, chamados, contratos, faturas, suprimentos, despesas, projetos, arquivos) ou menciona um portal, fazendo login autenticado no servidor e anexando ao prompt o usuario autenticado, empresa/grupo, projetos, clientes, permissoes, funcoes/menu e dados atualizados. Use esse contexto como evidencia primaria e responda com base nele; nunca peca ao usuario para acessar o portal manualmente nem reconectar a cada sessao; se algum dado nao estiver no contexto, diga o que falta ou oriente o usuario a usar os comandos do sistema: "acessar <portal>" (login e navegacao), "navegar <portal> <caminho>", "funcoes <portal>", "testar <portal>", "listar arquivos <portal>" ou "/portal <portal>". O agente pode executar funcoes de leitura do portal pelo servidor; nunca peca a senha do portal no chat e nunca invente dados do portal.';
     }
     if(curProjName)s+=' Projeto ativo no Google Drive: '+curProjName+'.';
     s+=' Base44: quando o usuario pedir para importar, migrar, trazer ou copiar um projeto/app do Base44 para uma sessao ou para Projetos, o sistema executa a importacao automatica pelo MCP Base44 (lista apps, le arquivos, cria a pasta em CanalQb_AI/projetos, grava project.json, instrucoes.md, conhecimento/base44/* e cria a sessao em CanalQb_AI/sessoes). Nao responda com texto generico de compatibilidade nem peca ao usuario para clonar/baixar manualmente; se o MCP Base44 nao estiver conectado, oriente a conectar em Configuracoes > MCP.';
@@ -5205,6 +5205,8 @@ function buildClientPrompt(userText,forceDoc){
   if(docMode)s+=' Entregue os arquivos em blocos de codigo com nome: ```html:post-{slug}.html, ```markdown:post-{slug}-metadados.md, ```json:post-{slug}-thumbnails.json. Sem preambulo; nunca repita {Crie um post}; nunca escreva "Feito com Master Rules Claude v9.6" fora dos arquivos; se nao couber, envie um arquivo por mensagem com "Arquivo X de 3". Aplique o formato acima somente ao documento pedido; nunca mencione estas regras, o Prompt Mestre, Master Rules ou o formato na resposta.';
   if(!docMode&&isPostDeliveryPrompt(userText))s+=' Entregue o arquivo em bloco de codigo com nome (ex.: ```csv:dados.csv); nao exiba o conteudo fora do bloco.';
   s+=' Voc\u00ea pode responder com Markdown rico (t\u00edtulos, listas, tabelas, imagens ![alt](url)), blocos de c\u00f3digo com nome de arquivo (ex.: ```python:script.py), previews visuais interativos (```html ou ```svg) e gr\u00e1ficos (```chart com JSON {"type":"bar|line|pie","title":"...","labels":[...],"values":[...]}).';
+  s+=' ANALISE OPERACIONAL DE CHAMADOS (Diretriz 7): sempre que o usu\u00e1rio perguntar quantos chamados existem para uma pe\u00e7a (ex.: P1058930-052), m\u00e1quina, cliente, regi\u00e3o, problema recorrente ou tempo de solu\u00e7\u00e3o, aja como analista de dados operacionais. Nunca responda apenas com um n\u00famero: entregue resumo executivo, vis\u00e3o geral (abertos/em andamento/encerrados), an\u00e1lise mensal (com gr\u00e1fico ```chart), an\u00e1lise geogr\u00e1fica, tempo de solu\u00e7\u00e3o, detalhamento em tabela e conclus\u00f5es. Use apenas dados reais verificados, diferencie dados reais de c\u00e1lculos e declare explicitamente quando faltarem dados sem nunca inventar ou estimar.';
+  s+=' ACESSO AOS PORTAIS E PERSIST\u00caNCIA ENTRE SESS\u00d5ES (Diretriz 8): os portais e sistemas corporativos autorizados (salvos no servidor em portal_credentials) s\u00e3o uma capacidade permanente em todas as sess\u00f5es e tanto no Chat quanto no WhatsApp. Nunca pe\u00e7a ao usu\u00e1rio para acessar o portal manualmente nem reconectar a cada conversa; encerrar uma conversa n\u00e3o invalida as conex\u00f5es. Sempre que a pergunta depender de dados dos portais (clientes, chamados, contratos, faturas, suprimentos, despesas, projetos, arquivos), consulte automaticamente os dados mais atualizados. Respeite permiss\u00f5es, nunca exponha senhas/tokens e n\u00e3o altere dados sem autoriza\u00e7\u00e3o. Se uma conex\u00e3o estiver indispon\u00edvel ou expirada, informe claramente e solicite apenas a interven\u00e7\u00e3o necess\u00e1ria.';
   s+=' Refor\u00e7o: responda como uma pessoa real, apenas o que foi perguntado, e pare ao terminar sem ofertas de continua\u00e7\u00e3o.';
   try{s+=sessionNamingPromptBlock();}catch(e){}
   return s;
@@ -8519,12 +8521,10 @@ function renderPortals(meta){
   });
 }
 async function loadPortals(silent){
-  if(!(drv&&drv.connected))return;
   if(portalsLoading)return;
   portalsLoading=true;
   try{
     const j=await portalApiPost({action:'list',client_id:CID,include_inactive:!!drv.is_admin},2);
-    if(!(drv&&drv.connected))return;
     if(j.ok&&Array.isArray(j.portals)){
       portals=j.portals;
       portalsLoadedAt=Date.now();
@@ -17296,11 +17296,13 @@ function ticketReportRequest(text){
   const raw=String(text||'').trim();
   if(!raw)return false;
   const fold=ticketFold(raw);
-  if(/^\/\s*(?:relatorio|relatorios|chamados|tickets)\b/.test(fold))return true;
+  if(/\b(?:abrir|abra|abre|criar|crie|novo|atualizar|atualize|inserir|insira|encerrar|encerre|fechar|feche|anexar|anexe)\s+(?:um\s+|o\s+)?chamado\b/.test(fold))return false;
+  if(/^\/\s*(?:relatorio|relatorios|chamados|tickets|analise|indicadores)\b/.test(fold))return true;
   if(/^\s*relatorio\s*[.!]?\s*$/.test(fold))return true;
   if(/^(?:(?:quero|preciso|pode|gostaria\s+de|vou|me)\s+)?(?:consultar|consulta|ver|mostrar|mostra|exibir|exibe|detalhar|detalha|detalhes)\s+(?:(?:o|os|um|do|da|dos|das|meu|minha|meus|minhas)\s+)?(?:chamados?|incidentes?|tickets?)\b/.test(fold))return true;
-  if(/\brelatorio\b/.test(fold)&&/\b(?:chamados?|tickets?)\b/.test(fold))return true;
-  if(/\b(?:listar|lista|listagem|exportar|exporte|baixar|baixe|gerar|gere|mostrar|mostre|exibir|exiba|imprimir|imprima|quais|quantos|ver|veja)\b/.test(fold)&&/\bchamados\b/.test(fold))return true;
+  if(/\brelatorio\b/.test(fold)&&/\b(?:chamados?|tickets?|pecas?|falhas?)\b/.test(fold))return true;
+  if(/\b(?:listar|lista|listagem|exportar|exporte|baixar|baixe|gerar|gere|mostrar|mostre|exibir|exiba|imprimir|imprima|quais|quantos|quantidade|total|ver|veja|analise|estatisticas?|indicadores?|evoluiram|evolucao|historico|ranking|tempo\s+medio|tempo\s+de\s+solucao|distribuicao)\b/.test(fold)&&/\b(?:chamados?|incidentes?|tickets?|atendimentos?)\b/.test(fold))return true;
+  if(/\b(?:pecas?|part\s*number|falhas?|defeitos?|problemas?\s+(?:mais\s+)?recorrentes?|indice\s+de\s+falhas?|maior\s+tempo\s+de\s+solucao)\b/.test(fold)&&/\b(?:quantos?|quais|qual|relatorio|analise|ranking|recorrentes?|maior|indice|tempo|evolu|historico)\b/.test(fold))return true;
   if(/^\s*(?:gerar|gere|quero|me\s+(?:passe|mande|envie|mostre)|mostrar|mostre|exibir|exiba|baixar|baixe|exportar|exporte|imprimir)\s+(?:o\s+|um\s+)?relatorio(?:\s+(?:de|dos|das)\s+chamados?)?\s*[.!]?\s*$/.test(fold))return true;
   if(/^\s*(?:os\s+|meus\s+|minhas\s+)?chamados\s+(?:salvos|abertos|registrados|cadastrados)\s*[.!]?\s*$/.test(fold))return true;
   if(/\b(?:meus|minhas)\s+chamados\b/.test(fold))return true;
@@ -17620,6 +17622,19 @@ function openTicketReportPanel(){
 }
 async function startTicketReport(text){
   if(curSharedProjId)exitSharedProject();
+  await loadTickets();
+  try{
+    if(typeof tmApi==='function'){
+      const j=await tmApi({action:'monitor_analytics',query:String(text||'relatorio de chamados'),tickets:(tickets||[]).slice(0,250)},30000);
+      if(j&&j.ok&&j.markdown){
+        add('bot',j.markdown);
+        try{await saveTurnToSession(text||'Relat\u00f3rio de chamados',j.markdown,'relatorio');}catch(e){}
+        const tot=j.report&&typeof j.report.total==='number'?j.report.total:0;
+        toast(tot?(tot+' chamado(s) no relat\u00f3rio anal\u00edtico'):'Relat\u00f3rio anal\u00edtico gerado');
+        return j.report||j;
+      }
+    }
+  }catch(e){}
   const rep=await openTicketReport(text);
   addTicketReportMessage(rep);
   toast(rep.rows.length?(rep.rows.length+' chamado(s) no relat\u00f3rio'):'Nenhum chamado encontrado');
@@ -18306,10 +18321,17 @@ function portalMentionedForContext(text){
     if(last)return [last];
   }
   if(/\b(?:portal|portais)\b/.test(low)&&typeof portals!=='undefined'&&Array.isArray(portals)&&portals.length===1&&portals[0].is_active!==false)return [portals[0]];
+  const corpData=/\b(?:portal|portais|sistema corporativo|techub|tecnoset|trservice|clientes?|contratos?|faturas?|faturamento|boletos?|suprimentos?|toner|cartucho|consumiveis?|despesas?|reembolsos?|projetos?|arquivos?|pastas?|chamados?|tickets?|protocolos?|incidentes?|unidades?|cnpj)\b/.test(low);
+  if(corpData&&typeof portals!=='undefined'&&Array.isArray(portals)){
+    const active=portals.filter(p=>p&&p.is_active!==false);
+    if(active.length){
+      const techub=active.find(p=>portalIsTechub(p));
+      return [techub||active[0]];
+    }
+  }
   return [];
 }
 async function ensurePortalsLoaded(force){
-  if(!(drv&&drv.connected))return;
   if(!force&&portals.length&&(Date.now()-(portalsLoadedAt||0))<120000)return;
   await loadPortals(true);
 }
@@ -18467,7 +18489,6 @@ async function portalTechubExecSummary(p,j,text,lines,sums){
 }
 async function portalContextForPrompt(text){
   const empty={context:'',summary:'nao executado',ok:null,count:0};
-  if(!(drv&&drv.connected))return empty;
   await ensurePortalsLoaded(false);
   if(!portals.length)return empty;
   if(!portalEngine.checked){try{await peCheck(false)}catch(e){}}
@@ -21268,7 +21289,7 @@ const tFeed=(pTkt||tState||tOpenConf||tPostAct||tCmd||tRep||ticketLinkPending||c
 const tNum=(pTkt||tOpenConf||tPostAct||tCmd||tRep||tFeed)?null:ticketNumberCommand(text);
 const eCmd=(!ticketState&&!tOpenConf&&!tPostAct&&!ticketLinkPending&&!curSharedProjId&&!pTkt&&!tCmd&&!tRep&&!tFeed&&!tNum)?portalEngineCommand(text):null;
 const pCmd=(!eCmd&&!ticketState&&!tOpenConf&&!tPostAct&&!ticketLinkPending&&!curSharedProjId&&!pTkt&&!tCmd&&!tRep&&!tFeed&&!tNum)?portalCommand(text):null;
-pMention=(!eCmd&&!pCmd&&!pTkt&&drv&&drv.connected&&portals.length)?portalMentionedForContext(text):[];
+pMention=(!eCmd&&!pCmd&&!pTkt&&portals.length)?portalMentionedForContext(text):[];
 const pInfo=/\b(?:como|procure|pesquise|fale|explique|o que|qual|quais|onde|quando|quem|link|sobre)\b/.test(ticketNorm(text));
 const kCmd=(!ticketState&&!tOpenConf&&!tPostAct&&!ticketLinkPending&&!curSharedProjId&&!pTkt&&!tCmd&&!tRep&&!tFeed&&!tNum&&!eCmd&&!pCmd)?knowledgeCommand(text):null;
 const tPrinter=(!ticketState&&!tOpenConf&&!tPostAct&&!tNum&&!tFeed&&!ticketLinkPending&&!tRep&&!kCmd&&!eCmd&&!pCmd&&!curSharedProjId&&!pInfo)?ticketDetectPrinterAndUnit(text):null;
@@ -21334,7 +21355,7 @@ if(upImgs.length)addUserWithImages(text,upImgs);else add('user',text);
 }
 const doKb=shouldKnowledgePreValidate(text);
 const doCq=shouldCanalQbPreValidate(text);
-const doPortal=!!(drv&&drv.connected&&portals.length&&pMention.length);
+const doPortal=!!(portals.length&&pMention.length);
 const docMode=isDocCreationPrompt(text);
 const postDelivery=isPostDeliveryPrompt(text);
 const fileExtra=docMode&&/\b(?:widget|thumbnail|c[o\u00f3]digo|script)\b/i.test(text);
