@@ -2,6 +2,16 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.116] — 2026-12-29 (backend)
+### Adicionado
+- **Paridade completa Chat Web → WhatsApp (`supabase/functions/_shared/wa_chat_parity.ts`, `supabase/functions/whatsapp-webhook/index.ts`):**
+  - **MCPs pelo WhatsApp:** `/mcp` / `listar mcps`, `/<servidor>` (lista ferramentas) e `/<servidor> <ferramenta> {"param":"valor"}` (execução real via `executeTool`).
+  - **Portais autenticados:** `listar portais`, `acessar portal <nome>`, `testar portal <nome>` e `listar arquivos <nome>`.
+  - **Google Drive:** `/biblioteca [termo]` (lista/filtra arquivos com links) e `/projetos` (lista pastas de projetos).
+  - **Modelos de IA:** `/modelos` / `modelo atual`.
+  - **Detecção de impressora (Zebra/Xerox/Lexmark + série):** oferece abertura de chamado (`Sim`/`Não`) e, ao responder `sim`, abre automaticamente e entrega o script preenchido.
+  - **Aviso honesto para funções estritamente locais** (Wi-Fi/LAN/Bluetooth/Edge Player no PC).
+
 ## [0.8.115] — 2026-12-29 (backend)
 ### Adicionado
 - **Gestão completa de chamados pelo WhatsApp (`supabase/functions/_shared/ticket_monitor.ts`, `supabase/functions/whatsapp-webhook/index.ts`):**

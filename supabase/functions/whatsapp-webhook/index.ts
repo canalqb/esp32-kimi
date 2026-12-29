@@ -103,6 +103,10 @@ import {
   searchAndTrackTickets,
   updateTicketFromWhatsApp,
 } from '../_shared/ticket_monitor.ts';
+import {
+  parseWhatsAppParityCommand,
+  runWhatsAppParityCommand,
+} from '../_shared/wa_chat_parity.ts';
 
 const KEY_ENV: Record<string, string> = {
   nvidia_nim: 'NVIDIA_API_KEY',
@@ -972,7 +976,8 @@ function buildFirstHelpText(opts: {
   } else {
     lines.push('\u2022 Para encerrar a sess\u00e3o e come\u00e7ar do zero, envie: fechar (ou encerrar, finalizar, sair, fim, close, reset).');
   }
-  lines.push('\u2022 Voc\u00ea pode escrever, enviar \u00e1udio ou imagem; se preferir, pe\u00e7a a resposta em \u00e1udio.');
+  lines.push('\u2022 Voc\u00ea pode escrever, enviar \u00e1udio, imagem (inclusive QR Code / c\u00f3digo de barras) ou arquivos de qualquer extens\u00e3o (CSV, PDF, XLSX, DOCX, ZIP etc.).');
+  lines.push('\u2022 Comandos r\u00e1pidos: `abrir chamado ...`, `status chamado <s\u00e9rie>`, `atualizar chamado ...`, `encerrar chamado ...`, `listar chamados`, `/mcp`, `listar portais`, `/biblioteca`, `/projetos`, `/modelos`.');
   lines.push('');
   lines.push('Agora vou responder a sua mensagem.');
   return lines.join('\n');
@@ -1769,6 +1774,90 @@ Deno.serve(async (req) => {
           });
           processed++;
           continue;
+        }
+
+        // ---- Confirmacao "Sim" para abrir chamado apos deteccao de impressora (Zebra/Xerox/Lexmark) ----
+        if (!isImage && !isDocFile && userPrompt && !wantClose) {
+          const uFoldShort = userPrompt.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+          const isYesOpen = /^(?:sim|s|pode|pode abrir|abrir|confirmar|confirmo|quero|claro|ok|yes)$/.test(uFoldShort);
+          if (isYesOpen) {
+            const { data: lastMsgRows } = await db
+              .from('whatsapp_messages')
+              .select('body,reply')
+              .eq('device_id', device.id)
+              .eq('chat_id', chatId)
+              .eq('direction', 'in')
+              .not('reply', 'is', null)
+              .order('created_at', { ascending: false })
+              .limit(1);
+            const lastRow = lastMsgRows?.[0];
+            if (lastRow && /deseja abrir um chamado\?/i.test(String(lastRow.reply || ''))) {
+              const prevBody = String(lastRow.body || '').trim();
+              const parsedOpen = parseWhatsAppTicketCommand('abrir chamado ' + prevBody);
+              if (parsedOpen) {
+                const tUserKey = String(ownerEmail || 'default').trim().toLowerCase() || 'default';
+                const rOpen = await openTicketFromWhatsApp(device.id, tUserKey, parsedOpen, personName || '');
+                let sentOk = false;
+                let sendErr = '';
+                if (accessToken) {
+                  const sr = await sendWhatsAppText(phoneNumberId, accessToken, target, rOpen.reply, graphVer, recipientType);
+                  sentOk = sr.ok;
+                  sendErr = sr.ok ? '' : String(sr.error || 'falha ao enviar').slice(0, 300);
+                }
+                await updateRow({
+                  body: bodyForLog.slice(0, 1000),
+                  reply: rOpen.reply,
+                  model: 'ticket-monitor',
+                  reply_mode: 'text',
+                  status: sentOk ? 'replied' : 'error',
+                  error: sentOk ? '' : sendErr,
+                });
+                processed++;
+                continue;
+              }
+            }
+          }
+        }
+
+        // ---- Paridade Chat Web -> WhatsApp (MCPs, Portais, Biblioteca, Projetos, Modelos, Impressoras) ----
+        const waParityCmd = (!isImage && !isDocFile && !wantClose && userPrompt) ? parseWhatsAppParityCommand(userPrompt) : null;
+        if (waParityCmd) {
+          let pRes: { handled: boolean; reply: string } = { handled: false, reply: '' };
+          try {
+            pRes = await runWhatsAppParityCommand(
+              {
+                device,
+                ownerEmail: String(ownerEmail || ''),
+                ownerDrv,
+                clientId: String(cfg.drive_client_id || 'default'),
+                replyModel: String(cfg.reply_model || device.default_model || ''),
+              },
+              waParityCmd,
+            );
+          } catch (pe: any) {
+            pRes = { handled: true, reply: `Erro ao executar comando: ${String(pe?.message || pe).slice(0, 220)}` };
+          }
+          if (pRes.handled && pRes.reply) {
+            let pSentOk = false;
+            let pSendErr = '';
+            if (accessToken) {
+              const sendRes = await sendWhatsAppText(phoneNumberId, accessToken, target, pRes.reply, graphVer, recipientType);
+              pSentOk = sendRes.ok;
+              pSendErr = sendRes.ok ? '' : String(sendRes.error || 'falha ao enviar').slice(0, 300);
+            } else {
+              pSendErr = 'Access Token da Meta nao configurado';
+            }
+            await updateRow({
+              body: bodyForLog.slice(0, 1000),
+              reply: pRes.reply,
+              model: 'wa-parity',
+              reply_mode: 'text',
+              status: pSentOk ? 'replied' : 'error',
+              error: pSentOk ? '' : pSendErr,
+            });
+            processed++;
+            continue;
+          }
         }
 
         // ---- Fechamento de sessao pelo WhatsApp (ex.: "fechar", "sair", "fim") ----
