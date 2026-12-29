@@ -779,6 +779,78 @@ export async function checkDueSerialsOncePerDay(
 // (compartilha a mesma base esp32.ticket_monitors da sidebar direita do painel)
 // ---------------------------------------------------------------------------
 
+export interface PrinterSerialInfo {
+  serial: string;
+  brand: string;
+  model: string;
+  label: string;
+  expectedLen: number;
+  matchedRule: boolean;
+  valid: boolean;
+  error: string;
+}
+
+export function classifyPrinterSerial(rawSerial: string): PrinterSerialInfo {
+  const s = cleanStr(rawSerial, 64).replace(/\s+/g, '').toUpperCase();
+  const base: PrinterSerialInfo = {
+    serial: s,
+    brand: '',
+    model: '',
+    label: '',
+    expectedLen: 0,
+    matchedRule: false,
+    valid: !!s,
+    error: '',
+  };
+  if (!s) return base;
+  const rules: Array<{ re: RegExp; len: number; brand: string; model: string; prefixLabel: string }> = [
+    { re: /^99/, len: 12, brand: 'Zebra', model: 'ZT411', prefixLabel: '99' },
+    { re: /^Y/, len: 9, brand: 'Xerox', model: '', prefixLabel: 'Y' },
+    { re: /^7020/, len: 13, brand: 'Lexmark', model: 'XM3350', prefixLabel: '7020' },
+    { re: /^4620/, len: 13, brand: 'Lexmark', model: 'M3350', prefixLabel: '4620' },
+    { re: /^(?:XX|XZ)/, len: 14, brand: 'Zebra', model: 'ZQ630', prefixLabel: 'XX/XZ' },
+  ];
+  for (const r of rules) {
+    if (r.re.test(s)) {
+      const label = [r.brand, r.model].filter(Boolean).join(' ');
+      const ok = s.length === r.len;
+      return {
+        serial: s,
+        brand: r.brand,
+        model: r.model,
+        label,
+        expectedLen: r.len,
+        matchedRule: true,
+        valid: ok,
+        error: ok
+          ? ''
+          : `N\u00famero de s\u00e9rie "${s}" inv\u00e1lido: impressora ${label} (in\u00edcio ${r.prefixLabel}) deve ter obrigatoriamente ${r.len} caracteres (informado: ${s.length}).`,
+      };
+    }
+  }
+  return base;
+}
+
+export function extractPrinterSerialCandidate(text: string): string {
+  const raw = String(text || '');
+  const cleaned = raw.replace(/\bBR[A-Z]{2}\d{2,4}\b/ig, ' ').replace(/\b\d{5}-\d{3}\b/g, ' ');
+  const toks = cleaned.match(/\b[A-Z0-9][A-Z0-9._-]{4,30}\b/ig) || [];
+  // 1) Prioriza tokens que casam exatamente com as 5 regras (prefixo + tamanho)
+  for (const tk of toks) {
+    const info = classifyPrinterSerial(tk);
+    if (info.matchedRule && info.valid && /\d/.test(tk)) return info.serial;
+  }
+  // 2) Fallback: token que parece serie (inclui 7020/4620 de 13 digitos ou alfanumericos com digito)
+  for (const tk of toks) {
+    if (!/\d/.test(tk)) continue;
+    if (/^(?:19|20)\d{2}$/.test(tk)) continue;
+    if (/^\d{10,13}$/.test(tk) && !/^(?:7020|4620)\d+$/.test(tk)) continue;
+    if (/^(?:zt|zd|zq|zm|gx|gk|gc|xi|mx|ms|cs|cx|mb|xm|m)\d{2,4}[a-z]?$/i.test(tk) && toks.length > 1) continue;
+    return tk.toUpperCase();
+  }
+  return '';
+}
+
 export interface WaTicketCommand {
   action: 'list' | 'status' | 'open' | 'update' | 'close';
   query: string;
@@ -884,17 +956,12 @@ export function parseWhatsAppTicketCommand(text: string): WaTicketCommand | null
     let serial = extractLabeledField(rest, 'serie|s\u00e9rie|serial|n[\\u00ba\\u00b0o.]*\\s*s[e\\u00e9]rie')
       || (rest.match(/\bs[e\u00e9]ries?\s*[:#-]?\s*([A-Za-z0-9._-]{3,40})/i)?.[1] || '');
     if (!serial && rest) {
-      const cleaned = rest.replace(/\bBR[A-Z]{2}\d{2,4}\b/ig, ' ').replace(/\b\d{5}-\d{3}\b/g, ' ');
-      const toks = cleaned.match(/\b[A-Z0-9][A-Z0-9._-]{4,30}\b/ig) || [];
-      for (const tk of toks) {
-        if (!/\d/.test(tk)) continue;
-        if (/^(?:19|20)\d{2}$/.test(tk) || /^\d{10,13}$/.test(tk)) continue;
-        if (/^(?:zt|zd|zq|zm|gx|gk|gc|xi|mx|ms|cs|cx|mb)\d{2,4}[a-z]?$/i.test(tk) && toks.length > 1) continue;
-        serial = tk;
-        break;
-      }
+      serial = extractPrinterSerialCandidate(rest);
     }
     if (serial && unit && serial.toUpperCase() === unit) serial = '';
+    const serInfo = serial ? classifyPrinterSerial(serial) : null;
+    if (serInfo && serInfo.matchedRule && !brand) brand = serInfo.label || serInfo.brand;
+    else if (serInfo && serInfo.matchedRule && serInfo.model && !brand.includes(serInfo.model)) brand = serInfo.label;
     const inc = extractLabeledField(rest, 'incidente|numero\\s+(?:do\\s+)?incidente');
     const problem = extractLabeledField(rest, 'defeito|problema|descricao|descri\u00e7\u00e3o')
       || rest
@@ -999,10 +1066,18 @@ export async function openTicketFromWhatsApp(
       reply: 'Para abrir o chamado, informe pelo menos o n\u00famero de s\u00e9rie da impressora.\nEx.: `abrir chamado zebra serie 99N253402347 brsp38 pe\u00e7a danificada`',
     };
   }
+  const serInfo = serial ? classifyPrinterSerial(serial) : null;
+  if (serInfo && serInfo.matchedRule && !serInfo.valid) {
+    return {
+      ok: false,
+      reply: `${serInfo.error}\nVerifique a etiqueta do equipamento e reenvie o n\u00famero de s\u00e9rie correto.`,
+    };
+  }
+  const resolvedBrandModel = (serInfo && serInfo.matchedRule && serInfo.label) ? serInfo.label : (cmd.brand || '');
   const nowIso = new Date().toISOString();
   const today = localDateYmd();
   const mk = buildMonitorKey({ serial, incident_number: inc });
-  const modelLoc = [cmd.brand || '', cmd.unit || ''].filter(Boolean).join(' / ');
+  const modelLoc = [resolvedBrandModel, cmd.unit || ''].filter(Boolean).join(' / ');
   const requester = cleanStr(cmd.contato || requesterFallback, 160);
   const problem = cleanStr(cmd.problem, 300) || 'Defeito informado via WhatsApp';
 

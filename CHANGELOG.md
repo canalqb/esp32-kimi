@@ -2,6 +2,16 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.122] — 2026-12-29 (firmware + backend)
+### Adicionado
+- **Identificação automática e validação obrigatória de séries de impressoras em chamados — Chat Web e WhatsApp (`supabase/functions/_shared/ticket_monitor.ts`, `supabase/functions/_shared/wa_chat_parity.ts`, `supabase/functions/whatsapp-webhook/index.ts`, `firmware/web/agent.html`):**
+  - `99...` (obrigatoriamente **12 caracteres**) → **Zebra ZT411**
+  - `Y...` (obrigatoriamente **9 caracteres**) → **Xerox**
+  - `7020...` (obrigatoriamente **13 caracteres**) → **Lexmark XM3350**
+  - `4620...` (obrigatoriamente **13 caracteres**) → **Lexmark M3350**
+  - `XX...` ou `XZ...` (obrigatoriamente **14 caracteres**) → **Zebra ZQ630**
+  - Reconhece marca e modelo automaticamente apenas pela série (mesmo sem escrever Zebra/Xerox/Lexmark), corrigiu o filtro de 13 dígitos para aceitar `7020...` e `4620...`, e bloqueia/avisa imediatamente quando o tamanho não corresponde à regra obrigatória.
+
 ## [0.8.121] — 2026-12-29 (firmware + backend)
 ### Adicionado
 - **Acesso persistente aos portais e sistemas corporativos — Chat Web e WhatsApp (`supabase/functions/_shared/portal_persistent.ts`, `supabase/functions/whatsapp-webhook/index.ts`, `firmware/web/agent.html`):**

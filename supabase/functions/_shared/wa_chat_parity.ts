@@ -16,6 +16,7 @@ import {
   portalTest,
   type PortalConfig,
 } from './portal.ts';
+import { classifyPrinterSerial, extractPrinterSerialCandidate } from './ticket_monitor.ts';
 
 export interface WaParityCommand {
   action:
@@ -105,31 +106,24 @@ export function parseWhatsAppParityCommand(text: string): WaParityCommand | null
     }
   }
 
-  // 7) Deteccao de impressora Zebra/Xerox/Lexmark + serie (oferece abrir chamado, igual ao chat web)
+  // 7) Deteccao de impressora Zebra/Xerox/Lexmark + serie (tambem reconhece automaticamente pelo prefixo/tamanho da serie)
   if (!/\?\s*$/.test(raw) && !/^(?:qual|quais|como|onde|quando|quem|por que|porque|o que|me |explique|fale)\b/.test(fold)) {
     let brand = '';
     if (/\bzebra\b/.test(fold)) brand = 'Zebra';
     else if (/\bxerox\b/.test(fold)) brand = 'Xerox';
     else if (/\blexmark\b/.test(fold)) brand = 'Lexmark';
-    if (brand) {
-      const unitM = raw.match(/\b(BR[A-Z]{2}\d{2,4})\b/i);
-      const unit = unitM ? unitM[1].toUpperCase() : '';
-      let serial = (raw.match(/\bs[e\u00e9]ries?\s*[:#-]?\s*([A-Za-z0-9._-]{3,40})/i)?.[1] || '').trim();
-      if (!serial) {
-        const cleaned = raw.replace(/\bBR[A-Z]{2}\d{2,4}\b/ig, ' ').replace(/\b\d{5}-\d{3}\b/g, ' ');
-        const toks = cleaned.match(/\b[A-Z0-9][A-Z0-9._-]{4,30}\b/ig) || [];
-        for (const tk of toks) {
-          if (!/\d/.test(tk)) continue;
-          if (/^(?:19|20)\d{2}$/.test(tk) || /^\d{10,13}$/.test(tk)) continue;
-          if (/^(?:zt|zd|zq|zm|gx|gk|gc|xi|mx|ms|cs|cx|mb)\d{2,4}[a-z]?$/i.test(tk) && toks.length > 1) continue;
-          serial = tk;
-          break;
-        }
-      }
-      if (serial && unit && serial.toUpperCase() === unit) serial = '';
-      if (serial) {
-        return { action: 'printer_offer', brand, serial, unit, raw };
-      }
+    const unitM = raw.match(/\b(BR[A-Z]{2}\d{2,4})\b/i);
+    const unit = unitM ? unitM[1].toUpperCase() : '';
+    let serial = (raw.match(/\bs[e\u00e9]ries?\s*[:#-]?\s*([A-Za-z0-9._-]{3,40})/i)?.[1] || '').trim().toUpperCase();
+    if (!serial) serial = extractPrinterSerialCandidate(raw);
+    if (serial && unit && serial.toUpperCase() === unit) serial = '';
+    const serInfo = serial ? classifyPrinterSerial(serial) : null;
+    if (serInfo && serInfo.matchedRule) {
+      brand = serInfo.label || serInfo.brand;
+      return { action: 'printer_offer', brand, serial: serInfo.serial, unit, raw };
+    }
+    if (brand && serial) {
+      return { action: 'printer_offer', brand, serial, unit, raw };
     }
   }
 
@@ -183,8 +177,16 @@ export async function runWhatsAppParityCommand(
   const cid = String(ctx.ownerDrv?.client_id || ctx.clientId || 'default');
 
   if (cmd.action === 'printer_offer') {
+    const serInfo = cmd.serial ? classifyPrinterSerial(cmd.serial) : null;
+    if (serInfo && serInfo.matchedRule && !serInfo.valid) {
+      return {
+        handled: true,
+        reply: `${serInfo.error}\nConfira a etiqueta do equipamento e envie o n\u00famero de s\u00e9rie completo para abrir o chamado.`,
+      };
+    }
+    const label = (serInfo && serInfo.matchedRule && serInfo.label) ? serInfo.label : (cmd.brand || '');
     const parts = [
-      cmd.brand ? `impressora *${cmd.brand}*` : '',
+      label ? `impressora *${label}*` : '',
       cmd.serial ? `s\u00e9rie *${cmd.serial}*` : '',
       cmd.unit ? `unidade *${cmd.unit}*` : '',
     ].filter(Boolean);

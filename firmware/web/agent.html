@@ -5207,6 +5207,7 @@ function buildClientPrompt(userText,forceDoc){
   s+=' Voc\u00ea pode responder com Markdown rico (t\u00edtulos, listas, tabelas, imagens ![alt](url)), blocos de c\u00f3digo com nome de arquivo (ex.: ```python:script.py), previews visuais interativos (```html ou ```svg) e gr\u00e1ficos (```chart com JSON {"type":"bar|line|pie","title":"...","labels":[...],"values":[...]}).';
   s+=' ANALISE OPERACIONAL DE CHAMADOS (Diretriz 7): sempre que o usu\u00e1rio perguntar quantos chamados existem para uma pe\u00e7a (ex.: P1058930-052), m\u00e1quina, cliente, regi\u00e3o, problema recorrente ou tempo de solu\u00e7\u00e3o, aja como analista de dados operacionais. Nunca responda apenas com um n\u00famero: entregue resumo executivo, vis\u00e3o geral (abertos/em andamento/encerrados), an\u00e1lise mensal (com gr\u00e1fico ```chart), an\u00e1lise geogr\u00e1fica, tempo de solu\u00e7\u00e3o, detalhamento em tabela e conclus\u00f5es. Use apenas dados reais verificados, diferencie dados reais de c\u00e1lculos e declare explicitamente quando faltarem dados sem nunca inventar ou estimar.';
   s+=' ACESSO AOS PORTAIS E PERSIST\u00caNCIA ENTRE SESS\u00d5ES (Diretriz 8): os portais e sistemas corporativos autorizados (salvos no servidor em portal_credentials) s\u00e3o uma capacidade permanente em todas as sess\u00f5es e tanto no Chat quanto no WhatsApp. Nunca pe\u00e7a ao usu\u00e1rio para acessar o portal manualmente nem reconectar a cada conversa; encerrar uma conversa n\u00e3o invalida as conex\u00f5es. Sempre que a pergunta depender de dados dos portais (clientes, chamados, contratos, faturas, suprimentos, despesas, projetos, arquivos), consulte automaticamente os dados mais atualizados. Respeite permiss\u00f5es, nunca exponha senhas/tokens e n\u00e3o altere dados sem autoriza\u00e7\u00e3o. Se uma conex\u00e3o estiver indispon\u00edvel ou expirada, informe claramente e solicite apenas a interven\u00e7\u00e3o necess\u00e1ria.';
+  s+=' REGRAS DE S\u00c9RIE DE IMPRESSORAS EM CHAMADOS: in\u00edcio 99 (obrigatoriamente 12 caracteres) = Zebra ZT411; in\u00edcio Y (obrigatoriamente 9 caracteres) = Xerox; in\u00edcio 7020 (obrigatoriamente 13 caracteres) = Lexmark XM3350; in\u00edcio 4620 (obrigatoriamente 13 caracteres) = Lexmark M3350; in\u00edcio XX ou XZ (obrigatoriamente 14 caracteres) = Zebra ZQ630. Se uma s\u00e9rie com esses prefixos tiver tamanho diferente, avise o erro e pe\u00e7a a s\u00e9rie correta.';
   s+=' Refor\u00e7o: responda como uma pessoa real, apenas o que foi perguntado, e pare ao terminar sem ofertas de continua\u00e7\u00e3o.';
   try{s+=sessionNamingPromptBlock();}catch(e){}
   return s;
@@ -16117,6 +16118,29 @@ function ticketDefaultContact(){
     return String(n||'').trim();
   }catch(e){return '';}
 }
+function ticketClassifyPrinterSerial(rawSerial){
+  const s=String(rawSerial||'').replace(/\s+/g,'').trim().toUpperCase();
+  const base={serial:s,brand:'',model:'',label:'',expectedLen:0,matchedRule:false,valid:!!s,error:''};
+  if(!s)return base;
+  const rules=[
+    {re:/^99/,len:12,brand:'Zebra',model:'ZT411',prefix:'99'},
+    {re:/^Y/,len:9,brand:'Xerox',model:'',prefix:'Y'},
+    {re:/^7020/,len:13,brand:'Lexmark',model:'XM3350',prefix:'7020'},
+    {re:/^4620/,len:13,brand:'Lexmark',model:'M3350',prefix:'4620'},
+    {re:/^(?:XX|XZ)/,len:14,brand:'Zebra',model:'ZQ630',prefix:'XX/XZ'}
+  ];
+  for(const r of rules){
+    if(r.re.test(s)){
+      const label=r.model?(r.brand+' '+r.model):r.brand;
+      const ok=s.length===r.len;
+      return {
+        serial:s,brand:r.brand,model:r.model,label:label,expectedLen:r.len,matchedRule:true,valid:ok,
+        error:ok?'':('N\u00famero de s\u00e9rie **'+esc(s)+'** inv\u00e1lido: impressora **'+label+'** (in\u00edcio `'+r.prefix+'`) deve ter obrigatoriamente **'+r.len+' caracteres** (informado: '+s.length+').')
+      };
+    }
+  }
+  return base;
+}
 function ticketDetectPrinterAndUnit(text){
   const raw=String(text||'').trim();
   if(!raw)return null;
@@ -16132,20 +16156,36 @@ function ticketDetectPrinterAndUnit(text){
     const h=ticketHeuristicParse(raw);
     if(h&&h.serie)serial=String(h.serie).trim();
   }
-  if(!serial&&brand){
+  if(!serial){
     const cleaned=raw.replace(/\bBR[A-Z]{2}\d{2,4}\b/ig,' ').replace(/\b\d{5}-\d{3}\b/g,' ');
     const toks=cleaned.match(/\b[A-Z0-9][A-Z0-9._-]{4,30}\b/ig)||[];
     for(const tk of toks){
-      if(!/\d/.test(tk))continue;
-      if(/^(?:19|20)\d{2}$/.test(tk))continue;
-      if(/^\d{10,13}$/.test(tk))continue;
-      if(/^(?:zt|zd|zq|zm|gx|gk|gc|xi|mx|ms|cs|cx|mb|xm|xc|wc|b|c)\d{2,4}[a-z]?$/i.test(tk)&&toks.length>1)continue;
-      serial=tk;break;
+      const ci=ticketClassifyPrinterSerial(tk);
+      if(ci.matchedRule&&ci.valid&&/\d/.test(tk)){serial=ci.serial;break;}
+    }
+    if(!serial&&brand){
+      for(const tk of toks){
+        if(!/\d/.test(tk))continue;
+        if(/^(?:19|20)\d{2}$/.test(tk))continue;
+        if(/^\d{10,13}$/.test(tk)&&!/^(?:7020|4620)\d+$/.test(tk))continue;
+        if(/^(?:zt|zd|zq|zm|gx|gk|gc|xi|mx|ms|cs|cx|mb|xm|xc|wc|m|b|c)\d{2,4}[a-z]?$/i.test(tk)&&toks.length>1)continue;
+        serial=tk.toUpperCase();break;
+      }
     }
   }
   if(serial&&unit&&serial.toUpperCase()===unit)serial='';
+  const serInfo=serial?ticketClassifyPrinterSerial(serial):null;
+  let model='';
+  let label=brand;
+  let serialError='';
+  if(serInfo&&serInfo.matchedRule){
+    brand=serInfo.brand||brand;
+    model=serInfo.model||'';
+    label=serInfo.label||brand;
+    if(!serInfo.valid)serialError=serInfo.error;
+  }
   if(!brand&&!unit&&!serial)return null;
-  return {brand:brand,serial:serial,unit:unit};
+  return {brand:brand,model:model,label:label,serial:serial?serial.toUpperCase():'',unit:unit,serialError:serialError};
 }
 function ticketLookupUnitFromHistory(unit){
   const u=String(unit||'').trim().toUpperCase();
@@ -16170,9 +16210,14 @@ function ticketLookupUnitFromHistory(unit){
 }
 function ticketOfferOpen(rawText,meta){
   const info=meta||ticketDetectPrinterAndUnit(rawText)||{};
-  ticketOpenConfirmPending={text:String(rawText||''),brand:info.brand||'',serial:info.serial||'',unit:info.unit||'',ts:Date.now()};
+  if(info.serialError){
+    add('bot',info.serialError+'\nVerifique a etiqueta do equipamento e informe o n\u00famero de s\u00e9rie correto para abrir o chamado.');
+    return true;
+  }
+  const brandLabel=info.label||info.brand||'';
+  ticketOpenConfirmPending={text:String(rawText||''),brand:info.brand||'',model:info.model||'',label:brandLabel,serial:info.serial||'',unit:info.unit||'',ts:Date.now()};
   const parts=[];
-  if(info.brand)parts.push('impressora **'+esc(info.brand)+'**');
+  if(brandLabel)parts.push('impressora **'+esc(brandLabel)+'**');
   if(info.serial)parts.push('s\u00e9rie **'+esc(info.serial)+'**');
   if(info.unit)parts.push('unidade **'+esc(info.unit)+'**');
   const det=parts.length?('Identifiquei '+parts.join(' \u00b7 ')+'. '):'';
@@ -17764,6 +17809,16 @@ data=await ticketNormalizeData(data,true);
 }
 const defs=ticketDefaults();
 if(!data.serie&&detInfo.serial)data.serie=detInfo.serial;
+if(data.serie){
+  const sci=ticketClassifyPrinterSerial(data.serie);
+  if(sci.matchedRule&&!sci.valid){
+    add('bot',sci.error+'\nVou deixar o campo de s\u00e9rie em aberto para voc\u00ea informar o n\u00famero correto.');
+    data.serie='';
+  }else if(sci.matchedRule&&sci.valid){
+    data.serie=sci.serial;
+    if(!detInfo.brand)detInfo.brand=sci.brand;
+  }
+}
 if(!data.local&&detInfo.unit)data.local=detInfo.unit;
 if(detInfo.unit){
   const uHist=ticketLookupUnitFromHistory(detInfo.unit);
