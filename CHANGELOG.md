@@ -2,6 +2,11 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.112] — 2026-12-28 (firmware)
+### Adicionado
+- **Atualização automática do nome da sessão com o número de série do chamado (`firmware/web/agent.html`):**
+  - Ao gerar um script de chamado em `finishTicket`, `ticketSyncSessionSerialTitle` atualiza automaticamente o nome da sessão atual para `Chamado — Série <número>` (renomeando no Google Drive via `autoRenameSessionTitle` com `title_source='manual'` quando a sessão já existe, ou criando a sessão já nomeada via `saveTurnToSession` quando em conversa nova).
+
 ## [0.8.111] — 2026-12-28 (firmware)
 ### Adicionado
 - **Novo fluxo inteligente de abertura de chamados (`firmware/web/agent.html`):**

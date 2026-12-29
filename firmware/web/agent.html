@@ -14717,7 +14717,7 @@ async function saveTurnToSession(userMsg,botMsg,model,title){
 async function newChat(){
   closeSide();
   try{await qFetch('/api/clear',{method:'POST'})}catch(e){}
-  curSessId=null;curSessTitle='';curSessParent='';curSessSubIndex=0;curSessTitleManual=false;curMcpServerId='';curMcpServerName='';portalLastRef='';techubTicketState=null;
+  curSessId=null;curSessTitle='';curSessParent='';curSessSubIndex=0;curSessTitleManual=false;curMcpServerId='';curMcpServerName='';portalLastRef='';techubTicketState=null;ticketOpenConfirmPending=null;ticketPostActionPending=null;
   _arts.length=0;_curArt=null;closeCanvas();syncToolbar();
   $('msgs').innerHTML='<div class="msg bot">Nova conversa. A primeira mensagem cria automaticamente uma sess\u00e3o no seu Google Drive com o assunto para voc\u00ea retomar depois.</div>';
   try{syncChatAd()}catch(e){}
@@ -17545,6 +17545,33 @@ async function startTicketReport(text){
   toast(rep.rows.length?(rep.rows.length+' chamado(s) no relat\u00f3rio'):'Nenhum chamado encontrado');
   return rep;
 }
+async function ticketSyncSessionSerialTitle(serial,userMsg,botOut){
+  const ser=String(serial||'').trim();
+  if(!ser||!ticketSerialValid(ser))return false;
+  const sessName='Chamado \u2014 S\u00e9rie '+ser;
+  const uMsg=String(userMsg||('Chamado s\u00e9rie '+ser)).trim();
+  const bMsg=String(botOut||'').trim();
+  if(drv&&drv.connected){
+    try{
+      if(curSessId){
+        await autoRenameSessionTitle(curSessId,sessName,'manual');
+        if(bMsg)await saveTurnToSession(uMsg,bMsg,'chamado',sessName);
+      }else{
+        const created=await saveTurnToSession(uMsg,bMsg||('Script gerado para a s\u00e9rie '+ser),'chamado',sessName);
+        if(created&&created.id){
+          curSessTitleManual=true;
+          if(String(curSessTitle||'').indexOf(ser)<0){
+            await autoRenameSessionTitle(created.id,sessName,'manual');
+          }
+        }
+      }
+      return true;
+    }catch(e){}
+  }
+  curSessTitle=ensureSessionTitleStamp(sessName,sessionStampPrefix(new Date()));
+  curSessTitleManual=true;
+  return false;
+}
 async function finishTicket(userMsg){
   if(!ticketState)return;
   const st=ticketState;
@@ -17592,6 +17619,7 @@ async function finishTicket(userMsg){
     add('bot',label+' na aba **Chamados** deste navegador (Google Drive desconectado).');
   }
   if(serialOk){
+    await ticketSyncSessionSerialTitle(serial,userMsg,out);
     pushTicketHistory({serial:serial,ticketId:savedRec.id,driveId:savedRec.drive_id||'',title:savedRec.title,data:Object.assign({},st.data),ts:now});
 const numMsg=ticketNumber?(' Chamado n\u00ba **'+esc(ticketNumber)+'** mantido no registro.'):' Quando tiver o n\u00famero do chamado, informe (ex.: "chamado 123456") para vincular ao registro da s\u00e9rie e acompanhar.';
 const feedHint=' Para completar dados faltantes depois (protocolo, solu\u00e7\u00e3o, data de solu\u00e7\u00e3o, incidente), envie ex.: "serie '+esc(serial)+' inserir protocolo abc".';
