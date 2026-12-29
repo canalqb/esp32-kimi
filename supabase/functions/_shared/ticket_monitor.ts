@@ -1166,3 +1166,77 @@ export async function closeTicketFromWhatsApp(
     reply: `*Chamado encerrado!*\nS\u00e9rie: *${mon.serial || '-'}*${mon.incident_number ? ` | Incidente: *${mon.incident_number}*` : ''}\nStatus: *Encerrado* (${today})${sol ? `\nSolu\u00e7\u00e3o: ${sol}` : ''}\n\nA conversa continua salva na sidebar de Acompanhamento at\u00e9 voc\u00ea pedir para remover.`,
   };
 }
+
+export interface TicketAttachment {
+  name: string;
+  url: string;
+  drive_id?: string;
+  mime?: string;
+  source?: string;
+  caption?: string;
+  added_at: string;
+}
+
+export async function attachMediaToTicket(
+  deviceId: string,
+  userKey: string,
+  queryOrMonitorId: string,
+  att: Omit<TicketAttachment, 'added_at'>,
+) {
+  const q = cleanStr(queryOrMonitorId, 80);
+  if (!q) return { ok: false, error: 'Informe o chamado (serie, incidente ou id)' };
+  let mon: any = null;
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(q)) {
+    const { data } = await db
+      .from('ticket_monitors')
+      .select('*')
+      .eq('device_id', deviceId)
+      .eq('user_key', userKey)
+      .eq('id', q)
+      .maybeSingle();
+    mon = data;
+  }
+  if (!mon) mon = await findMonitorByQuery(deviceId, userKey, q);
+  if (!mon) return { ok: false, error: `Chamado "${q}" nao encontrado` };
+
+  const nowIso = new Date().toISOString();
+  const snap = (mon.raw_snapshot && typeof mon.raw_snapshot === 'object') ? { ...mon.raw_snapshot } : {};
+  const prevList: TicketAttachment[] = Array.isArray(snap.attachments) ? snap.attachments : [];
+  const nextAtt: TicketAttachment = {
+    name: cleanStr(att.name, 160) || 'imagem.jpg',
+    url: cleanStr(att.url, 500),
+    drive_id: cleanStr(att.drive_id || '', 120),
+    mime: cleanStr(att.mime || 'image/jpeg', 80),
+    source: cleanStr(att.source || 'web', 32),
+    caption: cleanStr(att.caption || '', 300),
+    added_at: nowIso,
+  };
+  const deduped = prevList.filter((x) => !(x && ((nextAtt.drive_id && x.drive_id === nextAtt.drive_id) || (nextAtt.url && x.url === nextAtt.url))));
+  deduped.push(nextAtt);
+  snap.attachments = deduped.slice(-30);
+
+  await db
+    .from('ticket_monitors')
+    .update({ raw_snapshot: snap, has_unread: true, last_update_at: nowIso, updated_at: nowIso })
+    .eq('id', mon.id);
+
+  await insertEventDedup(mon.id, deviceId, {
+    event_type: 'attachment',
+    new_status: mon.status || '',
+    title: `Imagem anexada (${nextAtt.source === 'whatsapp' ? 'WhatsApp' : 'Painel Web'})`,
+    content: [
+      nextAtt.name,
+      nextAtt.caption ? `Legenda: ${nextAtt.caption}` : '',
+      nextAtt.url ? `Link: ${nextAtt.url}` : '',
+    ].filter(Boolean).join(' | '),
+    event_at: nowIso,
+  });
+
+  const det = await getMonitorDetail(deviceId, userKey, mon.id, false);
+  return {
+    ok: true,
+    attachment: nextAtt,
+    monitor: det.ok ? det.monitor : mon,
+    events: det.ok ? det.events : [],
+  };
+}

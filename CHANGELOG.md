@@ -2,6 +2,13 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.117] — 2026-12-29 (firmware + backend)
+### Adicionado
+- **Anexo de imagens em chamados — Chat Web e WhatsApp (`supabase/functions/_shared/ticket_monitor.ts`, `supabase/functions/portal-credentials/index.ts`, `supabase/functions/whatsapp-webhook/index.ts`, `firmware/web/agent.html`):**
+  - Nova função `attachMediaToTicket` + ação `monitor_attach` em `portal-credentials`: salva os anexos em `esp32.ticket_monitors.raw_snapshot.attachments` e registra na linha do tempo (`event_type='attachment'`), prontos para envio no botão **Escolha** (`input#input-file`) da tela **Solicitar** do portal Techub.
+  - **Pelo WhatsApp:** enviar foto com legenda `abrir chamado zebra serie <num> <defeito>` (já abre e anexa a foto) ou `anexar chamado <série|incidente>` / `foto chamado <série|incidente>` (anexa ao chamado existente e salva no Google Drive).
+  - **Pelo Painel Web (`#tmEdge`):** botão de clipe na conversa do chamado para anexar imagens do problema (upload automático para o Google Drive) e exibição dos links de anexos diretamente no cabeçalho da conversa.
+
 ## [0.8.116] — 2026-12-29 (backend)
 ### Adicionado
 - **Paridade completa Chat Web → WhatsApp (`supabase/functions/_shared/wa_chat_parity.ts`, `supabase/functions/whatsapp-webhook/index.ts`):**

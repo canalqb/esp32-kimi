@@ -1083,7 +1083,9 @@ textarea#q{padding:12px 64px 12px 14px}
       <div class="tm-thread" id="tmThread">
         <div class="tm-thhead" id="tmThHead"></div>
         <div class="tm-thev" id="tmThEv"></div>
+        <input type="file" id="tmFileIn" accept="image/*" multiple style="display:none" onchange="tmUploadFiles(this)">
         <form class="tm-noteform" onsubmit="event.preventDefault();tmAddNote()">
+          <button class="tm-ib" type="button" onclick="$('tmFileIn').click()" data-tip="Anexar imagem do problema ao chamado" aria-label="Anexar imagem"><i class="fas fa-paperclip" aria-hidden="true"></i></button>
           <input id="tmNoteIn" type="text" placeholder="Adicionar observa&#231;&#227;o nesta conversa..." maxlength="1000">
           <button class="tm-ib" type="submit" data-tip="Registrar observa&#231;&#227;o" aria-label="Enviar observa&#231;&#227;o"><i class="fas fa-paper-plane" aria-hidden="true"></i></button>
         </form>
@@ -21826,6 +21828,7 @@ function tmRenderThread(){
     +'<button class="tm-ib" type="button" onclick="tmBackToList()" data-tip="Voltar para a lista" aria-label="Voltar"><i class="fas fa-arrow-left" aria-hidden="true"></i> Lista</button>'
     +'<span class="tm-st '+stCls+'">'+esc(m.status||'Aberto')+'</span>'
     +'<span style="display:flex;gap:4px">'
+    +'<button class="tm-ib" type="button" onclick="$(\'tmFileIn\').click()" data-tip="Anexar imagem do problema" aria-label="Anexar imagem"><i class="fas fa-paperclip" aria-hidden="true"></i></button>'
     +'<button class="tm-ib" type="button" onclick="tmCheckOne(\''+idAttr+'\')" data-tip="Verificar agora no portal" aria-label="Verificar agora"><i class="fas fa-rotate" aria-hidden="true"></i></button>'
     +'<button class="tm-ib danger" type="button" onclick="tmRemove(\''+idAttr+'\')" data-tip="Remover acompanhamento" aria-label="Remover"><i class="fas fa-trash" aria-hidden="true"></i></button>'
     +'</span>'
@@ -21836,7 +21839,8 @@ function tmRenderThread(){
     +(m.solution?'<div class="tm-meta"><b>Solu\u00e7\u00e3o:</b> '+esc(m.solution)+'</div>':'')
     +(m.requester?'<div class="tm-meta"><b>Solicitante:</b> '+esc(m.requester)+'</div>':'')
     +'<div class="tm-meta"><b>Abertura:</b> '+esc(m.opened_at||'-')+(m.closed_at?(' \u00b7 <b>Fechamento:</b> '+esc(m.closed_at)):'')+'</div>'
-    +'<div class="tm-meta"><b>\u00daltima verifica\u00e7\u00e3o:</b> '+esc(chk)+' \u00b7 Pr\u00f3xima autom\u00e1tica: pr\u00f3ximo dia</div>';
+    +'<div class="tm-meta"><b>\u00daltima verifica\u00e7\u00e3o:</b> '+esc(chk)+' \u00b7 Pr\u00f3xima autom\u00e1tica: pr\u00f3ximo dia</div>'
+    +tmAttachmentsHtml(m);
 
   const evs=tmState.events||[];
   if(!evs.length){
@@ -21940,6 +21944,58 @@ async function tmCheckDue(silent){
       }
     }
   }catch(e){}
+}
+function tmAttachmentsHtml(m){
+  const snap=(m&&m.raw_snapshot&&typeof m.raw_snapshot==='object')?m.raw_snapshot:{};
+  const atts=Array.isArray(snap.attachments)?snap.attachments:[];
+  if(!atts.length)return '';
+  const items=atts.slice(-6).map(function(a){
+    const nm=esc(String(a.name||'imagem'));
+    const u=String(a.url||'').trim();
+    return u?('<a href="'+esc(u)+'" target="_blank" rel="noopener noreferrer" style="color:var(--ac);text-decoration:none;margin-right:8px"><i class="fas fa-image" aria-hidden="true"></i> '+nm+'</a>'):('<span>'+nm+'</span>');
+  }).join('');
+  return '<div class="tm-meta" style="margin-top:2px"><b>Anexos ('+atts.length+'):</b> '+items+'</div>';
+}
+async function tmUploadFiles(inp){
+  const files=inp&&inp.files?Array.from(inp.files):[];
+  if(inp)inp.value='';
+  if(!files.length||!tmState.selectedId)return;
+  if(!(drv&&drv.connected)){toast('Conecte o Google Drive para anexar imagens ao chamado');return;}
+  const st=$('tmStatusTxt');
+  if(st)st.textContent='Enviando '+files.length+' imagem(ns) para o chamado...';
+  try{
+    const imgs=[];
+    for(const f of files.slice(0,5)){
+      const b64=await new Promise(function(res,rej){
+        const r=new FileReader();
+        r.onload=function(){const s=String(r.result||'');res(s.indexOf(',')>=0?s.slice(s.indexOf(',')+1):s);};
+        r.onerror=rej;
+        r.readAsDataURL(f);
+      });
+      imgs.push({name:f.name||('chamado_'+Date.now()+'.jpg'),mime:f.type||'image/jpeg',b64:b64,size:f.size||0});
+    }
+    const uploaded=await uploadPastedImages(imgs);
+    for(const u of (uploaded||[])){
+      const j=await tmApi({
+        action:'monitor_attach',
+        monitor_id:tmState.selectedId,
+        name:u.name||'imagem.jpg',
+        url:u.url||'',
+        drive_id:u.id||'',
+        mime:u.mime||'image/jpeg',
+        source:'web'
+      },20000);
+      if(j&&j.ok&&j.monitor){
+        tmState.detail=j.monitor;
+        tmState.events=Array.isArray(j.events)?j.events:tmState.events;
+      }
+    }
+    tmRenderThread();
+    toast((uploaded||[]).length+' imagem(ns) anexada(s) ao chamado');
+  }catch(e){
+    toast('Falha ao anexar imagem: '+(e&&e.message?e.message:e));
+  }
+  if(st)st.textContent='Chamados encerrados permanecem dispon\u00edveis at\u00e9 voc\u00ea retirar.';
 }
 async function tmAddNote(){
   const inp=$('tmNoteIn');

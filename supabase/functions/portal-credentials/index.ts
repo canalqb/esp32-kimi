@@ -17,6 +17,7 @@ import {
 } from '../_shared/portal.ts';
 import {
   addMonitorNote,
+  attachMediaToTicket,
   checkDueSerialsOncePerDay,
   ensureSerialWatch,
   getMonitorDetail,
@@ -569,6 +570,20 @@ Deno.serve(async (req) => {
       const monId = String(body.monitor_id || body.id || '').trim();
       if (!monId) return json({ ok: false, error: 'monitor_id obrigatorio' }, 400);
       const res = await addMonitorNote(deviceId, userKey, monId, String(body.note || body.content || ''));
+      return json(res, res.ok ? 200 : 400);
+    }
+
+    if (action === 'monitor_attach') {
+      const target = String(body.monitor_id || body.id || body.serial || body.incident_number || '').trim();
+      if (!target) return json({ ok: false, error: 'monitor_id ou serial obrigatorio' }, 400);
+      const res = await attachMediaToTicket(deviceId, userKey, target, {
+        name: String(body.name || body.filename || 'imagem.jpg'),
+        url: String(body.url || ''),
+        drive_id: String(body.drive_id || ''),
+        mime: String(body.mime || 'image/jpeg'),
+        source: String(body.source || 'web'),
+        caption: String(body.caption || ''),
+      });
       return json(res, res.ok ? 200 : 400);
     }
 

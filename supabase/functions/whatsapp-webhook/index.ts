@@ -92,6 +92,7 @@ import {
 } from '../_shared/web_search.ts';
 import { decryptPortalPassword, type PortalConfig } from '../_shared/portal.ts';
 import {
+  attachMediaToTicket,
   closeTicketFromWhatsApp,
   findMonitorByQuery,
   formatTicketListWhatsApp,
@@ -1692,6 +1693,85 @@ Deno.serve(async (req) => {
           });
           processed++;
           continue;
+        }
+
+        // ---- Imagem enviada pelo WhatsApp para abrir ou anexar a um chamado ----
+        if (isImage && userPrompt) {
+          const tUserKey = String(ownerEmail || 'default').trim().toLowerCase() || 'default';
+          const imgUrl = imageFileId ? `https://drive.google.com/file/d/${imageFileId}/view` : '';
+          const imgName = `chamado_${Date.now()}.${imageExtension(imageMime || 'image/jpeg')}`;
+          const openWithImg = parseWhatsAppTicketCommand(userPrompt);
+          const attM = userPrompt.match(/^\s*(?:anexar|foto|imagem|enviar\s+(?:foto|imagem)|evid[e\u00ea]ncia)?\s*(?:ao\s+|no\s+|do\s+|para\s+o\s+)?chamado(?:\s+(?:da\s+)?(?:s[e\u00e9]rie|incidente))?\s+([A-Za-z0-9._-]{3,40})(?:[\s,;:.\-]+([\s\S]+))?$/i);
+          if (openWithImg && openWithImg.action === 'open') {
+            const rOpen = await openTicketFromWhatsApp(device.id, tUserKey, openWithImg, personName || '');
+            let attNote = '';
+            if (rOpen.ok && rOpen.monitor) {
+              await attachMediaToTicket(device.id, tUserKey, rOpen.monitor.id, {
+                name: imgName,
+                url: imgUrl,
+                drive_id: imageFileId || '',
+                mime: imageMime || 'image/jpeg',
+                source: 'whatsapp',
+                caption: userPrompt.slice(0, 260),
+              }).catch(() => null);
+              attNote = `\n\n*Imagem anexada ao chamado*${imgUrl ? `: ${imgUrl}` : ''} (pronta para subir no bot\u00e3o *Escolha* da tela Solicitar do portal Techub).`;
+            }
+            const imgReply = rOpen.reply + attNote;
+            let sentOk = false;
+            let sendErr = '';
+            if (accessToken) {
+              const sr = await sendWhatsAppText(phoneNumberId, accessToken, target, imgReply, graphVer, recipientType);
+              sentOk = sr.ok;
+              sendErr = sr.ok ? '' : String(sr.error || 'falha ao enviar').slice(0, 300);
+            }
+            await updateRow({
+              body: bodyForLog.slice(0, 1000),
+              reply: imgReply,
+              model: 'ticket-monitor',
+              reply_mode: 'text',
+              media_file_id: mediaFileId,
+              media_type: mediaType,
+              media_mime: mediaMime,
+              status: sentOk ? 'replied' : 'error',
+              error: sentOk ? '' : sendErr,
+            });
+            processed++;
+            continue;
+          } else if (attM) {
+            const qRef = attM[1].trim();
+            const cap = String(attM[2] || '').trim();
+            const rAtt = await attachMediaToTicket(device.id, tUserKey, qRef, {
+              name: imgName,
+              url: imgUrl,
+              drive_id: imageFileId || '',
+              mime: imageMime || 'image/jpeg',
+              source: 'whatsapp',
+              caption: cap,
+            });
+            const attReply = rAtt.ok
+              ? `*Imagem anexada ao chamado ${rAtt.monitor?.serial || qRef}!*${imgUrl ? `\nLink: ${imgUrl}` : ''}\nJ\u00e1 aparece na sidebar de Acompanhamento (pronta para anexar no bot\u00e3o *Escolha* da tela Solicitar do portal Techub).`
+              : `N\u00e3o encontrei o chamado *${qRef}* para anexar a imagem. Envie \`listar chamados\` ou \`abrir chamado zebra serie ${qRef} <defeito>\` com a foto.`;
+            let sentOk = false;
+            let sendErr = '';
+            if (accessToken) {
+              const sr = await sendWhatsAppText(phoneNumberId, accessToken, target, attReply, graphVer, recipientType);
+              sentOk = sr.ok;
+              sendErr = sr.ok ? '' : String(sr.error || 'falha ao enviar').slice(0, 300);
+            }
+            await updateRow({
+              body: bodyForLog.slice(0, 1000),
+              reply: attReply,
+              model: 'ticket-monitor',
+              reply_mode: 'text',
+              media_file_id: mediaFileId,
+              media_type: mediaType,
+              media_mime: mediaMime,
+              status: sentOk ? 'replied' : 'error',
+              error: sentOk ? '' : sendErr,
+            });
+            processed++;
+            continue;
+          }
         }
 
         // ---- Chamados via WhatsApp (abrir, consultar status, atualizar, encerrar) ----
