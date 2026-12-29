@@ -2,6 +2,12 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.119] — 2026-12-29 (backend)
+### Alterado
+- **Comunicação natural, assertiva e execução direta no WhatsApp (`supabase/functions/whatsapp-webhook/index.ts`):**
+  - Removida a obrigatoriedade de começar todas as respostas com `"Olá, <Nome>!"`: o nome do usuário agora só é usado na abertura de uma nova sessão (`prevRows.length === 0`) ou ao iniciar um pedido totalmente novo, indo direto ao ponto nas mensagens seguintes.
+  - Adicionada diretriz explícita de **executar em vez de anunciar** (*"Não seja um assistente que conversa sobre tarefas; seja um agente que resolve tarefas"*): pedidos como `"diga bom dia para Gi"` passam a entregar diretamente a mensagem pronta para a Gi, sem narrar planos nem usar aberturas robóticas (`"Olá"`, `"Claro"`, `"Com certeza"`, `"Entendi"`, `"Perfeito"`).
+
 ## [0.8.118] — 2026-12-29 (backend)
 ### Corrigido
 - **Validação real de chamados e trava anti-alucinação no WhatsApp (`supabase/functions/_shared/ticket_monitor.ts`, `supabase/functions/whatsapp-webhook/index.ts`):**
