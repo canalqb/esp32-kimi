@@ -1696,7 +1696,7 @@ function techubHeaders(token?: string): Record<string, string> {
   return h;
 }
 
-async function techubApi(
+export async function techubApi(
   portal: PortalConfig,
   token: string,
   method: string,
@@ -1764,7 +1764,7 @@ function techubClaim(user: any, type: string): string {
   return c && c.value !== undefined && c.value !== null ? String(c.value) : '';
 }
 
-function techubArray(data: any): any[] {
+export function techubArray(data: any): any[] {
   if (Array.isArray(data)) return data;
   if (data && Array.isArray(data.items)) return data.items;
   if (data && Array.isArray(data.data)) return data.data;

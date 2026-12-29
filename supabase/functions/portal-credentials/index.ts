@@ -15,6 +15,15 @@ import {
   type PortalConfig,
   validatePortalUrl,
 } from '../_shared/portal.ts';
+import {
+  addMonitorNote,
+  checkDueSerialsOncePerDay,
+  ensureSerialWatch,
+  getMonitorDetail,
+  listMonitors,
+  removeMonitorExplicit,
+  searchAndTrackTickets,
+} from '../_shared/ticket_monitor.ts';
 
 function slugifyPortalName(text: string) {
   return (
@@ -539,6 +548,75 @@ Deno.serve(async (req) => {
       });
       await logAccess(deviceId, row.id, 'exec', !!result.ok, Number(result.status || 0), String(result.error || ''), cid);
       return json({ ...result, portal: sanitizePortal(row) });
+    }
+
+    // --- Acompanhamento automatico de chamados (conversas persistentes + 1x/dia por serie) ---
+    const userKey = String(body.user_key || body.account || cid || 'default').trim().toLowerCase().slice(0, 120) || 'default';
+
+    if (action === 'monitor_list') {
+      const res = await listMonitors(deviceId, userKey);
+      return json(res);
+    }
+
+    if (action === 'monitor_detail') {
+      const monId = String(body.monitor_id || body.id || '').trim();
+      if (!monId) return json({ ok: false, error: 'monitor_id obrigatorio' }, 400);
+      const res = await getMonitorDetail(deviceId, userKey, monId, body.mark_read !== false);
+      return json(res, res.ok ? 200 : 404);
+    }
+
+    if (action === 'monitor_note') {
+      const monId = String(body.monitor_id || body.id || '').trim();
+      if (!monId) return json({ ok: false, error: 'monitor_id obrigatorio' }, 400);
+      const res = await addMonitorNote(deviceId, userKey, monId, String(body.note || body.content || ''));
+      return json(res, res.ok ? 200 : 400);
+    }
+
+    if (action === 'monitor_remove') {
+      const monId = String(body.monitor_id || body.id || '').trim();
+      if (!monId) return json({ ok: false, error: 'monitor_id obrigatorio' }, 400);
+      if (body.confirm !== true) return json({ ok: false, error: 'Confirmacao explicita obrigatoria para remover acompanhamento' }, 400);
+      const res = await removeMonitorExplicit(deviceId, userKey, monId);
+      return json(res, res.ok ? 200 : 404);
+    }
+
+    if (action === 'monitor_watch_serial') {
+      const ser = String(body.serial || '').trim();
+      if (!ser) return json({ ok: false, error: 'serial obrigatorio' }, 400);
+      await ensureSerialWatch(deviceId, userKey, ser, String(body.portal_slug || 'techub'));
+      const res = await listMonitors(deviceId, userKey);
+      return json(res);
+    }
+
+    if (action === 'monitor_search' || action === 'monitor_check_one' || action === 'monitor_check_due') {
+      const row = await findPortalRow(deviceId, { ...body, slug: body.slug || body.portal_slug || 'techub', name: body.name || 'techub' });
+      if (!row) return json({ ok: false, error: 'Portal Techub nao cadastrado em Configuracoes > Portais' }, 404);
+      const blocked = inactivePortalError(row);
+      if (blocked) return blocked;
+      if (!hasKey) return json({ ok: false, error: 'PORTAL_CREDENTIALS_KEY nao configurado no servidor' }, 500);
+      let password = '';
+      try {
+        password = await decryptRowPassword(row);
+      } catch (_) {
+        return json({ ok: false, error: 'Falha ao descriptografar a senha do portal.' }, 500);
+      }
+      if (action === 'monitor_check_due') {
+        const res = await checkDueSerialsOncePerDay(deviceId, userKey, portalFromRow(row), password, {
+          force: body.force === true,
+          limit: Number(body.limit || 5),
+          groupCompanyId: body.group_company_id,
+        });
+        return json(res);
+      }
+      const query = String(body.query || body.q || body.serial || body.incident_number || '').trim();
+      if (!query) return json({ ok: false, error: 'Informe o numero de serie ou numero do incidente' }, 400);
+      const res = await searchAndTrackTickets(deviceId, userKey, portalFromRow(row), password, {
+        query,
+        days: Number(body.days || 30),
+        groupCompanyId: body.group_company_id,
+      });
+      await logAccess(deviceId, row.id, 'exec', !!res.ok, res.ok ? 200 : 502, String(res.error || ''), cid);
+      return json(res);
     }
 
     return json({ ok: false, error: 'acao invalida' }, 400);

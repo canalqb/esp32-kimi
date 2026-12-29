@@ -2,6 +2,14 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.113] — 2026-12-28 (firmware + backend + SQL)
+### Adicionado
+- **Módulo de Acompanhamento Automático de Chamados (`supabase/migrations/0031_ticket_monitors.sql`, `supabase/functions/_shared/ticket_monitor.ts`, `supabase/functions/portal-credentials/index.ts`, `firmware/web/agent.html`):**
+  - **Persistência permanente em banco de dados (Supabase Postgres):** tabelas `esp32.ticket_monitors`, `esp32.ticket_monitor_events` (deduplicação por `event_hash`) e `esp32.ticket_serial_watches` (controle diário independente por número de série). Sobrevive a logout/login, recarregamento e troca de dispositivo.
+  - **Consulta oficial ao portal Techub/Tecnoset (`#/app/requests/follow`):** busca por **Nº Incidente** ou **Nº Série** (incluindo chamados abertos e encerrados) via API autenticada (`/ticket/my/queue/ByCreateDate/...`) e leitura da linha do tempo do modal de Mensagens (`/ticket/message/{ticketId}`), sem inventar informações.
+  - **Monitoramento diário 1x/dia por série:** controle por data local (`America/Sao_Paulo`, `last_checked_date`); falhas incrementam `retry_count` sem marcar como concluído no dia.
+  - **Sidebar persistente na borda direita do prompt (`#tmEdge`):** caixa de conversas independentes por chamado (identificador único `inc|pid`), com badge de novas atualizações, status visual (`Aberto`, `Em andamento`, `Encerrado`), linha do tempo completa, observações manuais e comando `acompanhar <série|incidente>`. **Chamados encerrados nunca são removidos automaticamente** — apenas por ação explícita do usuário com confirmação.
+
 ## [0.8.112] — 2026-12-28 (firmware)
 ### Adicionado
 - **Atualização automática do nome da sessão com o número de série do chamado (`firmware/web/agent.html`):**
