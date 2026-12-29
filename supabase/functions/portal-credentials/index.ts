@@ -589,7 +589,23 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'monitor_search' || action === 'monitor_check_one' || action === 'monitor_check_due') {
-      const row = await findPortalRow(deviceId, { ...body, slug: body.slug || body.portal_slug || 'techub', name: body.name || 'techub' });
+      let row = (body.slug || body.portal_slug || body.portal_id || body.id)
+        ? await findPortalRow(deviceId, { ...body, slug: body.slug || body.portal_slug || '' })
+        : null;
+      if (!row) {
+        const { data: allRows } = await db
+          .from('portal_credentials')
+          .select('*')
+          .eq('device_id', deviceId)
+          .eq('is_active', true)
+          .order('name');
+        const rows = allRows || [];
+        row =
+          rows.find((r: any) => /portal\.techub\.com\.br/i.test(String(r.url || ''))) ||
+          rows.find((r: any) => String(r.kind || '').toLowerCase() === 'techub') ||
+          rows.find((r: any) => /techub/i.test(String(r.slug || r.name || ''))) ||
+          null;
+      }
       if (!row) return json({ ok: false, error: 'Portal Techub nao cadastrado em Configuracoes > Portais' }, 404);
       const blocked = inactivePortalError(row);
       if (blocked) return blocked;

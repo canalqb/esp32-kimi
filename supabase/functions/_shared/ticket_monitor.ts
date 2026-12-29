@@ -101,8 +101,9 @@ export function normalizePortalTicket(raw: any): NormalizedPortalTicket | null {
   const serial = pickStr(raw, [
     'serialNumber', 'serial', 'equipmentSerial', 'serie', 'nrSerie', 'numeroSerie',
     'serviceNumber', 'assetSerial', 'patrimonio',
-  ], 80);
-  const model = pickStr(raw, ['model', 'equipmentModel', 'modelo', 'modelName', 'modelLocation'], 120);
+  ], 80) || pickStr(raw?.equipment || raw?.asset || raw?.printer || {}, ['serialNumber', 'serial', 'serie'], 80);
+  const model = pickStr(raw, ['model', 'equipmentModel', 'modelo', 'modelName', 'modelLocation'], 120)
+    || pickStr(raw?.equipment || raw?.model || {}, ['description', 'name', 'model'], 120);
   const location = pickStr(raw, ['location', 'localidade', 'site', 'branch', 'unit', 'city'], 120);
   const model_location = [model, location].filter(Boolean).join(' / ') || model || location;
   const problem = pickStr(raw, ['issue', 'problem', 'problema', 'defect', 'defeito', 'subject', 'title', 'issueDescription'], 300);
@@ -178,44 +179,62 @@ export async function techubFollowSearch(
   if (!login.ok) {
     return { ok: false, error: login.error || 'Falha de autenticacao no portal Techub', tickets: [], checked_projects: 0, from, to };
   }
-  const token = login.token;
-  const gcId = login.group_company_id;
-  const projects = Array.isArray(login.projects) ? login.projects : [];
-  const projIds: number[] = [];
-  for (const p of projects) {
-    const pid = Number(p?.id ?? p?.projectId ?? 0);
-    if (pid > 0 && !projIds.includes(pid)) projIds.push(pid);
+
+  // Varre todas as empresas do grupo (ex.: TECNOSET e TRSERVICE) quando groupCompanyId nao e fixado
+  const companiesToCheck: Array<{ id: number; loginRes?: any }> = [];
+  if (groupCompanyId) {
+    companiesToCheck.push({ id: Number(login.group_company_id), loginRes: login });
+  } else {
+    companiesToCheck.push({ id: Number(login.group_company_id), loginRes: login });
+    const others = Array.isArray(login.group_companies) ? login.group_companies : [];
+    for (const g of others) {
+      const gid = Number(g?.id ?? g?.groupCompanyId ?? 0);
+      if (gid > 0 && !companiesToCheck.some((c) => c.id === gid)) {
+        companiesToCheck.push({ id: gid });
+      }
+    }
   }
-  if (!projIds.length) projIds.push(0);
 
   const byKey = new Map<string, NormalizedPortalTicket>();
   let checked = 0;
 
-  for (const pid of projIds.slice(0, 8)) {
-    checked++;
-    const paths = pid > 0
-      ? [
-          `/ticket/my/queue/ByCreateDate/${gcId}/${pid}/${from}/${to}`,
-          `/ticket/my/queue/${gcId}/${pid}`,
-        ]
-      : [];
-    for (const pth of paths) {
-      const res = await techubApi(portal, token, 'GET', pth);
-      if (!res.ok) continue;
-      const items = techubArray(res.data);
-      for (const item of items) {
-        const nt = normalizePortalTicket(item);
-        if (!nt) continue;
-        if (qNorm) {
-          const kSer = normKey(nt.serial);
-          const kInc = normKey(nt.incident_number);
-          const kPid = normKey(nt.portal_ticket_id);
-          if (!kSer.includes(qNorm) && !kInc.includes(qNorm) && !kPid.includes(qNorm)) continue;
+  for (const comp of companiesToCheck.slice(0, 4)) {
+    const curLogin = comp.loginRes || await techubLogin(portal, password, comp.id);
+    if (!curLogin.ok) continue;
+    const token = curLogin.token;
+    const gcId = curLogin.group_company_id;
+    const projects = Array.isArray(curLogin.projects) ? curLogin.projects : [];
+    const projIds: number[] = [];
+    for (const p of projects) {
+      const pid = Number(p?.id ?? p?.projectId ?? 0);
+      if (pid > 0 && !projIds.includes(pid)) projIds.push(pid);
+    }
+    if (!projIds.length) continue;
+
+    for (const pid of projIds.slice(0, 8)) {
+      checked++;
+      const paths = [
+        `/ticket/my/queue/ByCreateDate/${gcId}/${pid}/${from}/${to}`,
+        `/ticket/my/queue/${gcId}/${pid}`,
+      ];
+      for (const pth of paths) {
+        const res = await techubApi(portal, token, 'GET', pth);
+        if (!res.ok) continue;
+        const items = techubArray(res.data);
+        for (const item of items) {
+          const nt = normalizePortalTicket(item);
+          if (!nt) continue;
+          if (qNorm) {
+            const kSer = normKey(nt.serial);
+            const kInc = normKey(nt.incident_number);
+            const kPid = normKey(nt.portal_ticket_id);
+            if (!kSer.includes(qNorm) && !kInc.includes(qNorm) && !kPid.includes(qNorm)) continue;
+          }
+          const mk = buildMonitorKey(nt);
+          if (!byKey.has(mk)) byKey.set(mk, nt);
         }
-        const mk = buildMonitorKey(nt);
-        if (!byKey.has(mk)) byKey.set(mk, nt);
+        if (items.length) break;
       }
-      if (items.length) break;
     }
   }
 
