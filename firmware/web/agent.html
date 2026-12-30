@@ -1294,15 +1294,12 @@ textarea#q{padding:12px 64px 12px 14px}
           <div class="grp">
             <div class="frow">
               <div class="fl"><b>Notifica&ccedil;&atilde;o ao concluir resposta</b><span>Usa a API de notifica&ccedil;&otilde;es do navegador quando a aba est&aacute; em segundo plano</span></div>
-              <div class="fc"><label class="sw"><input type="checkbox" id="pNotif"> Ativar</label></div>
+              <div class="fc"><label class="sw"><input type="checkbox" id="pNotif" onchange="if(this.checked&&'Notification'in window&&Notification.permission==='default')reqNotif()"> Ativar</label></div>
             </div>
             <div class="frow">
               <div class="fl"><b>Som discreto</b><span>Emite aviso sonoro suave ao receber resposta do agente</span></div>
               <div class="fc"><label class="sw"><input type="checkbox" id="pSound"> Ativar</label><button class="act ghost" type="button" onclick="playNotifSound(true)" data-tip="Testar som" aria-label="Testar som"><i class="fas fa-volume-high" aria-hidden="true"></i></button></div>
             </div>
-          </div>
-          <div class="btnrow">
-            <button class="act ghost" onclick="reqNotif()" data-tip="Pedir permiss&#227;o no navegador" aria-label="Pedir permiss&#227;o no navegador"><i class="fas fa-bell" aria-hidden="true"></i></button>
           </div>
         </section>
 
