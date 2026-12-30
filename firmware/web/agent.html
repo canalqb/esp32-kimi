@@ -8498,6 +8498,27 @@ function waFallbackContacts(){
   out.sort((a,b)=>{const ta=String(a.last_message_at||''),tb=String(b.last_message_at||'');if(ta!==tb)return tb.localeCompare(ta);return String(a.label||'').localeCompare(String(b.label||''));});
   return out;
 }
+const sideSubOpen={wa:{},net:{},bt:{}};
+function sideToggleSub(kind,key){
+  if(!sideSubOpen[kind])sideSubOpen[kind]={};
+  sideSubOpen[kind][key]=!sideSubOpen[kind][key];
+}
+function sideIsSubOpen(kind,key){return !!(sideSubOpen[kind]&&sideSubOpen[kind][key]);}
+function bindExpandOrReport(el,onExpand,onReport){
+  let t=null;
+  el.addEventListener('click',function(ev){
+    if(ev.target&&ev.target.closest('button'))return;
+    ev.stopPropagation();
+    if(t){clearTimeout(t);t=null;return;}
+    t=setTimeout(function(){t=null;if(onExpand)onExpand();},220);
+  });
+  el.addEventListener('dblclick',function(ev){
+    if(ev.target&&ev.target.closest('button'))return;
+    ev.stopPropagation();
+    if(t){clearTimeout(t);t=null;}
+    if(onReport)onReport();
+  });
+}
 function renderWhatsappBranch(){
   if(!isLoggedIn())return;
   const box=$('branchWhats'),cnt=$('cntWhats');
@@ -8506,8 +8527,8 @@ function renderWhatsappBranch(){
   if(!box)return;
   const parts=sbranchParts(box,true),head=parts.head,list=parts.list;
   const allBtn=document.createElement('button');
-  allBtn.className='sadd';allBtn.type='button';allBtn.innerHTML='<i class="fas fa-chart-column" aria-hidden="true"></i> Relat\u00f3rio completo';allBtn.setAttribute('data-tip','Relat\u00f3rio completo');allBtn.setAttribute('aria-label','Relat\u00f3rio completo');
-  allBtn.onclick=()=>openWhatsappReport('');
+  allBtn.className='sadd';allBtn.type='button';allBtn.innerHTML='<i class="fas fa-chart-column" aria-hidden="true"></i> Relat\u00f3rio completo';allBtn.setAttribute('data-tip','Clique duplo para carregar o relat\u00f3rio completo');allBtn.setAttribute('aria-label','Relat\u00f3rio completo');
+  allBtn.ondblclick=()=>openWhatsappReport('');
   head.appendChild(allBtn);
   if(!contacts.length){
     if(!(drv&&drv.connected)){
@@ -8523,9 +8544,11 @@ function renderWhatsappBranch(){
     return;
   }
   contacts.forEach(c=>{
+    const isExp=sideIsSubOpen('wa',c.key);
     const parent=document.createElement('div');
     parent.className='sit'+((waMatchContact(c,waRepFilter)&&!waRepSession)?' on':'');
-    parent.title=waContactLabel(c)+' \u00b7 '+(c.sent_count||0)+' envio(s)';
+    parent.title=waContactLabel(c)+' \u00b7 '+(c.sent_count||0)+' envio(s) \u00b7 1 clique: expandir/colapsar | 2 cliques: abrir relat\u00f3rio';
+    const chev=document.createElement('span');chev.className='sic';chev.innerHTML='<i class="fas '+(isExp?'fa-chevron-down':'fa-chevron-right')+'" aria-hidden="true"></i>';parent.appendChild(chev);
     const ic=document.createElement('span');ic.className='sic';ic.innerHTML='<i class="fas '+(c.chat_type==='group'?'fa-users':'fa-mobile-screen')+'" aria-hidden="true"></i>';parent.appendChild(ic);
     const sp=document.createElement('span');sp.textContent=waContactLabel(c);parent.appendChild(sp);
     const bd=document.createElement('span');bd.className='sbadge';
@@ -8540,15 +8563,23 @@ function renderWhatsappBranch(){
     pdel.className='sdel danger';pdel.type='button';pdel.title='Excluir grupo de conversa';pdel.innerHTML='<i class="fas fa-trash" aria-hidden="true"></i>';pdel.setAttribute('data-tip','Excluir grupo de conversa');pdel.setAttribute('aria-label','Excluir grupo de conversa');
     pdel.onclick=(ev)=>{ev.stopPropagation();deleteWhatsappChat(c.key);};
     parent.appendChild(pdel);
-    parent.onclick=()=>openWhatsappReport(c.key);
+    bindExpandOrReport(parent,()=>{sideToggleSub('wa',c.key);renderWhatsappBranch();},()=>openWhatsappReport(c.key));
     list.appendChild(parent);
+    if(!isExp)return;
+    const repRow=document.createElement('div');
+    repRow.className='sit sub'+((waMatchContact(c,waRepFilter)&&!waRepSession)?' on':'');
+    repRow.style.paddingLeft='22px';
+    repRow.innerHTML='<span class="sic"><i class="fas fa-file-lines" aria-hidden="true"></i></span><span>Relat\u00f3rio do contato</span><span class="sbadge">2x</span>';
+    repRow.title='Clique duplo para carregar o relat\u00f3rio de '+waContactLabel(c);
+    repRow.ondblclick=(ev)=>{ev.stopPropagation();openWhatsappReport(c.key);};
+    list.appendChild(repRow);
     const sess=Array.isArray(c.sessions)?c.sessions:[];
     if(sess.length){
       sess.slice(0,20).forEach(s=>{
         const row=document.createElement('div');
         row.className='sit sub'+((waRepSession&&String(waRepSession.id)===String(s.id))?' on':'');
         row.style.paddingLeft='22px';
-        const ic2=document.createElement('span');ic2.className='sic';ic2.innerHTML='<i class="fas fa-chevron-right" aria-hidden="true"></i>';row.appendChild(ic2);
+        const ic2=document.createElement('span');ic2.className='sic';ic2.innerHTML='<i class="fas fa-file-lines" aria-hidden="true"></i>';row.appendChild(ic2);
         const sp2=document.createElement('span');
         const stTxt=s.status==='active'?'ativa':(s.status==='unauthorized'?'n\u00e3o autorizada':'encerrada');
         sp2.textContent=(s.title||('Sess\u00e3o '+waFmtDate(s.started_at)))+' \u00b7 '+stTxt;
@@ -8558,8 +8589,8 @@ function renderWhatsappBranch(){
         sdel.className='sdel danger';sdel.type='button';sdel.title='Excluir conversa';sdel.innerHTML='<i class="fas fa-trash" aria-hidden="true"></i>';sdel.setAttribute('data-tip','Excluir conversa');sdel.setAttribute('aria-label','Excluir conversa');
         sdel.onclick=(ev)=>{ev.stopPropagation();deleteWhatsappSession(c.key,s.id);};
         row.appendChild(sdel);
-        row.title='Sess\u00e3o '+stTxt+' \u00b7 '+(s.message_count||0)+' troca(s)';
-        row.onclick=(ev)=>{ev.stopPropagation();openWhatsappSession(c.key,s.id);};
+        row.title='Sess\u00e3o '+stTxt+' \u00b7 '+(s.message_count||0)+' troca(s) \u00b7 Clique duplo para abrir relat\u00f3rio';
+        row.ondblclick=(ev)=>{ev.stopPropagation();openWhatsappSession(c.key,s.id);};
         list.appendChild(row);
       });
       if(sess.length>20){
@@ -12439,23 +12470,38 @@ function renderNetwork(){
     return;
   }
   devs.forEach(d=>{
+    const isExp=sideIsSubOpen('net',d.ip);
     const row=document.createElement('div');
     row.className='sit';
     const extra=(d.os_guess?(' | '+d.os_guess+(d.confidence?' ('+d.confidence+'%)':'')):'')+(d.mac_random?' | MAC Privado':'');
-    row.title=(d.hostname||d.ip)+' ('+d.ip+(d.vendor?' | '+d.vendor:'')+(d.mac?' | '+d.mac:'')+extra+') - clique para auditar';
+    row.title=(d.hostname||d.ip)+' ('+d.ip+(d.vendor?' | '+d.vendor:'')+(d.mac?' | '+d.mac:'')+extra+') - 1 clique: expandir/colapsar | 2 cliques: abrir relat\u00f3rio';
+    const chev=document.createElement('span');chev.className='sic';chev.innerHTML='<i class="fas '+(isExp?'fa-chevron-down':'fa-chevron-right')+'" aria-hidden="true"></i>';
     const ic=document.createElement('span');
     ic.innerHTML=netIcon(d.type);ic.style.flex='0 0 15px';ic.style.fontSize='11px';
     const sp=document.createElement('span');
     sp.textContent=(d.hostname||d.ip)+(d.os_guess?' ['+d.os_guess+']':'');
-    sp.onclick=()=>inspectDevice(d.ip);
     const ed=document.createElement('button');
     ed.className='sdel';ed.type='button';ed.title='Editar IP / faixa de portas / credenciais';ed.innerHTML='<i class="fas fa-gear" aria-hidden="true"></i>';ed.setAttribute('data-tip','Editar IP / faixa de portas / credenciais');ed.setAttribute('aria-label','Editar IP / faixa de portas / credenciais');
     ed.onclick=(ev)=>{ev.stopPropagation();openManualDeviceModal(d)};
     const del=document.createElement('button');
     del.className='sdel danger';del.type='button';del.title='Remover dispositivo';del.innerHTML='<i class="fas fa-trash" aria-hidden="true"></i>';del.setAttribute('data-tip','Remover dispositivo');del.setAttribute('aria-label','Remover dispositivo');
     del.onclick=(ev)=>{ev.stopPropagation();removeNetDevice(d.ip)};
-    row.appendChild(ic);row.appendChild(sp);row.appendChild(ed);row.appendChild(del);
+    row.appendChild(chev);row.appendChild(ic);row.appendChild(sp);row.appendChild(ed);row.appendChild(del);
+    bindExpandOrReport(row,()=>{sideToggleSub('net',d.ip);renderNetwork();},()=>inspectDevice(d.ip));
     list.appendChild(row);
+    if(!isExp)return;
+    const repRow=document.createElement('div');
+    repRow.className='sit sub';repRow.style.paddingLeft='22px';
+    repRow.innerHTML='<span class="sic"><i class="fas fa-file-lines" aria-hidden="true"></i></span><span>Relat\u00f3rio do dispositivo ('+esc(d.ip)+')</span><span class="sbadge">2x</span>';
+    repRow.title='Clique duplo para carregar o relat\u00f3rio/auditoria de '+(d.hostname||d.ip);
+    repRow.ondblclick=(ev)=>{ev.stopPropagation();inspectDevice(d.ip);};
+    list.appendChild(repRow);
+    const metaParts=[d.vendor,d.mac,d.os_guess].filter(Boolean);
+    if(metaParts.length){
+      const info=document.createElement('div');info.className='smeta';info.style.padding='2px 8px 2px 26px';
+      info.textContent=metaParts.join(' \u00b7 ');
+      list.appendChild(info);
+    }
   });
 }
 async function saveNetworkDrive(){
@@ -13846,22 +13892,37 @@ function renderBluetooth(){
     return;
   }
   devs.forEach(d=>{
+    const isExp=sideIsSubOpen('bt',d.id);
     const row=document.createElement('div');
     row.className='sit';
-    row.title=(d.name||d.id)+' | '+(d.paired===false?'Descoberto (nao pareado)':btPinLabel(d))+(d.battery!==undefined?' | Bateria: '+d.battery+'%':'')+(d.paired===false?'':(d.auto_connect?' | Autoconectar: ativo':''))+' - clique para analisar';
+    row.title=(d.name||d.id)+' | '+(d.paired===false?'Descoberto (nao pareado)':btPinLabel(d))+(d.battery!==undefined?' | Bateria: '+d.battery+'%':'')+(d.paired===false?'':(d.auto_connect?' | Autoconectar: ativo':''))+' - 1 clique: expandir/colapsar | 2 cliques: abrir relat\u00f3rio';
+    const chev=document.createElement('span');chev.className='sic';chev.innerHTML='<i class="fas '+(isExp?'fa-chevron-down':'fa-chevron-right')+'" aria-hidden="true"></i>';
     const dot=document.createElement('span');
     dot.className='ndot'+(d.connected?'':' off');dot.style.flex='0 0 7px';
     const sp=document.createElement('span');
     sp.textContent=(d.name||d.id)+(d.battery!==undefined?' ('+d.battery+'%)':'')+(d.paired===false?' [descoberto]':'');
-    sp.onclick=()=>inspectBtDevice(d.id);
     const ed=document.createElement('button');
     ed.className='sdel';ed.type='button';ed.title='Editar equipamento / PIN';ed.innerHTML='<i class="fas fa-gear" aria-hidden="true"></i>';ed.setAttribute('data-tip','Editar equipamento / PIN');ed.setAttribute('aria-label','Editar equipamento / PIN');
     ed.onclick=(ev)=>{ev.stopPropagation();openBtModal(d)};
     const del=document.createElement('button');
     del.className='sdel danger';del.type='button';del.title='Desparear / remover';del.innerHTML='<i class="fas fa-trash" aria-hidden="true"></i>';del.setAttribute('data-tip','Desparear / remover');del.setAttribute('aria-label','Desparear / remover');
     del.onclick=(ev)=>{ev.stopPropagation();removeBtDevice(d.id)};
-    row.appendChild(dot);row.appendChild(sp);row.appendChild(ed);row.appendChild(del);
+    row.appendChild(chev);row.appendChild(dot);row.appendChild(sp);row.appendChild(ed);row.appendChild(del);
+    bindExpandOrReport(row,()=>{sideToggleSub('bt',d.id);renderBluetooth();},()=>inspectBtDevice(d.id));
     list.appendChild(row);
+    if(!isExp)return;
+    const repRow=document.createElement('div');
+    repRow.className='sit sub';repRow.style.paddingLeft='22px';
+    repRow.innerHTML='<span class="sic"><i class="fas fa-file-lines" aria-hidden="true"></i></span><span>Relat\u00f3rio do equipamento</span><span class="sbadge">2x</span>';
+    repRow.title='Clique duplo para carregar o relat\u00f3rio/an\u00e1lise de '+(d.name||d.id);
+    repRow.ondblclick=(ev)=>{ev.stopPropagation();inspectBtDevice(d.id);};
+    list.appendChild(repRow);
+    const metaParts=[d.id,d.paired===false?'Descoberto':'Pareado',d.battery!==undefined?('Bateria '+d.battery+'%'):''].filter(Boolean);
+    if(metaParts.length){
+      const info=document.createElement('div');info.className='smeta';info.style.padding='2px 8px 2px 26px';
+      info.textContent=metaParts.join(' \u00b7 ');
+      list.appendChild(info);
+    }
   });
 }
 function openBtModal(dev){
