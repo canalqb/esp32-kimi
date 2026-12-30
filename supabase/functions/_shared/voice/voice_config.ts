@@ -549,6 +549,17 @@ export const VOICE_PROFILES: VoiceProfileDef[] = [
       effects: { suspense: false, whisper: false, laugh: false, breathing: false, shout: false, crying: false, irony: false, characters: false, singing: false },
     },
   },
+  {
+    id: 'pentecostal_preacher',
+    name: 'Pastor pentecostal avivado',
+    description: 'Prega\u00e7\u00e3o intensa e teatral, varia\u00e7\u00f5es bruscas de entona\u00e7\u00e3o, pausas dram\u00e1ticas e exalta\u00e7\u00e3o.',
+    directive:
+      'Interprete como um pregador pentecostal extremamente expressivo, carismatico, espontaneo e fervoroso, com energia de pulpito. ' +
+      'Caracteristicas: voz projetada e intensa, timbre variavel (grave, agudo e estridente), alongamento expressivo de palavras e vogais, mudancas repentinas de volume e velocidade, pausas dramaticas seguidas de explosoes vocais e interjeicoes espontaneas em portugues e ingles (ex.: Gloria a Deus, Aleluia, Receba, Oh my God, Hallelujah). ' +
+      'Alterne dinamicamente entre pregacao firme, crescimento da emocao, exaltacao, vocalizacoes cenicas improvisadas inspiradas em glossolalia (como recurso artistico de interpretacao, sem repetir sempre as mesmas silabas) e retomada natural do sermao. ' +
+      'Regras de contexto: aplicar somente em pregacao, culto, oracao ou interpretacao religiosa teatral solicitada; nunca transformar noticias, textos tecnicos ou conversas comuns em pregacao. Evite leitura robotica ou previsivel.',
+    settings: { intensity: 95, style: 'theatrical', speed: 1.05, pitch: 0.3, pitch_variation: 80, effects: { ...DEFAULT_EFFECTS, shout: true, breathing: true } },
+  },
 ];
 
 export const VOICE_PROVIDER_CATALOG: VoiceProviderDef[] = [
