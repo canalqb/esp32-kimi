@@ -1087,3 +1087,60 @@ export async function updateWhatsAppBusinessProfileImage(
     return { ok: false, status: 502, error: (e instanceof Error ? e.message : String(e)).slice(0, 300) };
   }
 }
+
+/** Extrai o codigo de convite de um link https://chat.whatsapp.com/<codigo>. */
+export function parseWhatsAppGroupInviteCode(input: string): { code: string; url: string } {
+  const raw = String(input || '').trim();
+  if (!raw) return { code: '', url: '' };
+  const m = raw.match(/chat\.whatsapp\.com\/(?:invite\/)?([A-Za-z0-9_-]{10,48})/i);
+  if (m && m[1]) {
+    const code = m[1].trim();
+    return { code, url: `https://chat.whatsapp.com/${code}` };
+  }
+  if (/^[A-Za-z0-9_-]{15,32}$/.test(raw)) {
+    return { code: raw, url: `https://chat.whatsapp.com/${raw}` };
+  }
+  return { code: '', url: '' };
+}
+
+/**
+ * Tenta entrar em um grupo do WhatsApp via codigo de convite na Meta Cloud API.
+ * Obs.: requer a Groups API liberada na conta WABA da Meta; caso nao esteja habilitada,
+ * retorna o erro exato da Graph API sem simular sucesso.
+ */
+export async function joinWhatsAppGroupByInvite(
+  phoneNumberId: string,
+  accessToken: string,
+  inviteCode: string,
+  graphVersion = 'v21.0',
+): Promise<{ ok: boolean; status: number; groupId?: string; error?: string }> {
+  if (!phoneNumberId || !accessToken) {
+    return { ok: false, status: 400, error: 'Phone Number ID ou Access Token ausente.' };
+  }
+  if (!inviteCode) {
+    return { ok: false, status: 400, error: 'Codigo de convite do grupo invalido.' };
+  }
+  const ver = cleanGraphVersion(graphVersion);
+  try {
+    const r = await fetch(`https://graph.facebook.com/${ver}/${encodeURIComponent(phoneNumberId)}/groups/join`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        invite_code: inviteCode,
+      }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j?.error) {
+      const msg = j?.error?.message || `Meta Graph API HTTP ${r.status}`;
+      return { ok: false, status: r.status || 502, error: String(msg).slice(0, 320) };
+    }
+    const gid = String(j?.group_id || j?.id || '').trim();
+    return { ok: true, status: 200, groupId: gid };
+  } catch (e) {
+    return { ok: false, status: 502, error: (e instanceof Error ? e.message : String(e)).slice(0, 300) };
+  }
+}

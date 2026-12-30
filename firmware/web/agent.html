@@ -1842,6 +1842,10 @@ textarea#q{padding:12px 64px 12px 14px}
               <div class="fc"><input class="fi" id="waGroupMention" placeholder="canalqb_esp32"></div>
             </div>
             <div class="frow">
+              <div class="fl"><b>Permitir entrar em grupos por link</b><span>Permite usar links de convite (<code>https://chat.whatsapp.com/...</code>) abaixo para ingressar em grupos pela Meta Cloud API</span></div>
+              <div class="fc"><label class="sw"><input type="checkbox" id="waAllowGroupJoin" checked> Permitido</label></div>
+            </div>
+            <div class="frow">
               <div class="fl"><b>Imagem de perfil do WhatsApp</b><span>Foto exibida no perfil do seu n&uacute;mero na WhatsApp Business API (JPEG/PNG).</span></div>
               <div class="fc" style="gap:8px;flex-wrap:wrap;align-items:center">
                 <img id="waProfImgPrev" alt="Imagem de perfil do WhatsApp" style="width:48px;height:48px;border-radius:50%;object-fit:cover;border:1px solid var(--line);display:none">
@@ -1875,6 +1879,17 @@ textarea#q{padding:12px 64px 12px 14px}
               <div class="fl"><b>Verify Token</b><span>Token de verifica&ccedil;&atilde;o do webhook (<code>GET</code>)</span></div>
               <div class="fc" style="gap:6px;flex-wrap:wrap;justify-content:flex-end"><code id="waVerifyTok">-</code><button class="act ghost" type="button" onclick="waCopyText($('waVerifyTok').textContent,'Verify Token')" data-tip="Copiar" aria-label="Copiar"><i class="fas fa-copy" aria-hidden="true"></i></button><button class="act ghost" type="button" onclick="saveWhatsapp(true)" data-tip="Gerar novo" aria-label="Gerar novo"><i class="fas fa-rotate" aria-hidden="true"></i></button></div>
             </div>
+          </div>
+          <div class="grp" style="padding:12px">
+            <b style="font-size:13px;display:block;margin-bottom:8px">Entrar em grupos por link de convite (<code>chat.whatsapp.com</code>)</b>
+            <p class="hint" style="margin:-2px 0 8px">Cole o link de convite de um grupo do WhatsApp para tentar ingressar automaticamente pela Groups API oficial da Meta. Se a conta WABA ainda n&atilde;o tiver Groups API liberada pela Meta, o link fica registrado com o retorno real da API.</p>
+            <div class="tok" style="grid-template-columns:1.5fr 1fr auto">
+              <input class="fi" id="waGroupInviteUrl" placeholder="https://chat.whatsapp.com/..." onkeydown="if(event.key==='Enter'){event.preventDefault();joinWhatsappGroupLink();}">
+              <input class="fi" id="waGroupInviteLabel" placeholder="Nome / apelido do grupo (opcional)" onkeydown="if(event.key==='Enter'){event.preventDefault();joinWhatsappGroupLink();}">
+              <button class="act" type="button" id="waGroupJoinBtn" onclick="joinWhatsappGroupLink()" data-tip="Entrar no grupo pelo link" aria-label="Entrar no grupo pelo link"><i class="fas fa-right-to-bracket" aria-hidden="true"></i> Entrar</button>
+            </div>
+            <p class="hint" id="waGroupLinkMsg" style="margin:6px 0 0"></p>
+            <div id="waGroupLinksList" style="margin-top:8px"><p class="hint">Nenhum link de grupo cadastrado ainda.</p></div>
           </div>
           <div class="grp" style="padding:12px">
             <b style="font-size:13px;display:block;margin-bottom:8px">Seus n&uacute;meros autorizados (voc&ecirc; pode incluir v&aacute;rios)</b>
@@ -7677,8 +7692,10 @@ function renderWhatsapp(errMsg){
   if($('waGroupEnabled'))$('waGroupEnabled').checked=(c.group_enabled!==false);
   if($('waGroupMention'))$('waGroupMention').value=c.group_mention||'canalqb_esp32';
   if($('waAllowAgentImg'))$('waAllowAgentImg').checked=(c.allow_agent_profile_image!==false);
+  if($('waAllowGroupJoin'))$('waAllowGroupJoin').checked=(c.allow_group_join_links!==false);
   if($('waProfImgUrl')&&c.profile_image_url&&/^https?:\/\//i.test(c.profile_image_url))$('waProfImgUrl').value=c.profile_image_url;
   syncWaProfImgPreview(c.profile_image_url||_waProfImgDataUrl||'');
+  renderWhatsappGroupLinks();
   waSyncModeUi();
   const ch=$('waCredHint');
   if(ch){
@@ -7776,6 +7793,7 @@ async function loadWhatsapp(silent){
     if(j&&j.ok){
       waCfg=j.config||{};
       waNumbers=Array.isArray(j.allowed_numbers)?j.allowed_numbers:[];
+      waGroupLinks=Array.isArray(j.group_links)?j.group_links:[];
       waLogs=Array.isArray(j.recent_messages)?j.recent_messages:[];
       saveLocalTree();
       renderWhatsapp();
@@ -7791,7 +7809,7 @@ async function loadWhatsapp(silent){
   }
 }
 function waFormSnapshot(){
-  const ids=['waEnabled','waPhoneId','waDisplayPhone','waToken','waAppSecret','waMode','waTriggers','waReplyMode','waReplyVoice','waGroupEnabled','waGroupMention','waAllowAgentImg','waSysPrompt'];
+  const ids=['waEnabled','waPhoneId','waDisplayPhone','waToken','waAppSecret','waMode','waTriggers','waReplyMode','waReplyVoice','waGroupEnabled','waGroupMention','waAllowGroupJoin','waAllowAgentImg','waSysPrompt'];
   const o={};
   ids.forEach(function(id){const el=$(id);if(!el)return;o[id]=el.type==='checkbox'?!!el.checked:String(el.value||'');});
   return o;
@@ -7809,6 +7827,7 @@ function waPayloadToForm(p){
     waReplyVoice:String(p.reply_voice||'Puck'),
     waGroupEnabled:!!p.group_enabled,
     waGroupMention:String(p.group_mention||''),
+    waAllowGroupJoin:p.allow_group_join_links!==false,
     waAllowAgentImg:p.allow_agent_profile_image!==false,
     waSysPrompt:String(p.system_prompt||'')
   };
@@ -7830,9 +7849,82 @@ function collectWhatsappPayload(rotateVerify){
     reply_voice:($('waReplyVoice')?$('waReplyVoice').value:'Puck'),
     group_enabled:!!($('waGroupEnabled')&&$('waGroupEnabled').checked),
     group_mention:($('waGroupMention')?$('waGroupMention').value:'').trim()||'canalqb_esp32',
+    allow_group_join_links:!$('waAllowGroupJoin')||!!$('waAllowGroupJoin').checked,
     allow_agent_profile_image:!$('waAllowAgentImg')||!!$('waAllowAgentImg').checked,
     rotate_verify_token:!!rotateVerify
   };
+}
+let waGroupLinks=[];
+function renderWhatsappGroupLinks(){
+  const box=$('waGroupLinksList');
+  if(!box)return;
+  if(!waGroupLinks.length){
+    box.innerHTML='<p class="hint">Nenhum link de grupo cadastrado ainda.</p>';
+    return;
+  }
+  box.innerHTML=waGroupLinks.map(function(g){
+    const ok=g.status==='joined';
+    const badge=ok?'Entrou':(g.status==='failed'?'Erro Meta API':'Pendente');
+    const errLine=g.last_error?('<span style="color:#dc2626">'+esc(g.last_error)+'</span>'):'';
+    const gidLine=g.group_id?(' <code>'+esc(g.group_id)+'</code>'):'';
+    return '<div class="frow" style="border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:6px">'
+      +'<div class="fl"><b>'+esc(g.label||g.invite_code)+' <span class="trep-badge">'+badge+'</span></b>'
+      +'<span><a href="'+esc(g.invite_url)+'" target="_blank" rel="noopener noreferrer">'+esc(g.invite_url)+'</a>'+gidLine+'</span>'
+      +errLine+'</div>'
+      +'<div class="fc" style="gap:6px;flex-wrap:wrap">'
+      +'<button class="act ghost" type="button" onclick="joinWhatsappGroupLink(\''+waJsArg(g.invite_code)+'\',\''+esc(g.label||'')+'\')" data-tip="Tentar entrar novamente" aria-label="Tentar entrar novamente"><i class="fas fa-rotate" aria-hidden="true"></i></button>'
+      +'<button class="act danger" type="button" onclick="deleteWhatsappGroupLink(\''+esc(g.id)+'\')" data-tip="Remover link" aria-label="Remover link"><i class="fas fa-trash" aria-hidden="true"></i></button>'
+      +'</div></div>';
+  }).join('');
+}
+async function joinWhatsappGroupLink(overrideUrl,overrideLabel){
+  if(!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');return;}
+  if($('waAllowGroupJoin')&&!$('waAllowGroupJoin').checked){
+    toast('Ative "Permitir entrar em grupos por link" primeiro.');
+    return;
+  }
+  const urlEl=$('waGroupInviteUrl'),lblEl=$('waGroupInviteLabel'),msgEl=$('waGroupLinkMsg'),btn=$('waGroupJoinBtn');
+  const inviteUrl=String(overrideUrl||(urlEl?urlEl.value:'')).trim();
+  const label=String(overrideLabel||(lblEl?lblEl.value:'')).trim();
+  if(!inviteUrl){toast('Cole um link https://chat.whatsapp.com/...');if(urlEl)urlEl.focus();return;}
+  if(btn)btn.disabled=true;
+  if(msgEl){msgEl.textContent='Tentando entrar no grupo pela Meta Cloud API...';msgEl.style.color='';}
+  try{
+    const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      action:'join_group_link',
+      client_id:CID,
+      invite_url:inviteUrl,
+      label:label
+    })});
+    const j=await safeJson(r);
+    if(j&&Array.isArray(j.group_links)){waGroupLinks=j.group_links;renderWhatsappGroupLinks();}
+    if(j&&j.ok){
+      if(!overrideUrl&&urlEl)urlEl.value='';
+      if(!overrideLabel&&lblEl)lblEl.value='';
+      if(msgEl){msgEl.textContent=j.message||'Entrada no grupo realizada!';msgEl.style.color='';}
+      toast(j.message||'Entrada no grupo realizada!');
+    }else{
+      const err=(j&&(j.message||j.error))||'Nao foi possivel entrar no grupo';
+      if(msgEl){msgEl.textContent=err;msgEl.style.color='#dc2626';}
+      toast(err);
+    }
+  }catch(e){
+    if(msgEl){msgEl.textContent='Falha ao enviar link de grupo para /api/whatsapp.';msgEl.style.color='#dc2626';}
+    toast('Falha ao entrar no grupo');
+  }finally{if(btn)btn.disabled=false;}
+}
+async function deleteWhatsappGroupLink(id){
+  if(!id)return;
+  if(!(await qConfirm('Remover este link de grupo da lista?','Remover',true)))return;
+  try{
+    const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete_group_link',client_id:CID,id:id})});
+    const j=await safeJson(r);
+    if(j&&j.ok){
+      waGroupLinks=Array.isArray(j.group_links)?j.group_links:waGroupLinks.filter(x=>String(x.id)!==String(id));
+      renderWhatsappGroupLinks();
+      toast('Link de grupo removido');
+    }else{toast('Erro: '+((j&&j.error)||'falha ao remover'));}
+  }catch(e){toast('Falha ao remover link');}
 }
 let _waProfImgDataUrl='';
 let _waProfImgMime='image/jpeg';

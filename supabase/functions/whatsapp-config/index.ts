@@ -22,8 +22,10 @@ import {
   DEFAULT_VOICE,
   decryptWhatsappSecret,
   encryptWhatsappSecret,
+  joinWhatsAppGroupByInvite,
   maskSecret,
   normalizePhone,
+  parseWhatsAppGroupInviteCode,
   phoneVariants,
   sendWhatsAppText,
   updateWhatsAppBusinessProfileImage,
@@ -62,6 +64,7 @@ function sanitizeConfig(row: any, ownerEmail: string) {
       profile_image_file_id: '',
       profile_image_updated_at: '',
       allow_agent_profile_image: true,
+      allow_group_join_links: true,
       webhook_url: webhookUrl(),
       drive_path: `CanalQb_AI/config/${DRIVE_CONFIG_FILENAME}`,
       drive_file_id: '',
@@ -92,6 +95,7 @@ function sanitizeConfig(row: any, ownerEmail: string) {
     profile_image_file_id: String(row.profile_image_file_id || ''),
     profile_image_updated_at: row.profile_image_updated_at || '',
     allow_agent_profile_image: row.allow_agent_profile_image !== false,
+    allow_group_join_links: row.allow_group_join_links !== false,
     webhook_url: webhookUrl(),
     drive_path: `CanalQb_AI/config/${DRIVE_CONFIG_FILENAME}`,
     drive_file_id: row.drive_file_id || '',
@@ -146,6 +150,7 @@ async function persistUserWhatsappToDrive(
       profile_image_file_id: String(cfgRow.profile_image_file_id || ''),
       profile_image_updated_at: cfgRow.profile_image_updated_at || '',
       allow_agent_profile_image: cfgRow.allow_agent_profile_image !== false,
+      allow_group_join_links: cfgRow.allow_group_join_links !== false,
       allowed_numbers: (allowedRows || []).map((n: any) => ({
         phone_e164: n.phone_e164,
         label: n.label || '',
@@ -238,7 +243,7 @@ async function restoreFromDriveIfMissing(deviceId: string, ownerEmail: string, c
 }
 
 async function loadState(deviceId: string, ownerEmail: string) {
-  const [{ data: cfg }, { data: nums }, { data: msgs }, { data: sessions }] = await Promise.all([
+  const [{ data: cfg }, { data: nums }, { data: msgs }, { data: sessions }, grpLinksRes] = await Promise.all([
     db.from('whatsapp_config').select('*').eq('device_id', deviceId).eq('owner_email', ownerEmail).maybeSingle(),
     db
       .from('whatsapp_allowed_numbers')
@@ -260,12 +265,21 @@ async function loadState(deviceId: string, ownerEmail: string) {
       .eq('owner_email', ownerEmail)
       .order('created_at', { ascending: false })
       .limit(20),
+    db
+      .from('whatsapp_group_links')
+      .select('id, invite_url, invite_code, label, group_id, status, last_error, joined_at, created_at')
+      .eq('device_id', deviceId)
+      .eq('owner_email', ownerEmail)
+      .order('created_at', { ascending: false })
+      .limit(50)
+      .then((r: any) => r, () => ({ data: [] })),
   ]);
   return {
     rawConfig: cfg || null,
     config: sanitizeConfig(cfg, ownerEmail),
     allowed_numbers: nums || [],
     sessions: sessions || [],
+    group_links: (grpLinksRes && Array.isArray(grpLinksRes.data)) ? grpLinksRes.data : [],
     recent_messages: (msgs || []).map((m: any) => ({
       id: m.id,
       from_phone: m.from_phone,
@@ -603,6 +617,7 @@ Deno.serve(async (req) => {
         config: st.config,
         allowed_numbers: st.allowed_numbers,
         sessions: st.sessions,
+        group_links: st.group_links,
         recent_messages: st.recent_messages,
       });
     }
@@ -696,12 +711,14 @@ Deno.serve(async (req) => {
         group_enabled: groupEnabled,
         group_mention: groupMention,
         allow_agent_profile_image: body.allow_agent_profile_image !== undefined ? !!body.allow_agent_profile_image : (existing?.allow_agent_profile_image !== false),
+        allow_group_join_links: body.allow_group_join_links !== undefined ? !!body.allow_group_join_links : (existing?.allow_group_join_links !== false),
       };
 
       let { error } = await db.from('whatsapp_config').upsert(row, { onConflict: 'device_id,owner_email' });
-      if (error && /allow_agent_profile_image/i.test(String(error.message || ''))) {
+      if (error && /(allow_agent_profile_image|allow_group_join_links)/i.test(String(error.message || ''))) {
         const rowFallback = { ...row } as any;
         delete rowFallback.allow_agent_profile_image;
+        delete rowFallback.allow_group_join_links;
         const retry = await db.from('whatsapp_config').upsert(rowFallback, { onConflict: 'device_id,owner_email' });
         error = retry.error;
       }
@@ -811,6 +828,7 @@ Deno.serve(async (req) => {
         config: st.config,
         allowed_numbers: st.allowed_numbers,
         sessions: st.sessions,
+        group_links: st.group_links,
         recent_messages: st.recent_messages,
       });
     }
@@ -874,6 +892,7 @@ Deno.serve(async (req) => {
         config: st.config,
         allowed_numbers: st.allowed_numbers,
         sessions: st.sessions,
+        group_links: st.group_links,
         recent_messages: st.recent_messages,
       });
     }
@@ -904,6 +923,7 @@ Deno.serve(async (req) => {
         config: st.config,
         allowed_numbers: st.allowed_numbers,
         sessions: st.sessions,
+        group_links: st.group_links,
         recent_messages: st.recent_messages,
       });
     }
@@ -926,6 +946,7 @@ Deno.serve(async (req) => {
         config: st.config,
         allowed_numbers: st.allowed_numbers,
         sessions: st.sessions,
+        group_links: st.group_links,
         recent_messages: st.recent_messages,
       });
     }
@@ -952,6 +973,7 @@ Deno.serve(async (req) => {
         config: st.config,
         allowed_numbers: st.allowed_numbers,
         sessions: st.sessions,
+        group_links: st.group_links,
         recent_messages: st.recent_messages,
       });
     }
@@ -981,6 +1003,7 @@ Deno.serve(async (req) => {
         config: st.config,
         allowed_numbers: st.allowed_numbers,
         sessions: st.sessions,
+        group_links: st.group_links,
         recent_messages: st.recent_messages,
       });
     }
@@ -1013,6 +1036,7 @@ Deno.serve(async (req) => {
         config: st.config,
         allowed_numbers: st.allowed_numbers,
         sessions: st.sessions,
+        group_links: st.group_links,
         recent_messages: st.recent_messages,
       });
     }
@@ -1080,6 +1104,7 @@ Deno.serve(async (req) => {
         config: st.config,
         allowed_numbers: st.allowed_numbers,
         sessions: st.sessions,
+        group_links: st.group_links,
         recent_messages: st.recent_messages,
       });
     }
@@ -1222,6 +1247,78 @@ Deno.serve(async (req) => {
         verified_name: res.data?.verified_name || '',
         quality_rating: res.data?.quality_rating || '',
         message: `Conexao Meta OK (${res.data?.verified_name || 'WhatsApp'} · ${res.data?.display_phone_number || phoneId})`,
+      });
+    }
+
+    if (action === 'join_group_link') {
+      const { cfg, phoneId, token, ver } = await resolveUserTokenAndPhone(deviceId, ownerEmail);
+      if (cfg && cfg.allow_group_join_links === false) {
+        return json({ ok: false, error: 'A entrada em grupos por link esta desativada em Configuracoes > WhatsApp.' }, 403);
+      }
+      const parsed = parseWhatsAppGroupInviteCode(String(body.invite_url || body.url || body.invite_code || ''));
+      if (!parsed.code) {
+        return json({ ok: false, error: 'Link de convite invalido. Use um link no formato https://chat.whatsapp.com/...' }, 400);
+      }
+      const label = String(body.label || '').trim().slice(0, 80);
+      let joinRes: { ok: boolean; status: number; groupId?: string; error?: string } = {
+        ok: false,
+        status: 400,
+        error: 'Configure Phone Number ID e Access Token do WhatsApp primeiro.',
+      };
+      if (phoneId && token) {
+        joinRes = await joinWhatsAppGroupByInvite(phoneId, token, parsed.code, ver);
+      }
+      const nowIso = new Date().toISOString();
+      try {
+        await db.from('whatsapp_group_links').upsert(
+          {
+            device_id: deviceId,
+            owner_email: ownerEmail,
+            invite_url: parsed.url,
+            invite_code: parsed.code,
+            label: label || `Grupo ${parsed.code.slice(0, 8)}`,
+            group_id: joinRes.ok ? String(joinRes.groupId || '') : '',
+            status: joinRes.ok ? 'joined' : 'failed',
+            last_error: joinRes.ok ? '' : String(joinRes.error || 'Falha na Meta API').slice(0, 320),
+            joined_at: joinRes.ok ? nowIso : null,
+            updated_at: nowIso,
+          },
+          { onConflict: 'device_id,owner_email,invite_code' },
+        );
+      } catch (_) { /* tabela opcional antes da migracao 0035 */ }
+      const st = await loadState(deviceId, ownerEmail);
+      await log(deviceId, joinRes.ok ? 'info' : 'warn', 'whatsapp tentativa entrada em grupo por link', {
+        owner: ownerEmail,
+        invite_code: parsed.code,
+        ok: joinRes.ok,
+        error: joinRes.error || '',
+      });
+      return json({
+        ok: joinRes.ok,
+        joined: joinRes.ok,
+        group_id: joinRes.groupId || '',
+        message: joinRes.ok
+          ? `Entrada no grupo confirmada pela Meta (${joinRes.groupId || parsed.code}).`
+          : `Link salvo, mas a Meta Cloud API recusou a entrada automatica: ${joinRes.error || 'Groups API nao habilitada para este numero.'}`,
+        error: joinRes.ok ? undefined : (joinRes.error || 'Groups API nao habilitada'),
+        group_links: st.group_links,
+      }, 200);
+    }
+
+    if (action === 'delete_group_link') {
+      const id = String(body.id || '').trim();
+      if (!id) return json({ ok: false, error: 'id obrigatorio' }, 400);
+      await db
+        .from('whatsapp_group_links')
+        .delete()
+        .eq('id', id)
+        .eq('device_id', deviceId)
+        .eq('owner_email', ownerEmail);
+      const st = await loadState(deviceId, ownerEmail);
+      return json({
+        ok: true,
+        message: 'Link de grupo removido.',
+        group_links: st.group_links,
       });
     }
 
@@ -1384,6 +1481,7 @@ Deno.serve(async (req) => {
         config: st.config,
         allowed_numbers: st.allowed_numbers,
         sessions: st.sessions,
+        group_links: st.group_links,
         recent_messages: st.recent_messages,
       });
     }
@@ -1428,6 +1526,7 @@ Deno.serve(async (req) => {
         config: st.config,
         allowed_numbers: st.allowed_numbers,
         sessions: st.sessions,
+        group_links: st.group_links,
         recent_messages: st.recent_messages,
       });
     }
@@ -1503,6 +1602,7 @@ Deno.serve(async (req) => {
         config: st.config,
         allowed_numbers: st.allowed_numbers,
         sessions: st.sessions,
+        group_links: st.group_links,
         recent_messages: st.recent_messages,
       });
     }
