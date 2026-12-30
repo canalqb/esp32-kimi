@@ -64,7 +64,12 @@ nav{display:flex;flex-direction:column;gap:2px;overflow-y:auto;flex:1;min-height
 .sit .sic{flex:0 0 auto;opacity:.65;font-size:10px}
 .sadd{display:flex;align-items:center;gap:6px;height:28px;padding:0 8px;border-radius:7px;font-size:11.5px;color:#93c5fd;cursor:pointer;border:0;background:none;text-align:left;width:100%;font-family:inherit}
 .sadd:hover{background:var(--side2);color:#fff}
-.sfoot{padding:8px 2px 0;border-top:1px solid #22314f;display:flex;flex-direction:column;gap:6px;flex:0 0 auto}
+.sfoot{position:relative;padding:8px 2px 0;border-top:1px solid #22314f;display:flex;flex-direction:column;gap:6px;flex:0 0 auto}
+.umenu{display:none;position:absolute;left:2px;right:2px;bottom:calc(100% + 6px);background:#152036;border:1px solid #2c4066;border-radius:10px;padding:6px;box-shadow:0 12px 28px rgba(0,0,0,.45);z-index:40;flex-direction:column;gap:4px}
+.umenu.on{display:flex}
+.umenu .cfgbtn{width:100%;justify-content:flex-start}
+#userMenuBtn{justify-content:space-between}
+#userMenuBtn .unm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;text-align:left}
 .cfgbtn{display:flex;align-items:center;gap:9px;padding:10px 11px;border-radius:10px;border:1px solid #2b3f68;background:#1a2b4c;color:#fff;font-size:13px;font-weight:600;cursor:pointer;width:100%;text-align:left;font-family:inherit}
 .cfgbtn:hover{background:#243860}
 .cfgbtn.drive{border-color:#2b5a8f;background:#17325a}
@@ -932,8 +937,11 @@ textarea#q{padding:12px 64px 12px 14px}
     <div class="sbranch auth-only" id="branchWhats"></div>
   </nav>
   <div class="sfoot">
-    <button class="cfgbtn auth-only" id="openCfgBtn" onclick="openCfg()" data-tip="Configura&#231;&#245;es" aria-label="Configura&#231;&#245;es"><i class="fas fa-gear" aria-hidden="true"></i> Configura&#231;&#245;es</button>
-    <button class="cfgbtn auth-only" id="logoutOAuthBtn" onclick="logoutGoogleOAuth()" style="display:none" data-tip="Sair (Google)" aria-label="Sair (Google)"><i class="fas fa-right-from-bracket" aria-hidden="true"></i> Sair (Google)</button>
+    <div class="umenu auth-only" id="userMenuPop" role="menu" aria-label="Menu do usu&#225;rio">
+      <button class="cfgbtn auth-only" id="openCfgBtn" role="menuitem" onclick="closeUserMenu();openCfg()" data-tip="Configura&#231;&#245;es" aria-label="Configura&#231;&#245;es"><i class="fas fa-gear" aria-hidden="true"></i> Configura&#231;&#245;es</button>
+      <button class="cfgbtn auth-only" id="logoutOAuthBtn" role="menuitem" onclick="closeUserMenu();logoutGoogleOAuth()" data-tip="Sair (Google)" aria-label="Sair (Google)"><i class="fas fa-right-from-bracket" aria-hidden="true"></i> Sair (Google)</button>
+    </div>
+    <button class="cfgbtn auth-only" id="userMenuBtn" type="button" onclick="toggleUserMenu(event)" aria-haspopup="menu" aria-expanded="false" aria-controls="userMenuPop" data-tip="Menu da conta" aria-label="Menu da conta"><i class="fas fa-user-circle" aria-hidden="true"></i> <span class="unm" id="sideUserName">Minha conta</span> <i class="fas fa-chevron-up" aria-hidden="true" style="font-size:10px;opacity:.75"></i></button>
     <div class="smeta" id="sfw">fw -</div>
   </div>
   <div class="sres" id="sideRes" role="separator" aria-orientation="vertical" aria-label="Ajustar largura do menu" aria-valuemin="200" aria-valuemax="520" aria-valuenow="250" tabindex="0" data-tip="Arraste para ajustar a largura do menu. Duplo clique restaura."></div>
@@ -3788,7 +3796,33 @@ function closeGate(){
   syncDriveBanner(false);
 }
 function openGate(){gateOpen=true;$('gate').classList.remove('hide');showGateForm();gateChecking=true;renderGate();checkGate()}
+function toggleUserMenu(ev){
+  if(ev&&ev.stopPropagation)ev.stopPropagation();
+  const pop=$('userMenuPop'),btn=$('userMenuBtn');
+  if(!pop)return;
+  const open=!pop.classList.contains('on');
+  pop.classList.toggle('on',open);
+  if(btn)btn.setAttribute('aria-expanded',open?'true':'false');
+}
+function closeUserMenu(){
+  const pop=$('userMenuPop'),btn=$('userMenuBtn');
+  if(pop)pop.classList.remove('on');
+  if(btn)btn.setAttribute('aria-expanded','false');
+}
+document.addEventListener('click',function(e){
+  const pop=$('userMenuPop'),btn=$('userMenuBtn');
+  if(!pop||!pop.classList.contains('on'))return;
+  if(pop.contains(e.target)||(btn&&btn.contains(e.target)))return;
+  closeUserMenu();
+});
+document.addEventListener('keydown',function(e){if(e.key==='Escape')closeUserMenu();});
 function syncSideDrivePill(checking){
+  const unm=$('sideUserName'),ubtn=$('userMenuBtn');
+  if(unm){
+    const label=(drv&&(drv.account_name||drv.name||drv.account))||'Minha conta';
+    unm.textContent=label;
+    if(ubtn){ubtn.title=label;ubtn.setAttribute('data-tip',label);ubtn.setAttribute('aria-label','Conta: '+label);}
+  }
   const pill=$('sideDrvState'),btn=$('openDriveCfgBtn');
   if(!pill)return;
   const ok=!!(drv&&drv.connected),hasFol=!!(drv&&drv.folder);
