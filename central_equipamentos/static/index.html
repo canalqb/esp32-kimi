@@ -6,14 +6,20 @@
 <title>Central de Equipamentos</title>
 <style>
 :root{
-  --bg:#0f172a; --panel:#111c33; --panel2:#16233f; --line:#263656; --text:#e6edf7;
-  --muted:#93a4c3; --accent:#38bdf8; --accent2:#22c55e; --warn:#f59e0b; --bad:#ef4444;
+  --bg:#0f172a; --aside:#0b1324; --panel:#111c33; --panel2:#16233f; --line:#263656; --text:#e6edf7;
+  --muted:#93a4c3; --heading:#cfe0ff; --hover:#14213b; --accent:#38bdf8; --accent2:#22c55e; --warn:#f59e0b; --bad:#ef4444;
   --purple:#a78bfa; --cyan:#06b6d4; --orange:#fb923c; --radius:10px;
 }
+[data-theme="light"]{
+  --bg:#f1f5f9; --aside:#ffffff; --panel:#ffffff; --panel2:#e2e8f0; --line:#cbd5e1; --text:#0f172a;
+  --muted:#475569; --heading:#0f172a; --hover:#f8fafc;
+}
+[data-theme="light"] .stat .num{color:#0f172a}
+[data-theme="light"] button.btn.sec{color:#0f172a}
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);font-size:14px}
 .app{display:grid;grid-template-columns:250px 1fr;min-height:100vh}
-aside{background:#0b1324;border-right:1px solid var(--line);padding:14px 10px;position:sticky;top:0;height:100vh;overflow:auto}
+aside{background:var(--aside);border-right:1px solid var(--line);padding:14px 10px;position:sticky;top:0;height:100vh;overflow:auto}
 .brand{font-weight:700;font-size:16px;padding:6px 10px 12px;border-bottom:1px solid var(--line);margin-bottom:10px}
 .brand small{display:block;color:var(--muted);font-weight:400;font-size:11px;margin-top:3px}
 .nav{display:flex;flex-direction:column;gap:2px}
@@ -32,7 +38,7 @@ button.btn.ok{background:#15803d}
 button.btn.warn{background:#b45309}
 button.btn.bad{background:#b91c1c}
 button.btn:disabled{opacity:.5;cursor:not-allowed}
-input,select,textarea{background:#0b1324;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:13px;font-family:inherit}
+input,select,textarea{background:var(--aside);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:13px;font-family:inherit}
 textarea{width:100%;min-height:80px;font-family:ui-monospace,Consolas,monospace}
 label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
 label.check{flex-direction:row;align-items:center;gap:6px;color:var(--text)}
@@ -41,7 +47,7 @@ label.check{flex-direction:row;align-items:center;gap:6px;color:var(--text)}
 .g3{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
 .g2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
-.card h3{margin:0 0 10px;font-size:14px;color:#cfe0ff}
+.card h3{margin:0 0 10px;font-size:14px;color:var(--heading)}
 .stat .num{font-size:26px;font-weight:700;color:#fff}
 .stat .lbl{color:var(--muted);font-size:12px;margin-top:4px}
 .form-row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px}
@@ -50,7 +56,7 @@ label.check{flex-direction:row;align-items:center;gap:6px;color:var(--text)}
 table{width:100%;border-collapse:collapse;font-size:12.5px}
 th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 th{color:var(--muted);font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.02em}
-tr:hover td{background:#14213b}
+tr:hover td{background:var(--hover)}
 tr.clickable{cursor:pointer}
 .badge{display:inline-block;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:600;border:1px solid transparent;white-space:nowrap}
 .b-green{background:#052e16;color:#86efac;border-color:#166534}
@@ -92,24 +98,25 @@ code{background:#0b1324;padding:1px 5px;border-radius:5px;font-size:12px}
 </head>
 <body>
 <div class="app">
-  <aside>
+  <aside aria-label="Menu lateral da Central de Equipamentos">
     <div class="brand">Central de Equipamentos<small>Descoberta, auditoria e gerenciamento local</small></div>
-    <nav class="nav" id="nav"></nav>
+    <nav class="nav" id="nav" role="navigation" aria-label="Areas da Central"></nav>
   </aside>
-  <main>
-    <div class="topbar">
+  <main role="main" aria-label="Conteudo principal">
+    <header class="topbar">
       <h1 id="page-title">Visao geral</h1>
       <div class="actions">
-        <span id="api-status" class="badge b-gray">conectando...</span>
-        <button class="btn sec" onclick="refreshCurrent()">Atualizar</button>
+        <span id="api-status" class="badge b-gray" role="status" aria-live="polite">conectando...</span>
+        <button class="btn sec" id="theme-toggle" type="button" onclick="toggleTheme()" aria-label="Alternar tema claro ou escuro">Tema claro</button>
+        <button class="btn sec" type="button" onclick="refreshCurrent()" aria-label="Atualizar secao atual">Atualizar</button>
       </div>
-    </div>
-    <div id="global-msg"></div>
+    </header>
+    <div id="global-msg" role="status" aria-live="polite"></div>
     <div id="sections"></div>
   </main>
 </div>
 
-<div class="modal-bg" id="device-modal">
+<div class="modal-bg" id="device-modal" role="dialog" aria-modal="true" aria-labelledby="dm-title">
   <div class="modal">
     <div class="modal-head">
       <div><strong id="dm-title">Dispositivo</strong> <span id="dm-badges"></span></div>
@@ -249,7 +256,7 @@ function buildSections(){
     history: `<div class="card"><h3>Historico de auditorias</h3><div id="hist-result" class="scroll"></div></div>`,
     settings: `<div class="card"><h3>Configuracoes da central</h3><div class="form-row"><label>Host de escuta<input id="cfg-host"></label><label class="small">Porta<input id="cfg-port" type="number"></label><label class="small">Timeout SNMP (s)<input id="cfg-snmp-timeout" type="number" step="0.1"></label><label class="small">Retries SNMP<input id="cfg-snmp-retries" type="number"></label><label class="small">Rate limit SNMP/s<input id="cfg-rate" type="number" step="0.5"></label><label class="small">Timeout HTTP (s)<input id="cfg-http-timeout" type="number" step="0.5"></label></div><div class="form-row"><label class="small">Max hosts scan<input id="cfg-max-hosts" type="number"></label><label class="small">Concorrencia<input id="cfg-conc" type="number"></label><label class="small">Intervalo monitor padrao (s)<input id="cfg-mon" type="number"></label><label class="small">Token API (opcional)<input id="cfg-token" type="password" placeholder="deixe em branco para manter"></label></div><div class="form-row"><label class="check"><input type="checkbox" id="cfg-readonly"> Modo somente leitura (read_only)</label><label class="check"><input type="checkbox" id="cfg-allowset"> Permitir escrita/SET (allow_set)</label><button class="btn" onclick="saveSettings()">Salvar configuracoes</button><button class="btn sec" onclick="loadSettings()">Recarregar</button></div><div id="cfg-result"></div></div>`
   };
-  document.getElementById("sections").innerHTML = SECTIONS.map(([id])=>`<div class="section ${id===currentSection?'active':''}" id="sec-${id}">${defs[id]||""}</div>`).join("");
+  document.getElementById("sections").innerHTML = SECTIONS.map(([id,label])=>`<section class="section ${id===currentSection?'active':''}" id="sec-${id}" aria-label="${esc(label)}">${defs[id]||""}</section>`).join("");
 }
 
 async function checkHealth(){
@@ -639,9 +646,37 @@ async function deviceReport(uid, fmt){
   }catch(e){ showMsg(e.message,"err","dm-action-result"); }
 }
 async function deleteDevice(uid){
-  if(!confirm("Excluir dispositivo "+uid+" do inventario?")) return;
-  try{ await del("/api/devices/"+encodeURIComponent(uid)); closeDeviceModal(); showMsg("Dispositivo excluido.","ok"); refreshCurrent(); }
-  catch(e){ showMsg(e.message,"err","dm-action-result"); }
+  showConfirmModal("Excluir dispositivo "+uid+" do inventario?", async ()=>{
+    try{ await del("/api/devices/"+encodeURIComponent(uid)); closeDeviceModal(); showMsg("Dispositivo excluido.","ok"); refreshCurrent(); }
+    catch(e){ showMsg(e.message,"err","dm-action-result"); }
+  });
+}
+let _confirmCb = null;
+function showConfirmModal(message, onConfirm){
+  _confirmCb = onConfirm;
+  const m = document.getElementById("confirm-modal");
+  document.getElementById("cm-text").textContent = message;
+  m.classList.add("open");
+}
+function closeConfirmModal(){
+  _confirmCb = null;
+  document.getElementById("confirm-modal").classList.remove("open");
+}
+function acceptConfirmModal(){
+  const cb = _confirmCb;
+  closeConfirmModal();
+  if(cb) cb();
+}
+function applyTheme(t){
+  const theme = t==="light" ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", theme);
+  const btn = document.getElementById("theme-toggle");
+  if(btn) btn.textContent = theme==="light" ? "Tema escuro" : "Tema claro";
+  try{ localStorage.setItem("central_equip_theme", theme); }catch(_){}
+}
+function toggleTheme(){
+  const cur = document.documentElement.getAttribute("data-theme")==="light" ? "light" : "dark";
+  applyTheme(cur==="light" ? "dark" : "light");
 }
 async function dmSnmpGet(){
   const oids=document.getElementById("dm-snmp-oids").value.split(/\s+/).filter(Boolean);
@@ -659,8 +694,19 @@ async function scheduleDevice(uid){
   catch(e){ showMsg(e.message,"err","dm-config-result"); }
 }
 
-document.addEventListener("keydown", e=>{ if(e.key==="Escape") closeDeviceModal(); });
+document.addEventListener("keydown", e=>{ if(e.key==="Escape"){ closeConfirmModal(); closeDeviceModal(); } });
+try{ applyTheme(localStorage.getItem("central_equip_theme")||"dark"); }catch(_){ applyTheme("dark"); }
 buildNav(); buildSections(); checkHealth(); loadOverview();
 </script>
+<div class="modal-bg" id="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="cm-title">
+  <article class="modal" style="max-width:440px">
+    <div class="modal-head"><strong id="cm-title">Confirmar acao</strong><button class="btn sec" type="button" onclick="closeConfirmModal()" aria-label="Fechar confirmacao">Fechar</button></div>
+    <p id="cm-text" style="margin:8px 0 16px"></p>
+    <div class="flex" style="justify-content:flex-end">
+      <button class="btn sec" type="button" onclick="closeConfirmModal()">Cancelar</button>
+      <button class="btn bad" type="button" onclick="acceptConfirmModal()">Confirmar</button>
+    </div>
+  </article>
+</div>
 </body>
 </html>

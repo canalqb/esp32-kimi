@@ -75,7 +75,11 @@ LAYOUT = """<!DOCTYPE html>
 </header>
 <main id="conteudo">
   <div class="wrap">
+    <article>
+      <section>
 {body}
+      </section>
+    </article>
   </div>
 </main>
 <footer class="site">
@@ -93,6 +97,19 @@ LAYOUT = """<!DOCTYPE html>
         <a href="{base}cookies.html">Política de Cookies</a>
         <a href="{base}termos.html">Termos de Uso</a>
         <a href="{base}disclaimer.html">Aviso legal</a>
+        <a href="{base}lgpd-encarregado.html">LGPD e Encarregado (DPO)</a>
+      </div>
+      <div>
+        <h2>Compliance 2026</h2>
+        <a href="{base}protecao-menores.html">Proteção de Menores (Lei 15.211/2025 &amp; COPPA)</a>
+        <a href="{base}dsa-conformidade.html">Conformidade DSA (União Europeia)</a>
+        <a href="{base}anti-spam.html">Política Anti-Spam</a>
+        <a href="{base}moderacao-conteudo.html">Moderação e Denúncias</a>
+        <a href="{base}politica-anuncios.html">Transparência de Anúncios</a>
+        <a href="{base}transparencia-ia.html">Transparência de IA</a>
+        <a href="{base}seguranca-dados.html">Segurança da Informação</a>
+        <a href="{base}direitos-autorais-dmca.html">Direitos Autorais e DMCA</a>
+        <a href="{base}acessibilidade.html">Declaração de Acessibilidade</a>
       </div>
       <div>
         <h2>Redes</h2>

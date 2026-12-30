@@ -393,8 +393,6 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
 .tool svg{width:16px;height:16px;flex:none;display:block}
 .tool:not(.ic){display:inline-flex;align-items:center;gap:6px}
 .mbar button svg{width:15px;height:15px;flex:none;display:block}
-.lib-rowact{flex-wrap:wrap}
-.lib-rowact .act{display:inline-flex;align-items:center;gap:4px}
 .lib-rowact .act svg{width:13px;height:13px;flex:none;display:block}
 .lib-grid .card .lib-cardact{margin-top:6px}
 .lib-grid .card .lib-cardact .act{padding:3px 8px;font-size:11px;display:inline-flex;align-items:center;gap:4px}
@@ -415,7 +413,6 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
 .inline-lib .st{margin-bottom:9px}
 .lib-bar .act{display:inline-flex;align-items:center;gap:5px}
 .lib-bar .act svg,.lib-seg button svg{width:13px;height:13px;flex:none}
-.lib-seg button{display:inline-flex;align-items:center;gap:4px}
 .gate{position:fixed;inset:0;background:rgba(12,22,40,.52);backdrop-filter:blur(2px);color:var(--txt);z-index:100;overflow-y:auto;padding:20px;display:flex;justify-content:center;align-items:flex-start}
 .gate.hide,.hide{display:none!important}
 body:not(.is-admin) .admin-only{display:none!important}
@@ -461,7 +458,6 @@ body:not(.logged-in) .auth-only{display:none!important}
 .lib-search{border:1px solid var(--line);background:var(--bg);color:var(--txt);border-radius:8px;padding:6px 10px;font-size:12px;min-width:170px;outline:none}
 .lib-search:focus{border-color:var(--ac)}
 .lib-seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
-.lib-seg button{border:0;background:transparent;color:var(--mut);padding:5px 10px;cursor:pointer;font-size:12px}
 .lib-seg button.on{background:rgba(37,99,235,.14);color:var(--txt);font-weight:600}
 .lib-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
 .lib-chip{border:1px solid var(--line);background:transparent;color:var(--mut);border-radius:999px;padding:3px 10px;font-size:11.5px;cursor:pointer}
@@ -485,8 +481,7 @@ body:not(.logged-in) .auth-only{display:none!important}
 .lib-th .g{font-size:15px;line-height:1}
 .lib-th .e{position:absolute;bottom:2px;right:3px;font-size:7.5px;opacity:.92}
 .lib-badge{display:inline-block;border-radius:6px;padding:2px 8px;font-size:11px;font-weight:600;color:#fff;background:var(--tc,#888);white-space:nowrap}
-.lib-rowact{display:flex;gap:6px;justify-content:flex-end}
-.lib-rowact .act{padding:4px 9px;font-size:11px;text-decoration:none;display:inline-block}
+.lib-rowact{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
 .lib-grid{display:none;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px;padding:10px;border:1px solid var(--line);border-radius:10px;max-height:48vh;overflow:auto}
 .lib-grid .card{border:1px solid transparent;border-radius:10px;padding:8px;text-align:center;cursor:default}
 .lib-grid .card:hover{background:var(--bg)}
@@ -806,9 +801,9 @@ textarea#q{padding:12px 64px 12px 14px}
 .atitem .fas{margin-right:6px}
 .lib-chip{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:34px}
 .lib-chip b{margin-left:0}
-.lib-seg button{display:inline-flex;align-items:center;justify-content:center;min-width:32px;min-height:28px;padding:5px 8px}
+.lib-seg button{border:0;background:transparent;color:var(--mut);cursor:pointer;font-size:12px;display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:32px;min-height:28px;padding:5px 8px}
 .lib-bar .act{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:32px;min-height:30px;padding:5px 8px}
-.lib-rowact .act{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:28px;min-height:28px;padding:4px 7px}
+.lib-rowact .act{font-size:11px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:28px;min-height:28px;padding:4px 7px}
 .lib-grid .card .lib-cardact .act{display:inline-flex;align-items:center;justify-content:center;min-width:30px;min-height:28px;padding:3px 8px}
 .cvtabs button{display:inline-flex;align-items:center;justify-content:center;min-width:32px;padding:5px 8px}
 .cvbar .cb{display:inline-flex;align-items:center;justify-content:center;min-width:30px;min-height:28px;padding:5px 8px}

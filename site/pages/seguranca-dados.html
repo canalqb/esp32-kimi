@@ -1,0 +1,13 @@
+<!-- title: Segurança da Informação e Divulgação Responsável — {{nome_pagina}} -->
+<!-- description: Práticas de criptografia, controle de acesso, proteção de segredos e canal de divulgação responsável de vulnerabilidades no {{nome_pagina}}. -->
+<h1>Segurança da Informação e Divulgação Responsável</h1>
+<p class="lead">Princípios técnicos adotados pelo {{nome_pagina}} para proteger dados, credenciais e a infraestrutura web, embarcada e em nuvem.</p>
+<h2>1. Controles técnicos principais</h2>
+<ul>
+  <li><strong>Transporte cifrado:</strong> acesso público exclusivamente via HTTPS/TLS.</li>
+  <li><strong>Proteção de credenciais:</strong> senhas de portais e sessões em cache são cifradas com AES-GCM no backend; chaves locais utilizam cofre Fernet fora do controle de versão.</li>
+  <li><strong>Isolamento de acesso:</strong> validação de permissões no servidor (RLS em banco de dados), escopo restrito a redes privadas em ferramentas de diagnóstico local e auditoria automatizada de segredos em CI.</li>
+</ul>
+<h2>2. Canal de divulgação responsável</h2>
+<p>Se você identificar uma vulnerabilidade de segurança em nossos serviços, reporte de forma responsável para <a href="mailto:{{email_privacidade}}">{{email_privacidade}}</a> com passos de reprodução antes de divulgação pública. Comprometemo-nos a avaliar e corrigir o problema rapidamente.</p>
+<p class="meta">Última atualização: {{data_vigencia}}.</p>
