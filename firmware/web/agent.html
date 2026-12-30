@@ -2234,7 +2234,7 @@ textarea#q{padding:12px 64px 12px 14px}
   </div>
 
   <div class="panel auth-only" id="pWhatsapp" style="max-width:1080px">
-    <div class="ph"><b>WhatsApp &mdash; Relat&oacute;rio de envios</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>
+    <div class="ph"><b id="waRepModalTitle">WhatsApp &mdash; Relat&oacute;rio de envios</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>
     <div class="pb">
       <div class="st" id="waRepSt"><span class="dot"></span>Relat&oacute;rio do WhatsApp</div>
       <div class="btnrow" style="margin:0 0 10px;display:flex;gap:6px;flex-wrap:wrap">
@@ -7975,7 +7975,7 @@ function renderWhatsappBranch(){
   }
   contacts.forEach(c=>{
     const parent=document.createElement('div');
-    parent.className='sit'+((waRepFilter===c.key&&!waRepSession)?' on':'');
+    parent.className='sit'+((waMatchContact(c,waRepFilter)&&!waRepSession)?' on':'');
     parent.title=waContactLabel(c)+' \u00b7 '+(c.sent_count||0)+' envio(s)';
     const ic=document.createElement('span');ic.className='sic';ic.innerHTML='<i class="fas '+(c.chat_type==='group'?'fa-users':'fa-mobile-screen')+'" aria-hidden="true"></i>';parent.appendChild(ic);
     const sp=document.createElement('span');sp.textContent=waContactLabel(c);parent.appendChild(sp);
@@ -8010,28 +8010,49 @@ function renderWhatsappBranch(){
     }
   });
 }
+function waMatchContact(c,key){
+  if(!c||!key)return false;
+  if(String(c.key||'')===String(key))return true;
+  const k=String(key);
+  if(k.indexOf('direct:')===0&&c.chat_type!=='group'){
+    const kd=waDigits(k.slice(7));
+    const cd=waDigits(c.phone_e164||c.chat_id||String(c.key||'').replace(/^direct:/,''));
+    if(kd&&cd&&kd===cd)return true;
+  }
+  return false;
+}
 function renderWhatsappReport(errMsg){
-  const sum=$('waRepSummary'),list=$('waRepList'),detail=$('waRepDetail'),fbar=$('waRepFilterBar'),ftitle=$('waRepFilterTitle');
+  const sum=$('waRepSummary'),list=$('waRepList'),detail=$('waRepDetail'),fbar=$('waRepFilterBar'),ftitle=$('waRepFilterTitle'),mtitle=$('waRepModalTitle');
   const contacts=waReportContacts().length?waReportContacts():waFallbackContacts();
   if(!contacts.length){
+    if(mtitle)mtitle.textContent='WhatsApp \u2014 Relat\u00f3rio de envios';
     if(sum)sum.innerHTML='';
     if(fbar)fbar.style.display='none';
     if(detail){detail.style.display='none';detail.innerHTML='';}
     if(list)list.innerHTML='<p class="hint">'+(errMsg?esc(errMsg):(waReport?'Nenhum contato ou grupo com atividade no WhatsApp ainda.':'Carregando relat\u00f3rio de envios...'))+'</p>';
     return;
   }
-  const totalSent=contacts.reduce((a,c)=>a+Number(c.sent_count||0),0);
-  const totalRecv=contacts.reduce((a,c)=>a+Number(c.received_count||c.total_messages||0),0);
-  const totalAudio=contacts.reduce((a,c)=>a+Number(c.audio_count||0),0);
-  const totalText=contacts.reduce((a,c)=>a+Number(c.text_count||0),0);
-  const totalErr=contacts.reduce((a,c)=>a+Number(c.error_count||0),0);
-  const activeSess=contacts.reduce((a,c)=>a+Number(c.active_sessions||0),0);
-  const totalSess=contacts.reduce((a,c)=>a+Number(c.session_count||0),0);
+  const filtered=waRepFilter?contacts.filter(c=>waMatchContact(c,waRepFilter)):contacts;
+  const fc=waRepFilter?(filtered[0]||null):null;
+  const isSingle=!!waRepFilter;
+  if(mtitle){
+    mtitle.textContent=isSingle
+      ?('WhatsApp \u2014 '+(fc?waContactLabel(fc):waRepFilter.replace(/^(direct|group):/,'')))
+      :'WhatsApp \u2014 Relat\u00f3rio geral de envios';
+  }
+  const scope=isSingle?filtered:contacts;
+  const totalSent=scope.reduce((a,c)=>a+Number(c.sent_count||0),0);
+  const totalRecv=scope.reduce((a,c)=>a+Number(c.received_count||c.total_messages||0),0);
+  const totalAudio=scope.reduce((a,c)=>a+Number(c.audio_count||0),0);
+  const totalText=scope.reduce((a,c)=>a+Number(c.text_count||0),0);
+  const totalErr=scope.reduce((a,c)=>a+Number(c.error_count||0),0);
+  const activeSess=scope.reduce((a,c)=>a+Number(c.active_sessions||0),0);
+  const totalSess=scope.reduce((a,c)=>a+Number(c.session_count||0),0);
   let lastAt='';
-  contacts.forEach(c=>{if(c.last_message_at&&String(c.last_message_at)>lastAt)lastAt=String(c.last_message_at);});
+  scope.forEach(c=>{if(c.last_message_at&&String(c.last_message_at)>lastAt)lastAt=String(c.last_message_at);});
   if(sum){
     sum.innerHTML=
-      '<div class="trep-card"><b>'+contacts.length+'</b><span>Telefones/grupos</span></div>'
+      (isSingle?'':('<div class="trep-card"><b>'+scope.length+'</b><span>Telefones/grupos</span></div>'))
       +'<div class="trep-card"><b>'+totalSent+'</b><span>Envios realizados</span></div>'
       +'<div class="trep-card"><b>'+totalRecv+'</b><span>Mensagens recebidas</span></div>'
       +'<div class="trep-card"><b>'+totalAudio+'</b><span>Respostas em \u00e1udio</span></div>'
@@ -8040,13 +8061,11 @@ function renderWhatsappReport(errMsg){
       +'<div class="trep-card"><b>'+totalErr+'</b><span>Erros</span></div>'
       +'<div class="trep-card"><b style="font-size:12px">'+(lastAt?esc(waFmtDate(lastAt)):'-')+'</b><span>\u00daltima atividade</span></div>';
   }
-  const filtered=waRepFilter?contacts.filter(c=>c.key===waRepFilter):contacts;
-  const fc=waRepFilter?contacts.find(c=>c.key===waRepFilter):null;
-  if(fbar)fbar.style.display=waRepFilter?'':'none';
-  if(ftitle)ftitle.textContent=fc?('Filtro: '+waContactLabel(fc)):('Filtro: '+waRepFilter);
+  if(fbar)fbar.style.display=isSingle?'':'none';
+  if(ftitle)ftitle.textContent=fc?('Relat\u00f3rio do celular: '+waContactLabel(fc)):('Filtro: '+waRepFilter.replace(/^(direct|group):/,''));
   if(list){
     if(!filtered.length){
-      list.innerHTML='<p class="hint">'+(errMsg?esc(errMsg):'Nenhum contato corresponde ao filtro selecionado.')+'</p>';
+      list.innerHTML='<p class="hint">'+(errMsg?esc(errMsg):'Nenhum registro encontrado para este celular.')+'</p>';
     }else{
       list.innerHTML='';
       filtered.forEach(c=>{
@@ -8060,16 +8079,18 @@ function renderWhatsappReport(errMsg){
           +' \u00b7 \u00daltima atividade: '+esc(waFmtDate(c.last_message_at))
           +' \u00b7 \u00daltimo envio: '+esc(waFmtDate(c.last_sent_at))+'</p>'
           +(c.allowed===false?'<p class="hint" style="margin:0 0 8px">Solicita\u00e7\u00f5es deste n\u00famero ficam registradas, mas o WhatsApp n\u00e3o responde porque ele n\u00e3o est\u00e1 autorizado.</p>':'')
-          +'<div class="trep-cards">'
-          +'<div class="trep-card"><b>'+Number(c.sent_count||0)+'</b><span>Envios</span></div>'
-          +'<div class="trep-card"><b>'+Number(c.received_count||c.total_messages||0)+'</b><span>Recebidas</span></div>'
-          +'<div class="trep-card"><b>'+Number(c.audio_count||0)+'</b><span>\u00c1udio</span></div>'
-          +'<div class="trep-card"><b>'+Number(c.text_count||0)+'</b><span>Texto</span></div>'
-          +'<div class="trep-card"><b>'+Number(c.error_count||0)+'</b><span>Erros</span></div>'
-          +'<div class="trep-card"><b>'+Number(c.active_sessions||0)+'/'+Number(c.session_count||0)+'</b><span>Sess\u00f5es</span></div>'
-          +'</div>'
+          +(isSingle?'':(
+            '<div class="trep-cards">'
+            +'<div class="trep-card"><b>'+Number(c.sent_count||0)+'</b><span>Envios</span></div>'
+            +'<div class="trep-card"><b>'+Number(c.received_count||c.total_messages||0)+'</b><span>Recebidas</span></div>'
+            +'<div class="trep-card"><b>'+Number(c.audio_count||0)+'</b><span>\u00c1udio</span></div>'
+            +'<div class="trep-card"><b>'+Number(c.text_count||0)+'</b><span>Texto</span></div>'
+            +'<div class="trep-card"><b>'+Number(c.error_count||0)+'</b><span>Erros</span></div>'
+            +'<div class="trep-card"><b>'+Number(c.active_sessions||0)+'/'+Number(c.session_count||0)+'</b><span>Sess\u00f5es</span></div>'
+            +'</div>'
+          ))
           +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">'
-          +'<button class="act ghost" type="button" onclick="openWhatsappReport(\''+waJsArg(c.key)+'\')" data-tip="Filtrar este contato" aria-label="Filtrar este contato"><i class="fas fa-filter" aria-hidden="true"></i></button>'
+          +(isSingle?'':('<button class="act ghost" type="button" onclick="openWhatsappReport(\''+waJsArg(c.key)+'\')" data-tip="Ver relat\u00f3rio deste contato" aria-label="Ver relat\u00f3rio deste contato"><i class="fas fa-filter" aria-hidden="true"></i></button>'))
           +(c.allowed!==false?'<button class="act" type="button" onclick="sendWhatsappAuthTest(\''+waJsArg(c.key)+'\')" data-tip="Pedir novo teste" aria-label="Pedir novo teste"><i class="fas fa-paper-plane" aria-hidden="true"></i></button>':'')
           +'<button class="act ghost" type="button" onclick="closeModal();openCfg(\'whatsapp\')" data-tip="Configura\u00e7\u00f5es do WhatsApp" aria-label="Configura\u00e7\u00f5es do WhatsApp"><i class="fas fa-gear" aria-hidden="true"></i></button>'
           +'</div>';
@@ -8189,7 +8210,7 @@ function openWhatsappReport(key){
 function openWhatsappSession(contactKey,sessionId){
   if(!isLoggedIn()){authRequired('Conecte o Google Drive primeiro');return;}
   const contacts=waReportContacts().length?waReportContacts():waFallbackContacts();
-  const c=contacts.find(x=>x.key===contactKey);
+  const c=contacts.find(x=>waMatchContact(x,contactKey));
   const s=c&&Array.isArray(c.sessions)?c.sessions.find(x=>String(x.id)===String(sessionId)):null;
   waRepFilter=String(contactKey||'');
   waRepSession=s||{id:sessionId,title:'Sess\u00e3o'};
