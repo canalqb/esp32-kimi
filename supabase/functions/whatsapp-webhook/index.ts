@@ -19,6 +19,7 @@
 
 import { cors, db, json, log } from '../_shared/util.ts';
 import { buildUiueSystemDirective, interpretIntent } from '../_shared/intent_engine.ts';
+import { formatMemoriesPrompt, loadUserMemories } from '../_shared/memory.ts';
 import {
   cleanClientId,
   ensureSubfolder,
@@ -2866,6 +2867,11 @@ Deno.serve(async (req) => {
             context: prevUserBody ? { last_topic: prevUserBody.slice(0, 120) } : undefined,
           });
           sysBase += '\n\n' + buildUiueSystemDirective(uiueWa, 'whatsapp');
+          if (ownerEmail) {
+            const mems = await loadUserMemories(ownerEmail, 10);
+            const memTxt = formatMemoriesPrompt(mems);
+            if (memTxt) sysBase += '\n\n' + memTxt;
+          }
         } catch (_) {}
 
         const aiMessages: { role: string; content: any }[] = [{ role: 'system', content: sysBase }];

@@ -2,6 +2,11 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.126] — 2026-12-30 (Memória Persistente Estruturada M06 e Cofre Pessoal Cifrado no Drive M07)
+### Adicionado
+- **M06 (Memória Persistente Estruturada):** `supabase/migrations/0038_agent_memory.sql`, `supabase/functions/_shared/memory.ts` (isolado por `owner_email`, filtro anti-segredos, integrado ao `whatsapp-webhook`) e `core/memory/memory_store.py` (SQLite + testes em `core/tests/test_memory_store.py`).
+- **M07 (Credenciais Pessoais no Drive):** `supabase/functions/_shared/personal_vault.ts` armazenando credenciais pessoais cifradas (AES-256-GCM derivado por `owner_email`) em `CanalQb_AI/config/personal_credentials.json`.
+
 ## [0.8.125] — 2026-12-30 (Pacote de divulgação gratuita Master Rules 9.6: HTML + MD + JSON)
 ### Adicionado
 - Pacote completo de divulgação gratuita do projeto **ESP32-Kimi** (`https://github.com/canalqb/esp32-kimi`) em `posts/post-esp32-kimi-agente-ia-gratuito-opensource.{html,md,json}` + `-metadados.md`, auditado contra o código real e sem nomes de portais privados.

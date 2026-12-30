@@ -1,0 +1,14 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.126",
+  "tag": "v0.8.126",
+  "release_date": "2026-12-30",
+  "type": "backend_and_core_modules",
+  "fw_version": "0.8.124",
+  "files": [
+    "supabase/migrations/0038_agent_memory.sql",
+    "supabase/functions/_shared/memory.ts",
+    "supabase/functions/_shared/personal_vault.ts",
+    "core/memory/memory_store.py"
+  ]
+}
