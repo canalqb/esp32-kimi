@@ -4483,7 +4483,11 @@ async function checkGate(){
       drv=j;
       saveLocalDrive(drv);
       if(drv.is_admin&&!st.ip){loadStatus();loadNetContext(true).then(()=>{renderNetwork();renderNetCtx();}).catch(()=>{});}
-      if(j.config&&typeof j.config==='object'){try{fillPrefs(j.config);saveLocalPrefs(j.config);}catch(pe){console.error('[prefs]',pe)}}
+      if(j.config&&typeof j.config==='object'){
+        try{
+          if(!cfgHasPending('prefs')&&Date.now()>(_toksDirtyUntil||0)){fillPrefs(j.config);saveLocalPrefs(j.config);}
+        }catch(pe){console.error('[prefs]',pe)}
+      }
       setTimeout(function(){try{const c=docFormatReadCache();const u=docFormatNormalizeUrl(prefs.doc_format_url||DOC_FORMAT_URL_DEFAULT);const age=c&&c.fetched_at?(Date.now()-Date.parse(c.fetched_at)):9e15;if(!c||c.url!==u||age>86400000)refreshDocFormatRules(false);}catch(e){}},1200);
       renderGate();
       if(drv.connected&&drv.folder){
@@ -5403,7 +5407,8 @@ function fillPrefs(p){
 function collectPrefs(){
   const dfu=docFormatNormalizeUrl($('pDocFormatUrl')?$('pDocFormatUrl').value:DOC_FORMAT_URL_DEFAULT)||DOC_FORMAT_URL_DEFAULT;
   const dfc=docFormatReadCache();
-  const dfr=(dfc&&dfc.url===dfu&&dfc.digest)?dfc.digest:'';
+  const dfrRaw=(dfc&&dfc.url===dfu&&dfc.digest)?String(dfc.digest):'';
+  const dfr=dfrRaw.length>1500?dfrRaw.slice(0,1500):dfrRaw;
   const dfru=(dfc&&dfc.url===dfu)?dfu:(prefs.doc_format_rules_url===dfu?dfu:'');
   const dfv=(dfc&&dfc.url===dfu&&dfc.version)?dfc.version:'9.6';
   const dfat=(dfc&&dfc.url===dfu&&dfc.fetched_at)?dfc.fetched_at:'';
@@ -5734,6 +5739,7 @@ function cfgAutoSaveInit(){
     if(isText(el))cfgAutoSaveTrigger(el);
   });
 }
+let _toksDirtyUntil=0;
 function renderTokens(){
   const el=$('tokList');
   if(!toks.length){el.innerHTML='<p class="hint">Nenhum item cadastrado no seu Drive.</p>';return}
@@ -5741,23 +5747,43 @@ function renderTokens(){
   toks.forEach((t,i)=>{
     const d=document.createElement('div');d.className='frow';
     const lk=t.link?' <a href="'+esc(t.link)+'" target="_blank" rel="noopener">abrir</a>':'';
-    d.innerHTML='<div class="fl"><b>'+esc(t.name)+'</b><span>'+esc(t.mask||'****')+lk+'</span></div><div class="fc"><button class="act ghost" onclick="delToken('+i+')" data-tip="Remover token" aria-label="Remover token"><i class="fas fa-trash" aria-hidden="true"></i></button></div>';
+    const hasVal=!!(t.value&&String(t.value).length);
+    const valSpan='<code id="tokVal_'+i+'" data-shown="0">'+esc(t.mask||'****')+'</code>';
+    d.innerHTML='<div class="fl"><b>'+esc(t.name)+'</b><span>'+valSpan+lk+'</span></div><div class="fc" style="gap:6px">'
+      +(hasVal?'<button class="act ghost" type="button" onclick="toggleSavedToken('+i+',this)" data-tip="Visualizar valor" aria-label="Visualizar valor"><i class="fas fa-eye" aria-hidden="true"></i></button>':'')
+      +'<button class="act ghost danger" type="button" onclick="delToken('+i+')" data-tip="Remover token" aria-label="Remover token"><i class="fas fa-trash" aria-hidden="true"></i></button></div>';
     el.appendChild(d);
   });
+}
+function toggleSavedToken(idx,btn){
+  const t=toks[idx],sp=$('tokVal_'+idx);
+  if(!t||!sp)return;
+  const shown=sp.dataset.shown==='1';
+  sp.dataset.shown=shown?'0':'1';
+  sp.textContent=shown?(t.mask||'****'):String(t.value||t.mask||'****');
+  if(btn)btn.innerHTML='<i class="fas '+(shown?'fa-eye':'fa-eye-slash')+'" aria-hidden="true"></i>';
 }
 async function addToken(){
   const name=$('tName').value.trim(),link=$('tLink').value.trim(),val=$('tVal').value.trim();
   if(!name||!val){toast('Informe ao menos nome e valor');return}
   const mask=val.length<=4?'****':(val.slice(0,2)+'****'+val.slice(-2));
   toks.push({name,link,value:val,mask});
+  prefs.tokens=toks.slice();
+  _toksDirtyUntil=Date.now()+20000;
+  saveLocalPrefs(prefs);
   $('tName').value='';$('tLink').value='';$('tVal').value='';
   renderTokens();
-  await savePrefs();
+  const ok=await savePrefs(false);
+  if(ok)_toksDirtyUntil=Date.now()+5000;
 }
 async function delToken(idx){
   toks.splice(idx,1);
+  prefs.tokens=toks.slice();
+  _toksDirtyUntil=Date.now()+20000;
+  saveLocalPrefs(prefs);
   renderTokens();
-  await savePrefs();
+  const ok=await savePrefs(false);
+  if(ok)_toksDirtyUntil=Date.now()+5000;
 }
 const PROV_SITE={
 deepinfra:'https://deepinfra.com/dash/keys',
