@@ -2527,7 +2527,6 @@ async function genHuggingFaceVideo(p: ImageProviderConfig, token: string, prompt
   const model = p.video_model || 'Wan-AI/Wan2.2-TI2V-5B';
   const urls = [
     `https://router.huggingface.co/hf-inference/models/${model}`,
-    `https://api-inference.huggingface.co/models/${model}`,
   ];
   let lastErr = '';
   for (const rawUrl of urls) {
