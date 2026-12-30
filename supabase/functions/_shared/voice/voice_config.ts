@@ -145,6 +145,7 @@ export interface VoiceDirection {
     singing: boolean;
   };
   music_generation: boolean;
+  resolved_profile?: string;
   applied?: string;
   fallback_from?: string;
 }
@@ -370,7 +371,7 @@ export const DEFAULT_EFFECTS: VoiceEffects = {
 export const DEFAULT_VOICE_CONFIG: VoiceConfig = {
   enabled: true,
   auto: true,
-  profile: 'natural',
+  profile: 'smart',
   intensity: 70,
   style: 'balanced',
   speed: 1,
@@ -388,46 +389,160 @@ export const DEFAULT_VOICE_CONFIG: VoiceConfig = {
   custom_profiles: [],
 };
 
+export const VOCAL_INTELLIGENCE_SYSTEM_INSTRUCTION =
+  'Instrucao de interpretacao vocal: analise a natureza do conteudo, genero textual, publico e intencao antes de falar. ' +
+  'Adapte entonacao, ritmo, velocidade, intensidade, pausas e enfase por trecho. ' +
+  'Em dialogos, diferencie os interlocutores e preserve a consistencia vocal de cada personagem. ' +
+  'Priorize naturalidade e coerencia contextual: nao dramatize noticias serias, nao leia personagens de forma robotica, nao confunda intensidade vocal com gritar e faca transicoes suaves.';
+
 export interface VoiceProfileDef {
   id: string;
   name: string;
   description: string;
+  directive?: string;
   settings: Partial<VoiceConfig>;
 }
 
 export const VOICE_PROFILES: VoiceProfileDef[] = [
   {
+    id: 'smart',
+    name: 'Adapta\u00e7\u00e3o inteligente (recomendado)',
+    description: 'O agente identifica o conte\u00fado e escolhe a interpreta\u00e7\u00e3o ideal automaticamente.',
+    directive: 'Interprete de forma contextual: identifique genero, publico e emocao de cada trecho e escolha automaticamente a personalidade vocal mais adequada sem exageros.',
+    settings: { auto: true, intensity: 70, style: 'balanced', speed: 1, pitch: 0, pitch_variation: 40, effects: { ...DEFAULT_EFFECTS } },
+  },
+  {
     id: 'natural',
     name: 'Assistente natural',
-    description: 'Voz equilibrada, clara e conversacional.',
+    description: 'Conversa espont\u00e2nea, pr\u00f3xima e humana.',
+    directive: 'Fale como em uma conversa humana espontanea, proxima, clara e acolhedora.',
     settings: { intensity: 65, style: 'natural', speed: 1, pitch: 0, pitch_variation: 30, effects: { ...DEFAULT_EFFECTS } },
   },
   {
     id: 'cinematic_narrator',
-    name: 'Narrador cinematografico',
-    description: 'Suspense, drama, pausas e interpretacao intensa.',
-    settings: { intensity: 85, style: 'theatrical', speed: 0.95, pitch: -0.5, pitch_variation: 55, effects: { ...DEFAULT_EFFECTS } },
+    name: 'Narrador cinematogr\u00e1fico',
+    description: 'Voz profunda, expressiva, dram\u00e1tica e envolvente.',
+    directive: 'Interprete como narrador cinematografico: voz profunda, dramatica, pausas estrategicas e tensao envolvente.',
+    settings: { intensity: 85, style: 'theatrical', speed: 0.94, pitch: -0.6, pitch_variation: 55, effects: { ...DEFAULT_EFFECTS } },
   },
   {
     id: 'professional_announcer',
     name: 'Locutor profissional',
-    description: 'Diccao, projecao e entonacao de radio.',
+    description: 'Dic\u00e7\u00e3o impec\u00e1vel, clareza, autoridade e ritmo controlado.',
+    directive: 'Interprete como locutor profissional: diccao precisa, projecao limpa, autoridade e ritmo firme e controlado.',
     settings: {
-      intensity: 70, style: 'balanced', speed: 1.05, pitch: 0.5, pitch_variation: 35,
+      intensity: 70, style: 'balanced', speed: 1.03, pitch: 0.3, pitch_variation: 35,
       effects: { suspense: false, whisper: false, laugh: false, breathing: false, shout: false, crying: false, irony: false, characters: false, singing: false },
     },
   },
   {
     id: 'actor',
     name: 'Ator interpretativo',
-    description: 'Emocoes variadas e mudancas de personagem.',
-    settings: { intensity: 90, style: 'theatrical', speed: 1, pitch: 0, pitch_variation: 60, effects: { ...DEFAULT_EFFECTS } },
+    description: 'Emo\u00e7\u00f5es, inten\u00e7\u00f5es, nuances e mudan\u00e7as de express\u00e3o.',
+    directive: 'Interprete como ator experiente: explore subtexto, nuances emocionais, intencao dramatica e diferenciacao clara entre personagens em dialogos.',
+    settings: { intensity: 90, style: 'theatrical', speed: 1, pitch: 0, pitch_variation: 65, effects: { ...DEFAULT_EFFECTS } },
+  },
+  {
+    id: 'journalist',
+    name: 'Jornalista',
+    description: 'Tom informativo, credibilidade e objetividade.',
+    directive: 'Interprete como jornalista de telejornal: tom serio, informativo, diccao nitida, ritmo objetivo e alta credibilidade, sem dramatizacao artificial.',
+    settings: {
+      intensity: 50, style: 'natural', speed: 1.04, pitch: -0.1, pitch_variation: 25,
+      effects: { suspense: false, whisper: false, laugh: false, breathing: false, shout: false, crying: false, irony: false, characters: false, singing: false },
+    },
+  },
+  {
+    id: 'documentarian',
+    name: 'Documentarista',
+    description: 'Narrativa envolvente, did\u00e1tica e contemplativa.',
+    directive: 'Interprete como narrador de documentario: tom contemplativo, pausas naturais, curiosidade serena e narrativa envolvente e didatica.',
+    settings: {
+      intensity: 65, style: 'balanced', speed: 0.94, pitch: -0.3, pitch_variation: 35,
+      effects: { ...DEFAULT_EFFECTS, shout: false, laugh: false, singing: false },
+    },
+  },
+  {
+    id: 'storyteller',
+    name: 'Contador de hist\u00f3rias',
+    description: 'Interpreta\u00e7\u00e3o calorosa, expressiva e cativante.',
+    directive: 'Interprete como contador de historias / audiobook: ritmo confortavel, calor humano, pausas expressivas e variacao natural para envolver o ouvinte.',
+    settings: { intensity: 78, style: 'balanced', speed: 0.96, pitch: 0, pitch_variation: 50, effects: { ...DEFAULT_EFFECTS } },
+  },
+  {
+    id: 'presenter',
+    name: 'Apresentador',
+    description: 'Energia, carisma, dinamismo e intera\u00e7\u00e3o.',
+    directive: 'Interprete como apresentador carismatico: energia positiva, dinamismo, sorriso na voz e tom envolvente de interacao com o publico.',
+    settings: { intensity: 80, style: 'balanced', speed: 1.06, pitch: 0.5, pitch_variation: 48, effects: { ...DEFAULT_EFFECTS, crying: false } },
+  },
+  {
+    id: 'teacher',
+    name: 'Professor',
+    description: 'Clareza, did\u00e1tica, paci\u00eancia e entona\u00e7\u00e3o explicativa.',
+    directive: 'Interprete como professor didatico: clareza exemplar, paciencia, enfase nos conceitos-chave e ritmo confortavel para aprendizado.',
+    settings: {
+      intensity: 60, style: 'natural', speed: 0.97, pitch: 0.1, pitch_variation: 32,
+      effects: { suspense: false, whisper: false, laugh: true, breathing: true, shout: false, crying: false, irony: false, characters: false, singing: false },
+    },
+  },
+  {
+    id: 'advertiser',
+    name: 'Publicit\u00e1rio',
+    description: 'Persuas\u00e3o, entusiasmo e destaque para palavras-chave.',
+    directive: 'Interprete como locutor publicitario: entusiasmo convincente, ritmo dinamico, persuasao e enfase marcante nas palavras-chave e chamadas para acao.',
+    settings: {
+      intensity: 85, style: 'theatrical', speed: 1.08, pitch: 0.6, pitch_variation: 52,
+      effects: { suspense: false, whisper: false, laugh: true, breathing: false, shout: false, crying: false, irony: false, characters: false, singing: false },
+    },
+  },
+  {
+    id: 'poetic',
+    name: 'Po\u00e9tico',
+    description: 'Sensibilidade, pausas expressivas e delicadeza.',
+    directive: 'Interprete com sensibilidade poetica: cadencia delicada, pausas expressivas nos versos, suavidade e emocao refinada.',
+    settings: {
+      intensity: 75, style: 'balanced', speed: 0.89, pitch: -0.2, pitch_variation: 42,
+      effects: { ...DEFAULT_EFFECTS, shout: false, irony: false },
+    },
+  },
+  {
+    id: 'comedian',
+    name: 'Comediante',
+    description: 'Timing c\u00f4mico, espontaneidade e varia\u00e7\u00f5es expressivas.',
+    directive: 'Interprete com timing comico natural: leveza, espontaneidade, pausas precisas antes do remate e variacoes expressivas divertidas.',
+    settings: { intensity: 82, style: 'theatrical', speed: 1.04, pitch: 0.4, pitch_variation: 58, effects: { ...DEFAULT_EFFECTS, crying: false } },
   },
   {
     id: 'musical_artist',
     name: 'Artista musical',
-    description: 'Canto, ritmo e interpretacao musical.',
-    settings: { intensity: 85, style: 'theatrical', speed: 1, pitch: 0, pitch_variation: 50, effects: { ...DEFAULT_EFFECTS, singing: true } },
+    description: 'Musicalidade, ritmo, cad\u00eancia e expressividade.',
+    directive: 'Interprete com musicalidade, ritmo, cadencia fluida e expressividade melodica.',
+    settings: { intensity: 85, style: 'theatrical', speed: 1, pitch: 0, pitch_variation: 55, effects: { ...DEFAULT_EFFECTS, singing: true } },
+  },
+  {
+    id: 'dramatic_villain',
+    name: 'Vil\u00e3o dram\u00e1tico',
+    description: 'Intensidade, tens\u00e3o, presen\u00e7a e expressividade sombria.',
+    directive: 'Interprete como vilao dramatico: presenca imponente, tensao calculada, ironia sombria e intensidade controlada sem gritar desnecessariamente.',
+    settings: { intensity: 88, style: 'theatrical', speed: 0.91, pitch: -1.1, pitch_variation: 52, effects: { ...DEFAULT_EFFECTS, singing: false } },
+  },
+  {
+    id: 'animated_character',
+    name: 'Personagem animado',
+    description: 'Expressividade elevada, energia e personalidade marcante.',
+    directive: 'Interprete como personagem de animacao: energia alta, mudancas emocionais rapidas, carisma vibrante e personalidade marcante.',
+    settings: { intensity: 92, style: 'theatrical', speed: 1.08, pitch: 1.2, pitch_variation: 70, effects: { ...DEFAULT_EFFECTS } },
+  },
+  {
+    id: 'institutional',
+    name: 'Institucional',
+    description: 'Seriedade, formalidade, estabilidade e confian\u00e7a.',
+    directive: 'Interprete com voz institucional: seriedade, formalidade equilibrada, estabilidade tonal e transmissao de confianca.',
+    settings: {
+      intensity: 45, style: 'natural', speed: 0.98, pitch: -0.2, pitch_variation: 20,
+      effects: { suspense: false, whisper: false, laugh: false, breathing: false, shout: false, crying: false, irony: false, characters: false, singing: false },
+    },
   },
 ];
 

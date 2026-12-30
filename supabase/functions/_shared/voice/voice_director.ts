@@ -5,6 +5,8 @@
 import {
   DELIVERY_LIBRARY,
   EMOTION_LIBRARY,
+  VOCAL_INTELLIGENCE_SYSTEM_INSTRUCTION,
+  VOICE_PROFILES,
   type DeliveryId,
   type VoiceCapabilities,
   type VoiceConfig,
@@ -101,6 +103,12 @@ export function buildStyleInstruction(
     'Voce e a mesma voz de sempre: mantenha exatamente o timbre, a identidade vocal, o sotaque e o idioma. ' +
       'Nao leia estas instrucoes em voz alta; apenas interprete o texto a seguir com naturalidade humana.',
   );
+  const activeProfileId = direction.resolved_profile || config.profile || 'smart';
+  const activeProfile = VOICE_PROFILES.find((p) => p.id === activeProfileId);
+  if (activeProfile) {
+    parts.push(`Personalidade vocal ativa: ${activeProfile.name}.${activeProfile.directive ? ' ' + activeProfile.directive : ''}`);
+  }
+  parts.push(VOCAL_INTELLIGENCE_SYSTEM_INSTRUCTION);
   parts.push(`Idioma: ${config.language || 'pt-BR'}${config.accent ? ` (sotaque/regionalismo: ${config.accent})` : ''}.`);
   if (direction.emotion !== 'neutral' || direction.emotion_intensity >= 30) {
     parts.push(`Emocao: ${emo.label} (intensidade ${direction.emotion_intensity}%). ${emo.instruction}`);

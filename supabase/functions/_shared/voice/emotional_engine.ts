@@ -7,6 +7,7 @@ import { cleanHumanReply } from '../humanize.ts';
 import {
   DELIVERY_LIBRARY,
   EMOTION_LIBRARY,
+  VOICE_PROFILES,
   type DeliveryId,
   type EmotionId,
   type VoiceConfig,
@@ -454,9 +455,63 @@ function buildDirection(
   return dir;
 }
 
+function detectContextualProfile(
+  cleanedText: string,
+  fullCtx: string,
+  flags: { technical: boolean; story: boolean; celebration: boolean; singing: boolean },
+): string {
+  const f = fold(cleanedText);
+  const all = `${f} ${fullCtx}`;
+  if (flags.singing) return 'musical_artist';
+  if (/\b(noticia|noticias|reportagem|jornal|telejornal|boletim|urgente|plantao|ultimas\s+noticias|segundo\s+fontes|confirmou\s+hoje|divulgou\s+nesta)\b/.test(all)) {
+    return 'journalist';
+  }
+  if (/\b(vilao|antagonista|maligno|sombrio|dominar\s+o\s+mundo|vinganca|ha\s*ha\s*ha|muahaha|tolos)\b/.test(all)) {
+    return 'dramatic_villain';
+  }
+  if (/\b(desenho|animacao|personagem\s+animado|cartoon|desenho\s+animado|turma|mascote|infantil)\b/.test(all)) {
+    return 'animated_character';
+  }
+  const hasDialogue = /(?:^|\n)\s*(?:[-—]\s*\S|[A-ZÀ-Ú][a-zà-ú]{1,18}\s*:)/.test(cleanedText) || /"[^"]{4,}"\s*(?:disse|falou|respondeu|perguntou|gritou|sussurrou)/i.test(cleanedText);
+  if (hasDialogue || /\b(roteiro|cena|dialogo|personagem|personagens|ator|atuacao)\b/.test(all)) {
+    return 'actor';
+  }
+  if (/\b(documentario|natureza|ecossistema|civilizacao|seculos\s+atras|planeta|universo|ciencia\s+revela|biografia)\b/.test(all)) {
+    return 'documentarian';
+  }
+  if (/\b(suspense|terror|misterio|sombra|assombrado|trailer|epico|cinematografico)\b/.test(all)) {
+    return 'cinematic_narrator';
+  }
+  if (flags.story || /\b(audiobook|capitulo|era\s+uma\s+vez|conto|fabula|lenda|historia)\b/.test(all)) {
+    return 'storyteller';
+  }
+  if (/\b(oferta|promocao|desconto|compre\s+agora|aproveite|imperdivel|garanta\s+ja|lancamento|black\s+friday|frete\s+gratis)\b/.test(all)) {
+    return 'advertiser';
+  }
+  if (/\b(poema|poesia|verso|versos|estrofe|soneto|lirico)\b/.test(all) || (cleanedText.split('\n').length >= 4 && cleanedText.length < 500 && !flags.technical)) {
+    return 'poetic';
+  }
+  if (/\b(piada|comedia|stand-up|engracado|humor|trocadilho|kkkkkkkk|haha)\b/.test(all)) {
+    return 'comedian';
+  }
+  if (/\b(bem-vindos|ola\s+pessoal|fala\s+galera|no\s+programa\s+de\s+hoje|podcast|live|apresentacao)\b/.test(all)) {
+    return 'presenter';
+  }
+  if (/\b(aula|aprenda|passo\s+a\s+passo|explicacao|conceito|definicao|exercicio|modulo|professor|didatico)\b/.test(all)) {
+    return 'teacher';
+  }
+  if (/\b(comunicado\s+oficial|nota\s+oficial|institucional|politica\s+de\s+privacidade|termos\s+de\s+uso|compliance|lgpd|governanca)\b/.test(all)) {
+    return 'institutional';
+  }
+  if (/\b(locucao|radio|vinheta|anuncio\s+oficial)\b/.test(all)) {
+    return 'professional_announcer';
+  }
+  return 'natural';
+}
+
 export function analyzeVoiceText(input: AnalyzeInput): AnalyzeResult {
-  const config = input.config;
-  const voice = String(input.voice || config.voice || 'Aoede');
+  const baseConfig = input.config;
+  const voice = String(input.voice || baseConfig.voice || 'Aoede');
   const cleanedText = cleanVoiceText(input.text);
   const contextText = fold(String(input.context || ''));
   const stateCtx = fold(String(input.state?.conversation_context || ''));
@@ -465,6 +520,21 @@ export function analyzeVoiceText(input: AnalyzeInput): AnalyzeResult {
   const story = STORY_RE.test(fold(cleanedText)) || STORY_RE.test(fullCtx);
   const celebration = CELEBRATION_RE.test(fold(cleanedText)) || CELEBRATION_RE.test(fullCtx);
   const singing = /\b(cante|cantar|cantando|musica|melodia|parabens pra voce|parabens para voce|cancoes|refrao)\b/.test(fold(cleanedText)) || /\[(?:canto|cantar|musica)\]/i.test(input.text);
+  const isSmart = !baseConfig.profile || baseConfig.profile === 'smart';
+  const resolvedProfile = isSmart
+    ? detectContextualProfile(cleanedText, fullCtx, { technical, story, celebration, singing })
+    : baseConfig.profile;
+  const profDef = isSmart ? VOICE_PROFILES.find((p) => p.id === resolvedProfile) : undefined;
+  const config: VoiceConfig = (isSmart && profDef?.settings)
+    ? {
+        ...baseConfig,
+        style: profDef.settings.style || baseConfig.style,
+        speed: profDef.settings.speed ?? baseConfig.speed,
+        pitch: profDef.settings.pitch ?? baseConfig.pitch,
+        intensity: profDef.settings.intensity ?? baseConfig.intensity,
+        effects: profDef.settings.effects ? { ...baseConfig.effects, ...profDef.settings.effects } : baseConfig.effects,
+      }
+    : baseConfig;
 
   if (!cleanedText) {
     const dir = buildDirection('', { emotion: 'neutral', delivery: 'natural', intensity: 20, strength: 0, explicit: false, pauseAfterMs: 0 }, config, voice, 0);
@@ -560,6 +630,7 @@ export function analyzeVoiceText(input: AnalyzeInput): AnalyzeResult {
       config.limits.max_pause_ms,
     );
     const dir = buildDirection(info.text, a, config, voice, pauseAfter);
+    dir.resolved_profile = resolvedProfile;
     dir.pauses = pauseAfter > 0 ? [{ after: info.text.slice(-24), duration_ms: pauseAfter }] : [];
     return { index: i, text: info.text, direction: dir, pause_after_ms: pauseAfter };
   });
@@ -629,7 +700,7 @@ export function analyzeVoiceText(input: AnalyzeInput): AnalyzeResult {
     emotion_intensity: direction.emotion_intensity,
     current_delivery: direction.delivery,
     conversation_context: story ? 'story' : technical ? 'technical' : celebration ? 'celebration' : 'conversation',
-    voice_personality: config.profile,
+    voice_personality: resolvedProfile,
     transition_duration: 180,
     active_effects: activeEffects,
     updated_at: new Date().toISOString(),

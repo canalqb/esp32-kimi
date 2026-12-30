@@ -1381,7 +1381,7 @@ textarea#q{padding:12px 64px 12px 14px}
             <label class="sw" style="display:flex;margin-bottom:6px"><input type="checkbox" id="vcEnabled" onchange="vcSettingChanged()"> Ativar motor de intelig&ecirc;ncia emocional</label>
             <label class="sw" style="display:flex;margin-bottom:6px"><input type="checkbox" id="vcAuto" onchange="vcSettingChanged()"> Detectar emo&ccedil;&atilde;o e interpreta&ccedil;&atilde;o automaticamente</label>
             <div class="frow">
-              <div class="fl"><b>Perfil de personalidade vocal</b><span>Define o estilo geral da interpreta&ccedil;&atilde;o</span></div>
+              <div class="fl"><b>Perfil de personalidade vocal</b><span id="vcProfileDesc">O agente identifica o conte&uacute;do e escolhe a interpreta&ccedil;&atilde;o ideal automaticamente.</span><span id="vcProfileSelected" style="display:block;font-size:11px;color:var(--ac);margin-top:2px">Perfil selecionado: Adapta&ccedil;&atilde;o inteligente (recomendado)</span></div>
               <div class="fc"><select id="vcProfile" onchange="vcApplyProfile()"></select></div>
             </div>
             <div class="frow">
@@ -5901,10 +5901,31 @@ function vcApplySettingsToUi(s){
   const vsel=$('vcVoice');if(vsel)vcFillSelect(vsel,vcVoiceOptions(),s.voice||'Aoede');
   const psel=$('vcProfile');
   if(psel){
-    let profs=(voiceEngineState.profiles&&voiceEngineState.profiles.length)?voiceEngineState.profiles:[{id:'natural',name:'Assistente natural'},{id:'cinematic_narrator',name:'Narrador cinematografico'},{id:'professional_announcer',name:'Locutor profissional'},{id:'actor',name:'Ator interpretativo'},{id:'musical_artist',name:'Artista musical'}];
+    const fallbackProfs=[
+      {id:'smart',name:'Adapta\u00e7\u00e3o inteligente (recomendado)',description:'O agente identifica o conte\u00fado e escolhe a interpreta\u00e7\u00e3o ideal automaticamente.'},
+      {id:'natural',name:'Assistente natural',description:'Conversa espont\u00e2nea, pr\u00f3xima e humana.'},
+      {id:'cinematic_narrator',name:'Narrador cinematogr\u00e1fico',description:'Voz profunda, expressiva, dram\u00e1tica e envolvente.'},
+      {id:'professional_announcer',name:'Locutor profissional',description:'Dic\u00e7\u00e3o impec\u00e1vel, clareza, autoridade e ritmo controlado.'},
+      {id:'actor',name:'Ator interpretativo',description:'Emo\u00e7\u00f5es, inten\u00e7\u00f5es, nuances e mudan\u00e7as de express\u00e3o.'},
+      {id:'journalist',name:'Jornalista',description:'Tom informativo, credibilidade e objetividade.'},
+      {id:'documentarian',name:'Documentarista',description:'Narrativa envolvente, did\u00e1tica e contemplativa.'},
+      {id:'storyteller',name:'Contador de hist\u00f3rias',description:'Interpreta\u00e7\u00e3o calorosa, expressiva e cativante.'},
+      {id:'presenter',name:'Apresentador',description:'Energia, carisma, dinamismo e intera\u00e7\u00e3o.'},
+      {id:'teacher',name:'Professor',description:'Clareza, did\u00e1tica, paci\u00eancia e entona\u00e7\u00e3o explicativa.'},
+      {id:'advertiser',name:'Publicit\u00e1rio',description:'Persuas\u00e3o, entusiasmo e destaque para palavras-chave.'},
+      {id:'poetic',name:'Po\u00e9tico',description:'Sensibilidade, pausas expressivas e delicadeza.'},
+      {id:'comedian',name:'Comediante',description:'Timing c\u00f4mico, espontaneidade e varia\u00e7\u00f5es expressivas.'},
+      {id:'musical_artist',name:'Artista musical',description:'Musicalidade, ritmo, cad\u00eancia e expressividade.'},
+      {id:'dramatic_villain',name:'Vil\u00e3o dram\u00e1tico',description:'Intensidade, tens\u00e3o, presen\u00e7a e expressividade sombria.'},
+      {id:'animated_character',name:'Personagem animado',description:'Expressividade elevada, energia e personalidade marcante.'},
+      {id:'institutional',name:'Institucional',description:'Seriedade, formalidade, estabilidade e confian\u00e7a.'}
+    ];
+    let profs=(voiceEngineState.profiles&&voiceEngineState.profiles.length>=16)?voiceEngineState.profiles:fallbackProfs;
     const custom=(s.custom_profiles||[]);
     if(custom.length)profs=profs.concat(custom);
-    vcFillSelect(psel,profs.map(function(p){return {value:p.id,label:p.name};}),s.profile||'natural');
+    const chosenId=s.profile||'smart';
+    vcFillSelect(psel,profs.map(function(p){return {value:p.id,label:p.name};}),chosenId);
+    vcSyncProfileHint(chosenId,profs);
   }
   set('vcLang',s.language||'pt-BR');set('vcAccent',s.accent||'');set('vcStyle',s.style||'balanced');
   set('vcIntensity',s.intensity!==undefined?s.intensity:70);const iv=$('vcIntensityVal');if(iv)iv.textContent=(s.intensity!==undefined?s.intensity:70)+'%';
@@ -5922,7 +5943,7 @@ function vcCollectSettings(){
   const chk=function(id){const e=$(id);return !!(e&&e.checked);};
   return {
     enabled:chk('vcEnabled'),auto:chk('vcAuto'),
-    profile:$('vcProfile')?$('vcProfile').value:'natural',
+    profile:$('vcProfile')?$('vcProfile').value:'smart',
     voice:$('vcVoice')?$('vcVoice').value:'Aoede',
     language:$('vcLang')?$('vcLang').value:'pt-BR',
     accent:$('vcAccent')?$('vcAccent').value.trim():'',
@@ -6059,10 +6080,19 @@ function vcSettingChanged(){
     });
   },450);
 }
+function vcSyncProfileHint(id,profs){
+  const list=profs||(voiceEngineState.profiles||[]).concat((voiceEngineState.settings&&voiceEngineState.settings.custom_profiles)||[]);
+  const p=list.find(function(x){return x.id===id;});
+  const d=$('vcProfileDesc'),sel=$('vcProfileSelected');
+  if(d&&p&&p.description)d.textContent=p.description;
+  if(sel)sel.textContent='Perfil selecionado: '+(p?p.name:id);
+}
 function vcApplyProfile(){
-  const id=$('vcProfile')?$('vcProfile').value:'natural';
+  const id=$('vcProfile')?$('vcProfile').value:'smart';
   const profs=(voiceEngineState.profiles||[]).concat((voiceEngineState.settings&&voiceEngineState.settings.custom_profiles)||[]);
   const p=profs.find(function(x){return x.id===id;});
+  vcSyncProfileHint(id,profs);
+  if(id==='smart'&&$('vcAuto'))$('vcAuto').checked=true;
   if(p&&p.settings){
     const s=p.settings;
     if(s.intensity!==undefined){$('vcIntensity').value=s.intensity;if($('vcIntensityVal'))$('vcIntensityVal').textContent=s.intensity+'%';}
