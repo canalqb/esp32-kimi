@@ -1341,6 +1341,7 @@ export async function findDriveTicketByQuery(ownerDrv: any, query: string): Prom
   script?: string;
   data?: Record<string, any>;
   title?: string;
+  createdAt?: string;
   updatedAt?: string;
 }> {
   const q = cleanStr(query, 80);
@@ -1348,22 +1349,45 @@ export async function findDriveTicketByQuery(ownerDrv: any, query: string): Prom
   try {
     const subId = await ensureSubfolder(ownerDrv, String(ownerDrv.folder_id), 'chamados');
     const qNorm = normKey(q);
-    const listUrl = 'https://www.googleapis.com/drive/v3/files?fields=files(id,name,mimeType,modifiedTime,webViewLink)&orderBy=modifiedTime desc&pageSize=40&q=' +
+    const listUrl = 'https://www.googleapis.com/drive/v3/files?fields=files(id,name,mimeType,modifiedTime,createdTime,webViewLink)&orderBy=modifiedTime desc&pageSize=40&q=' +
       encodeURIComponent(`'${subId}' in parents and trashed = false`);
     const lr = await driveFetch(ownerDrv, listUrl, { method: 'GET' });
     if (!lr.ok) return { found: false };
     const ld = await lr.json();
     const files = Array.isArray(ld?.files) ? ld.files : [];
-    const match = files.find((f: any) => normKey(f?.name || '').includes(qNorm));
-    if (!match || !match.id) return { found: false };
-    const dlUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(String(match.id))}?alt=media`;
-    const dr = await driveFetch(ownerDrv, dlUrl, { method: 'GET' });
-    if (!dr.ok) {
-      return { found: true, fileName: match.name, link: match.webViewLink || '', updatedAt: match.modifiedTime || '' };
+    const readFileObj = async (f: any) => {
+      const dlUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(String(f.id))}?alt=media`;
+      const dr = await driveFetch(ownerDrv, dlUrl, { method: 'GET' });
+      if (!dr.ok) return { rawText: '', obj: null };
+      const rawText = await dr.text();
+      try { return { rawText, obj: JSON.parse(rawText) }; } catch (_) { return { rawText, obj: null }; }
+    };
+    let match = files.find((f: any) => normKey(f?.name || '').includes(qNorm));
+    let loaded: { rawText: string; obj: any } | null = null;
+    if (match && match.id) {
+      loaded = await readFileObj(match);
+    } else {
+      // Fallback: arquivos salvos como tk_*.json — procura por serial/ticket_number/script dentro do JSON
+      for (const f of files.slice(0, 20)) {
+        if (!f?.id) continue;
+        const res = await readFileObj(f);
+        const o = res.obj;
+        const hay = o
+          ? normKey([o.title, o.serial, o.ticket_number, o.data?.serie, o.data?.numero_incidente, o.data?.protocolo, o.script].filter(Boolean).join(' '))
+          : normKey(res.rawText);
+        if (hay.includes(qNorm)) {
+          match = f;
+          loaded = res;
+          break;
+        }
+      }
     }
-    const rawText = await dr.text();
-    try {
-      const obj = JSON.parse(rawText);
+    if (!match || !match.id) return { found: false };
+    if (!loaded || (!loaded.rawText && !loaded.obj)) {
+      return { found: true, fileName: match.name, link: match.webViewLink || '', createdAt: match.createdTime || '', updatedAt: match.modifiedTime || '' };
+    }
+    if (loaded.obj) {
+      const obj = loaded.obj;
       return {
         found: true,
         fileName: match.name,
@@ -1371,18 +1395,19 @@ export async function findDriveTicketByQuery(ownerDrv: any, query: string): Prom
         title: String(obj?.title || match.name || ''),
         script: String(obj?.script || ''),
         data: (obj?.data && typeof obj.data === 'object') ? obj.data : undefined,
+        createdAt: String(obj?.created_at || match.createdTime || match.modifiedTime || ''),
         updatedAt: String(obj?.updated_at || match.modifiedTime || ''),
       };
-    } catch (_) {
-      return {
-        found: true,
-        fileName: match.name,
-        link: match.webViewLink || '',
-        title: String(match.name || ''),
-        script: rawText.slice(0, 1800),
-        updatedAt: String(match.modifiedTime || ''),
-      };
     }
+    return {
+      found: true,
+      fileName: match.name,
+      link: match.webViewLink || '',
+      title: String(match.name || ''),
+      script: loaded.rawText.slice(0, 2400),
+      createdAt: String(match.createdTime || match.modifiedTime || ''),
+      updatedAt: String(match.modifiedTime || ''),
+    };
   } catch (_) {
     return { found: false };
   }

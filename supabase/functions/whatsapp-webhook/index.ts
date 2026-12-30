@@ -1968,6 +1968,64 @@ Deno.serve(async (req) => {
           continue;
         }
 
+        // ---- Helper: E-mail dono do chamado (login do portal TecHub, nao o Gmail do Drive) ----
+        const techubPortalRec = persistentPortals.find((p) => /portal\.techub\.com\.br/i.test(String(p.url || '')))
+          || persistentPortals.find((p) => String(p.kind || '').toLowerCase() === 'techub')
+          || persistentPortals.find((p) => /techub/i.test(String(p.slug || p.name || '')));
+        const techubOwnerEmail = String(techubPortalRec?.username || '').trim();
+
+        const formatFullTicketDetail = (mon: any, events: any[], drvTkt: any): string => {
+          const code = String(mon?.incident_number || mon?.protocolo || mon?.serial || drvTkt?.data?.serie || mon?.id || '').trim();
+          const d = (drvTkt && drvTkt.data && typeof drvTkt.data === 'object') ? drvTkt.data : {};
+          const lines: string[] = [];
+          const title = String(drvTkt?.title || mon?.title || `Chamado #${code}`).trim();
+          lines.push(`*${title}*`);
+          lines.push(`Status atual: *${mon?.status || 'Monitorando'}*`);
+          if (techubOwnerEmail) lines.push(`Dono (Portal TecHub): ${techubOwnerEmail}`);
+          const dtOpen = drvTkt?.createdAt || mon?.created_at || '';
+          if (dtOpen) {
+            try { lines.push(`Data de abertura: ${new Date(dtOpen).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`); } catch (_) {}
+          }
+          const serie = String(d.serie || mon?.serial || '').trim();
+          if (serie) lines.push(`Série: \`${serie}\`${mon?.brand ? ` (${mon.brand})` : ''}`);
+          const inc = String(d.numero_incidente || mon?.incident_number || '').trim();
+          if (inc) lines.push(`Número do Incidente: ${inc}`);
+          const prot = String(d.protocolo || mon?.protocolo || '').trim();
+          if (prot) lines.push(`Protocolo: ${prot}`);
+          if (d.contato) lines.push(`Contato no local: ${d.contato}`);
+          if (d.tel) lines.push(`Tel.: ${d.tel}`);
+          if (d.contato2) lines.push(`Segundo contato: ${d.contato2}`);
+          if (d.cnpj) lines.push(`CNPJ: ${d.cnpj}`);
+          if (d.defeito || mon?.problem) lines.push(`Problema / Defeito: ${d.defeito || mon?.problem}`);
+          if (d.descricao && d.descricao !== d.defeito) lines.push(`Descrição: ${d.descricao}`);
+          if (d.testes) lines.push(`Testes Realizados: ${d.testes}`);
+          if (d.departamento) lines.push(`Departamento: ${d.departamento}`);
+          if (typeof d.backup === 'boolean') lines.push(`Desvio/Backup ativado: ${d.backup ? 'Sim' : 'Não'}`);
+          if (d.horario) lines.push(`Horário de atendimento: ${d.horario}`);
+          const localEnd = String(d.endereco || d.local || mon?.unit || '').trim();
+          if (localEnd) lines.push(`Local / Endereço: ${localEnd}`);
+          if (d.complemento) lines.push(`Complemento: ${d.complemento}`);
+          if (typeof d.integracao === 'boolean') lines.push(`Integração/Liberação: ${d.integracao ? 'Sim' : 'Não'}`);
+          if (typeof d.presencial === 'boolean') lines.push(`Atendimento Presencial: ${d.presencial ? 'Sim' : 'Não'}`);
+          if (d.solucao) lines.push(`Solução: ${d.solucao}`);
+          if (d.data_solucao) lines.push(`Data de solução: ${d.data_solucao}`);
+          if (!Object.keys(d).length && drvTkt?.script) {
+            lines.push('');
+            lines.push(String(drvTkt.script).trim().slice(0, 1400));
+          }
+          lines.push('');
+          lines.push('*Histórico:*');
+          let step = 1;
+          lines.push(`${step++}. *Abertura do chamado* — ${d.defeito || mon?.problem || title || 'Solicitação registrada.'}`);
+          for (const ev of (events || []).slice(-6)) {
+            const dt = ev.created_at ? new Date(ev.created_at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '';
+            const msg = String(ev.message || ev.content || ev.title || ev.event_type || 'Atualização').trim().slice(0, 140);
+            lines.push(`${step++}. ${dt ? `[${dt}] ` : ''}${msg}`);
+          }
+          lines.push(`${step}. *Status atual:* ${mon?.status || 'Monitorando'}`);
+          return lines.join('\n');
+        };
+
         // ---- Helper: Lista Interativa de Chamados (Meta Cloud API List Message, paginacao ate 10 opcoes) ----
         const sendTicketsInteractivePage = async (
           monitors: any[],
@@ -1975,10 +2033,11 @@ Deno.serve(async (req) => {
         ): Promise<{ sent: boolean; err: string; logReply: string }> => {
           const safeMonitors = Array.isArray(monitors) ? monitors : [];
           const portalNames = persistentPortals.map((p) => p.name).filter(Boolean);
+          const ownerLabel = techubOwnerEmail || ownerEmail;
           if (isGroup || !accessToken || !safeMonitors.length) {
             const baseList = formatTicketListWhatsApp(safeMonitors);
             const footerTxt = [
-              `Conta OAuth vinculada: ${ownerEmail}`,
+              techubOwnerEmail ? `Portal TecHub: ${techubOwnerEmail}` : `Conta OAuth vinculada: ${ownerEmail}`,
               portalNames.length ? `Portais ativos (${portalNames.length}): ${portalNames.join(', ')}` : '',
             ].filter(Boolean).join('\n');
             const fullTxt = footerTxt ? `${baseList}\n\n_${footerTxt}_` : baseList;
@@ -2008,7 +2067,7 @@ Deno.serve(async (req) => {
             });
           }
           const bodyTxt =
-            `Encontrei *${safeMonitors.length}* chamado(s) vinculado(s) a ${ownerEmail}. Selecione abaixo para ver o historico completo:` +
+            `Encontrei *${safeMonitors.length}* chamado(s) (${techubOwnerEmail ? `TecHub: ${techubOwnerEmail}` : ownerLabel}). Selecione abaixo para ver todos os dados e o histórico:` +
             (portalNames.length ? `\nPortais ativos: ${portalNames.join(', ')}` : '');
           const listRes = await sendWhatsAppInteractiveList(
             phoneNumberId,
@@ -2048,7 +2107,6 @@ Deno.serve(async (req) => {
               logReply = r.logReply;
             } else if (interactiveReplyId.startsWith('chamado_id_')) {
               const monId = interactiveReplyId.slice('chamado_id_'.length).trim();
-              // Valida pertencimento ao usuario (device_id + user_key = ownerEmail)
               const det = await getMonitorDetail(device.id, tUserKey, monId, false);
               if (!det.ok || !det.monitor) {
                 logReply = 'Chamado nao encontrado ou nao pertence a sua conta vinculada.';
@@ -2061,34 +2119,21 @@ Deno.serve(async (req) => {
                 const mon = det.monitor;
                 const events = Array.isArray(det.events) ? det.events : [];
                 const code = String(mon.incident_number || mon.protocolo || mon.serial || mon.id).trim();
-                const histLines: string[] = [];
-                histLines.push(`*Chamado #${code}*`);
-                histLines.push(`Status atual: *${mon.status || 'Em andamento'}*`);
-                if (mon.serial) histLines.push(`Serie: \`${mon.serial}\`${mon.brand ? ` (${mon.brand})` : ''}`);
-                if (mon.unit) histLines.push(`Unidade: ${mon.unit}`);
-                histLines.push('');
-                histLines.push('*Historico:*');
-                let step = 1;
-                histLines.push(`${step++}. *Abertura do chamado* — ${mon.problem || mon.title || 'Solicitacao registrada.'}`);
-                for (const ev of events.slice(-8)) {
-                  const dt = ev.created_at ? new Date(ev.created_at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '';
-                  const msg = String(ev.message || ev.content || ev.title || ev.event_type || 'Atualizacao').trim().slice(0, 140);
-                  histLines.push(`${step++}. ${dt ? `[${dt}] ` : ''}${msg}`);
-                }
-                histLines.push(`${step}. *Status atual:* ${mon.status || 'Em andamento'}`);
-                logReply = histLines.join('\n');
+                const drvTkt = await findDriveTicketByQuery(ownerDrv, String(mon.serial || mon.incident_number || mon.protocolo || code)).catch(() => ({ found: false }));
+                logReply = formatFullTicketDetail(mon, events, drvTkt);
 
                 if (accessToken) {
                   const btns = [
                     { id: 'chamado_list_0', title: 'Outros chamados' },
                     { id: `chamado_id_${mon.id}`, title: 'Atualizar' },
                   ];
+                  const footerOwner = techubOwnerEmail || ownerEmail;
                   if (logReply.length <= 1000 && !isGroup) {
                     const br = await sendWhatsAppInteractiveButtons(
                       phoneNumberId,
                       accessToken,
                       target,
-                      { header: `Chamado #${code}`.slice(0, 60), body: logReply, footer: ownerEmail, buttons: btns },
+                      { header: `Chamado #${code}`.slice(0, 60), body: logReply, footer: footerOwner, buttons: btns },
                       graphVer,
                     );
                     sentOk = br.ok;
@@ -2098,6 +2143,15 @@ Deno.serve(async (req) => {
                     const sr = await sendWhatsAppText(phoneNumberId, accessToken, target, logReply, graphVer, recipientType);
                     sentOk = sr.ok;
                     sendErr = sr.ok ? '' : String(sr.error || '');
+                    if (sentOk && !isGroup) {
+                      await sendWhatsAppInteractiveButtons(
+                        phoneNumberId,
+                        accessToken,
+                        target,
+                        { body: `Ações rápidas para o chamado #${code}:`, footer: footerOwner, buttons: btns },
+                        graphVer,
+                      ).catch(() => {});
+                    }
                   }
                 } else {
                   sendErr = 'Access Token da Meta nao configurado';
@@ -2204,15 +2258,9 @@ Deno.serve(async (req) => {
                 findDriveTicketByQuery(ownerDrv, waTicketCmd.query),
               ]);
               const parts: string[] = [];
-              if (mon) {
-                const det = await getMonitorDetail(device.id, tUserKey, mon.id, false);
-                parts.push(det.ok ? formatTicketStatusWhatsApp(det.monitor, det.events) : formatTicketStatusWhatsApp(mon, []));
-              }
-              if (drvTkt.found) {
-                const dLines = [`*Registro salvo no Google Drive (${drvTkt.title || drvTkt.fileName || waTicketCmd.query}):*`];
-                if (drvTkt.script) dLines.push(drvTkt.script.slice(0, 1200));
-                if (drvTkt.link) dLines.push(`Link: ${drvTkt.link}`);
-                parts.push(dLines.join('\n'));
+              if (mon || drvTkt.found) {
+                const det = mon ? await getMonitorDetail(device.id, tUserKey, mon.id, false) : null;
+                parts.push(formatFullTicketDetail(det?.ok ? det.monitor : mon, det?.ok ? det.events : [], drvTkt));
               }
               if (!parts.length) {
                 parts.push(`N\u00e3o encontrei informa\u00e7\u00f5es verificadas para *${waTicketCmd.query}* no acompanhamento nem no Google Drive.`);

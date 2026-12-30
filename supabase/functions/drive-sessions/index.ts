@@ -1729,6 +1729,330 @@ Deno.serve(async (req) => {
     return json({ ok: true, project: { id: createdId, name: rawName, is_folder: true }, shared_project: sharedProject, projects, shared_projects: sharedProjects });
   }
 
+  async function sha256Hex(txt: string): Promise<string> {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt));
+    return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
+  }
+
+  async function resolveProjectRootFolder(projectIdOrFolderId: string): Promise<{ folderId: string; name: string; origin: Record<string, any> } | null> {
+    const rawId = String(projectIdOrFolderId || '').trim();
+    if (!rawId) return null;
+    // Se for UUID de shared_projects, resolve drive_folder_id
+    let folderId = rawId;
+    let projName = '';
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawId)) {
+      const { data: sp } = await db.from('shared_projects').select('id, name, drive_folder_id').eq('id', rawId).maybeSingle();
+      if (sp?.drive_folder_id) {
+        folderId = String(sp.drive_folder_id);
+        projName = String(sp.name || '');
+      }
+    }
+    const metaR = await driveFetch(drv, `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(folderId)}?fields=id,name,mimeType,parents,trashed`);
+    if (!metaR.ok) return null;
+    const meta = await metaR.json().catch(() => null);
+    if (!meta || meta.trashed || meta.mimeType !== 'application/vnd.google-apps.folder') return null;
+    const origin: Record<string, any> = {
+      storage: 'Google Drive',
+      drive_folder_id: folderId,
+      folder_name: projName || String(meta.name || ''),
+      mcp_name: '',
+      mcp_server_id: '',
+      remote_project_id: '',
+    };
+    try {
+      const pjson = await readDriveJson(drv, folderId, 'project.json');
+      if (pjson && typeof pjson === 'object') {
+        if (pjson.source_mcp || pjson.mcp_name) origin.mcp_name = String(pjson.source_mcp || pjson.mcp_name);
+        if (pjson.mcp_server_id) origin.mcp_server_id = String(pjson.mcp_server_id);
+        if (pjson.base44_app_id || pjson.remote_project_id) origin.remote_project_id = String(pjson.base44_app_id || pjson.remote_project_id);
+      }
+    } catch (_) { /* opcional */ }
+    if (!origin.mcp_name) {
+      try {
+        const kn = await findChild(drv, 'conhecimento', folderId, 'application/vnd.google-apps.folder');
+        const b44 = kn ? await findChild(drv, 'base44', kn.id, 'application/vnd.google-apps.folder') : null;
+        if (b44) {
+          origin.mcp_name = 'Base44';
+          const man = await readDriveJson(drv, b44.id, 'manifest.json');
+          if (man && typeof man === 'object') {
+            if (man.app_id || man.id) origin.remote_project_id = String(man.app_id || man.id);
+            if (man.server_id) origin.mcp_server_id = String(man.server_id);
+          }
+        }
+      } catch (_) { /* opcional */ }
+    }
+    return { folderId, name: projName || String(meta.name || 'Projeto'), origin };
+  }
+
+  async function projectFileInsideRoot(fileId: string, rootFolderId: string): Promise<any | null> {
+    const r = await driveFetch(drv, `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,mimeType,size,parents,modifiedTime,webViewLink,trashed`);
+    if (!r.ok) return null;
+    const meta = await r.json().catch(() => null);
+    if (!meta || meta.trashed) return null;
+    let curParents: string[] = Array.isArray(meta.parents) ? meta.parents : [];
+    for (let depth = 0; depth < 12; depth++) {
+      if (curParents.includes(rootFolderId)) return meta;
+      if (!curParents.length) return null;
+      const pr = await driveFetch(drv, `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(curParents[0])}?fields=id,parents`);
+      if (!pr.ok) return null;
+      const pm = await pr.json().catch(() => null);
+      curParents = Array.isArray(pm?.parents) ? pm.parents : [];
+    }
+    return null;
+  }
+
+  async function buildRecursiveDriveTree(folderId: string, prefix = '', depth = 0, counter = { n: 0 }): Promise<any[]> {
+    if (depth > 8 || counter.n >= 450) return [];
+    const q = encodeURIComponent(`'${folderId}' in parents and trashed=false`);
+    const url = `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,mimeType,size,modifiedTime,webViewLink)&orderBy=folder,name&pageSize=200`;
+    const r = await driveFetch(drv, url);
+    if (!r.ok) return [];
+    const j = await r.json().catch(() => ({ files: [] }));
+    const items = Array.isArray(j.files) ? j.files : [];
+    const nodes: any[] = [];
+    for (const f of items) {
+      if (counter.n >= 450) break;
+      const name = String(f.name || '');
+      if (!name || name === '.originais') continue;
+      counter.n++;
+      const isFolder = f.mimeType === 'application/vnd.google-apps.folder';
+      const relPath = prefix ? `${prefix}/${name}` : name;
+      if (isFolder) {
+        const children = await buildRecursiveDriveTree(String(f.id), relPath, depth + 1, counter);
+        nodes.push({
+          id: String(f.id),
+          name,
+          path: relPath,
+          type: 'folder',
+          mime: String(f.mimeType || ''),
+          modified_at: f.modifiedTime || '',
+          children,
+        });
+      } else {
+        nodes.push({
+          id: String(f.id),
+          name,
+          path: relPath,
+          type: 'file',
+          mime: String(f.mimeType || 'application/octet-stream'),
+          size: Number(f.size || 0),
+          modified_at: f.modifiedTime || '',
+          url: String(f.webViewLink || `https://drive.google.com/file/d/${f.id}/view`),
+        });
+      }
+    }
+    return nodes;
+  }
+
+  if (action === 'project_tree') {
+    const pid = String(body.project_id || body.drive_folder_id || '').trim();
+    const resolved = await resolveProjectRootFolder(pid);
+    if (!resolved) return json({ ok: false, error: 'Pasta do projeto nao encontrada no Google Drive.' }, 404);
+    const counter = { n: 0 };
+    const tree = await buildRecursiveDriveTree(resolved.folderId, '', 0, counter);
+    return json({
+      ok: true,
+      project_id: pid,
+      root_folder_id: resolved.folderId,
+      project_name: resolved.name,
+      origin: resolved.origin,
+      total_items: counter.n,
+      truncated: counter.n >= 450,
+      tree,
+    });
+  }
+
+  if (action === 'project_file_read') {
+    const pid = String(body.project_id || body.drive_folder_id || '').trim();
+    const fid = String(body.file_id || '').trim();
+    const relPath = String(body.path || '').trim();
+    if (!pid || !fid) return json({ ok: false, error: 'project_id e file_id obrigatorios.' }, 400);
+    const resolved = await resolveProjectRootFolder(pid);
+    if (!resolved) return json({ ok: false, error: 'Projeto nao encontrado no Google Drive.' }, 404);
+    const meta = await projectFileInsideRoot(fid, resolved.folderId);
+    if (!meta) return json({ ok: false, error: 'Arquivo fora do diretorio autorizado do projeto.' }, 403);
+    const name = String(meta.name || 'arquivo');
+    const mime = String(meta.mimeType || 'application/octet-stream');
+    const size = Number(meta.size || 0);
+    const url = String(meta.webViewLink || `https://drive.google.com/file/d/${fid}/view`);
+    const isG = mime.startsWith('application/vnd.google-apps.');
+    const textLike = isG
+      ? /document|spreadsheet|presentation/.test(mime)
+      : (mime.startsWith('text/') || /json|xml|csv|markdown|javascript|typescript|yaml|x-sh|sql/.test(mime) || /\.(md|markdown|txt|log|csv|tsv|json|jsonl|js|jsx|ts|tsx|mjs|cjs|py|html|htm|css|scss|less|php|java|c|cpp|cs|go|rs|sh|ps1|bat|sql|xml|yml|yaml|ino|h|hpp|env|gitignore|toml|ini|svg)$/i.test(name));
+    if (!textLike) {
+      return json({ ok: true, id: fid, name, path: relPath || name, mime, size, text: false, url, origin: resolved.origin });
+    }
+    let txt: string | null = null;
+    if (isG) {
+      const expMime = mime.includes('spreadsheet') ? 'text/csv' : 'text/plain';
+      const er = await driveFetch(drv, `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fid)}/export?mimeType=${encodeURIComponent(expMime)}`);
+      if (er.ok) txt = await er.text();
+    } else {
+      txt = await readTextFile(drv, fid);
+    }
+    if (txt === null) return json({ ok: false, error: 'Nao foi possivel ler o arquivo no Drive.' }, 502);
+    const maxLen = 180000;
+    const truncated = txt.length > maxLen;
+    const content = truncated ? txt.slice(0, maxLen) : txt;
+    const hash = await sha256Hex(content);
+    let originalContent = content;
+    let hasSavedOriginal = false;
+    try {
+      const origDir = await findChild(drv, '.originais', resolved.folderId, 'application/vnd.google-apps.folder');
+      if (origDir) {
+        const safeKey = (relPath || name).replace(/[\\/:*?"<>|]+/g, '__') + '.orig';
+        const origFile = await findChild(drv, safeKey, origDir.id);
+        if (origFile?.id) {
+          const ot = await readTextFile(drv, origFile.id);
+          if (ot !== null) {
+            originalContent = ot;
+            hasSavedOriginal = true;
+          }
+        }
+      }
+    } catch (_) { /* opcional */ }
+    return json({
+      ok: true,
+      id: fid,
+      name,
+      path: relPath || name,
+      mime,
+      size,
+      modified_at: meta.modifiedTime || '',
+      text: true,
+      content,
+      hash,
+      original_content: originalContent,
+      original_hash: await sha256Hex(originalContent),
+      has_saved_original: hasSavedOriginal,
+      truncated,
+      url,
+      origin: resolved.origin,
+    });
+  }
+
+  if (action === 'project_file_save') {
+    const pid = String(body.project_id || body.drive_folder_id || '').trim();
+    const fid = String(body.file_id || '').trim();
+    const relPath = String(body.path || '').trim();
+    const content = String(body.content ?? '');
+    const preserveOrig = typeof body.original_content === 'string' ? body.original_content : null;
+    if (!pid || !fid) return json({ ok: false, error: 'project_id e file_id obrigatorios.' }, 400);
+    const resolved = await resolveProjectRootFolder(pid);
+    if (!resolved) return json({ ok: false, error: 'Projeto nao encontrado no Google Drive.' }, 404);
+    const meta = await projectFileInsideRoot(fid, resolved.folderId);
+    if (!meta) return json({ ok: false, error: 'Arquivo fora do diretorio autorizado do projeto.' }, 403);
+    const name = String(meta.name || 'arquivo');
+    const mime = String(meta.mimeType || 'text/plain');
+    // Preserva copia original imutavel em .originais/ na primeira alteracao
+    let originalPreserved = false;
+    try {
+      const origDir = await ensureSubfolder(drv, resolved.folderId, '.originais');
+      if (origDir) {
+        const safeKey = (relPath || name).replace(/[\\/:*?"<>|]+/g, '__') + '.orig';
+        const existingOrig = await findChild(drv, safeKey, origDir);
+        if (!existingOrig) {
+          const baseOrig = preserveOrig !== null ? preserveOrig : (await readTextFile(drv, fid)) || '';
+          await upsertDriveTextFile(drv, origDir, safeKey, baseOrig, 'text/plain; charset=utf-8');
+          originalPreserved = true;
+        } else {
+          originalPreserved = true;
+        }
+      }
+    } catch (_) { /* backup opcional */ }
+    // Atualiza o arquivo de trabalho no Google Drive
+    const up = await driveFetch(
+      drv,
+      `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(fid)}?uploadType=media`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': mime.startsWith('text/') || /json|javascript|xml/.test(mime) ? mime : 'text/plain; charset=utf-8' },
+        body: content,
+      },
+    );
+    if (!up.ok) {
+      const errTxt = await up.text().catch(() => '');
+      return json({ ok: false, error: `Falha ao salvar no Google Drive (HTTP ${up.status}): ${errTxt.slice(0, 180)}` }, 502);
+    }
+    const hash = await sha256Hex(content);
+    await log(deviceId, 'info', 'arquivo de projeto salvo no Drive', { project: resolved.name, path: relPath || name, hash });
+    return json({
+      ok: true,
+      file_id: fid,
+      path: relPath || name,
+      hash,
+      saved_at: new Date().toISOString(),
+      original_preserved: originalPreserved,
+      message: 'Alteracoes salvas no Google Drive (versao original preservada).',
+    });
+  }
+
+  if (action === 'project_file_sync_mcp') {
+    const pid = String(body.project_id || body.drive_folder_id || '').trim();
+    const relPath = String(body.path || '').trim();
+    const content = String(body.content ?? '');
+    const reqMcpId = String(body.mcp_server_id || '').trim();
+    if (!pid || !relPath) return json({ ok: false, error: 'project_id e path obrigatorios.' }, 400);
+    const resolved = await resolveProjectRootFolder(pid);
+    if (!resolved) return json({ ok: false, error: 'Projeto nao encontrado no Google Drive.' }, 404);
+    const mcpCfg = await loadMcpConfig(deviceId, cid).catch(() => null);
+    const servers: any[] = Array.isArray(mcpCfg?.servers) ? mcpCfg.servers : [];
+    const targetName = String(resolved.origin?.mcp_name || '').toLowerCase();
+    const srv = servers.find((s: any) =>
+      (reqMcpId && String(s.id) === reqMcpId) ||
+      (resolved.origin?.mcp_server_id && String(s.id) === String(resolved.origin.mcp_server_id)) ||
+      (targetName && (String(s.name || '').toLowerCase().includes(targetName) || String(s.url || '').toLowerCase().includes(targetName)))
+    );
+    if (!srv) {
+      return json({
+        ok: false,
+        can_write: false,
+        error: `Nenhum servidor MCP conectado foi encontrado para a origem "${resolved.origin?.mcp_name || 'do projeto'}". Suas alteracoes continuam salvas no Google Drive e disponiveis para download.`,
+      }, 200);
+    }
+    const tools: any[] = Array.isArray(srv.tools) ? srv.tools : [];
+    const writeTool = tools.find((t: any) =>
+      /(write|update|edit|save|upsert|put|set)_?(file|code|source|page|component)/i.test(String(t.name || ''))
+    );
+    if (!writeTool) {
+      return json({
+        ok: false,
+        can_write: false,
+        mcp_name: srv.name || srv.id,
+        available_tools: tools.map((t: any) => t.name).slice(0, 20),
+        error: `O MCP "${srv.name || srv.id}" nao disponibiliza ferramenta de escrita de arquivos (ferramentas disponiveis: ${tools.map((t: any) => t.name).slice(0, 8).join(', ') || 'nenhuma'}). Alteracao mantida no Google Drive e liberada para download.`,
+      }, 200);
+    }
+    const args: Record<string, any> = {
+      path: relPath,
+      file_path: relPath,
+      content,
+    };
+    if (resolved.origin?.remote_project_id) {
+      args.app_id = resolved.origin.remote_project_id;
+      args.project_id = resolved.origin.remote_project_id;
+    }
+    const execRes = await executeTool(deviceId, cid, String(srv.id), String(writeTool.name), args).catch((e: any) => ({ ok: false, error: String(e) }));
+    if (!execRes || execRes.ok === false || execRes.error) {
+      return json({
+        ok: false,
+        can_write: true,
+        mcp_name: srv.name || srv.id,
+        mcp_tool: writeTool.name,
+        error: `Falha ao enviar para o MCP "${srv.name || srv.id}" via ${writeTool.name}: ${String(execRes?.error || 'erro desconhecido').slice(0, 260)}`,
+      }, 200);
+    }
+    await log(deviceId, 'info', 'arquivo sincronizado com MCP de origem', { project: resolved.name, path: relPath, mcp: srv.name || srv.id, tool: writeTool.name });
+    return json({
+      ok: true,
+      can_write: true,
+      mcp_name: srv.name || srv.id,
+      mcp_tool: writeTool.name,
+      synced_at: new Date().toISOString(),
+      message: `Arquivo "${relPath}" enviado ao MCP ${srv.name || srv.id} (${writeTool.name}).`,
+    });
+  }
+
   if (action === 'project_details') {
     const pid = String(body.project_id || '').trim();
     const myEmail = String(drv.conn.account_email || '').trim().toLowerCase();
