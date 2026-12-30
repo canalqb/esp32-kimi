@@ -15728,9 +15728,9 @@ function slashMenuBuild(query){
   const qn=String(query||'').trim().toLowerCase();
   const dups=mcpToolDupMap();
   const items=[{kind:'biblioteca',label:'/biblioteca',sub:'Biblioteca',insertText:'/biblioteca '}];
-  const fixed=[{kind:'player',label:'/player',sub:'Player',insertText:'/player '},{kind:'netflix',label:'/netflix',sub:'Player',insertText:'/netflix '}];
+  const fixed=[{kind:'player',label:'/player',sub:'Player',insertText:'/player '},{kind:'netflix',label:'/netflix',sub:'Player',insertText:'/netflix '},{kind:'maps',label:'/maps',sub:'Google Maps',insertText:'/maps '}];
   fixed.forEach(function(it){
-    const hay=(it.label+' '+it.sub+' video stream player netflix').toLowerCase();
+    const hay=(it.label+' '+it.sub+' video stream player netflix maps mapa rota endereco').toLowerCase();
     if(!qn||hay.indexOf(qn)>=0)items.push(it);
   });
   const servers=((typeof mcpEnsureDeduped==='function')?mcpEnsureDeduped():(mcpServers||[])).filter(mcpServerActive);
@@ -15757,7 +15757,7 @@ function slashMenuFullQueryMatch(query){
   const qn=String(query||'').trim().toLowerCase();
   if(!qn)return false;
   if(qn==='biblioteca')return true;
-  if(qn==='player'||qn==='netflix'||qn==='video'||qn==='stream')return true;
+  if(qn==='player'||qn==='netflix'||qn==='video'||qn==='stream'||qn==='maps')return true;
   const servers=((typeof mcpEnsureDeduped==='function')?mcpEnsureDeduped():(mcpServers||[])).filter(mcpServerActive);
   for(let i=0;i<servers.length;i++){
     const s=servers[i];const sid=String(s.id||s.nome||'mcp');
@@ -15787,7 +15787,10 @@ function updateSlashMenu(){
   const am=$('atMenu');if(am)am.classList.remove('on');
   if(drv&&drv.connected&&!slashLoading&&Date.now()-(slashMcpTriedAt||0)>15000&&(!mcpLoadedAt||Date.now()-mcpLoadedAt>60000)){
     slashMcpTriedAt=Date.now();slashLoading=true;
-    Promise.resolve(loadMcp(true)).catch(function(){}).then(function(){afterMcpLoadForSlash()});
+    let doneSlash=false;
+    const finishSlash=function(){if(doneSlash)return;doneSlash=true;afterMcpLoadForSlash();};
+    setTimeout(finishSlash,8000);
+    Promise.resolve(loadMcp(true)).catch(function(){}).then(finishSlash);
   }
   const items=slashMenuBuild(rawQ);
   const qn=String(rawQ||'').trim().toLowerCase();
@@ -15849,7 +15852,10 @@ function openMcpHelp(serverId){
   hideSlashMenu();
   if(drv&&drv.connected&&!slashLoading&&Date.now()-(slashMcpTriedAt||0)>15000&&(!mcpLoadedAt||Date.now()-mcpLoadedAt>60000)){
     slashMcpTriedAt=Date.now();slashLoading=true;
-    Promise.resolve(loadMcp(true)).catch(function(){}).then(function(){afterMcpLoadForSlash()});
+    let doneSlash=false;
+    const finishSlash=function(){if(doneSlash)return;doneSlash=true;afterMcpLoadForSlash();};
+    setTimeout(finishSlash,8000);
+    Promise.resolve(loadMcp(true)).catch(function(){}).then(finishSlash);
   }
   if($('mcpHelpSearch'))$('mcpHelpSearch').value='';
   openPanel('pMcpHelp');
