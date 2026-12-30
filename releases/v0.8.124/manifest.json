@@ -1,0 +1,23 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.124",
+  "tag": "v0.8.124",
+  "release_date": "2026-12-30",
+  "chip": "esp32s3",
+  "board": "esp32-s3-devkitc-1",
+  "flash_size": "4MB",
+  "flash_mode": "qio",
+  "partition_scheme": "min_spiffs.csv",
+  "fw_version": "0.8.124",
+  "web_bundle": {
+    "file": "firmware/src/agent_html.h",
+    "gzip_bytes": 397188,
+    "js_validated": true
+  },
+  "files": [],
+  "source": {
+    "platformio_env": "esp32s3",
+    "git_commit": "adf66b9",
+    "git_dirty": false
+  }
+}

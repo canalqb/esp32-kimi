@@ -17,8 +17,8 @@ Plan -> Test -> Implement -> Verify -> Security Check -> Commit/Push -> Release 
    - Rodar `python ferramentas/security-check.py` para garantir `0 criticos`.
    - Nunca expor ou commitar tokens (`sbp_`, `AIza`, `github_pat_`, senhas, WIFs, bancos `.db`).
    - Todo servidor MCP remoto exige HTTPS + protecao SSRF + ferramentas novas desabilitadas por padrao.
-5. **Release automatico (#121 / P27)**:
-   - Ao concluir nova versao de firmware, atualizar `CHANGELOG.md`, criar tag `vX.Y.Z` e enviar via `git push ssh vX.Y.Z` para disparar `.github/workflows/release.yml` (`ferramentas/publicar-github-release.py`).
+5. **Release obrigatorio a cada entrega nova (regra `master_rules` / #121 / P27)**:
+   - **SEMPRE** que implementar algo novo (firmware, UI, backend, modulo ou documento relevante), atualizar `CHANGELOG.md`, criar/atualizar `releases/vX.Y.Z/` (`RELEASE_NOTES.md`, `manifest.json`, `SHA256SUMS.txt`), criar a tag `vX.Y.Z` e enviar via `git push ssh vX.Y.Z` para disparar automaticamente `.github/workflows/release.yml` (`ferramentas/publicar-github-release.py`).
 
 ## 2. Separacao Modular (Context Optimization)
 

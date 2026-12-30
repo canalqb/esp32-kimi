@@ -2,8 +2,15 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
-## [0.8.124] — 2026-12-29 (backend WhatsApp + Portais sessão/rotas/edge/logs + Central Universal de Equipamentos 1.0.0)
-### Adicionado
+## [0.8.124] — 2026-12-30 (UIUE Chat+WhatsApp, Modulo Bluetooth 12 submodulos, SNMP Wi-Fi/BLE, NotebookLM, Maps, Colibri Web Search, IDE Projetos, Voz 18 perfis + Evandro e UI completa)
+### Adicionado (30/12/2026)
+- **Universal Intent Understanding Engine (UIUE):** camada semantica compartilhada (`_shared/intent_engine.ts` + `core/`) integrada ao Chat Web (`ai-router`) e WhatsApp (`whatsapp-webhook`), com catalogo de 10 categorias, tarefas compostas, painel **Configuracoes > Interpretacao / UIUE** e 3/3 suites de aceitacao (>= 95%).
+- **Modulo Bluetooth (`bluetooth/`, 12 submodulos) e SNMP Wi-Fi/BLE (`tools/snmp_wifi_ble/`):** BLE GATT + Classic SPP, 5 niveis de permissao, configuracao em 11 etapas + rollback, gateway REST/MQTT/SNMP e coletor `pysnmp 7` + fallback nativo.
+- **NotebookLM MCP (`canalqb-drive`), Google Maps (`/maps` + `0037_maps_usage.sql`), Busca Web sem chave (`_shared/web_search.ts` absorvida do Colibri) e Auth em `tts` (`P28`).**
+- **WhatsApp completo (`0033`–`0036`):** moderacao (bloqueio/banimento/anti-spam 15 min), foto de perfil, links de grupos, vinculo OAuth por numero, relatorio por celular, exclusao de grupos/conversas e lembrete positivo por DDD/hora.
+- **UI (`agent.html` -> `agent_html.h`, gzip 397.188 bytes):** foto+login OAuth no rodape da sidebar com menu para cima e confirmacao ao sair, 1-clique expandir / 2-cliques relatorio em Rede/Bluetooth/WhatsApp, IDE de Projetos split-view, olho em senhas, ESC/X em todos os modais, 18 personalidades vocais (incl. Evandro e Pastor), menu `/` sem travamento e post de divulgacao Master Rules 9.6 (`posts/post-esp32-kimi-agente-ia-gratuito-opensource.html`).
+
+### Adicionado (29/12/2026)
 - **Portais — cache cifrado de sessão, caminhos salvos, desafios OTP/reCAPTCHA no edge e Log de Erros (`supabase/migrations/0032_portal_sessions_routes.sql`, `supabase/functions/_shared/portal_session_cache.ts`, `supabase/functions/portal-credentials/index.ts`, `firmware/web/agent.html` — migração e Edge Function publicadas em produção):**
   - **Cache cifrado de sessão (`esp32.portal_sessions`):** detecta e persiste com AES-GCM (`PORTAL_CREDENTIALS_KEY`) cookies e tokens (`JWT`, `SSO`, `OAuth 2.0`, `OIDC`, `JSESSIONID`, `Bearer`) por portal e usuário, reutilizando a sessão salva sem refazer login a cada acesso.
   - **Registro persistente de caminhos (`esp32.portal_routes`):** ao acessar um portal, informa os elementos/funções disponíveis e permite salvar o caminho escolhido (`route_save` / `route_list` / `route_delete`) para reutilização automática sem repetir o processo.
