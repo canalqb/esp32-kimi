@@ -49,6 +49,7 @@ import {
   extractGroupId,
   extractSenderId,
   isCloseSessionCommand,
+  isProfileImageChangeRequest,
   isTextModeRequest,
   isVoiceModeRequest,
   isWhatsAppDocRequest,
@@ -66,6 +67,7 @@ import {
   sendWhatsAppText,
   sendWhatsAppVideo,
   sendWhatsAppTyping,
+  updateWhatsAppBusinessProfileImage,
   verifyMetaSignature,
 } from '../_shared/whatsapp.ts';
 import { DEFAULT_DOC_FORMAT_URL, getMasterRulesText, isDocMode, trimMasterRules } from '../_shared/master_rules.ts';
@@ -1747,6 +1749,56 @@ Deno.serve(async (req) => {
             reply_mode: 'text',
             status: 'error',
             error: errSendMsg.slice(0, 300),
+          });
+          processed++;
+          continue;
+        }
+
+        // Imagem enviada com pedido para trocar a imagem de perfil do WhatsApp
+        if (isImage && imageBytes && imageMime && !isGroup && isProfileImageChangeRequest(userPrompt || bodyText || '')) {
+          if (cfg && cfg.allow_agent_profile_image === false) {
+            const denyTxt = 'A troca da imagem de perfil pelo WhatsApp est\u00e1 desativada em Configura\u00e7\u00f5es > WhatsApp.';
+            if (accessToken) await sendWhatsAppText(phoneNumberId, accessToken, target, denyTxt, graphVer, recipientType);
+            await updateRow({
+              body: bodyForLog.slice(0, 1000),
+              reply: denyTxt,
+              media_file_id: mediaFileId,
+              media_type: mediaType,
+              media_mime: mediaMime,
+              model: 'system',
+              reply_mode: 'text',
+              status: 'replied',
+            });
+            processed++;
+            continue;
+          }
+          const profRes = await updateWhatsAppBusinessProfileImage(phoneNumberId, accessToken, imageBytes, imageMime, graphVer);
+          const replyTxt = profRes.ok
+            ? 'Imagem de perfil do WhatsApp atualizada com sucesso!'
+            : `N\u00e3o consegui atualizar a imagem de perfil do WhatsApp: ${profRes.error || 'erro na Meta API'}.`;
+          if (profRes.ok) {
+            try {
+              await db
+                .from('whatsapp_config')
+                .update({
+                  profile_image_file_id: mediaFileId || '',
+                  profile_image_updated_at: new Date().toISOString(),
+                })
+                .eq('device_id', device.id)
+                .eq('owner_email', ownerEmail);
+            } catch (_) { /* colunas opcionais antes da migracao 0034 */ }
+          }
+          if (accessToken) await sendWhatsAppText(phoneNumberId, accessToken, target, replyTxt, graphVer, recipientType);
+          await updateRow({
+            body: bodyForLog.slice(0, 1000),
+            reply: replyTxt,
+            media_file_id: mediaFileId,
+            media_type: mediaType,
+            media_mime: mediaMime,
+            model: 'whatsapp_profile_image',
+            reply_mode: 'text',
+            status: profRes.ok ? 'replied' : 'error',
+            error: profRes.ok ? '' : String(profRes.error || '').slice(0, 300),
           });
           processed++;
           continue;

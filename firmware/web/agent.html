@@ -1841,6 +1841,20 @@ textarea#q{padding:12px 64px 12px 14px}
               <div class="fl"><b>Nome de chamada no grupo (@)</b><span>Sem o @. Ex.: canalqb_esp32</span></div>
               <div class="fc"><input class="fi" id="waGroupMention" placeholder="canalqb_esp32"></div>
             </div>
+            <div class="frow">
+              <div class="fl"><b>Imagem de perfil do WhatsApp</b><span>Foto exibida no perfil do seu n&uacute;mero na WhatsApp Business API (JPEG/PNG).</span></div>
+              <div class="fc" style="gap:8px;flex-wrap:wrap;align-items:center">
+                <img id="waProfImgPrev" alt="Imagem de perfil do WhatsApp" style="width:48px;height:48px;border-radius:50%;object-fit:cover;border:1px solid var(--line);display:none">
+                <input type="file" id="waProfImgFile" accept="image/jpeg,image/png,image/webp" style="display:none" onchange="onWaProfImgFile(this)">
+                <button class="act ghost" type="button" onclick="$('waProfImgFile').click()" data-tip="Escolher imagem" aria-label="Escolher imagem"><i class="fas fa-image" aria-hidden="true"></i> Escolher arquivo</button>
+                <input class="fi" id="waProfImgUrl" style="min-width:190px" placeholder="Ou cole a URL da imagem (https://...)" oninput="syncWaProfImgPreview(this.value)">
+                <button class="act" type="button" id="waProfImgBtn" onclick="uploadWhatsappProfileImage()" data-tip="Atualizar imagem no WhatsApp" aria-label="Atualizar imagem no WhatsApp"><i class="fas fa-upload" aria-hidden="true"></i> Aplicar imagem</button>
+              </div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Permitir troca pelo agente e WhatsApp</b><span>Autoriza o agente (no Chat) e comandos com imagem no WhatsApp a trocarem a foto de perfil do WhatsApp.</span></div>
+              <div class="fc"><label class="sw"><input type="checkbox" id="waAllowAgentImg" checked> Permitido</label></div>
+            </div>
             <div class="frow col">
               <div class="fl"><b>Instru&ccedil;&atilde;o extra para o seu WhatsApp (opcional)</b><span>Ex.: respostas curtas, tom espec&iacute;fico ou contexto pr&oacute;prio</span></div>
               <div class="fc"><textarea class="fi" id="waSysPrompt" placeholder="Opcional: orienta&ccedil;&otilde;es extras para respostas no seu WhatsApp"></textarea></div>
@@ -7662,6 +7676,9 @@ function renderWhatsapp(errMsg){
   if($('waReplyVoice'))$('waReplyVoice').value=c.reply_voice||'Puck';
   if($('waGroupEnabled'))$('waGroupEnabled').checked=(c.group_enabled!==false);
   if($('waGroupMention'))$('waGroupMention').value=c.group_mention||'canalqb_esp32';
+  if($('waAllowAgentImg'))$('waAllowAgentImg').checked=(c.allow_agent_profile_image!==false);
+  if($('waProfImgUrl')&&c.profile_image_url&&/^https?:\/\//i.test(c.profile_image_url))$('waProfImgUrl').value=c.profile_image_url;
+  syncWaProfImgPreview(c.profile_image_url||_waProfImgDataUrl||'');
   waSyncModeUi();
   const ch=$('waCredHint');
   if(ch){
@@ -7774,7 +7791,7 @@ async function loadWhatsapp(silent){
   }
 }
 function waFormSnapshot(){
-  const ids=['waEnabled','waPhoneId','waDisplayPhone','waToken','waAppSecret','waMode','waTriggers','waReplyMode','waReplyVoice','waGroupEnabled','waGroupMention','waSysPrompt'];
+  const ids=['waEnabled','waPhoneId','waDisplayPhone','waToken','waAppSecret','waMode','waTriggers','waReplyMode','waReplyVoice','waGroupEnabled','waGroupMention','waAllowAgentImg','waSysPrompt'];
   const o={};
   ids.forEach(function(id){const el=$(id);if(!el)return;o[id]=el.type==='checkbox'?!!el.checked:String(el.value||'');});
   return o;
@@ -7792,6 +7809,7 @@ function waPayloadToForm(p){
     waReplyVoice:String(p.reply_voice||'Puck'),
     waGroupEnabled:!!p.group_enabled,
     waGroupMention:String(p.group_mention||''),
+    waAllowAgentImg:p.allow_agent_profile_image!==false,
     waSysPrompt:String(p.system_prompt||'')
   };
 }
@@ -7812,8 +7830,86 @@ function collectWhatsappPayload(rotateVerify){
     reply_voice:($('waReplyVoice')?$('waReplyVoice').value:'Puck'),
     group_enabled:!!($('waGroupEnabled')&&$('waGroupEnabled').checked),
     group_mention:($('waGroupMention')?$('waGroupMention').value:'').trim()||'canalqb_esp32',
+    allow_agent_profile_image:!$('waAllowAgentImg')||!!$('waAllowAgentImg').checked,
     rotate_verify_token:!!rotateVerify
   };
+}
+let _waProfImgDataUrl='';
+let _waProfImgMime='image/jpeg';
+function syncWaProfImgPreview(src){
+  const img=$('waProfImgPrev');
+  if(!img)return;
+  const s=String(src||'').trim();
+  if(s&&(/^data:image\//i.test(s)||/^https?:\/\//i.test(s))){
+    img.src=s;img.style.display='';
+  }else{
+    img.style.display='none';img.removeAttribute('src');
+  }
+}
+function onWaProfImgFile(input){
+  const f=input&&input.files&&input.files[0];
+  if(!f)return;
+  const rd=new FileReader();
+  rd.onload=function(){
+    const raw=String(rd.result||'');
+    const im=new Image();
+    im.onload=function(){
+      try{
+        const maxSide=640;
+        let w=im.naturalWidth||640,h=im.naturalHeight||640;
+        if(w>maxSide||h>maxSide){
+          if(w>=h){h=Math.round(h*maxSide/w);w=maxSide;}
+          else{w=Math.round(w*maxSide/h);h=maxSide;}
+        }
+        const cv=document.createElement('canvas');cv.width=w;cv.height=h;
+        cv.getContext('2d').drawImage(im,0,0,w,h);
+        _waProfImgDataUrl=cv.toDataURL('image/jpeg',0.88);
+        _waProfImgMime='image/jpeg';
+      }catch(_){
+        _waProfImgDataUrl=raw;
+        _waProfImgMime=f.type||'image/jpeg';
+      }
+      if($('waProfImgUrl'))$('waProfImgUrl').value='';
+      syncWaProfImgPreview(_waProfImgDataUrl);
+      toast('Imagem carregada. Clique em "Aplicar imagem" para enviar ao WhatsApp.');
+    };
+    im.onerror=function(){_waProfImgDataUrl=raw;_waProfImgMime=f.type||'image/jpeg';syncWaProfImgPreview(raw);};
+    im.src=raw;
+  };
+  rd.readAsDataURL(f);
+}
+async function uploadWhatsappProfileImage(){
+  if(!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');return;}
+  const url=($('waProfImgUrl')?$('waProfImgUrl').value:'').trim();
+  if(!_waProfImgDataUrl&&!url){toast('Escolha uma imagem ou informe uma URL primeiro');return;}
+  const btn=$('waProfImgBtn');if(btn)btn.disabled=true;
+  waMsg('Enviando imagem de perfil para o WhatsApp...',true);
+  try{
+    const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      action:'update_profile_image',
+      client_id:CID,
+      image_base64:_waProfImgDataUrl||'',
+      image_mime:_waProfImgMime||'image/jpeg',
+      image_url:url,
+      from_agent:false
+    })});
+    const j=await safeJson(r);
+    if(j&&j.ok){
+      if(j.config)waCfg=j.config;
+      syncWaProfImgPreview((j.config&&j.config.profile_image_url)||_waProfImgDataUrl||url);
+      waMsg(j.message||'Imagem de perfil do WhatsApp atualizada!',true);
+      toast(j.message||'Imagem de perfil atualizada');
+    }else{
+      const err=(j&&j.error)||'falha ao atualizar imagem do WhatsApp';
+      waMsg('Erro: '+err,false);
+      toast('Erro: '+err);
+    }
+  }catch(e){waMsg('Falha ao atualizar imagem do WhatsApp',false);toast('Falha ao atualizar imagem');}
+  finally{if(btn)btn.disabled=false;}
+}
+function waProfileImgIntent(txt){
+  const t=String(txt||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  return /\b(trocar|troque|troca|mudar|mude|muda|alterar|altere|altera|atualizar|atualize|atualiza|colocar|coloque|coloca|definir|defina|define|usar|use|substituir|substitua|botar|bote)\b.{0,50}\b(foto|imagem|avatar|icone|logo|perfil)\b.{0,40}\b(whatsapp|zap|perfil|bot)\b|\b(foto|imagem|avatar|perfil)\b.{0,25}\b(do|de)\s+(whatsapp|zap)\b.{0,35}\b(trocar|troque|mudar|mude|alterar|altere|atualizar|atualize|colocar|coloque|definir|defina|substituir|substitua)\b/.test(t);
 }
 function saveWhatsapp(rotateVerify,silent){
   if(!(drv&&drv.connected)){if(!silent)toast('Conecte o Google Drive primeiro');return Promise.resolve(false);}
@@ -21718,6 +21814,35 @@ const q=$('q');let text=q.value.trim();
 const imgs=pendingImgs.slice();
 if((!text&&!imgs.length)||busy)return;
 if(!text&&imgs.length)text='Analise a imagem anexada.';
+if(isLoggedIn()&&waProfileImgIntent(text)){
+  const urlM=text.match(/https?:\/\/\S+/i);
+  const imgUrl=urlM?urlM[0].replace(/[),.;]+$/,''):'';
+  if(imgs.length||imgUrl){
+    q.value='';q.style.height='auto';
+    if(imgs.length){pendingImgs=[];renderPendingImgs();}
+    add('user',text);
+    const botEl=add('bot','Atualizando imagem de perfil do WhatsApp...');
+    try{
+      const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+        action:'update_profile_image',
+        client_id:CID,
+        from_agent:true,
+        image_base64:imgs.length?(imgs[0].dataUrl||imgs[0].data||''):'',
+        image_mime:imgs.length?(imgs[0].mime||'image/jpeg'):'image/jpeg',
+        image_url:imgUrl
+      })});
+      const j=await safeJson(r);
+      if(j&&j.ok){
+        if(j.config)waCfg=j.config;
+        syncWaProfImgPreview((j.config&&j.config.profile_image_url)||(imgs[0]&&imgs[0].dataUrl)||imgUrl);
+        botEl.innerHTML=renderRich(j.message||'Imagem de perfil do WhatsApp atualizada com sucesso!').html;
+      }else{
+        botEl.innerHTML=renderRich('N\u00e3o foi poss\u00edvel atualizar a imagem do WhatsApp: '+((j&&j.error)||'erro desconhecido')).html;
+      }
+    }catch(e){botEl.innerHTML=renderRich('Falha ao atualizar a imagem de perfil do WhatsApp.').html;}
+    return;
+  }
+}
 if(!imgs.length){
 const plCmd=/^\/(?:player|video|stream)(?:\s+([\s\S]+))?$/i.exec(text);
 if(plCmd){

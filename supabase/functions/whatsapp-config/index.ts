@@ -26,6 +26,7 @@ import {
   normalizePhone,
   phoneVariants,
   sendWhatsAppText,
+  updateWhatsAppBusinessProfileImage,
 } from '../_shared/whatsapp.ts';
 
 const DRIVE_CONFIG_FILENAME = 'config_whatsapp.json';
@@ -57,6 +58,10 @@ function sanitizeConfig(row: any, ownerEmail: string) {
       reply_voice: DEFAULT_VOICE,
       group_enabled: true,
       group_mention: 'canalqb_esp32',
+      profile_image_url: '',
+      profile_image_file_id: '',
+      profile_image_updated_at: '',
+      allow_agent_profile_image: true,
       webhook_url: webhookUrl(),
       drive_path: `CanalQb_AI/config/${DRIVE_CONFIG_FILENAME}`,
       drive_file_id: '',
@@ -83,6 +88,10 @@ function sanitizeConfig(row: any, ownerEmail: string) {
     reply_voice: cleanVoice(row.reply_voice),
     group_enabled: row.group_enabled !== false,
     group_mention: cleanGroupMention(row.group_mention),
+    profile_image_url: String(row.profile_image_url || ''),
+    profile_image_file_id: String(row.profile_image_file_id || ''),
+    profile_image_updated_at: row.profile_image_updated_at || '',
+    allow_agent_profile_image: row.allow_agent_profile_image !== false,
     webhook_url: webhookUrl(),
     drive_path: `CanalQb_AI/config/${DRIVE_CONFIG_FILENAME}`,
     drive_file_id: row.drive_file_id || '',
@@ -133,6 +142,10 @@ async function persistUserWhatsappToDrive(
       reply_voice: cleanVoice(cfgRow.reply_voice),
       group_enabled: cfgRow.group_enabled !== false,
       group_mention: cleanGroupMention(cfgRow.group_mention),
+      profile_image_url: String(cfgRow.profile_image_url || ''),
+      profile_image_file_id: String(cfgRow.profile_image_file_id || ''),
+      profile_image_updated_at: cfgRow.profile_image_updated_at || '',
+      allow_agent_profile_image: cfgRow.allow_agent_profile_image !== false,
       allowed_numbers: (allowedRows || []).map((n: any) => ({
         phone_e164: n.phone_e164,
         label: n.label || '',
@@ -682,9 +695,16 @@ Deno.serve(async (req) => {
         reply_voice: replyVoice,
         group_enabled: groupEnabled,
         group_mention: groupMention,
+        allow_agent_profile_image: body.allow_agent_profile_image !== undefined ? !!body.allow_agent_profile_image : (existing?.allow_agent_profile_image !== false),
       };
 
-      const { error } = await db.from('whatsapp_config').upsert(row, { onConflict: 'device_id,owner_email' });
+      let { error } = await db.from('whatsapp_config').upsert(row, { onConflict: 'device_id,owner_email' });
+      if (error && /allow_agent_profile_image/i.test(String(error.message || ''))) {
+        const rowFallback = { ...row } as any;
+        delete rowFallback.allow_agent_profile_image;
+        const retry = await db.from('whatsapp_config').upsert(rowFallback, { onConflict: 'device_id,owner_email' });
+        error = retry.error;
+      }
       if (error) return json({ ok: false, error: `Falha ao salvar configuracao: ${error.message}` }, 500);
 
       const stAfter = await loadState(deviceId, ownerEmail);
@@ -1202,6 +1222,73 @@ Deno.serve(async (req) => {
         verified_name: res.data?.verified_name || '',
         quality_rating: res.data?.quality_rating || '',
         message: `Conexao Meta OK (${res.data?.verified_name || 'WhatsApp'} · ${res.data?.display_phone_number || phoneId})`,
+      });
+    }
+
+    if (action === 'update_profile_image') {
+      const fromAgent = !!body.from_agent;
+      const { cfg, phoneId, token, ver } = await resolveUserTokenAndPhone(deviceId, ownerEmail);
+      if (!phoneId || !token) {
+        return json({ ok: false, error: 'Configure Phone Number ID e Access Token do WhatsApp primeiro.' }, 400);
+      }
+      if (fromAgent && cfg && cfg.allow_agent_profile_image === false) {
+        return json({ ok: false, error: 'A troca automatica da imagem pelo agente/WhatsApp esta desativada em Configuracoes > WhatsApp.' }, 403);
+      }
+      let bytes: Uint8Array | null = null;
+      let mime = String(body.image_mime || 'image/jpeg').trim().toLowerCase();
+      let savedUrl = String(body.image_url || '').trim();
+      const rawB64 = String(body.image_base64 || '').trim();
+      if (rawB64) {
+        const m = rawB64.match(/^data:([^;]+);base64,(.+)$/i);
+        const cleanB64 = m ? m[2] : rawB64;
+        if (m && m[1]) mime = m[1].toLowerCase();
+        try {
+          const bin = atob(cleanB64.replace(/\s+/g, ''));
+          const arr = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+          bytes = arr;
+          if (!savedUrl && rawB64.length <= 160000) {
+            savedUrl = m ? rawB64 : `data:${mime};base64,${cleanB64}`;
+          }
+        } catch (_) {
+          return json({ ok: false, error: 'Imagem base64 invalida.' }, 400);
+        }
+      } else if (savedUrl && /^https?:\/\//i.test(savedUrl)) {
+        try {
+          const imgRes = await fetch(savedUrl);
+          if (!imgRes.ok) return json({ ok: false, error: `Falha ao baixar imagem da URL (HTTP ${imgRes.status}).` }, 400);
+          const ct = String(imgRes.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+          if (ct && ct.startsWith('image/')) mime = ct;
+          bytes = new Uint8Array(await imgRes.arrayBuffer());
+        } catch (e) {
+          return json({ ok: false, error: `Erro ao baixar URL da imagem: ${e instanceof Error ? e.message : String(e)}` }, 400);
+        }
+      }
+      if (!bytes || !bytes.length) {
+        return json({ ok: false, error: 'Envie um arquivo de imagem (JPEG/PNG) ou uma URL valida.' }, 400);
+      }
+      const res = await updateWhatsAppBusinessProfileImage(phoneId, token, bytes, mime, ver);
+      if (!res.ok) {
+        return json({ ok: false, status: res.status, error: res.error || 'Falha ao atualizar foto de perfil na Meta.' }, 502);
+      }
+      const nowIso = new Date().toISOString();
+      try {
+        await db
+          .from('whatsapp_config')
+          .update({
+            profile_image_url: savedUrl.slice(0, 180000),
+            profile_image_updated_at: nowIso,
+          })
+          .eq('device_id', deviceId)
+          .eq('owner_email', ownerEmail);
+      } catch (_) { /* colunas opcionais antes da migracao 0034 */ }
+      const st = await loadState(deviceId, ownerEmail);
+      if (st.rawConfig) await persistUserWhatsappToDrive(drv, ownerEmail, st.rawConfig, st.allowed_numbers);
+      await log(deviceId, 'info', 'whatsapp imagem de perfil atualizada', { owner: ownerEmail, from_agent: fromAgent, bytes: bytes.length });
+      return json({
+        ok: true,
+        message: 'Imagem de perfil do WhatsApp atualizada com sucesso!',
+        config: st.config,
       });
     }
 

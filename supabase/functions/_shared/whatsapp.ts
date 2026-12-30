@@ -990,3 +990,100 @@ export function isVoiceModeRequest(text: string): boolean {
   if (TEXT_MODE_RE.test(t)) return false;
   return VOICE_MODE_RE.test(t);
 }
+
+const PROFILE_IMG_CHANGE_RE = /\b(trocar|troque|troca|mudar|mude|muda|alterar|altere|altera|atualizar|atualize|atualiza|colocar|coloque|coloca|definir|defina|define|usar|use|usa|substituir|substitua|botar|bota|bote|por|ponha)\b.{0,50}\b(foto|imagem|avatar|icone|logo|perfil)\b.{0,40}\b(whatsapp|zap|perfil|bot|numero|conta)\b|\b(foto|imagem|avatar|perfil)\b.{0,25}\b(do|de)\s+(whatsapp|zap|perfil)\b.{0,35}\b(trocar|troque|mudar|mude|alterar|altere|atualizar|atualize|colocar|coloque|definir|defina|substituir|substitua)\b/i;
+
+/** Detecta pedido para trocar a imagem de perfil do WhatsApp. */
+export function isProfileImageChangeRequest(text: string): boolean {
+  const t = normalizeCommandText(text);
+  if (!t) return false;
+  return PROFILE_IMG_CHANGE_RE.test(t);
+}
+
+/**
+ * Atualiza a foto de perfil do WhatsApp Business via Meta Cloud API:
+ * 1) Descobre o App ID pelo proprio Access Token (`GET /{ver}/app`)
+ * 2) Cria sessao Resumable Upload (`POST /{ver}/{app_id}/uploads`)
+ * 3) Envia os bytes da imagem (`POST /{ver}/{upload_session_id}`) -> recebe handle `h`
+ * 4) Aplica em `POST /{ver}/{phoneNumberId}/whatsapp_business_profile` com `profile_picture_handle`
+ */
+export async function updateWhatsAppBusinessProfileImage(
+  phoneNumberId: string,
+  accessToken: string,
+  imageBytes: Uint8Array,
+  mimeType = 'image/jpeg',
+  graphVersion = 'v21.0',
+): Promise<{ ok: boolean; status: number; handle?: string; error?: string }> {
+  if (!phoneNumberId || !accessToken) {
+    return { ok: false, status: 400, error: 'Phone Number ID ou Access Token ausente.' };
+  }
+  if (!imageBytes || !imageBytes.length) {
+    return { ok: false, status: 400, error: 'Imagem vazia.' };
+  }
+  if (imageBytes.length > 5 * 1024 * 1024) {
+    return { ok: false, status: 413, error: 'Imagem muito grande para perfil do WhatsApp (limite 5 MB).' };
+  }
+  const ver = cleanGraphVersion(graphVersion);
+  const rawMime = String(mimeType || 'image/jpeg').toLowerCase().split(';')[0].trim();
+  const safeMime = rawMime === 'image/png' ? 'image/png' : 'image/jpeg';
+  try {
+    // 1) App ID do token
+    const appRes = await fetch(`https://graph.facebook.com/${ver}/app`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    const appJson = await appRes.json().catch(() => ({}));
+    const appId = String(appJson?.id || '').trim();
+    if (!appRes.ok || !appId) {
+      const msg = appJson?.error?.message || `Nao foi possivel obter App ID da Meta (HTTP ${appRes.status})`;
+      return { ok: false, status: appRes.status || 502, error: String(msg).slice(0, 300) };
+    }
+    // 2) Iniciar sessao Resumable Upload
+    const upStartUrl = `https://graph.facebook.com/${ver}/${encodeURIComponent(appId)}/uploads?file_length=${imageBytes.length}&file_type=${encodeURIComponent(safeMime)}`;
+    const upStart = await fetch(upStartUrl, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    const upStartJson = await upStart.json().catch(() => ({}));
+    const uploadId = String(upStartJson?.id || '').trim();
+    if (!upStart.ok || !uploadId) {
+      const msg = upStartJson?.error?.message || `Falha ao iniciar upload na Meta (HTTP ${upStart.status})`;
+      return { ok: false, status: upStart.status || 502, error: String(msg).slice(0, 300) };
+    }
+    // 3) Enviar bytes da imagem
+    const upData = await fetch(`https://graph.facebook.com/${ver}/${uploadId}`, {
+      method: 'POST',
+      headers: {
+        Authorization: `OAuth ${accessToken}`,
+        file_offset: '0',
+        'Content-Type': safeMime,
+      },
+      body: imageBytes,
+    });
+    const upDataJson = await upData.json().catch(() => ({}));
+    const handle = String(upDataJson?.h || '').trim();
+    if (!upData.ok || !handle) {
+      const msg = upDataJson?.error?.message || `Falha ao enviar bytes da imagem na Meta (HTTP ${upData.status})`;
+      return { ok: false, status: upData.status || 502, error: String(msg).slice(0, 300) };
+    }
+    // 4) Atualizar whatsapp_business_profile
+    const profRes = await fetch(`https://graph.facebook.com/${ver}/${encodeURIComponent(phoneNumberId)}/whatsapp_business_profile`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        profile_picture_handle: handle,
+      }),
+    });
+    const profJson = await profRes.json().catch(() => ({}));
+    if (!profRes.ok || profJson?.error) {
+      const msg = profJson?.error?.message || `Falha ao atualizar foto de perfil no WhatsApp (HTTP ${profRes.status})`;
+      return { ok: false, status: profRes.status || 502, error: String(msg).slice(0, 300) };
+    }
+    return { ok: true, status: 200, handle };
+  } catch (e) {
+    return { ok: false, status: 502, error: (e instanceof Error ? e.message : String(e)).slice(0, 300) };
+  }
+}
