@@ -2148,6 +2148,7 @@ textarea#q{padding:12px 64px 12px 14px}
               <button class="act ghost" type="button" onclick="mcpPreset('replicate')" data-tip="Replicate" aria-label="Replicate"><i class="fas fa-cubes" aria-hidden="true"></i> Replicate</button>
               <button class="act ghost" type="button" onclick="mcpPreset('bfl')" data-tip="Black Forest Labs" aria-label="Black Forest Labs"><i class="fas fa-tree" aria-hidden="true"></i> Black Forest Labs</button>
               <button class="act ghost" type="button" onclick="mcpPreset('serpapi')" data-tip="SerpApi" aria-label="SerpApi"><i class="fas fa-magnifying-glass" aria-hidden="true"></i> SerpApi</button>
+              <button class="act ghost" type="button" onclick="mcpPreset('notebooklm')" data-tip="NotebookLM (Google Gemini Notebook API)" aria-label="NotebookLM (Google)"><i class="fas fa-video" aria-hidden="true"></i> NotebookLM (Google)</button>
             </div>
           </div>
           <div class="grp" id="mcpAddBox">
@@ -6642,7 +6643,8 @@ const MCP_PRESETS={
   huggingface:{nome:'Hugging Face',url:'https://huggingface.co/mcp',transporte:'auto',auth:'auto',nota:'MCP gratuito (OAuth/Bearer); inferencia consome creditos HF.'},
   replicate:{nome:'Replicate',url:'https://mcp.replicate.com/sse',transporte:'sse',auth:'auto',nota:'MCP gratuito (SSE; token/OAuth); execucoes pagas.'},
   bfl:{nome:'Black Forest Labs',url:'https://mcp.bfl.ai',transporte:'auto',auth:'auto',nota:'MCP gratuito (OAuth); geracoes usam creditos BFL.'},
-  serpapi:{nome:'SerpApi',url:'https://mcp.serpapi.com',transporte:'auto',auth:'auto',nota:'MCP oficial hospedado; requer API key do SerpApi.'}
+  serpapi:{nome:'SerpApi',url:'https://mcp.serpapi.com',transporte:'auto',auth:'auto',nota:'MCP oficial hospedado; requer API key do SerpApi.'},
+  notebooklm:{nome:'NotebookLM (Google)',url:'https://notebook.googleapis.com/mcp',transporte:'http',auth:'none',nota:'MCP oficial da Gemini Notebook API (Streamable HTTP). Reutiliza automaticamente seu OAuth Google (escopo notebook); ative notebook.googleapis.com no GCP e reconecte o Google Drive se pedir permissao.'}
 };
 function mcpPreset(key){
   if(!isLoggedIn()){authRequired();return;}
@@ -7657,7 +7659,8 @@ const MCP_VENDOR_DOMAINS={
   playwright:'playwright.dev',sentry:'sentry.io',datadog:'datadoghq.com',hubspot:'hubspot.com',salesforce:'salesforce.com',
   shopify:'shopify.com',twilio:'twilio.com',discord:'discord.com',telegram:'telegram.org',spotify:'spotify.com',
   airtable:'airtable.com',asana:'asana.com',trello:'trello.com',dropbox:'dropbox.com',neon:'neon.tech',
-  prisma:'prisma.io',postman:'postman.com',serpapi:'serpapi.com',perplexity:'perplexity.ai',exa:'exa.ai'
+  prisma:'prisma.io',postman:'postman.com',serpapi:'serpapi.com',perplexity:'perplexity.ai',exa:'exa.ai',
+  notebooklm:'notebooklm.google.com',notebook:'notebooklm.google.com'
 };
 function mcpVendorLogoUrl(it){
   if(it&&(it.icon_url||it.logo_url))return String(it.icon_url||it.logo_url);

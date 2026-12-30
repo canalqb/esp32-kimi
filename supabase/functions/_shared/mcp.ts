@@ -933,10 +933,27 @@ function createOAuthProvider(ctx: OAuthCtx) {
   return provider as any;
 }
 
-function createTransport(server: McpServer, secrets: McpSecrets, provider: any, tipo: 'http' | 'sse') {
-  const headers = buildHeaders(server, secrets);
+function isGoogleNotebookMcpUrl(rawUrl: string): boolean {
+  try {
+    const h = new URL(rawUrl).hostname.toLowerCase();
+    return h === 'notebook.googleapis.com';
+  } catch (_) {
+    return false;
+  }
+}
+
+function createTransport(
+  server: McpServer,
+  secrets: McpSecrets,
+  provider: any,
+  tipo: 'http' | 'sse',
+  extraHeaders?: Record<string, string>,
+) {
+  const headers = { ...buildHeaders(server, secrets), ...(extraHeaders || {}) };
   const options: any = { fetch: createSafeFetch(), requestInit: { headers } };
-  if (server.auth === 'auto' || server.auth === 'oauth') options.authProvider = provider;
+  if (!isGoogleNotebookMcpUrl(server.url) && (server.auth === 'auto' || server.auth === 'oauth')) {
+    options.authProvider = provider;
+  }
   const T: any = tipo === 'sse' ? SSEClientTransport : StreamableHTTPClientTransport;
   return new T(new URL(server.url), options);
 }
@@ -946,7 +963,23 @@ async function openClient(server: McpServer, ctx: OAuthCtx, tipo: 'http' | 'sse'
     { name: 'canalqb-agent', version: '1.0.0' },
     { versionNegotiation: { mode: 'auto' } },
   );
-  const transport = createTransport(server, ctx.secrets, createOAuthProvider(ctx), tipo);
+  let extraHeaders: Record<string, string> | undefined;
+  if (isGoogleNotebookMcpUrl(server.url)) {
+    const baseHeaders = buildHeaders(server, ctx.secrets);
+    extraHeaders = {};
+    if (!baseHeaders.Authorization && !baseHeaders.authorization) {
+      const drv = await getDriveAuth(ctx.deviceId, ctx.clientId).catch(() => null);
+      if (drv && drv.access_token) {
+        extraHeaders.Authorization = `Bearer ${drv.access_token}`;
+      }
+    }
+    const hasProj = Object.keys(baseHeaders).some((k) => k.toLowerCase() === 'x-goog-user-project' && String(baseHeaders[k] || '').trim());
+    if (!hasProj) {
+      const gcpProj = String(Deno.env.get('GOOGLE_CLOUD_PROJECT') || Deno.env.get('GCP_PROJECT_ID') || '').trim();
+      if (gcpProj) extraHeaders['x-goog-user-project'] = gcpProj;
+    }
+  }
+  const transport = createTransport(server, ctx.secrets, createOAuthProvider(ctx), tipo, extraHeaders);
   ctx.authUrl = '';
   try {
     await client.connect(transport, { timeout: server.timeout });

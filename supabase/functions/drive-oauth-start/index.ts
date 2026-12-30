@@ -3,6 +3,7 @@ import { cleanClientId, sanitizeReturnUrl } from '../_shared/drive.ts';
 
 const SCOPES = [
   'https://www.googleapis.com/auth/drive',
+  'https://www.googleapis.com/auth/notebook',
   'openid',
   'https://www.googleapis.com/auth/userinfo.email',
   'https://www.googleapis.com/auth/userinfo.profile',
