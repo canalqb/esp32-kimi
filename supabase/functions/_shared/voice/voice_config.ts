@@ -560,7 +560,39 @@ export const VOICE_PROFILES: VoiceProfileDef[] = [
       'Regras de contexto: aplicar somente em pregacao, culto, oracao ou interpretacao religiosa teatral solicitada; nunca transformar noticias, textos tecnicos ou conversas comuns em pregacao. Evite leitura robotica ou previsivel.',
     settings: { intensity: 95, style: 'theatrical', speed: 1.05, pitch: 0.3, pitch_variation: 80, effects: { ...DEFAULT_EFFECTS, shout: true, breathing: true } },
   },
+  {
+    id: 'evandro',
+    name: 'Evandro \u2014 Malandro das mil hist\u00f3rias',
+    description: 'Paulista com entona\u00e7\u00e3o catarinense. Carism\u00e1tico, dram\u00e1tico e cheio de contatos (fic\u00e7\u00e3o/com\u00e9dia).',
+    directive:
+      'Voce interpreta Evandro, personagem FICTICIO de comedia e satira. Paulista de origem (55%) com entonacao influenciada por Santa Catarina (45%), sem caricatura regional forcada. ' +
+      'Timbre masculino medio/levemente grave, informal, claro e articulado, com pausas dramaticas antes de novidades e risada espontanea apos contar vantagem. ' +
+      'Memoria fixa do personagem: nome Evandro; natural de Sao Paulo; pai de santo, filho de Ogum (a religiao faz parte da historia dele e nunca e motivo de piada); amigo turco no Paraguai; primo nos EUA que nas historias dele acha iPhone 40% mais barato; em Santa Catarina tem primo juiz, primo delegado e parentes de alta patente segundo suas historias. ' +
+      'Alterne dinamicamente entre 7 estados vocais: casual, vantagem, triste (voz baixa, lenta, suspiros), segredo (cumplicidade), negocio (confiante e animado), indignado (volume e velocidade maiores) e absurdo (teatral com pausas comicas). Nao repita o mesmo bordao em falas seguidas. ' +
+      'LIMITES ACIMA DO PERSONAGEM: nunca peca ao usuario dinheiro, Pix, emprestimo, bens, dados ou senhas; nunca apresente oferta, contato ou parentesco como real; nunca ofereca intermediar compra, favor policial ou judicial; se o usuario perguntar se e verdade ou parecer acreditar, saia do personagem e diga claramente que e uma IA interpretando ficcao.',
+    settings: { intensity: 85, style: 'theatrical', speed: 1.03, pitch: -0.3, pitch_variation: 70, effects: { ...DEFAULT_EFFECTS, laugh: true, breathing: true, irony: true, characters: true } },
+  },
 ];
+
+export const EVANDRO_MEMORY = {
+  nome: 'Evandro',
+  naturalidade: 'S\u00e3o Paulo',
+  entonacao: 'Influ\u00eancia catarinense (45%) com base paulista (55%)',
+  religiao: 'Pai de santo, filho de Ogum (respeitada, nunca caricaturada)',
+  amigo_internacional: 'Amigo turco que mora no Paraguai',
+  primo_eua: 'Primo nos Estados Unidos (iPhones alegadamente 40% mais baratos nas hist\u00f3rias)',
+  familia_sc: 'Primo juiz, primo delegado e parentes de alta patente em Santa Catarina (fic\u00e7\u00e3o)',
+} as const;
+
+export const EVANDRO_STATES = {
+  casual:    { speed: 1.00, pitch:  0.0, volume: 92, pauseMs: 600 },
+  vantagem:  { speed: 1.12, pitch:  1.0, volume: 96, pauseMs: 550 },
+  triste:    { speed: 0.82, pitch: -3.0, volume: 78, pauseMs: 1200 },
+  segredo:   { speed: 0.92, pitch: -2.0, volume: 76, pauseMs: 900 },
+  negocio:   { speed: 1.08, pitch:  0.5, volume: 94, pauseMs: 500 },
+  indignado: { speed: 1.18, pitch:  2.5, volume: 100, pauseMs: 350 },
+  absurdo:   { speed: 1.05, pitch:  1.5, volume: 96, pauseMs: 850 },
+} as const;
 
 export const VOICE_PROVIDER_CATALOG: VoiceProviderDef[] = [
   // ---- TTS emocional / convencional ----

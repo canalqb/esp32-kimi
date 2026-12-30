@@ -463,6 +463,9 @@ function detectContextualProfile(
   const f = fold(cleanedText);
   const all = `${f} ${fullCtx}`;
   if (flags.singing) return 'musical_artist';
+  if (!flags.technical && /\b(evandro|malandro\s+das\s+mil\s+historias|amigo\s+turco\s+no\s+paraguai|primo\s+juiz.*santa\s+catarina)\b/.test(all)) {
+    return 'evandro';
+  }
   if (!flags.technical && /\b(pastor\s+pentecostal|pastor\s+avivado|pregacao|pregar|sermao|pulpito|culto\s+avivado|glossolalia|aleluia|gloria\s+a\s+deus|recebaaa|e\s+fogo)\b/.test(all)) {
     return 'pentecostal_preacher';
   }
