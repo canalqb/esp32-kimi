@@ -1,0 +1,14 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.125",
+  "tag": "v0.8.125",
+  "release_date": "2026-12-30",
+  "type": "docs_and_launch_bundle",
+  "fw_version": "0.8.124",
+  "files": [
+    "posts/post-esp32-kimi-agente-ia-gratuito-opensource.html",
+    "posts/post-esp32-kimi-agente-ia-gratuito-opensource.md",
+    "posts/post-esp32-kimi-agente-ia-gratuito-opensource.json",
+    "posts/post-esp32-kimi-agente-ia-gratuito-opensource-metadados.md"
+  ]
+}

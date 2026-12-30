@@ -2,6 +2,10 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.125] — 2026-12-30 (Pacote de divulgação gratuita Master Rules 9.6: HTML + MD + JSON)
+### Adicionado
+- Pacote completo de divulgação gratuita do projeto **ESP32-Kimi** (`https://github.com/canalqb/esp32-kimi`) em `posts/post-esp32-kimi-agente-ia-gratuito-opensource.{html,md,json}` + `-metadados.md`, auditado contra o código real e sem nomes de portais privados.
+
 ## [0.8.124] — 2026-12-30 (UIUE Chat+WhatsApp, Modulo Bluetooth 12 submodulos, SNMP Wi-Fi/BLE, NotebookLM, Maps, Colibri Web Search, IDE Projetos, Voz 18 perfis + Evandro e UI completa)
 ### Adicionado (30/12/2026)
 - **Universal Intent Understanding Engine (UIUE):** camada semantica compartilhada (`_shared/intent_engine.ts` + `core/`) integrada ao Chat Web (`ai-router`) e WhatsApp (`whatsapp-webhook`), com catalogo de 10 categorias, tarefas compostas, painel **Configuracoes > Interpretacao / UIUE** e 3/3 suites de aceitacao (>= 95%).

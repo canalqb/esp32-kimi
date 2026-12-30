@@ -1,0 +1,89 @@
+{
+  "schema_version": "1.0",
+  "generated_by": "Master Rules v9.6",
+  "date": "2026-12-30",
+  "language": "pt-BR",
+  "privacy_audit": {
+    "private_portal_names_omitted": true,
+    "credentials_omitted": true,
+    "single_public_repo_only": "https://github.com/canalqb/esp32-kimi"
+  },
+  "post": {
+    "title": "ESP32-Kimi: Agente de IA Gratuito e Open-Source com Chat, WhatsApp, MCP, Rede, Bluetooth e Chamados",
+    "slug": "esp32-kimi-agente-ia-gratuito-opensource",
+    "canonical_url": "https://canalqb.com.br/esp32-kimi-agente-ia-gratuito-opensource",
+    "repository_url": "https://github.com/canalqb/esp32-kimi",
+    "keyword": "agente de IA gratuito no ESP32",
+    "meta_description": "Conheça o ESP32-Kimi, projeto gratuito e open-source de agente de IA com Chat Web, WhatsApp oficial, 35.000+ MCPs, Skills, Rede, Bluetooth, SNMP, IDE de Projetos e Chamados.",
+    "labels": ["ESP32", "Inteligência Artificial", "Open-Source"],
+    "tags": [
+      "ESP32-Kimi",
+      "agente de IA gratuito",
+      "ESP32-S3",
+      "open-source",
+      "WhatsApp Cloud API",
+      "MCP",
+      "Model Context Protocol",
+      "Google Drive OAuth",
+      "auditoria de rede",
+      "Bluetooth BLE GATT",
+      "SNMP MIB",
+      "IDE de projetos",
+      "inteligência vocal",
+      "UIUE",
+      "CanalQb"
+    ],
+    "hashtags": [
+      "#CanalQb",
+      "#ESP32",
+      "#ESP32S3",
+      "#InteligenciaArtificial",
+      "#AgenteIA",
+      "#Automacao",
+      "#WhatsApp",
+      "#MCP",
+      "#Bluetooth",
+      "#SNMP",
+      "#Tecnologia",
+      "#OpenSource",
+      "#ProjetosGratuitos"
+    ],
+    "files": {
+      "html": "posts/post-esp32-kimi-agente-ia-gratuito-opensource.html",
+      "markdown": "posts/post-esp32-kimi-agente-ia-gratuito-opensource.md",
+      "metadata_md": "posts/post-esp32-kimi-agente-ia-gratuito-opensource-metadados.md",
+      "json": "posts/post-esp32-kimi-agente-ia-gratuito-opensource.json"
+    }
+  },
+  "access_control": {
+    "administrator": "Primeiro usuário que realiza o login via Google OAuth no ESP32 após instalação ou reset de fábrica.",
+    "guest_unauthenticated": "Acesso restrito apenas ao Chat público.",
+    "authenticated_user": "Acesso isolado à própria conta Google Drive (CanalQb_AI/), sessões, projetos, MCPs, biblioteca, chamados, WhatsApp próprio e configurações pessoais.",
+    "whatsapp_access": "Somente números explicitamente autorizados na allowlist da conta em conversas diretas; em grupos, responde apenas quando mencionado com @."
+  },
+  "verified_capabilities": [
+    { "id": "chat_uiue", "name": "Chat Web + UIUE", "verified_in_code": true, "summary": "Interpretação semântica compartilhada no Chat e WhatsApp, menu /, modelos gratuitos com fallback, busca web sem chave e Google Maps." },
+    { "id": "whatsapp", "name": "WhatsApp Business Cloud API", "verified_in_code": true, "summary": "Multiusuário isolado, allowlist, vínculo OAuth por número, áudio STT/TTS, QR/Barcode, anexos, listas interativas, moderação, foto de perfil, links de grupos e anti-spam de 15 min." },
+    { "id": "tickets", "name": "Chamados e Relatórios Analíticos", "verified_in_code": true, "summary": "Validação de séries de impressoras, localidades por CEP/CNPJ/2º contato, script revisável + fotos, acompanhamento diário e análise operacional completa." },
+    { "id": "mcp_skills", "name": "MCPs (35.000+) e Skills", "verified_in_code": true, "summary": "MCPs remotos HTTPS (Streamable HTTP/SSE), catálogo deduplicado em pt-BR, aprovação de ferramentas, NotebookLM OAuth e Skills modulares." },
+    { "id": "projects_ide", "name": "Projetos com IDE Split-View", "verified_in_code": true, "summary": "Árvore recursiva do Google Drive + editor integrado com 20 níveis de desfazer/refazer, diff, testes, download e sincronização MCP." },
+    { "id": "network_bt_snmp", "name": "Rede, Bluetooth e SNMP/MIB", "verified_in_code": true, "summary": "Scanner paralelo (SSDP + sub-rede + agente local), Auditoria Wi-Fi com IA, Bluetooth BLE GATT + Classic SPP (5 níveis + rollback), SNMP v1/v2c/v3 e Central Universal de Equipamentos." },
+    { "id": "voice_media", "name": "Inteligência Vocal, Imagens e Player", "verified_in_code": true, "summary": "Adaptação Inteligente + 18 personalidades vocais, TTS local gratuito, geração/pesquisa de imagens e player multimídia no edge." },
+    { "id": "settings_20", "name": "20 Seções de Configurações", "verified_in_code": true, "summary": "Google Drive, Geral, Aparência, Notificações, Voz, Inteligência Vocal, Personalização, Chamados, Teclado, Chats/Sessões, Controlar dados, Tokens e APIs, Imagens, Portais/Credenciais cifrados, WhatsApp, Cloudflare/Externo (admin), Modelos/Extensões, MCP, Interpretação/UIUE e Rede/Sobre." }
+  ],
+  "social_copy": {
+    "youtube_title": "Liberei GRATUITAMENTE no GitHub: Agente de IA Completo no ESP32-S3 (Chat, WhatsApp, MCP, Rede e Bluetooth)",
+    "twitter_main": "Liberei gratuitamente e open-source no GitHub o ESP32-Kimi: agente de IA no ESP32-S3 com Chat Web, WhatsApp oficial, 35.000+ MCPs, Skills, Rede, Bluetooth BLE/SPP, SNMP, IDE de Projetos, Chamados e Google Drive isolado por usuário: https://github.com/canalqb/esp32-kimi",
+    "instagram_cta": "Baixe 100% gratuito no GitHub: https://github.com/canalqb/esp32-kimi",
+    "facebook_cta": "Código aberto e gratuito para toda a comunidade: https://github.com/canalqb/esp32-kimi"
+  },
+  "json_ld": {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    "headline": "ESP32-Kimi: Agente de IA Gratuito e Open-Source com Chat, WhatsApp, MCP, Rede, Bluetooth e Chamados",
+    "inLanguage": "pt-BR",
+    "datePublished": "2026-12-30",
+    "author": { "@type": "Organization", "name": "@CanalQb", "url": "https://canalqb.com.br" },
+    "mainEntityOfPage": "https://canalqb.com.br/esp32-kimi-agente-ia-gratuito-opensource"
+  }
+}
