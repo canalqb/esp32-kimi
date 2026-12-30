@@ -7980,6 +7980,10 @@ function renderWhatsappBranch(){
     const ic=document.createElement('span');ic.className='sic';ic.innerHTML='<i class="fas '+(c.chat_type==='group'?'fa-users':'fa-mobile-screen')+'" aria-hidden="true"></i>';parent.appendChild(ic);
     const sp=document.createElement('span');sp.textContent=waContactLabel(c);parent.appendChild(sp);
     const bd=document.createElement('span');bd.className='sbadge';bd.textContent=(c.sent_count||0)+' env';parent.appendChild(bd);
+    const pdel=document.createElement('button');
+    pdel.className='sdel danger';pdel.type='button';pdel.title='Excluir grupo de conversa';pdel.innerHTML='<i class="fas fa-trash" aria-hidden="true"></i>';pdel.setAttribute('data-tip','Excluir grupo de conversa');pdel.setAttribute('aria-label','Excluir grupo de conversa');
+    pdel.onclick=(ev)=>{ev.stopPropagation();deleteWhatsappChat(c.key);};
+    parent.appendChild(pdel);
     parent.onclick=()=>openWhatsappReport(c.key);
     list.appendChild(parent);
     const sess=Array.isArray(c.sessions)?c.sessions:[];
@@ -7994,6 +7998,10 @@ function renderWhatsappBranch(){
         sp2.textContent=(s.title||('Sess\u00e3o '+waFmtDate(s.started_at)))+' \u00b7 '+stTxt;
         row.appendChild(sp2);
         const bd2=document.createElement('span');bd2.className='sbadge';bd2.textContent=(s.message_count||0)+' msg';row.appendChild(bd2);
+        const sdel=document.createElement('button');
+        sdel.className='sdel danger';sdel.type='button';sdel.title='Excluir conversa';sdel.innerHTML='<i class="fas fa-trash" aria-hidden="true"></i>';sdel.setAttribute('data-tip','Excluir conversa');sdel.setAttribute('aria-label','Excluir conversa');
+        sdel.onclick=(ev)=>{ev.stopPropagation();deleteWhatsappSession(c.key,s.id);};
+        row.appendChild(sdel);
         row.title='Sess\u00e3o '+stTxt+' \u00b7 '+(s.message_count||0)+' troca(s)';
         row.onclick=(ev)=>{ev.stopPropagation();openWhatsappSession(c.key,s.id);};
         list.appendChild(row);
@@ -8093,6 +8101,7 @@ function renderWhatsappReport(errMsg){
           +(isSingle?'':('<button class="act ghost" type="button" onclick="openWhatsappReport(\''+waJsArg(c.key)+'\')" data-tip="Ver relat\u00f3rio deste contato" aria-label="Ver relat\u00f3rio deste contato"><i class="fas fa-filter" aria-hidden="true"></i></button>'))
           +(c.allowed!==false?'<button class="act" type="button" onclick="sendWhatsappAuthTest(\''+waJsArg(c.key)+'\')" data-tip="Pedir novo teste" aria-label="Pedir novo teste"><i class="fas fa-paper-plane" aria-hidden="true"></i></button>':'')
           +'<button class="act ghost" type="button" onclick="closeModal();openCfg(\'whatsapp\')" data-tip="Configura\u00e7\u00f5es do WhatsApp" aria-label="Configura\u00e7\u00f5es do WhatsApp"><i class="fas fa-gear" aria-hidden="true"></i></button>'
+          +'<button class="act danger" type="button" onclick="deleteWhatsappChat(\''+waJsArg(c.key)+'\')" data-tip="Excluir grupo de conversa" aria-label="Excluir grupo de conversa"><i class="fas fa-trash" aria-hidden="true"></i></button>'
           +'</div>';
         if(sess.length){
           h+='<div class="twrap" style="margin:0"><table class="trep-tbl"><thead><tr><th>Sess\u00e3o</th><th>Status</th><th>Trocas</th><th>In\u00edcio</th><th>\u00daltima</th><th>Fechada em</th><th></th></tr></thead><tbody>';
@@ -8105,7 +8114,8 @@ function renderWhatsappReport(errMsg){
               +'<td>'+esc(waFmtDate(s.started_at))+'</td>'
               +'<td>'+esc(waFmtDate(s.last_message_at))+'</td>'
               +'<td>'+esc(waFmtDate(s.closed_at))+(s.closed_by?' ('+esc(s.closed_by)+')':'')+'</td>'
-              +'<td><button class="act ghost" type="button" style="padding:5px 8px;font-size:11px" onclick="openWhatsappSession(\''+waJsArg(c.key)+'\',\''+waJsArg(s.id)+'\')" data-tip="Ver mensagens" aria-label="Ver mensagens"><i class="fas fa-comments" aria-hidden="true"></i></button></td>'
+              +'<td style="white-space:nowrap"><button class="act ghost" type="button" style="padding:5px 8px;font-size:11px;margin-right:4px" onclick="openWhatsappSession(\''+waJsArg(c.key)+'\',\''+waJsArg(s.id)+'\')" data-tip="Ver mensagens" aria-label="Ver mensagens"><i class="fas fa-comments" aria-hidden="true"></i></button>'
+              +'<button class="act danger" type="button" style="padding:5px 8px;font-size:11px" onclick="deleteWhatsappSession(\''+waJsArg(c.key)+'\',\''+waJsArg(s.id)+'\')" data-tip="Excluir conversa" aria-label="Excluir conversa"><i class="fas fa-trash" aria-hidden="true"></i></button></td>'
               +'</tr>';
           });
           h+='</tbody></table></div>';
@@ -8130,6 +8140,7 @@ function renderWhatsappReport(errMsg){
         +'<b style="font-size:13px">Sess\u00e3o: '+esc(s.title||('Sess\u00e3o '+waFmtDate(s.started_at)))+'</b>'
         +'<div style="display:flex;gap:6px;flex-wrap:wrap">'
         +(fc&&fc.allowed!==false?'<button class="act" type="button" onclick="sendWhatsappAuthTest(\''+waJsArg(waRepFilter)+'\',\''+waJsArg(s.id)+'\')" data-tip="Pedir novo teste" aria-label="Pedir novo teste"><i class="fas fa-paper-plane" aria-hidden="true"></i></button>':'')
+        +'<button class="act danger" type="button" onclick="deleteWhatsappSession(\''+waJsArg(waRepFilter)+'\',\''+waJsArg(s.id)+'\')" data-tip="Excluir conversa" aria-label="Excluir conversa"><i class="fas fa-trash" aria-hidden="true"></i></button>'
         +'<button class="act ghost" type="button" onclick="openWhatsappReport(\''+waJsArg(waRepFilter)+'\')" data-tip="Voltar ao contato" aria-label="Voltar ao contato"><i class="fas fa-arrow-left" aria-hidden="true"></i></button>'
         +'<button class="act ghost" type="button" onclick="openWhatsappReport(\'\')" data-tip="Todos os contatos" aria-label="Todos os contatos"><i class="fas fa-users" aria-hidden="true"></i></button>'
         +'</div></div>'
@@ -8231,6 +8242,51 @@ async function loadWhatsappSessionMessages(sessionId){
     }
   }catch(e){waRepSessionData={session:waRepSession,messages:[],error:String(e)};}
   if(waRepSession&&String(waRepSession.id)===String(sessionId))renderWhatsappReport();
+}
+async function deleteWhatsappSession(contactKey,sessionId){
+  if(!isLoggedIn()){authRequired('Conecte o Google Drive primeiro');return;}
+  if(!sessionId)return;
+  const contacts=waReportContacts().length?waReportContacts():waFallbackContacts();
+  const c=contacts.find(x=>waMatchContact(x,contactKey));
+  const s=c&&Array.isArray(c.sessions)?c.sessions.find(x=>String(x.id)===String(sessionId)):null;
+  const lbl=(s&&(s.title||('Sess\u00e3o '+waFmtDate(s.started_at))))||'esta conversa';
+  if(!(await qConfirm('Excluir a conversa "'+lbl+'" e suas mensagens do WhatsApp?','Excluir',true)))return;
+  try{
+    const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete_session',client_id:CID,id:sessionId})});
+    const j=await safeJson(r);
+    if(j&&j.ok){
+      if(waRepSession&&String(waRepSession.id)===String(sessionId)){waRepSession=null;waRepSessionData=null;}
+      toast(j.message||'Conversa exclu\u00edda');
+      await loadWhatsReport(true);
+    }else{
+      toast('Erro: '+((j&&j.error)||'falha ao excluir conversa'));
+    }
+  }catch(e){toast('Falha ao excluir conversa');}
+}
+async function deleteWhatsappChat(contactKey){
+  if(!isLoggedIn()){authRequired('Conecte o Google Drive primeiro');return;}
+  if(!contactKey)return;
+  const contacts=waReportContacts().length?waReportContacts():waFallbackContacts();
+  const c=contacts.find(x=>waMatchContact(x,contactKey));
+  const lbl=c?waContactLabel(c):String(contactKey).replace(/^(direct|group):/,'');
+  const isG=(c&&c.chat_type==='group')||String(contactKey).indexOf('group:')===0;
+  const msg=isG
+    ?('Excluir o grupo "'+lbl+'" e todas as suas conversas do WhatsApp?')
+    :('Excluir "'+lbl+'" e todas as suas conversas do WhatsApp?');
+  if(!(await qConfirm(msg,'Excluir',true)))return;
+  try{
+    const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete_chat',client_id:CID,key:String(contactKey),chat_type:isG?'group':'direct',chat_id:(c&&(c.chat_id||c.phone_e164))||String(contactKey).replace(/^(direct|group):/,'')})});
+    const j=await safeJson(r);
+    if(j&&j.ok){
+      if(waMatchContact(c||{key:contactKey,chat_type:isG?'group':'direct'},waRepFilter)){
+        waRepFilter='';waRepSession=null;waRepSessionData=null;
+      }
+      toast(j.message||'Exclu\u00eddo');
+      await loadWhatsReport(true);
+    }else{
+      toast('Erro: '+((j&&j.error)||'falha ao excluir'));
+    }
+  }catch(e){toast('Falha ao excluir grupo de conversa');}
 }
 async function testWhatsappConn(){
   if(!(drv&&drv.connected))return;

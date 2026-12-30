@@ -894,6 +894,105 @@ Deno.serve(async (req) => {
       });
     }
 
+    if (action === 'delete_session') {
+      const id = String(body.id || '').trim();
+      if (!id) return json({ ok: false, error: 'id obrigatorio' }, 400);
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+        return json({ ok: false, error: 'id invalido' }, 400);
+      }
+      await db
+        .from('whatsapp_messages')
+        .delete()
+        .eq('session_id', id)
+        .eq('device_id', deviceId)
+        .eq('owner_email', ownerEmail);
+      const { error } = await db
+        .from('whatsapp_sessions')
+        .delete()
+        .eq('id', id)
+        .eq('device_id', deviceId)
+        .eq('owner_email', ownerEmail);
+      if (error) return json({ ok: false, error: `Falha ao excluir sessao: ${error.message}` }, 500);
+      const st = await loadState(deviceId, ownerEmail);
+      await log(deviceId, 'info', 'whatsapp sessao excluida', { owner: ownerEmail, id });
+      return json({
+        ok: true,
+        owner_email: ownerEmail,
+        message: 'Conversa excluida.',
+        config: st.config,
+        allowed_numbers: st.allowed_numbers,
+        sessions: st.sessions,
+        recent_messages: st.recent_messages,
+      });
+    }
+
+    if (action === 'delete_chat') {
+      const rawKey = String(body.key || '').trim();
+      const isGroup = String(body.chat_type || '') === 'group' || rawKey.startsWith('group:');
+      const rawId = String(body.chat_id || body.phone_e164 || rawKey.replace(/^(direct|group):/, '') || '').trim();
+      if (!rawId) return json({ ok: false, error: 'identificador obrigatorio' }, 400);
+      if (isGroup) {
+        await db
+          .from('whatsapp_messages')
+          .delete()
+          .eq('device_id', deviceId)
+          .eq('owner_email', ownerEmail)
+          .or(`group_id.eq.${rawId},chat_id.eq.${rawId},from_phone.eq.${rawId}`);
+        await db
+          .from('whatsapp_sessions')
+          .delete()
+          .eq('device_id', deviceId)
+          .eq('owner_email', ownerEmail)
+          .eq('chat_type', 'group')
+          .eq('phone_e164', rawId);
+      } else {
+        const d = digitsOnly(rawId);
+        const variants = Array.from(new Set([rawId, d, ...(d ? [`+${d}`, ...phoneVariants(d)] : [])].filter(Boolean)));
+        if (variants.length) {
+          await db
+            .from('whatsapp_messages')
+            .delete()
+            .eq('device_id', deviceId)
+            .eq('owner_email', ownerEmail)
+            .in('from_phone', variants);
+          await db
+            .from('whatsapp_messages')
+            .delete()
+            .eq('device_id', deviceId)
+            .eq('owner_email', ownerEmail)
+            .in('chat_id', variants);
+          await db
+            .from('whatsapp_sessions')
+            .delete()
+            .eq('device_id', deviceId)
+            .eq('owner_email', ownerEmail)
+            .in('phone_e164', variants);
+          if (body.remove_number !== false) {
+            await db
+              .from('whatsapp_allowed_numbers')
+              .delete()
+              .eq('device_id', deviceId)
+              .eq('owner_email', ownerEmail)
+              .in('phone_e164', variants);
+          }
+        }
+      }
+      const st = await loadState(deviceId, ownerEmail);
+      if (!isGroup && body.remove_number !== false && st.rawConfig) {
+        await persistUserWhatsappToDrive(drv, ownerEmail, st.rawConfig, st.allowed_numbers);
+      }
+      await log(deviceId, 'info', 'whatsapp grupo/conversa excluido', { owner: ownerEmail, key: rawKey || rawId, isGroup });
+      return json({
+        ok: true,
+        owner_email: ownerEmail,
+        message: isGroup ? 'Grupo de conversa excluido.' : 'Conversas e contato excluidos.',
+        config: st.config,
+        allowed_numbers: st.allowed_numbers,
+        sessions: st.sessions,
+        recent_messages: st.recent_messages,
+      });
+    }
+
     if (action === 'report') {
       await restoreFromDriveIfMissing(deviceId, ownerEmail, cid, drv);
       const [{ data: cfg }, { data: nums }, { data: sessions }, { data: aggMsgs }, { data: recentMsgs }] = await Promise.all([
