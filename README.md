@@ -87,3 +87,23 @@ Documentação completa em [docs/CENTRAL_EQUIPAMENTOS.md](docs/CENTRAL_EQUIPAMEN
 - **Testes realizados:** **114/114 testes automatizados** (`python -m unittest discover -s central_equipamentos/tests -v`) cobrindo SNMP v1/v2c/v3 USM (mock loopback), RFC 3414, parser MIB, banco SQLite/deduplicação/cofre, identificação (incluindo regras de séries Zebra ZT411/ZQ630, Xerox e Lexmark XM3350/M3350), segurança/escopo, Modbus/MQTT/HTTP/SSH/mDNS/SSDP, motor de auditoria e API REST.
 - **Equipamentos testados em hardware real (Windows local):** interfaces de rede (`psutil`), dispositivos USB, porta serial `COM3` (ESP32-S3 VID:PID `303A:1001`) e Bluetooth conhecido (`BT5.2 Mouse`).
 - **Limitações conhecidas e modelos/protocolos ainda não testados:** hardware físico SNMP (roteadores/switches/impressoras Zebra, Xerox, Lexmark), equipamentos Modbus industriais e brokers MQTT externos foram validados apenas contra simuladores locais; scan Wi-Fi no Windows 11 pode exigir permissão de Localização; LLDP/CDP passivo requer Scapy/Npcap; Telnet autorizado, Zigbee, Thread, Matter, Z-Wave, CAN Bus, OPC UA, BACnet e KNX ainda não implementados (previstos pela arquitetura extensível).
+
+
+## Interpretacao Inteligente de Comandos e Execucao por Intencao (UIUE)
+
+Camada universal compartilhada entre **Chat Web** (`supabase/functions/ai-router/index.ts`) e **WhatsApp** (`supabase/functions/whatsapp-webhook/index.ts`), com implementacao modular local em `core/` e painel de diagnostico em **Configuracoes > Interpretacao / UIUE** (`firmware/web/agent.html`).
+
+- **Arquitetura e fluxo**: `Entrada (texto/audio transcrito) -> Universal Intent Engine (normalizacao, sinonimos, tolerancia a erros ortograficos, contexto e parametros) -> Catalogo Universal de Capacidades (10 categorias + MCPs dinamicos) -> Planejador de Tarefas Compostas -> Executor (retry, timeout, fallback e validacao) -> Resposta`.
+- **Modulos**:
+  - Nuvem (Chat + WhatsApp): `supabase/functions/_shared/intent_engine.ts`.
+  - Pacote local modular: `core/capability_registry/`, `core/intent_engine/`, `core/task_planner/`, `core/execution_engine/`, `core/learning/`, `core/diagnostics/`.
+- **Como estender**:
+  - Novas capacidades/ferramentas: registrar via `CapabilityRegistry.register(...)` em `core/capability_registry/registry.py` e `CAPABILITY_CATALOG` em `_shared/intent_engine.ts`.
+  - Novos sinonimos/expressoes: usar o painel **Configuracoes > Interpretacao / UIUE** ou `ExpressionLearningDB.register_expression(...)` (com validacao, historico e backup).
+  - Novos MCPs/provedores: MCPs conectados entram dinamicamente no `Intent Recovery & Tool Fallback`; provedores de IA/TTS sao cadastrados em **Configuracoes > Tokens e APIs / Inteligencia Vocal**.
+- **Permissoes e recuperacao de falhas**: acoes externas (`external_action`) e alteracoes (`configure`) exigem autorizacao explicita e idempotencia; falhas acionam retry com limite e fallback sem nunca fabricar resultados.
+- **Testes realizados**: `python -m unittest discover -s core/tests -p "test_*.py" -v` — 10 categorias obrigatorias (>= 95% de acuracia) + 12 cenarios avancados (erros ortograficos, mensagens curtas, linguagem informal, tarefas compostas, contexto, MCP desconectado, retry/fallback e bloqueio de permissao) + base de aprendizado.
+- **Modelos testados**:
+  - **Nuvem (Edge Functions)**: Gemini (`gemini-2.5-flash` / TTS), TokenRouter, OpenRouter, NVIDIA NIM, DeepSeek, DeepInfra e Ollama Cloud (via `ai-router`).
+  - **PC Local**: classificacao semantica local zero-latencia (`core/`), Kokoro / Piper / SAPI5 (`tts-local-agent.py`), FTS5 (`knowledge-agent.py`), Central de Equipamentos (`central_equipamentos/`), Bluetooth (`bluetooth/`) e SNMP Wi-Fi/BLE (`tools/snmp_wifi_ble/`).
+- **Limitacoes e desempenho**: frases simples e medias sao resolvidas localmente sem custo de LLM; tarefas compostas ou ambiguas delegam planejamento ao modelo configurado, respeitando timeouts e permissoes.

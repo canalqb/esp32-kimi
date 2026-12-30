@@ -9,6 +9,7 @@ import { decryptUserSecret } from '../_shared/secrets.ts';
 import { cleanClientId, driveFetch, ensureSubfolder, getDriveAuth } from '../_shared/drive.ts';
 import { runImageIntent } from '../_shared/image_engine.ts';
 import { cleanHumanReply } from '../_shared/humanize.ts';
+import { buildUiueSystemDirective, interpretIntent } from '../_shared/intent_engine.ts';
 import {
   buildDocSystemPrompt,
   docFormatDocId,
@@ -643,6 +644,13 @@ Deno.serve(async (req) => {
   })();
   if (lastUserIdx >= 0) {
     const lastTxt = contentToText(messages[lastUserIdx]?.content);
+    try {
+      const uiue = interpretIntent(lastTxt);
+      const dir = buildUiueSystemDirective(uiue, 'chat');
+      const sysIdx = messages.findIndex((m: any) => m?.role === 'system');
+      if (sysIdx >= 0) messages[sysIdx].content = `${String(messages[sysIdx].content || '')}\n\n${dir}`;
+      else messages.unshift({ role: 'system', content: dir });
+    } catch (_) {}
     const imgIds = extractImageIds(lastTxt);
     if (imgIds.length) {
       const { parts, errors } = await loadDriveImages(device.id, String(body.client_id || 'default'), imgIds);

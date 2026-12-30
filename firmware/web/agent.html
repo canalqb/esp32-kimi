@@ -1457,6 +1457,47 @@ textarea#q{padding:12px 64px 12px 14px}
         </section>
 
         <!-- 4A. INTELIGENCIA VOCAL (EMOTIONAL VOICE ENGINE) -->
+        <!-- INTERPRETACAO E COMANDOS INTELIGENTES (UIUE) -->
+        <section class="csec" id="cs-intents">
+          <h2>Interpreta&ccedil;&atilde;o e comandos inteligentes (UIUE)</h2>
+          <p class="lead">Camada compartilhada entre <b>Chat Web</b> e <b>WhatsApp</b> para interpretar linguagem natural, sin&ocirc;nimos, contexto e tarefas compostas sem exigir comandos entre chaves <code>{}</code>.</p>
+          <div class="grp" style="padding:12px">
+            <b style="font-size:13px;display:block;margin-bottom:6px">Simulador de interpreta&ccedil;&atilde;o (sem executar a&ccedil;&atilde;o)</b>
+            <div class="frow col" style="padding:0;border:0">
+              <div class="fc" style="width:100%">
+                <input class="fi" id="uiueSimInput" style="flex:1;min-width:220px" placeholder="Ex.: Crie um post sobre Bluetooth e envie pelo WhatsApp" onkeydown="if(event.key==='Enter')runUiueSimulator()">
+                <button class="act" type="button" onclick="runUiueSimulator()" data-tip="Simular interpreta&ccedil;&atilde;o" aria-label="Simular interpreta&ccedil;&atilde;o"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> Simular</button>
+              </div>
+            </div>
+            <div id="uiueSimOut" style="margin-top:8px"><p class="hint">Digite qualquer frase natural para inspecionar inten&ccedil;&atilde;o, confian&ccedil;a, par&acirc;metros e plano composto.</p></div>
+          </div>
+          <div class="grp" style="padding:12px">
+            <b style="font-size:13px;display:block;margin-bottom:8px">Limites de confian&ccedil;a (%)</b>
+            <div class="frow"><div class="fl"><b>Executar direto (padr&atilde;o 90%)</b><span>Respeitando permiss&otilde;es e pr&eacute;-requisitos.</span></div><div class="fc"><input class="fi" id="uiueThrExec" type="number" min="50" max="100" value="90" style="width:82px"></div></div>
+            <div class="frow"><div class="fl"><b>Conferir contexto (padr&atilde;o 70%)</b><span>Valida par&acirc;metros e contexto antes de agir.</span></div><div class="fc"><input class="fi" id="uiueThrCtx" type="number" min="40" max="95" value="70" style="width:82px"></div></div>
+            <div class="frow"><div class="fl"><b>Perguntar se amb&iacute;guo (padr&atilde;o 40%)</b><span>Abaixo disso solicita esclarecimento.</span></div><div class="fc"><input class="fi" id="uiueThrAmb" type="number" min="10" max="80" value="40" style="width:82px"><button class="act ghost" type="button" onclick="saveUiueThresholds()" data-tip="Salvar limites" aria-label="Salvar limites"><i class="fas fa-floppy-disk" aria-hidden="true"></i></button></div></div>
+          </div>
+          <div class="grp" style="padding:12px">
+            <b style="font-size:13px;display:block;margin-bottom:8px">Aprendizado de express&otilde;es</b>
+            <div class="frow col" style="padding:0;border:0">
+              <div class="fc" style="width:100%;flex-wrap:wrap">
+                <select class="fi" id="uiueLearnCap" style="max-width:240px"></select>
+                <input class="fi" id="uiueLearnExpr" style="flex:1;min-width:180px" placeholder="Nova express&atilde;o (ex.: jogue isso em &aacute;udio)">
+                <button class="act" type="button" onclick="addUiueLearned()" data-tip="Adicionar express&atilde;o" aria-label="Adicionar express&atilde;o"><i class="fas fa-plus" aria-hidden="true"></i></button>
+              </div>
+            </div>
+            <div id="uiueLearnList" style="margin-top:8px"></div>
+          </div>
+          <div class="grp" style="padding:12px">
+            <b style="font-size:13px;display:block;margin-bottom:8px">Cat&aacute;logo universal de capacidades (10 categorias)</b>
+            <div id="uiueCatalogList"></div>
+          </div>
+          <div class="grp" style="padding:12px">
+            <b style="font-size:13px;display:block;margin-bottom:8px">Hist&oacute;rico de interpreta&ccedil;&otilde;es e n&atilde;o reconhecidas</b>
+            <div id="uiueHistList"><p class="hint">Nenhuma simula&ccedil;&atilde;o registrada ainda.</p></div>
+          </div>
+        </section>
+
         <section class="csec" id="cs-vocal">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px">
             <h2 style="margin:0">Intelig&ecirc;ncia Vocal</h2>
@@ -2246,6 +2287,7 @@ textarea#q{padding:12px 64px 12px 14px}
         <button class="cmi admin-only" data-s="ext" onclick="showSec('ext')" data-tip="Cloudflare / Acesso externo" aria-label="Cloudflare / Acesso externo"><span><i class="fas fa-cloud-arrow-up" aria-hidden="true"></i> Cloudflare / Externo</span></button>
         <button class="cmi" data-s="extensoes" onclick="showSec('extensoes')" data-tip="Modelos / Extens&#245;es" aria-label="Modelos / Extens&#245;es"><span><i class="fas fa-cubes" aria-hidden="true"></i> Modelos / Extens&#245;es</span></button>
         <button class="cmi" data-s="mcp" onclick="showSec('mcp')" data-tip="MCP" aria-label="MCP"><span><i class="fas fa-plug" aria-hidden="true"></i> MCP</span></button>
+        <button class="cmi" data-s="intents" onclick="showSec('intents')" data-tip="Interpreta&#231;&#227;o e comandos inteligentes" aria-label="Interpreta&#231;&#227;o e comandos inteligentes"><span><i class="fas fa-brain" aria-hidden="true"></i> Interpreta&#231;&#227;o / UIUE</span></button>
         <button class="cmi" data-s="sobre" onclick="showSec('sobre')" data-tip="Rede e Sobre" aria-label="Rede e Sobre"><span><i class="fas fa-network-wired" aria-hidden="true"></i> Rede e Sobre</span></button>
       </aside>
     </div>
@@ -4012,7 +4054,115 @@ function showSec(id){
   if(id==='portais')loadPortals();
   if(id==='whatsapp')loadWhatsapp();
   if(id==='mcp'&&!mcpOAuthSkipLoad){loadMcp();if(typeof loadMcpCfgCatalog==='function')loadMcpCfgCatalog();}
+  if(id==='intents'&&typeof renderIntentsSection==='function')renderIntentsSection();
   if(id==='extensoes'&&drv&&drv.connected)loadMcp(true);
+}
+const UIUE_CATALOG=[
+  {id:'create_content',cat:'Conte\u00fado',name:'Produ\u00e7\u00e3o de Conte\u00fado e Documentos',tools:'doc-job, ai-router',perm:'execute',syns:['crie um post','criar post','faca um post','escreva um artigo','produza um artigo','monte uma postagem','gerar pdf','relatorio em pdf','conteudo para o blog']},
+  {id:'speak_tts',cat:'Voz e \u00c1udio',name:'Falar / Gerar \u00c1udio (TTS)',tools:'tts, voice-config',perm:'execute',syns:['fale isso','fale comigo','leia esse texto','leia para mim','narre','gere um audio','gerar audio','transforme em voz','jogue isso em audio']},
+  {id:'transcribe_audio',cat:'Voz e \u00c1udio',name:'Transcrever \u00c1udio (STT)',tools:'stt, whatsapp-webhook',perm:'read',syns:['transcreva esse audio','transcrever audio','texto do audio']},
+  {id:'send_whatsapp',cat:'Comunica\u00e7\u00e3o',name:'Enviar \u00c1udio/Mensagem pelo WhatsApp',tools:'whatsapp-webhook, whatsapp-config',perm:'external_action',syns:['mande um audio pelo whatsapp','envie pelo whatsapp','encaminhe pelo whatsapp','mandar no zap','envie esse audio','enviar para ele']},
+  {id:'web_research',cat:'Internet',name:'Pesquisa na Internet e URLs',tools:'web_search, fetch_url',perm:'read',syns:['entre na internet','pesquise na internet','procure online','acesse esse site','entre nesse site']},
+  {id:'consult_portals',cat:'Internet / Portais',name:'Consulta de Portais Corporativos',tools:'portal-credentials, portal-engine',perm:'read',syns:['verifique as informacoes nos portais','consultar portais','consulte esse portal','acesse o portal','techub','claramail']},
+  {id:'use_mcp',cat:'MCP e Integra\u00e7\u00f5es',name:'Ferramentas e Servidores MCP',tools:'mcp (din\u00e2mico)',perm:'execute',syns:['conecte-se ao mcp','abrir mcp','abra o mcp','procure uma ferramenta mcp','notebooklm','base44','execute essa ferramenta']},
+  {id:'manage_tickets',cat:'Chamados',name:'Chamados e Suporte T\u00e9cnico',tools:'ticket_monitor, drive-sessions',perm:'read',syns:['veja se existem chamados novos','consultar chamados','meus chamados','abrir chamado','quantos chamados','atualizar chamado','zebra','xerox','lexmark']},
+  {id:'audit_equipment',cat:'Redes e Equipamentos',name:'Auditoria LAN, Wi-Fi, Bluetooth e SNMP',tools:'central_equipamentos, bluetooth, snmp_wifi_ble',perm:'read',syns:['descubra quais equipamentos estao na rede','analisar equipamento','auditar rede','dispositivos bluetooth','auditoria snmp']},
+  {id:'dev_projects',cat:'Desenvolvimento',name:'Projetos, C\u00f3digo e IDE',tools:'drive-sessions, projIde',perm:'execute',syns:['corrija o codigo','implemente','programe','editar arquivo','abrir projeto','corrigir bug']},
+  {id:'data_and_files',cat:'Dados e Arquivos',name:'Arquivos, Drive e Biblioteca',tools:'drive-sessions, knowledge-agent',perm:'read',syns:['pesquisar arquivos','abrir biblioteca','ler csv','ler pdf','arquivo anterior']},
+  {id:'orchestrate_continue',cat:'Orquestra\u00e7\u00e3o',name:'Continuidade e Retomada Contextual',tools:'ai-router',perm:'execute',syns:['continue','repita','faca novamente','consulte novamente','faca diferente','verifique se funcionou']}
+];
+let uiueHist=[];
+function uiueNorm(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[{}[\]()]/g,' ').replace(/\s+/g,' ').trim();}
+function uiueGetLearned(){try{return JSON.parse(localStorage.getItem('qb_uiue_learned')||'{}')||{};}catch(e){return {};}}
+function uiueSaveLearned(obj){try{localStorage.setItem('qb_uiue_learned',JSON.stringify(obj||{}));}catch(e){}}
+function uiueGetThresholds(){try{const j=JSON.parse(localStorage.getItem('qb_uiue_thr')||'{}')||{};return {exec:Number(j.exec)||90,ctx:Number(j.ctx)||70,amb:Number(j.amb)||40};}catch(e){return {exec:90,ctx:70,amb:40};}}
+function saveUiueThresholds(){
+  const exec=Math.max(50,Math.min(100,Number($('uiueThrExec').value)||90));
+  const ctx=Math.max(40,Math.min(95,Number($('uiueThrCtx').value)||70));
+  const amb=Math.max(10,Math.min(80,Number($('uiueThrAmb').value)||40));
+  try{localStorage.setItem('qb_uiue_thr',JSON.stringify({exec,ctx,amb}));}catch(e){}
+  toast('Limites de confian\u00e7a salvos ('+exec+'% / '+ctx+'% / '+amb+'%)');
+}
+function uiueSimulate(raw){
+  const norm=uiueNorm(raw);
+  const learned=uiueGetLearned();
+  const thr=uiueGetThresholds();
+  const matches=[];
+  UIUE_CATALOG.forEach(function(c){
+    const syns=c.syns.concat(Array.isArray(learned[c.id])?learned[c.id]:[]);
+    let best=0;const hit=[];
+    syns.forEach(function(sy){
+      const sn=uiueNorm(sy);if(!sn)return;
+      if(norm.indexOf(sn)>=0){const sc=Math.min(98,74+sn.split(' ').length*8);if(sc>best)best=sc;hit.push(sy);}
+    });
+    if(best>=45)matches.push({cap:c,score:best,hit});
+  });
+  matches.sort(function(a,b){return b.score-a.score;});
+  const top=matches[0]||null;
+  const conf=top?top.score:0;
+  const action=conf>=thr.exec?'Executar direto':(conf>=thr.ctx?'Conferir contexto e par\u00e2metros':(conf>=thr.amb?'Perguntar (ambiguidade)':'Solicitar esclarecimento'));
+  const steps=matches.filter(function(m){return m.score>=65;}).map(function(m,i){return {id:i+1,idCap:m.cap.id,name:m.cap.name,perm:m.cap.perm};});
+  return {raw,norm,top,conf,action,steps,at:new Date().toLocaleTimeString('pt-BR')};
+}
+function runUiueSimulator(){
+  const inp=$('uiueSimInput'),out=$('uiueSimOut');if(!inp||!out)return;
+  const txt=inp.value.trim();if(!txt){toast('Digite uma frase para simular');return;}
+  const res=uiueSimulate(txt);
+  uiueHist.unshift(res);if(uiueHist.length>25)uiueHist.length=25;
+  const stepsHtml=res.steps.length?('<ol style="margin:6px 0 0 18px;font-size:12px">'+res.steps.map(function(s){return '<li><b>'+esc(s.idCap)+'</b> &mdash; '+esc(s.name)+(s.perm==='external_action'?' <span class="pill">exige autoriza\u00e7\u00e3o</span>':'')+'</li>';}).join('')+'</ol>'):'<span class="hint">Nenhuma capacidade atingiu confian\u00e7a suficiente.</span>';
+  out.innerHTML='<div class="pcard"><b>'+(res.top?esc(res.top.cap.name):'Inten\u00e7\u00e3o n\u00e3o reconhecida')+'</b><span>Confian\u00e7a: <b>'+res.conf+'%</b> &middot; A\u00e7\u00e3o: <b>'+esc(res.action)+'</b>'+(res.steps.length>1?' &middot; <b>Tarefa composta ('+res.steps.length+' etapas)</b>':'')+'</span>'+stepsHtml+'</div>';
+  renderIntentsSection();
+}
+function addUiueLearned(){
+  const cap=$('uiueLearnCap')?$('uiueLearnCap').value:'';
+  const expr=$('uiueLearnExpr')?$('uiueLearnExpr').value.trim():'';
+  if(!cap||!expr){toast('Escolha a capacidade e informe a express\u00e3o');return;}
+  const obj=uiueGetLearned();
+  if(!Array.isArray(obj[cap]))obj[cap]=[];
+  if(obj[cap].indexOf(expr)<0)obj[cap].push(expr);
+  uiueSaveLearned(obj);
+  $('uiueLearnExpr').value='';
+  renderIntentsSection();
+  toast('Express\u00e3o adicionada ao aprendizado');
+}
+function delUiueLearned(cap,expr){
+  const obj=uiueGetLearned();
+  if(Array.isArray(obj[cap]))obj[cap]=obj[cap].filter(function(x){return x!==expr;});
+  uiueSaveLearned(obj);
+  renderIntentsSection();
+}
+function renderIntentsSection(){
+  const thr=uiueGetThresholds();
+  if($('uiueThrExec'))$('uiueThrExec').value=thr.exec;
+  if($('uiueThrCtx'))$('uiueThrCtx').value=thr.ctx;
+  if($('uiueThrAmb'))$('uiueThrAmb').value=thr.amb;
+  const sel=$('uiueLearnCap');
+  if(sel&&!sel.options.length){
+    sel.innerHTML=UIUE_CATALOG.map(function(c){return '<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>';}).join('');
+  }
+  const learned=uiueGetLearned();
+  const lbox=$('uiueLearnList');
+  if(lbox){
+    const rows=[];
+    Object.keys(learned).forEach(function(k){
+      (learned[k]||[]).forEach(function(ex){
+        rows.push('<div class="kitem"><code>'+esc(k)+'</code> <span>'+esc(ex)+'</span><button class="act ghost danger" type="button" onclick="delUiueLearned(\''+esc(k)+'\',\''+esc(ex).replace(/'/g,"\\'")+'\')" data-tip="Remover" aria-label="Remover"><i class="fas fa-trash" aria-hidden="true"></i></button></div>');
+      });
+    });
+    lbox.innerHTML=rows.length?('<div class="klist">'+rows.join('')+'</div>'):'<p class="hint">Nenhuma express\u00e3o personalizada cadastrada ainda.</p>';
+  }
+  const cbox=$('uiueCatalogList');
+  if(cbox){
+    cbox.innerHTML=UIUE_CATALOG.map(function(c){
+      return '<div class="frow" style="padding:6px 4px"><div class="fl"><b>'+esc(c.name)+'</b><span>'+esc(c.cat)+' &middot; ferramentas: <code>'+esc(c.tools)+'</code></span></div><div class="fc"><span class="pill">'+esc(c.perm)+'</span></div></div>';
+    }).join('');
+  }
+  const hbox=$('uiueHistList');
+  if(hbox){
+    hbox.innerHTML=uiueHist.length?uiueHist.map(function(h){
+      return '<div class="frow" style="padding:5px 4px"><div class="fl"><b>'+esc(h.raw)+'</b><span>'+esc(h.at)+' &middot; '+(h.top?esc(h.top.cap.id):'n\u00e3o reconhecida')+' ('+h.conf+'%) &middot; '+esc(h.action)+'</span></div></div>';
+    }).join(''):'<p class="hint">Nenhuma simula\u00e7\u00e3o registrada ainda.</p>';
+  }
 }
 function soon(n){toast(n+' depende de recurso ainda n\u00e3o ativado')}
 function showGateForm(){

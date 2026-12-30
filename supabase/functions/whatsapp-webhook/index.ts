@@ -18,6 +18,7 @@
 //   - Idempotencia por (device_id, owner_email, wa_message_id).
 
 import { cors, db, json, log } from '../_shared/util.ts';
+import { buildUiueSystemDirective, interpretIntent } from '../_shared/intent_engine.ts';
 import {
   cleanClientId,
   ensureSubfolder,
@@ -2859,6 +2860,13 @@ Deno.serve(async (req) => {
         }
         sysBase += ' REGRA CRITICA DE CHAMADOS E RELATORIOS OPERACIONAIS: nunca invente status, quantidades, pecas, visitas tecnicas, datas, protocolos, localidades ou andamento de chamados/portais (Techub/Tecnoset). Regras obrigatorias de serie de impressoras em chamados: inicio 99 (obrigatoriamente 12 caracteres) = Zebra ZT411; inicio Y (obrigatoriamente 9 caracteres) = Xerox; inicio 7020 (obrigatoriamente 13 caracteres) = Lexmark XM3350; inicio 4620 (obrigatoriamente 13 caracteres) = Lexmark M3350; inicio XX ou XZ (obrigatoriamente 14 caracteres) = Zebra ZQ630. Se uma serie com esses prefixos tiver quantidade diferente de caracteres, avise o erro e peca o numero correto. Sempre que perguntarem quantos chamados existem para uma peca, maquina, falha, cliente ou regiao, aja como analista de dados operacionais: nao responda apenas com um numero; entregue resumo executivo, visao geral (abertos/andamento/encerrados), analise mensal, analise geografica, tempo de solucao, detalhamento e conclusoes diferenciando dados reais, calculos e lacunas. Se nao houver dados reais verificados no contexto, diga explicitamente o que falta sem estimar ou inventar.';
         sysBase += ' ' + formatPersistentPortalsPrompt(persistentPortals);
+        try {
+          const prevUserBody = String(prevRows?.[0]?.body || '');
+          const uiueWa = interpretIntent(userPrompt || '', {
+            context: prevUserBody ? { last_topic: prevUserBody.slice(0, 120) } : undefined,
+          });
+          sysBase += '\n\n' + buildUiueSystemDirective(uiueWa, 'whatsapp');
+        } catch (_) {}
 
         const aiMessages: { role: string; content: any }[] = [{ role: 'system', content: sysBase }];
         for (const r of prevRows.slice().reverse()) {
