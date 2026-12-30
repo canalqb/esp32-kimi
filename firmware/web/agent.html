@@ -68,8 +68,13 @@ nav{display:flex;flex-direction:column;gap:2px;overflow-y:auto;flex:1;min-height
 .umenu{display:none;position:absolute;left:2px;right:2px;bottom:calc(100% + 6px);background:#152036;border:1px solid #2c4066;border-radius:10px;padding:6px;box-shadow:0 12px 28px rgba(0,0,0,.45);z-index:40;flex-direction:column;gap:4px}
 .umenu.on{display:flex}
 .umenu .cfgbtn{width:100%;justify-content:flex-start}
-#userMenuBtn{justify-content:space-between}
-#userMenuBtn .unm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;text-align:left}
+#userMenuBtn{justify-content:space-between;padding:8px 10px}
+#userMenuBtn .uav{width:28px;height:28px;border-radius:50%;object-fit:cover;flex:0 0 28px;border:1px solid #355084;display:none}
+#userMenuBtn .uav.on{display:block}
+#userMenuBtn .uav-fb{width:28px;height:28px;border-radius:50%;background:#264173;color:#e2ecff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex:0 0 28px;border:1px solid #355084}
+#userMenuBtn .uinfo{display:flex;flex-direction:column;min-width:0;flex:1;text-align:left;line-height:1.2}
+#userMenuBtn .unm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;font-weight:600;color:#fff}
+#userMenuBtn .umail{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px;font-weight:400;color:#9eb3d6}
 .cfgbtn{display:flex;align-items:center;gap:9px;padding:10px 11px;border-radius:10px;border:1px solid #2b3f68;background:#1a2b4c;color:#fff;font-size:13px;font-weight:600;cursor:pointer;width:100%;text-align:left;font-family:inherit}
 .cfgbtn:hover{background:#243860}
 .cfgbtn.drive{border-color:#2b5a8f;background:#17325a}
@@ -1002,7 +1007,7 @@ textarea#q{padding:12px 64px 12px 14px}
       <button class="cfgbtn auth-only" id="openCfgBtn" role="menuitem" onclick="closeUserMenu();openCfg()" data-tip="Configura&#231;&#245;es" aria-label="Configura&#231;&#245;es"><i class="fas fa-gear" aria-hidden="true"></i> Configura&#231;&#245;es</button>
       <button class="cfgbtn auth-only" id="logoutOAuthBtn" role="menuitem" onclick="closeUserMenu();logoutGoogleOAuth()" data-tip="Sair (Google)" aria-label="Sair (Google)"><i class="fas fa-right-from-bracket" aria-hidden="true"></i> Sair (Google)</button>
     </div>
-    <button class="cfgbtn auth-only" id="userMenuBtn" type="button" onclick="toggleUserMenu(event)" aria-haspopup="menu" aria-expanded="false" aria-controls="userMenuPop" data-tip="Menu da conta" aria-label="Menu da conta"><i class="fas fa-user-circle" aria-hidden="true"></i> <span class="unm" id="sideUserName">Minha conta</span> <i class="fas fa-chevron-up" aria-hidden="true" style="font-size:10px;opacity:.75"></i></button>
+    <button class="cfgbtn auth-only" id="userMenuBtn" type="button" onclick="toggleUserMenu(event)" aria-haspopup="menu" aria-expanded="false" aria-controls="userMenuPop" data-tip="Menu da conta" aria-label="Menu da conta"><img class="uav" id="sideUserAvatar" alt="Foto do usu&#225;rio" referrerpolicy="no-referrer" onerror="this.classList.remove('on');if($('sideUserAvatarFb'))$('sideUserAvatarFb').style.display='flex';"><span class="uav-fb" id="sideUserAvatarFb"><i class="fas fa-user" aria-hidden="true"></i></span><span class="uinfo"><span class="unm" id="sideUserName">Minha conta</span><span class="umail" id="sideUserEmail"></span></span><i class="fas fa-chevron-up" aria-hidden="true" style="font-size:10px;opacity:.75"></i></button>
     <div class="smeta" id="sfw">fw -</div>
   </div>
   <div class="sres" id="sideRes" role="separator" aria-orientation="vertical" aria-label="Ajustar largura do menu" aria-valuemin="200" aria-valuemax="520" aria-valuenow="250" tabindex="0" data-tip="Arraste para ajustar a largura do menu. Duplo clique restaura."></div>
@@ -4197,11 +4202,24 @@ document.addEventListener('click',function(e){
 });
 document.addEventListener('keydown',function(e){if(e.key==='Escape')closeUserMenu();});
 function syncSideDrivePill(checking){
-  const unm=$('sideUserName'),ubtn=$('userMenuBtn');
+  const unm=$('sideUserName'),umail=$('sideUserEmail'),ubtn=$('userMenuBtn'),uav=$('sideUserAvatar'),ufb=$('sideUserAvatarFb');
   if(unm){
-    const label=(drv&&(drv.account_name||drv.name||drv.account))||'Minha conta';
+    const name=(drv&&(drv.account_name||drv.name))||'';
+    const email=(drv&&(drv.account||drv.email))||'';
+    const label=name||email||'Minha conta';
     unm.textContent=label;
-    if(ubtn){ubtn.title=label;ubtn.setAttribute('data-tip',label);ubtn.setAttribute('aria-label','Conta: '+label);}
+    if(umail){umail.textContent=(name&&email&&name!==email)?email:'';umail.style.display=umail.textContent?'block':'none';}
+    const pic=(drv&&(drv.picture||drv.account_picture||drv.avatar_url))||'';
+    if(uav&&pic){
+      if(uav.src!==pic)uav.src=pic;
+      uav.classList.add('on');
+      if(ufb)ufb.style.display='none';
+    }else if(uav){
+      uav.classList.remove('on');
+      if(ufb){ufb.style.display='flex';ufb.textContent=(label&&label!=='Minha conta')?label.trim().charAt(0).toUpperCase():'U';}
+    }
+    const tip=email&&name?(name+' ('+email+')'):label;
+    if(ubtn){ubtn.title=tip;ubtn.setAttribute('data-tip',tip);ubtn.setAttribute('aria-label','Conta: '+tip);}
   }
   const pill=$('sideDrvState'),btn=$('openDriveCfgBtn');
   if(!pill)return;
@@ -4369,14 +4387,14 @@ async function performDriveLogout(removePrefs){
 }
 async function logoutGoogleOAuth(){
   if(!drv.connected){toast('Nenhuma conta Google conectada');return;}
-  if(!await qConfirm('Sair da conta Google conectada neste computador? O ESP32 continua funcionando, mas a sincronizacao com o Drive sera pausada.','Sair (Google)',true))return;
+  if(!await qConfirm('Tem certeza que deseja sair da sua conta Google ('+(drv.account||'conectada')+')? O ESP32 continua funcionando, mas a sincronizacao com o Drive sera pausada.','Confirmar saida',true))return;
   await performDriveLogout(false);
 }
 function saveLocalDrive(d){
   try{
     if(d&&d.connected&&d.folder){
       localStorage.setItem('qb_drive',JSON.stringify({
-        connected:true,is_admin:!!d.is_admin,account:d.account||'',folder:d.folder||'',folder_url:d.folder_url||'',quota:d.quota||'',client_id:CID,ts:Date.now()
+        connected:true,is_admin:!!d.is_admin,account:d.account||'',account_name:d.account_name||d.name||'',picture:d.picture||d.account_picture||'',folder:d.folder||'',folder_url:d.folder_url||'',quota:d.quota||'',client_id:CID,ts:Date.now()
       }));
     }else if(d&&d.connected===false){
       localStorage.removeItem('qb_drive');
