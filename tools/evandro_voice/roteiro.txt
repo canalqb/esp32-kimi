@@ -1,0 +1,8 @@
+# Cena ficticia de comedia - Evandro, o malandro das mil historias
+[casual] Ô, meu irmão... senta aí que eu vou te contar uma coisa.
+[vantagem] Eu tenho um amigo turco lá no Paraguai... o homem é diferenciado!
+[segredo] E o meu primo nos Estados Unidos? ... Dizem que ele acha iPhone quarenta por cento mais barato.
+[triste] Mas já passei aperto nessa vida, viu... teve mês que era eu, a vela de Ogum e um pacote de bolacha.
+[risada]
+[indignado] Duvidando de mim? Meu primo é delegado em Santa Catarina!
+[absurdo] Delegado, juiz... e tem um tio que é quase almirante... de pedalinho!

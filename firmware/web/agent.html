@@ -1384,6 +1384,17 @@ textarea#q{padding:12px 64px 12px 14px}
               <div class="fl"><b>Perfil de personalidade vocal</b><span id="vcProfileDesc">O agente identifica o conte&uacute;do e escolhe a interpreta&ccedil;&atilde;o ideal automaticamente.</span><span id="vcProfileSelected" style="display:block;font-size:11px;color:var(--ac);margin-top:2px">Perfil selecionado: Adapta&ccedil;&atilde;o inteligente (recomendado)</span></div>
               <div class="fc"><select id="vcProfile" onchange="vcApplyProfile()"></select></div>
             </div>
+            <div id="vcEvandroBox" class="pcard" style="display:none;margin:8px 0">
+              <b>Evandro &mdash; Malandro das mil hist&oacute;rias (personagem fict&iacute;cio)</b>
+              <span style="display:block;margin-bottom:8px">Paulista com entona&ccedil;&atilde;o catarinense. Carism&aacute;tico, dram&aacute;tico e cheio de contatos.</span>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin-bottom:8px">
+                <label style="font-size:11.5px;display:flex;flex-direction:column;gap:3px">Intensidade da interpreta&ccedil;&atilde;o: <b id="vcEvIntVal">85%</b><input type="range" id="vcEvInt" min="0" max="100" step="5" value="85" oninput="$('vcEvIntVal').textContent=this.value+'%';$('vcIntensity').value=this.value;if($('vcIntensityVal'))$('vcIntensityVal').textContent=this.value+'%'" onchange="vcSettingChanged()"></label>
+                <label style="font-size:11.5px;display:flex;flex-direction:column;gap:3px">Humor e malandragem c&ecirc;nica: <b id="vcEvHumVal">75%</b><input type="range" id="vcEvHum" min="0" max="100" step="5" value="75" oninput="$('vcEvHumVal').textContent=this.value+'%'" onchange="vcSettingChanged()"></label>
+                <label style="font-size:11.5px;display:flex;flex-direction:column;gap:3px">Dramaticidade: <b id="vcEvDraVal">85%</b><input type="range" id="vcEvDra" min="0" max="100" step="5" value="85" oninput="$('vcEvDraVal').textContent=this.value+'%'" onchange="vcSettingChanged()"></label>
+                <label style="font-size:11.5px;display:flex;flex-direction:column;gap:3px">Entona&ccedil;&atilde;o catarinense: <b id="vcEvCatVal">45%</b><input type="range" id="vcEvCat" min="0" max="100" step="5" value="45" oninput="$('vcEvCatVal').textContent=this.value+'%'" onchange="vcSettingChanged()"></label>
+              </div>
+              <button class="act ghost" type="button" onclick="vcCopyEvandroCfg()" data-tip="Copiar configura&#231;&#245;es do Evandro" aria-label="Copiar configura&#231;&#245;es do Evandro"><i class="fas fa-copy" aria-hidden="true"></i> Copiar configura&ccedil;&otilde;es</button>
+            </div>
             <div class="frow">
               <div class="fl"><b>Voz padr&atilde;o</b><span>A identidade vocal continua a mesma; o motor apenas direciona a interpreta&ccedil;&atilde;o</span></div>
               <div class="fc"><select id="vcVoice" onchange="vcSettingChanged()"></select></div>
@@ -5919,7 +5930,8 @@ function vcApplySettingsToUi(s){
       {id:'dramatic_villain',name:'Vil\u00e3o dram\u00e1tico',description:'Intensidade, tens\u00e3o, presen\u00e7a e expressividade sombria.'},
       {id:'animated_character',name:'Personagem animado',description:'Voz original de desenho animado cl\u00e1ssico: alegre, carism\u00e1tica, brincalhona e expressiva.'},
       {id:'institutional',name:'Institucional',description:'Seriedade, formalidade, estabilidade e confian\u00e7a.'},
-      {id:'pentecostal_preacher',name:'Pastor pentecostal avivado',description:'Prega\u00e7\u00e3o intensa e teatral, varia\u00e7\u00f5es bruscas de entona\u00e7\u00e3o, pausas dram\u00e1ticas e exalta\u00e7\u00e3o.'}
+      {id:'pentecostal_preacher',name:'Pastor pentecostal avivado',description:'Prega\u00e7\u00e3o intensa e teatral, varia\u00e7\u00f5es bruscas de entona\u00e7\u00e3o, pausas dram\u00e1ticas e exalta\u00e7\u00e3o.'},
+      {id:'evandro',name:'Evandro \u2014 Malandro das mil hist\u00f3rias',description:'Paulista com entona\u00e7\u00e3o catarinense. Carism\u00e1tico, dram\u00e1tico e cheio de contatos (fic\u00e7\u00e3o/com\u00e9dia).'}
     ];
     let profs=(voiceEngineState.profiles&&voiceEngineState.profiles.length>=16)?voiceEngineState.profiles:fallbackProfs;
     const custom=(s.custom_profiles||[]);
@@ -6084,9 +6096,22 @@ function vcSettingChanged(){
 function vcSyncProfileHint(id,profs){
   const list=profs||(voiceEngineState.profiles||[]).concat((voiceEngineState.settings&&voiceEngineState.settings.custom_profiles)||[]);
   const p=list.find(function(x){return x.id===id;});
-  const d=$('vcProfileDesc'),sel=$('vcProfileSelected');
+  const d=$('vcProfileDesc'),sel=$('vcProfileSelected'),evBox=$('vcEvandroBox');
   if(d&&p&&p.description)d.textContent=p.description;
   if(sel)sel.textContent='Perfil selecionado: '+(p?p.name:id);
+  if(evBox)evBox.style.display=(id==='evandro')?'':'none';
+}
+function vcCopyEvandroCfg(){
+  const cfg={
+    perfil:'evandro',
+    nome:'Evandro - Malandro das mil historias',
+    intensidade_interpretacao:Number(($('vcEvInt')&&$('vcEvInt').value)||85),
+    humor_malandragem:Number(($('vcEvHum')&&$('vcEvHum').value)||75),
+    dramaticidade:Number(($('vcEvDra')&&$('vcEvDra').value)||85),
+    entonacao_catarinense:Number(($('vcEvCat')&&$('vcEvCat').value)||45),
+    influencia_paulista:100-Number(($('vcEvCat')&&$('vcEvCat').value)||45)
+  };
+  waCopyText(JSON.stringify(cfg,null,2),'Configura\u00e7\u00f5es do Evandro');
 }
 function vcApplyProfile(){
   const id=$('vcProfile')?$('vcProfile').value:'smart';
