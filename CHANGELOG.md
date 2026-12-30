@@ -27,6 +27,11 @@ Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e 
   - Regras obrigatórias de identificação de séries de impressoras (Zebra ZT411/ZQ630, Xerox, Lexmark XM3350/M3350) integradas ao motor de identificação.
   - Suíte automatizada com **114/114 testes passando** (`python -m unittest discover -s central_equipamentos/tests -v`).
 
+- **Pendências P39, P37 e P38 resolvidas (`firmware/platformio.ini`, `supabase/functions/_shared/ticket_monitor.ts` — `portal-credentials` e `whatsapp-webhook` publicados em produção):**
+  - **P39:** descartadas as modificações locais antigas em `supabase/functions/ai-router/index.ts` e `device-config/index.ts`, restaurando `PROVIDER_RANK` e deduplicação de modelos da `0.8.91`.
+  - **P37 (FW 0.8.124):** habilitada PSRAM QSPI 2 MB no ESP32-S3 (`board_build.arduino.memory_type = qio_qspi` + `-DBOARD_HAS_PSRAM`) e compilado `firmware.bin` com sucesso (RAM 33,8%, Flash 93,8%). Pronto para gravação via `COM3` ou OTA.
+  - **P38:** corrigido `break` prematuro em `ticket_monitor.ts` ao consultar a fila do Techub (`/ticket/my/queue/{gc}/{pid}` + `ByCreateDate`), priorizando a fila completa e buscando também em título/problema/unidade quando há filtro por série/incidente.
+
 ## [0.8.123] — 2026-12-29 (firmware)
 ### Alterado
 - **Acesso restrito para usuário não logado — apenas o Chat (`firmware/web/agent.html`, `firmware/src/agent_html.h`, `firmware/platformio.ini`):**

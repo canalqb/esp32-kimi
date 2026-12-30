@@ -215,9 +215,10 @@ export async function techubFollowSearch(
     for (const pid of projIds.slice(0, 8)) {
       checked++;
       const paths = [
-        `/ticket/my/queue/ByCreateDate/${gcId}/${pid}/${from}/${to}`,
         `/ticket/my/queue/${gcId}/${pid}`,
+        `/ticket/my/queue/ByCreateDate/${gcId}/${pid}/${from}/${to}`,
       ];
+      let matchedInProject = 0;
       for (const pth of paths) {
         const res = await techubApi(portal, token, 'GET', pth);
         if (!res.ok) continue;
@@ -229,12 +230,17 @@ export async function techubFollowSearch(
             const kSer = normKey(nt.serial);
             const kInc = normKey(nt.incident_number);
             const kPid = normKey(nt.portal_ticket_id);
-            if (!kSer.includes(qNorm) && !kInc.includes(qNorm) && !kPid.includes(qNorm)) continue;
+            const kBlob = normKey(`${nt.title || ''} ${nt.problem || ''} ${nt.unit || ''}`);
+            if (!kSer.includes(qNorm) && !kInc.includes(qNorm) && !kPid.includes(qNorm) && !kBlob.includes(qNorm)) continue;
           }
           const mk = buildMonitorKey(nt);
-          if (!byKey.has(mk)) byKey.set(mk, nt);
+          if (!byKey.has(mk)) {
+            byKey.set(mk, nt);
+            matchedInProject++;
+          }
         }
-        if (items.length) break;
+        // Quando ha filtro (qNorm), so interrompe se realmente encontrou o chamado buscado.
+        if (qNorm ? matchedInProject > 0 : items.length > 0) break;
       }
     }
   }
