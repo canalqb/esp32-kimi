@@ -6652,10 +6652,6 @@ function renderMcpBranch(){
         more.textContent='+ '+(bound.length-20)+' sess\u00e3o(\u00f5es)';
         list.appendChild(more);
       }
-    }else{
-      const none=document.createElement('div');none.className='smeta';none.style.padding='2px 8px 2px 22px';
-      none.textContent='Clique no MCP para criar uma sess\u00e3o';
-      list.appendChild(none);
     }
   });
   const orphan=(sessions||[]).filter(function(x){return x&&x.mcp_server_id&&!known.has(String(x.mcp_server_id));});
