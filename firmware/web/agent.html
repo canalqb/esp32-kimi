@@ -361,6 +361,11 @@ button.send:disabled{opacity:.55;cursor:not-allowed}
 select,input.fi,textarea.fi{border:1px solid var(--line);background:var(--bg);color:var(--txt);border-radius:9px;padding:8px 10px;font-size:12.5px;font-family:inherit;outline:none}
 input.fi,textarea.fi{width:100%}
 input.fi.secret{-webkit-text-security:disc;-moz-text-security:disc;text-security:disc}
+input.fi.secret.reveal{-webkit-text-security:none!important;-moz-text-security:none!important;text-security:none!important}
+.sec-wrap{position:relative;display:flex;align-items:center;flex:1;min-width:0;width:100%}
+.sec-wrap input.fi{width:100%;padding-right:34px!important}
+.sec-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:transparent;color:var(--mut);cursor:pointer;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;padding:0;z-index:2}
+.sec-eye:hover{color:var(--ac);background:rgba(148,163,184,.14)}
 textarea.fi{min-height:84px;resize:vertical}
 input[type=color]{width:34px;height:30px;padding:0;border:1px solid var(--line);border-radius:7px;background:none;cursor:pointer}
 .sw{display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer}
@@ -735,6 +740,7 @@ body:not(.logged-in) .auth-only{display:none!important}
 .fa-ear-listen::before{content:"\f2a2"}
 .fa-eraser::before{content:"\f12d"}
 .fa-eye::before{content:"\f06e"}
+.fa-eye-slash::before{content:"\f070"}
 .fa-face-laugh-beam::before{content:"\f59a"}
 .fa-face-laugh-squint::before{content:"\f59b"}
 .fa-face-sad-cry::before{content:"\f5b3"}
@@ -3978,7 +3984,17 @@ function openCfg(sec){
   return true;
 }
 function closeModal(){closeSide();$('mask').classList.remove('on');hideAllModals();navOn('chat')}
-async function goChat(){closeModal();if(busy){toast('Aguarde a resposta atual terminar');return}try{await newChat();}catch(e){}const q=$('q');if(q)setTimeout(()=>{try{q.focus()}catch(e){}},60)}
+async function goChat(){
+  closeModal();
+  if(busy){toast('Aguarde a resposta atual terminar');return}
+  try{if(curSharedProjId&&typeof exitSharedProject==='function')exitSharedProject();}catch(e){}
+  curSharedProjId=null;curProjId=null;curProjName='';curProjCtx='';curProjCtxKey='';ticketState=null;
+  try{if(typeof ideCloseAll==='function'&&ideState&&ideState.tabs&&ideState.tabs.length)ideCloseAll();}catch(e){}
+  try{if($('q')){$('q').value='';$('q').style.height='auto';}}catch(e){}
+  try{await newChat();}catch(e){}
+  try{renderProjects();}catch(e){}
+  const q=$('q');if(q)setTimeout(()=>{try{q.focus()}catch(e){}},60);
+}
 function showSec(id){
   if(!isLoggedIn()){authRequired();return false;}
   if(id==='ext'&&!drv.is_admin){toast('Acesso restrito ao administrador');id='geral';}
@@ -23490,7 +23506,56 @@ if(!document.hidden){
   else if(drv.connected&&(Date.now()-lastDriveCheckAt)>180000)keepDriveAlive();
 }
 });
-(function(){try{var ok=window.CSS&&CSS.supports&&(CSS.supports('-webkit-text-security','disc')||CSS.supports('text-security','disc'));if(!ok){document.querySelectorAll('input.fi.secret').forEach(function(el){el.type='password'})}}catch(e){}})();
+(function(){
+  var cssSec=false;
+  try{cssSec=!!(window.CSS&&CSS.supports&&(CSS.supports('-webkit-text-security','disc')||CSS.supports('text-security','disc')));}catch(e){}
+  function enhanceSecretInput(el){
+    if(!el||el.dataset.secEye==='1')return;
+    el.dataset.secEye='1';
+    var isNativePw=(el.type==='password');
+    if(!cssSec&&el.classList.contains('secret')&&!isNativePw){el.type='password';isNativePw=true;}
+    var wrap=document.createElement('span');
+    wrap.className='sec-wrap';
+    if(el.style&&el.style.flex){wrap.style.flex=el.style.flex;el.style.flex='';}
+    if(el.style&&el.style.minWidth){wrap.style.minWidth=el.style.minWidth;el.style.minWidth='';}
+    if(el.style&&el.style.maxWidth){wrap.style.maxWidth=el.style.maxWidth;el.style.maxWidth='';}
+    if(el.parentNode)el.parentNode.insertBefore(wrap,el);
+    wrap.appendChild(el);
+    var btn=document.createElement('button');
+    btn.type='button';btn.className='sec-eye';
+    btn.setAttribute('data-tip','Visualizar senha');
+    btn.setAttribute('aria-label','Visualizar senha');
+    btn.innerHTML='<i class="fas fa-eye" aria-hidden="true"></i>';
+    btn.onclick=function(ev){
+      ev.preventDefault();ev.stopPropagation();
+      var shown=el.classList.toggle('reveal');
+      if(isNativePw||!cssSec){el.type=shown?'text':'password';}
+      btn.innerHTML='<i class="fas '+(shown?'fa-eye-slash':'fa-eye')+'" aria-hidden="true"></i>';
+      var tip=shown?'Ocultar senha':'Visualizar senha';
+      btn.setAttribute('data-tip',tip);btn.setAttribute('aria-label',tip);
+    };
+    wrap.appendChild(btn);
+  }
+  function scanSecrets(root){
+    try{(root||document).querySelectorAll('input.secret,input[type="password"]').forEach(enhanceSecretInput);}catch(e){}
+  }
+  scanSecrets(document);
+  try{
+    var mo=new MutationObserver(function(muts){
+      for(var i=0;i<muts.length;i++){
+        var added=muts[i].addedNodes;
+        for(var j=0;j<added.length;j++){
+          var n=added[j];
+          if(n&&n.nodeType===1){
+            if(n.matches&&n.matches('input.secret,input[type="password"]'))enhanceSecretInput(n);
+            else if(n.querySelectorAll)scanSecrets(n);
+          }
+        }
+      }
+    });
+    mo.observe(document.body,{childList:true,subtree:true});
+  }catch(e){}
+})();
 </script>
 </body>
 </html>
