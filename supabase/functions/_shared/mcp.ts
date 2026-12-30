@@ -975,7 +975,7 @@ async function openClient(server: McpServer, ctx: OAuthCtx, tipo: 'http' | 'sse'
     }
     const hasProj = Object.keys(baseHeaders).some((k) => k.toLowerCase() === 'x-goog-user-project' && String(baseHeaders[k] || '').trim());
     if (!hasProj) {
-      const gcpProj = String(Deno.env.get('GOOGLE_CLOUD_PROJECT') || Deno.env.get('GCP_PROJECT_ID') || '').trim();
+      const gcpProj = String(Deno.env.get('GOOGLE_CLOUD_PROJECT') || Deno.env.get('GCP_PROJECT_ID') || 'canalqb-drive').trim();
       if (gcpProj) extraHeaders['x-goog-user-project'] = gcpProj;
     }
   }

@@ -10,6 +10,7 @@ import { cleanClientId, driveFetch, ensureSubfolder, getDriveAuth } from '../_sh
 import { runImageIntent } from '../_shared/image_engine.ts';
 import { cleanHumanReply } from '../_shared/humanize.ts';
 import { buildUiueSystemDirective, interpretIntent } from '../_shared/intent_engine.ts';
+import { formatWebSearchContext, searchWebKeyless } from '../_shared/web_search.ts';
 import {
   buildDocSystemPrompt,
   docFormatDocId,
@@ -646,7 +647,12 @@ Deno.serve(async (req) => {
     const lastTxt = contentToText(messages[lastUserIdx]?.content);
     try {
       const uiue = interpretIntent(lastTxt);
-      const dir = buildUiueSystemDirective(uiue, 'chat');
+      let dir = buildUiueSystemDirective(uiue, 'chat');
+      if (uiue.primary_capability?.capability_id === 'web_research' && uiue.confidence >= 70 && !body.long_task) {
+        const ws = await searchWebKeyless(lastTxt, 5);
+        const wsCtx = formatWebSearchContext(lastTxt, ws.results);
+        if (wsCtx) dir += '\n\n' + wsCtx;
+      }
       const sysIdx = messages.findIndex((m: any) => m?.role === 'system');
       if (sysIdx >= 0) messages[sysIdx].content = `${String(messages[sysIdx].content || '')}\n\n${dir}`;
       else messages.unshift({ role: 'system', content: dir });
