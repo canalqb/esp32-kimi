@@ -13002,42 +13002,72 @@ async function runNetworkDiscovery(silent,opts){
   const scanStartIso=netNowIso();
   let foundNow=0;
   try{
-    {
-      if(!silent)gMsg('netScanProg','Buscando dispositivos Plug-and-Play DLNA / UPnP (SSDP)...',true);
-      const dr=await qFetch('/api/net/dlna',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({consent:true,cid:CID})});
-      const dj=await safeJson(dr);
-      if(dj.ok&&Array.isArray(dj.devices)){
-        dj.devices.forEach(d=>{
-          const m=netMergeFound(byIp,d,'dlna',prevByKey);
-          if(m){m.network_scope='esp32';foundKeys.add(netDevKey(m));}
-          foundNow++;
-        });
-        netData.devices=Array.from(byIp.values());renderNetwork();
-      }
-    }
-    const step=depth==='quick'?253:24;
-    for(const sub of subs){
-      if(netStop)break;
-      const label=sub?(sub+'.x'):'rede local';
-      for(let s=1;s<=254;s+=step){
-        if(netStop)break;
-        while(silent&&busy)await new Promise(res=>setTimeout(res,700));
-        if(silent)await new Promise(res=>setTimeout(res,140));
-        const e=Math.min(254,s+step-1);
-        if(!silent)gMsg('netScanProg','Escaneando '+label+' (.'+s+' a .'+e+') | '+byIp.size+' catalogado(s)...',true);
-        const r=await qFetch('/api/net/discover',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({consent:true,cid:CID,start:s,end:e,subnet:sub})});
-        const j=await safeJson(r);
-        if(j.ok&&Array.isArray(j.devices)){
-          j.devices.forEach(d=>{
-            const m=netMergeFound(byIp,d,'scan',prevByKey);
-            if(m){m.network_scope='esp32';foundKeys.add(netDevKey(m));}
-            foundNow++;
-          });
-          netData.devices=Array.from(byIp.values());
-          renderNetwork();
+    const ingestDevices=(arr,srcTag)=>{
+      if(!Array.isArray(arr)||!arr.length)return;
+      arr.forEach(d=>{
+        const m=netMergeFound(byIp,d,srcTag,prevByKey);
+        if(m){m.network_scope='esp32';foundKeys.add(netDevKey(m));}
+        foundNow++;
+      });
+      netData.devices=Array.from(byIp.values());
+      renderNetwork();
+    };
+    const fetchWithTimeout=(url,opt,ms)=>{
+      const ctrl=(typeof AbortController!=='undefined')?new AbortController():null;
+      const t=ctrl?setTimeout(()=>{try{ctrl.abort()}catch(e){}},ms):null;
+      const fOpt=ctrl?Object.assign({},opt,{signal:ctrl.signal}):opt;
+      return qFetch(url,fOpt).finally(()=>{if(t)clearTimeout(t);});
+    };
+    if(!silent)gMsg('netScanProg','Busca simult\u00e2nea ativa: DLNA/UPnP (SSDP) + ARP/Sub-rede + Agente local | '+byIp.size+' catalogado(s)...',true);
+    // 1) SSDP (DLNA/UPnP) no ESP32 rodando em paralelo com a varredura de sub-rede (timeout 9s para nao travar)
+    const dlnaTask=(async()=>{
+      try{
+        const dr=await fetchWithTimeout('/api/net/dlna',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({consent:true,cid:CID})},9000);
+        const dj=await safeJson(dr);
+        if(dj&&dj.ok)ingestDevices(dj.devices,'dlna');
+      }catch(e){}
+    })();
+    // 2) Se o agente local (127.0.0.1:8775) estiver rodando no PC do usuario, dispara ARP + SSDP + portas em 64 threads simultaneas
+    const localAgentTask=(async()=>{
+      try{
+        const base=(typeof LOCAL_NET_AGENT_URL==='string'&&LOCAL_NET_AGENT_URL)?LOCAL_NET_AGENT_URL:'http://127.0.0.1:8775';
+        const ctrl=(typeof AbortController!=='undefined')?new AbortController():null;
+        const t=ctrl?setTimeout(()=>{try{ctrl.abort()}catch(e){}},2200):null;
+        const lr=await fetch(base+'/api/discover?depth='+encodeURIComponent(depth),{method:'GET',signal:ctrl?ctrl.signal:undefined}).finally(()=>{if(t)clearTimeout(t);});
+        if(lr&&lr.ok){
+          const lj=await lr.json().catch(()=>null);
+          if(lj&&lj.ok&&Array.isArray(lj.devices))ingestDevices(lj.devices,'local-agent');
+        }
+      }catch(e){}
+    })();
+    // 3) Varredura de sub-rede no ESP32 em lotes paralelos (2 concorrentes) ao mesmo tempo que SSDP e Agente Local
+    const subnetTask=(async()=>{
+      const step=depth==='quick'?253:32;
+      const jobs=[];
+      for(const sub of subs){
+        const label=sub?(sub+'.x'):'rede local';
+        for(let s=1;s<=254;s+=step){
+          jobs.push({sub,label,s,e:Math.min(254,s+step-1)});
         }
       }
-    }
+      const workers=depth==='quick'?1:2;
+      let cursor=0;
+      const runWorker=async()=>{
+        while(cursor<jobs.length&&!netStop){
+          const job=jobs[cursor++];
+          while(silent&&busy)await new Promise(res=>setTimeout(res,700));
+          if(silent)await new Promise(res=>setTimeout(res,120));
+          if(!silent)gMsg('netScanProg','Busca simult\u00e2nea: SSDP + '+job.label+' (.'+job.s+' a .'+job.e+') | '+byIp.size+' catalogado(s)...',true);
+          try{
+            const r=await fetchWithTimeout('/api/net/discover',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({consent:true,cid:CID,start:job.s,end:job.e,subnet:job.sub})},12000);
+            const j=await safeJson(r);
+            if(j&&j.ok)ingestDevices(j.devices,'scan');
+          }catch(e){}
+        }
+      };
+      await Promise.all(Array.from({length:Math.min(workers,jobs.length||1)},()=>runWorker()));
+    })();
+    await Promise.allSettled([dlnaTask,localAgentTask,subnetTask]);
     // Dispositivos conhecidos que nao responderam nesta varredura ficam offline
     // (nao sao excluidos) e geram evento para analise de alteracoes.
     Array.from(byIp.values()).forEach(d=>{
