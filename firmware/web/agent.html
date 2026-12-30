@@ -1586,6 +1586,17 @@ textarea#q{padding:12px 64px 12px 14px}
               <div class="fc" style="min-width:240px"><input class="fi" id="pTktTel" type="tel" placeholder="Ex.: (11) 99999-9999" onchange="savePrefs(true)"></div>
             </div>
             <div class="frow">
+              <div class="fl"><b>CNPJ</b><span>CNPJ padr&atilde;o da unidade/empresa preenchido automaticamente no chamado</span></div>
+              <div class="fc" style="min-width:240px"><input class="fi" id="pTktCnpj" placeholder="Ex.: 00.000.000/0001-00" onchange="savePrefs(true)"></div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Segundo contato no local (Nome + Telefone)</b><span>Contato alternativo no local caso o contato principal n&atilde;o esteja dispon&iacute;vel</span></div>
+              <div class="fc" style="min-width:240px;gap:6px;flex-wrap:wrap">
+                <input class="fi" id="pTktC2Nome" style="flex:1;min-width:130px" placeholder="Nome do 2&ordm; contato" onchange="savePrefs(true)">
+                <input class="fi" id="pTktC2Tel" type="tel" style="flex:1;min-width:130px" placeholder="Telefone do 2&ordm; contato" onchange="savePrefs(true)">
+              </div>
+            </div>
+            <div class="frow">
               <div class="fl"><b>Departamento</b><span>Setor/departamento padr&atilde;o preenchido automaticamente no script</span></div>
               <div class="fc" style="min-width:240px"><input class="fi" id="pTktDept" placeholder="Ex.: TI / Opera&ccedil;&otilde;es / Expedi&ccedil;&atilde;o" onchange="savePrefs(true)"></div>
             </div>
@@ -1594,7 +1605,36 @@ textarea#q{padding:12px 64px 12px 14px}
               <div class="fc" style="min-width:240px"><input class="fi" id="pTktEmail" type="email" placeholder="Ex.: seu.email@empresa.com.br" onchange="savePrefs(true)"></div>
             </div>
           </div>
-          <p class="hint">Quando voc&ecirc; informar um c&oacute;digo de unidade (ex.: <code>BRSP38</code>), o agente tamb&eacute;m reaproveita endere&ccedil;o/hor&aacute;rio de chamados anteriores daquela unidade quando dispon&iacute;vel.</p>
+          <div class="grp" style="padding:12px;margin-top:10px">
+            <b style="font-size:13px;display:block;margin-bottom:6px">Localidades cadastradas (ex.: BRSP38)</b>
+            <p class="hint" style="margin:0 0 8px">Cadastre localidades por c&oacute;digo e CEP. No preenchimento do chamado, se n&atilde;o houver complemento o c&oacute;digo (ex.: <code>BRSP38</code>) entra no <b>Complemento</b>; se houver complemento, o c&oacute;digo entra no <b>in&iacute;cio do Endere&ccedil;o</b>.</p>
+            <input type="hidden" id="tktLocEditIdx" value="-1">
+            <div class="tok" style="grid-template-columns:1fr 1fr auto;margin-bottom:6px">
+              <input class="fi" id="tktLocCode" placeholder="Localidade (ex.: BRSP38)" style="text-transform:uppercase">
+              <input class="fi" id="tktLocCep" placeholder="CEP (ex.: 01310-100)">
+              <button class="act ghost" type="button" onclick="tktLocLookupCep()" data-tip="Buscar endere&#231;o pelo CEP" aria-label="Buscar endere&#231;o pelo CEP"><i class="fas fa-magnifying-glass" aria-hidden="true"></i> CEP</button>
+            </div>
+            <div class="tok" style="grid-template-columns:1.5fr 1fr;margin-bottom:6px">
+              <input class="fi" id="tktLocEnd" placeholder="Endere&ccedil;o (rua/av. e n&uacute;mero)">
+              <input class="fi" id="tktLocComp" placeholder="Complemento (opcional)">
+            </div>
+            <div class="tok" style="grid-template-columns:1fr 1fr;margin-bottom:6px">
+              <input class="fi" id="tktLocBairro" placeholder="Bairro">
+              <input class="fi" id="tktLocCidade" placeholder="Cidade / UF">
+            </div>
+            <div class="tok" style="grid-template-columns:1fr 1fr 1fr;margin-bottom:8px">
+              <input class="fi" id="tktLocCnpj" placeholder="CNPJ da localidade (opcional)">
+              <input class="fi" id="tktLocC2Nome" placeholder="2&ordm; contato: Nome">
+              <input class="fi" id="tktLocC2Tel" type="tel" placeholder="2&ordm; contato: Telefone">
+            </div>
+            <div class="btnrow" style="margin:0 0 10px">
+              <button class="act" type="button" id="tktLocSaveBtn" onclick="saveTicketLocation()" data-tip="Salvar localidade" aria-label="Salvar localidade"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Salvar localidade</button>
+              <button class="act ghost" type="button" onclick="resetTicketLocationForm()" data-tip="Limpar formul&#225;rio" aria-label="Limpar formul&#225;rio"><i class="fas fa-broom" aria-hidden="true"></i> Limpar</button>
+            </div>
+            <input class="fi" id="tktLocSearch" type="search" placeholder="Buscar localidade por c&oacute;digo (ex.: BRSP38) ou CEP..." oninput="renderTicketLocations()" style="margin-bottom:8px">
+            <div id="tktLocList"><p class="hint">Nenhuma localidade cadastrada ainda.</p></div>
+          </div>
+          <p class="hint">Quando voc&ecirc; informar um c&oacute;digo de unidade (ex.: <code>BRSP38</code>) ou CEP, o agente preenche automaticamente endere&ccedil;o, complemento, CNPJ e segundo contato.</p>
         </section>
 
         <!-- 6. TECLADO -->
@@ -2711,6 +2751,9 @@ const TICKET_FIELDS=[
   {key:'presencial',label:'Necess\u00e1rio Atendimento Presencial',bool:true,q:'Necess\u00e1rio Atendimento Presencial? Responda Sim ou N\u00e3o.',aliases:['necessario atendimento presencial','necess\u00e1rio atendimento presencial','atendimento presencial','presencial']}
 ];
 const TICKET_OPT_FIELDS=[
+  {key:'complemento',label:'Complemento',aliases:['complemento','comp']},
+  {key:'cnpj',label:'CNPJ',aliases:['cnpj']},
+  {key:'contato2',label:'Segundo contato no local',aliases:['segundo contato','2o contato','contato 2','segundo contato no local']},
   {key:'solucao',label:'Solu\u00e7\u00e3o',aliases:['solucao','solu\u00e7\u00e3o','solucao aplicada','solu\u00e7\u00e3o aplicada','resolucao','resolu\u00e7\u00e3o']},
   {key:'protocolo',label:'Protocolo',aliases:['protocolo','protocolo do chamado','protocolo do incidente']},
   {key:'local',label:'Local',aliases:['local','unidade','site']},
@@ -5216,8 +5259,12 @@ function fillPrefs(p){
   if($('pTicketOn'))$('pTicketOn').checked=(prefs.ticket_on!==false);
   if($('pTktNome'))$('pTktNome').value=prefs.ticket_default_nome||'';
   if($('pTktTel'))$('pTktTel').value=prefs.ticket_default_tel||'';
+  if($('pTktCnpj'))$('pTktCnpj').value=prefs.ticket_default_cnpj||'';
+  if($('pTktC2Nome'))$('pTktC2Nome').value=prefs.ticket_default_c2_nome||'';
+  if($('pTktC2Tel'))$('pTktC2Tel').value=prefs.ticket_default_c2_tel||'';
   if($('pTktDept'))$('pTktDept').value=prefs.ticket_default_dept||'';
   if($('pTktEmail'))$('pTktEmail').value=prefs.ticket_default_email||'';
+  if(typeof renderTicketLocations==='function')renderTicketLocations();
   if($('pPreValidate'))$('pPreValidate').checked=(prefs.prevalidate!==false);
   if($('pVoiceDict'))$('pVoiceDict').value=prefs.voice_dict||'';
   if($('pKbUrl'))$('pKbUrl').value=prefs.kb_url||'';
@@ -5264,7 +5311,7 @@ function collectPrefs(){
     voice_auto:!!$('pAutoSpeak').checked,voice_autosend:!!$('pVoiceAutoSend').checked,
     dict_lang:$('pDictLang').value||'pt-BR',dict_on:!!$('pDictOn').checked,
     tone:$('pTone').value,emoji:$('pEmoji').value,
-    instr:$('pInstr').value.trim(),doc_format_url:dfu,doc_format_rules:dfr,doc_format_rules_url:dfru,doc_format_version:dfv,doc_format_rules_at:dfat,ticket_on:$('pTicketOn')?!!$('pTicketOn').checked:true,ticket_default_nome:$('pTktNome')?$('pTktNome').value.trim():'',ticket_default_tel:$('pTktTel')?$('pTktTel').value.trim():'',ticket_default_dept:$('pTktDept')?$('pTktDept').value.trim():'',ticket_default_email:$('pTktEmail')?$('pTktEmail').value.trim():'',prevalidate:$('pPreValidate')?!!$('pPreValidate').checked:true,voice_dict:$('pVoiceDict')?$('pVoiceDict').value.trim():'',kb_url:$('pKbUrl')?$('pKbUrl').value.trim():'',ext_url:$('pExtUrl').value.trim(),ext_mode:$('pExtMode').value,
+    instr:$('pInstr').value.trim(),doc_format_url:dfu,doc_format_rules:dfr,doc_format_rules_url:dfru,doc_format_version:dfv,doc_format_rules_at:dfat,ticket_on:$('pTicketOn')?!!$('pTicketOn').checked:true,ticket_default_nome:$('pTktNome')?$('pTktNome').value.trim():'',ticket_default_tel:$('pTktTel')?$('pTktTel').value.trim():'',ticket_default_cnpj:$('pTktCnpj')?$('pTktCnpj').value.trim():'',ticket_default_c2_nome:$('pTktC2Nome')?$('pTktC2Nome').value.trim():'',ticket_default_c2_tel:$('pTktC2Tel')?$('pTktC2Tel').value.trim():'',ticket_default_dept:$('pTktDept')?$('pTktDept').value.trim():'',ticket_default_email:$('pTktEmail')?$('pTktEmail').value.trim():'',ticket_locations:Array.isArray(prefs.ticket_locations)?prefs.ticket_locations:[],prevalidate:$('pPreValidate')?!!$('pPreValidate').checked:true,voice_dict:$('pVoiceDict')?$('pVoiceDict').value.trim():'',kb_url:$('pKbUrl')?$('pKbUrl').value.trim():'',ext_url:$('pExtUrl').value.trim(),ext_mode:$('pExtMode').value,
     cf_name:$('pCfName').value.trim(),cf_id:$('pCfId').value.trim(),cf_acc:$('pCfAcc').value.trim(),
     cf_zone:$('pCfZone').value.trim(),cf_notls:!!$('pCfNoTls').checked,
     ads_on:$('pAdsOn')?!!$('pAdsOn').checked:true,
@@ -16748,9 +16795,159 @@ function ticketNextQuestion(){
 function ticketDefaults(){
   const nome=(prefs&&prefs.ticket_default_nome?String(prefs.ticket_default_nome).trim():'')||(($('pTktNome')&&$('pTktNome').value)?$('pTktNome').value.trim():'');
   const tel=(prefs&&prefs.ticket_default_tel?String(prefs.ticket_default_tel).trim():'')||(($('pTktTel')&&$('pTktTel').value)?$('pTktTel').value.trim():'');
+  const cnpj=(prefs&&prefs.ticket_default_cnpj?String(prefs.ticket_default_cnpj).trim():'')||(($('pTktCnpj')&&$('pTktCnpj').value)?$('pTktCnpj').value.trim():'');
+  const c2n=(prefs&&prefs.ticket_default_c2_nome?String(prefs.ticket_default_c2_nome).trim():'')||(($('pTktC2Nome')&&$('pTktC2Nome').value)?$('pTktC2Nome').value.trim():'');
+  const c2t=(prefs&&prefs.ticket_default_c2_tel?String(prefs.ticket_default_c2_tel).trim():'')||(($('pTktC2Tel')&&$('pTktC2Tel').value)?$('pTktC2Tel').value.trim():'');
   const dept=(prefs&&prefs.ticket_default_dept?String(prefs.ticket_default_dept).trim():'')||(($('pTktDept')&&$('pTktDept').value)?$('pTktDept').value.trim():'');
   const email=(prefs&&prefs.ticket_default_email?String(prefs.ticket_default_email).trim():'')||(($('pTktEmail')&&$('pTktEmail').value)?$('pTktEmail').value.trim():'');
-  return {contato:nome,tel:tel?ticketFormatPhone(tel):'',departamento:dept,email:email};
+  const c2TelFmt=c2t?ticketFormatPhone(c2t):'';
+  const contato2=(c2n&&c2TelFmt)?(c2n+' - '+c2TelFmt):(c2n||c2TelFmt);
+  return {contato:nome,tel:tel?ticketFormatPhone(tel):'',cnpj:cnpj,contato2:contato2,contato2_nome:c2n,contato2_tel:c2TelFmt,departamento:dept,email:email};
+}
+function ticketLocationsList(){
+  return (prefs&&Array.isArray(prefs.ticket_locations))?prefs.ticket_locations:[];
+}
+function ticketFindLocation(codeOrCep){
+  const list=ticketLocationsList();
+  if(!list.length)return null;
+  const raw=String(codeOrCep||'').trim();
+  if(!raw)return null;
+  const up=raw.toUpperCase();
+  const cepD=ticketCepDigits(raw);
+  for(const l of list){
+    const lc=String(l.code||'').trim().toUpperCase();
+    const ld=ticketCepDigits(l.cep||'');
+    if(lc&&(lc===up||up.indexOf(lc)>=0))return l;
+    if(cepD&&ld&&cepD===ld)return l;
+  }
+  return null;
+}
+function ticketApplyLocationToData(data,loc){
+  if(!data||!loc)return;
+  const code=String(loc.code||'').trim().toUpperCase();
+  const comp=String(loc.complemento||'').trim();
+  const baseEnd=String(loc.endereco||'').trim();
+  const bairro=String(loc.bairro||'').trim();
+  const cidade=String(loc.cidade||'').trim();
+  const cepD=ticketCepDigits(loc.cep||'');
+  const cepFmt=cepD?ticketFormatCep(cepD):String(loc.cep||'').trim();
+  if(code&&!data.local)data.local=code;
+  let endLine=baseEnd;
+  let compOut=comp;
+  if(code){
+    if(!compOut){
+      compOut=code;
+    }else if(endLine&&endLine.toUpperCase().indexOf(code)!==0){
+      endLine=code+' - '+endLine;
+    }
+  }
+  const parts=[endLine,bairro,cidade,cepFmt?('CEP '+cepFmt):''].filter(Boolean);
+  if(!data.endereco&&parts.length)data.endereco=parts.join(', ');
+  if(compOut&&!data.complemento)data.complemento=compOut;
+  if(loc.cnpj&&!data.cnpj)data.cnpj=String(loc.cnpj).trim();
+  const c2n=String(loc.contato2_nome||'').trim();
+  const c2t=String(loc.contato2_tel||'').trim();
+  const c2=c2n&&c2t?(c2n+' - '+ticketFormatPhone(c2t)):(c2n||(c2t?ticketFormatPhone(c2t):''));
+  if(c2&&!data.contato2)data.contato2=c2;
+}
+async function tktLocLookupCep(){
+  const cepEl=$('tktLocCep');
+  const d=ticketCepDigits(cepEl?cepEl.value:'');
+  if(!d){toast('Informe um CEP v\u00e1lido (8 d\u00edgitos)');if(cepEl)cepEl.focus();return;}
+  toast('Consultando CEP '+ticketFormatCep(d)+'...');
+  const via=await ticketCepLookup(d);
+  if(!via){toast('CEP n\u00e3o encontrado');return;}
+  if(cepEl)cepEl.value=ticketFormatCep(d);
+  if($('tktLocEnd')&&via.logradouro&&!$('tktLocEnd').value.trim())$('tktLocEnd').value=via.logradouro;
+  if($('tktLocBairro')&&via.bairro)$('tktLocBairro').value=via.bairro;
+  if($('tktLocCidade')&&(via.localidade||via.uf))$('tktLocCidade').value=[via.localidade,via.uf].filter(Boolean).join(' - ');
+  toast('CEP preenchido');
+}
+function resetTicketLocationForm(){
+  if($('tktLocEditIdx'))$('tktLocEditIdx').value='-1';
+  ['tktLocCode','tktLocCep','tktLocEnd','tktLocComp','tktLocBairro','tktLocCidade','tktLocCnpj','tktLocC2Nome','tktLocC2Tel'].forEach(function(id){if($(id))$(id).value='';});
+  if($('tktLocSaveBtn'))$('tktLocSaveBtn').innerHTML='<i class="fas fa-floppy-disk" aria-hidden="true"></i> Salvar localidade';
+}
+function saveTicketLocation(){
+  const code=String(($('tktLocCode')&&$('tktLocCode').value)||'').trim().toUpperCase();
+  const cepRaw=String(($('tktLocCep')&&$('tktLocCep').value)||'').trim();
+  const cepD=ticketCepDigits(cepRaw);
+  const endereco=String(($('tktLocEnd')&&$('tktLocEnd').value)||'').trim();
+  const complemento=String(($('tktLocComp')&&$('tktLocComp').value)||'').trim();
+  const bairro=String(($('tktLocBairro')&&$('tktLocBairro').value)||'').trim();
+  const cidade=String(($('tktLocCidade')&&$('tktLocCidade').value)||'').trim();
+  const cnpj=String(($('tktLocCnpj')&&$('tktLocCnpj').value)||'').trim();
+  const c2n=String(($('tktLocC2Nome')&&$('tktLocC2Nome').value)||'').trim();
+  const c2t=String(($('tktLocC2Tel')&&$('tktLocC2Tel').value)||'').trim();
+  if(!code){toast('Informe o c\u00f3digo da localidade (ex.: BRSP38)');if($('tktLocCode'))$('tktLocCode').focus();return;}
+  if(!cepD&&!endereco){toast('Informe ao menos o CEP ou o Endere\u00e7o');return;}
+  const list=ticketLocationsList().slice();
+  const idx=parseInt(($('tktLocEditIdx')&&$('tktLocEditIdx').value)||'-1',10);
+  const item={code:code,cep:cepD?ticketFormatCep(cepD):cepRaw,endereco:endereco,complemento:complemento,bairro:bairro,cidade:cidade,cnpj:cnpj,contato2_nome:c2n,contato2_tel:c2t};
+  const dupIdx=list.findIndex(function(x,i){return i!==idx&&String(x.code||'').toUpperCase()===code;});
+  if(idx>=0&&idx<list.length)list[idx]=item;
+  else if(dupIdx>=0)list[dupIdx]=item;
+  else list.push(item);
+  prefs.ticket_locations=list;
+  resetTicketLocationForm();
+  renderTicketLocations();
+  savePrefs(true);
+  toast('Localidade '+code+' salva');
+}
+function editTicketLocation(idx){
+  const list=ticketLocationsList();
+  const l=list[idx];
+  if(!l)return;
+  if($('tktLocEditIdx'))$('tktLocEditIdx').value=String(idx);
+  if($('tktLocCode'))$('tktLocCode').value=l.code||'';
+  if($('tktLocCep'))$('tktLocCep').value=l.cep||'';
+  if($('tktLocEnd'))$('tktLocEnd').value=l.endereco||'';
+  if($('tktLocComp'))$('tktLocComp').value=l.complemento||'';
+  if($('tktLocBairro'))$('tktLocBairro').value=l.bairro||'';
+  if($('tktLocCidade'))$('tktLocCidade').value=l.cidade||'';
+  if($('tktLocCnpj'))$('tktLocCnpj').value=l.cnpj||'';
+  if($('tktLocC2Nome'))$('tktLocC2Nome').value=l.contato2_nome||'';
+  if($('tktLocC2Tel'))$('tktLocC2Tel').value=l.contato2_tel||'';
+  if($('tktLocSaveBtn'))$('tktLocSaveBtn').innerHTML='<i class="fas fa-check" aria-hidden="true"></i> Atualizar '+esc(l.code||'');
+  if($('tktLocCode'))$('tktLocCode').focus();
+}
+async function deleteTicketLocation(idx){
+  const list=ticketLocationsList().slice();
+  const l=list[idx];
+  if(!l)return;
+  if(!(await qConfirm('Excluir a localidade "'+l.code+'"?','Excluir',true)))return;
+  list.splice(idx,1);
+  prefs.ticket_locations=list;
+  renderTicketLocations();
+  savePrefs(true);
+  toast('Localidade removida');
+}
+function renderTicketLocations(){
+  const box=$('tktLocList');
+  if(!box)return;
+  const list=ticketLocationsList();
+  const q=String(($('tktLocSearch')&&$('tktLocSearch').value)||'').trim().toUpperCase();
+  const qDigits=ticketCepDigits(q);
+  const rows=list.map(function(l,i){return {l:l,i:i};}).filter(function(r){
+    if(!q)return true;
+    const code=String(r.l.code||'').toUpperCase();
+    const cepD=ticketCepDigits(r.l.cep||'');
+    const txt=(code+' '+(r.l.cep||'')+' '+(r.l.endereco||'')+' '+(r.l.bairro||'')+' '+(r.l.cidade||'')).toUpperCase();
+    return txt.indexOf(q)>=0||(qDigits&&cepD.indexOf(qDigits)>=0);
+  });
+  if(!rows.length){
+    box.innerHTML='<p class="hint">'+(list.length?'Nenhuma localidade encontrada para essa busca.':'Nenhuma localidade cadastrada ainda.')+'</p>';
+    return;
+  }
+  box.innerHTML=rows.map(function(r){
+    const l=r.l;
+    const endPreview=[l.endereco,l.complemento?('Comp: '+l.complemento):('Comp autom\u00e1tico: '+l.code),l.bairro,l.cidade,l.cep?('CEP '+l.cep):''].filter(Boolean).join(' \u00b7 ');
+    const extra=[l.cnpj?('CNPJ: '+l.cnpj):'',(l.contato2_nome||l.contato2_tel)?('2\u00ba contato: '+[l.contato2_nome,l.contato2_tel].filter(Boolean).join(' / ')):''].filter(Boolean).join(' \u00b7 ');
+    return '<div class="frow" style="border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:6px">'
+      +'<div class="fl"><b>'+esc(l.code)+'</b><span>'+esc(endPreview)+'</span>'+(extra?'<span>'+esc(extra)+'</span>':'')+'</div>'
+      +'<div class="fc" style="gap:6px"><button class="act ghost" type="button" onclick="editTicketLocation('+r.i+')" data-tip="Editar" aria-label="Editar"><i class="fas fa-pen-to-square" aria-hidden="true"></i></button>'
+      +'<button class="act danger" type="button" onclick="deleteTicketLocation('+r.i+')" data-tip="Excluir" aria-label="Excluir"><i class="fas fa-trash" aria-hidden="true"></i></button></div></div>';
+  }).join('');
 }
 function ticketDefaultContact(){
   try{
@@ -18473,6 +18670,11 @@ if(data.serie){
   }
 }
 if(!data.local&&detInfo.unit)data.local=detInfo.unit;
+const savedLoc=ticketFindLocation(data.local||detInfo.unit||raw);
+if(savedLoc){
+  ticketApplyLocationToData(data,savedLoc);
+  if(!detInfo.unit&&savedLoc.code)detInfo.unit=String(savedLoc.code).toUpperCase();
+}
 if(detInfo.unit){
   const uHist=ticketLookupUnitFromHistory(detInfo.unit);
   if(uHist){
@@ -18481,8 +18683,15 @@ if(detInfo.unit){
     if(!data.departamento&&uHist.departamento)data.departamento=uHist.departamento;
   }
 }
+if(data.local){
+  const uCode=String(data.local).trim().toUpperCase();
+  if(!data.complemento){data.complemento=uCode;}
+  else if(data.endereco&&String(data.endereco).toUpperCase().indexOf(uCode)!==0){data.endereco=uCode+' - '+data.endereco;}
+}
 if(!data.contato){const dc=ticketDefaultContact();if(dc)data.contato=dc;}
 if(!data.tel&&defs.tel)data.tel=defs.tel;
+if(!data.cnpj&&defs.cnpj)data.cnpj=defs.cnpj;
+if(!data.contato2&&defs.contato2)data.contato2=defs.contato2;
 if(!data.departamento&&defs.departamento)data.departamento=defs.departamento;
 const ticketNumber=String(data.numero_incidente||'').trim();
 const createdAt=new Date().toISOString();
