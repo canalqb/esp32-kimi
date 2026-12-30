@@ -1,0 +1,514 @@
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+<hr class="post_separator" style="border:0.5px solid #ccc;margin:10px auto;width:95%">
+<p style="text-align:center">
+  <a href="https://www.youtube.com/channel/UCdOA_1KzXHIp3gmVyyYv2sg" rel="noopener noreferrer" target="_blank" title="Visite @CanalQb no YouTube" style="font-size:1.2em;font-weight:bold;text-decoration:none;color:#28a745">@CanalQb no YouTube</a>
+</p>
+<hr class="post_separator" style="border:0.5px solid #ccc;margin:10px auto;width:95%">
+<div style="margin:20px 0;text-align:center">
+  <img alt="@CanalQb — Projeto Open-Source Inteligência Artificial no ESP32" fetchpriority="high" decoding="async" width="1280" height="400" src="https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEgAppgdjbwBxn27tGUch6DJBXRrlOAwk1V0ZTtHvEvlt0HoVsARJSfJDizdDRlmkLwKSxSRzbknK5L3jVKs364oRzgozNeD0Vv2aky1vk2QzrJh-O_sgDQEUXJxw5XHtmFNsmI5iv_ITOJcDfW7k6XtoTE9RgJiKZDW6ZTK41oAjDh7smDJMTC9E1h4YOfm/s2560/CanalQb.png" style="border-radius:10px;max-width:100%;height:auto">
+</div>
+<h1 style="text-align:center;color:#333333">ESP32-Kimi: Agente de IA Gratuito e Open-Source com Chat, WhatsApp, MCP, Rede, Bluetooth e Chamados</h1>
+<hr class="post_separator" style="border:0.5px solid #ccc;margin:10px auto;width:95%">
+<style>
+/* @CanalQb - Exclusive Design License 2026 */
+.post_cqb_progress{position:fixed;top:0;left:0;height:4px;width:0;background:#28a745;z-index:9999;transition:width .1s linear}
+.post_cqb_wrap{max-width:920px;margin:0 auto;padding:0 12px;color:#333333;background:transparent;line-height:1.75;font-size:16px}
+.post_cqb_wrap a{color:#2196f3;text-decoration:underline;text-underline-offset:3px}
+.post_cqb_wrap a:focus-visible,.post_cqb_wrap button:focus-visible,.post_cqb_wrap summary:focus-visible{outline:2px solid #28a745;outline-offset:2px}
+.post_cqb_meta_bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;margin:14px 0 22px}
+.post_cqb_badge{display:inline-flex;align-items:center;gap:7px;padding:6px 14px;border-radius:999px;border:1px solid #d9e2ec;font-size:.88em;font-weight:600;color:#333333;background:transparent}
+.post_cqb_badge i{color:#28a745}
+.post_cqb_tldr{border:1px solid #d9e2ec;border-left:5px solid #28a745;border-radius:10px;padding:18px 20px;margin:20px 0 26px;background:transparent}
+.post_cqb_tldr h2{margin:0 0 10px;font-size:1.15em;color:#333333;display:flex;align-items:center;gap:8px}
+.post_cqb_tldr ul{margin:0;padding-left:20px}
+.post_cqb_tldr li{margin:7px 0;color:#555555}
+.post_cqb_skip{position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden}
+.post_cqb_skip:focus{position:static;width:auto;height:auto;display:inline-block;padding:8px 14px;border-radius:8px;background:#28a745;color:#fff;text-decoration:none}
+.post_cqb_toc{border:1px solid #e0e0e0;border-radius:10px;padding:16px 20px;margin:22px 0;background:transparent}
+.post_cqb_toc h2{margin:0 0 10px;font-size:1.1em;color:#333333}
+.post_cqb_toc ol{margin:0;padding-left:20px;columns:2;column-gap:28px}
+.post_cqb_toc li{margin:5px 0;font-size:.94em}
+.post_cqb_wrap h2{color:#333333;margin-top:34px;margin-bottom:12px;line-height:1.35}
+.post_cqb_wrap h3{color:#333333;margin-top:24px;margin-bottom:10px;line-height:1.4}
+.post_cqb_table_wrap{overflow-x:auto;margin:18px 0;border:1px solid #e0e0e0;border-radius:10px}
+.post_cqb_table{width:100%;border-collapse:collapse;font-size:.94em;min-width:540px}
+.post_cqb_table th,.post_cqb_table td{padding:11px 13px;border-bottom:1px solid #e0e0e0;text-align:left;vertical-align:top}
+.post_cqb_table th{font-weight:700;color:#333333;background:rgba(40,167,69,.08)}
+.post_cqb_table td{color:#555555}
+.post_steps{padding:0;margin:16px 0;counter-reset:passo}
+.post_steps li{counter-increment:passo;list-style:none;position:relative;padding:14px 14px 14px 56px;margin-bottom:12px;border:1px solid #e0e0e0;border-radius:10px;color:#444}
+.post_steps li::before{content:counter(passo);position:absolute;left:14px;top:14px;width:30px;height:30px;border-radius:50%;background:#28a745;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center}
+.post_checklist{list-style:none;padding:0;margin:10px 0}
+.post_checklist li{display:flex;align-items:flex-start;gap:8px;padding:5px 0;font-size:.94em;color:#555555;line-height:1.55}
+.post_checklist li i{flex-shrink:0;margin-top:4px;color:#28a745}
+.post_cqb_code_wrap{position:relative;margin:16px 0}
+.post_cqb_copy{position:absolute;top:10px;right:10px;min-height:44px;min-width:44px;padding:6px 12px;border-radius:8px;border:1px solid #444;background:#222;color:#fff;font-size:.82em;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.post_cqb_copy:hover{background:#28a745;border-color:#28a745}
+.post_cqb_terminal{background:#000!important;color:#4af626!important;padding:20px;padding-top:54px;border-radius:12px;border:2px solid #333;font-family:'Roboto Mono',Consolas,monospace!important;overflow-x:auto;font-size:.88em;line-height:1.6}
+.post_cqb_terminal *{color:#4af626!important;background:transparent!important}
+.post_cqb_callout{border-left:4px solid #2196f3;background:rgba(33,150,243,.08);padding:14px 16px;border-radius:8px;margin:18px 0;color:#555555}
+.post_cqb_warn{border-left:4px solid #ffc107;background:rgba(255,193,7,.14);padding:14px 16px;border-radius:8px;margin:18px 0;color:#333333}
+.post_cqb_grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin:18px 0}
+.post_cqb_card{border:1px solid #e0e0e0;border-radius:10px;padding:16px;background:transparent}
+.post_cqb_card h3{margin:0 0 8px;font-size:1.02em;display:flex;align-items:center;gap:8px;color:#333333}
+.post_cqb_card h3 i{color:#28a745}
+.post_cqb_card p{margin:0;font-size:.93em;color:#555555}
+.post_cqb_faq_container{margin:24px 0}
+.post_cqb_faq_item{margin:10px 0;border:1px solid #e0e0e0;border-radius:8px;overflow:hidden}
+.post_cqb_faq_question{padding:15px;background:#f9f9f9;cursor:pointer;display:flex;align-items:center;gap:10px;font-weight:600;color:#333333;min-height:44px}
+.post_cqb_faq_question:hover{background:#f0f0f0}
+.post_cqb_faq_answer{padding:15px;background:transparent;color:#555555;line-height:1.65}
+.post_cqb_faq_item[open] .post_cqb_faq_question{background:rgba(40,167,69,.1);color:#28a745}
+.post_cqb_cta{border:1px solid #28a745;border-radius:12px;padding:22px;margin:30px 0;text-align:center;background:rgba(40,167,69,.06)}
+.post_cqb_cta h2{margin-top:0}
+.post_cqb_cta_btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 20px;border-radius:10px;background:#28a745;color:#fff!important;text-decoration:none!important;font-weight:700;margin:6px}
+.post_cqb_toast{position:fixed;bottom:20px;right:20px;background:#222;color:#fff;padding:11px 16px;border-radius:10px;font-size:.9em;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9999}
+.post_cqb_toast.on{opacity:1}
+@media (max-width:768px){
+  .post_cqb_wrap{padding:0 8px;font-size:16px}
+  .post_cqb_toc ol{columns:1}
+  .post_steps li{padding:12px 12px 12px 56px}
+}
+@media (prefers-color-scheme:dark){
+  .post_cqb_wrap,.post_cqb_wrap h2,.post_cqb_wrap h3,.post_cqb_badge,.post_cqb_tldr h2,.post_cqb_toc h2,.post_cqb_table th,.post_cqb_card h3,.post_cqb_warn{color:#f1f5f9}
+  .post_cqb_tldr li,.post_cqb_table td,.post_steps li,.post_checklist li,.post_cqb_callout,.post_cqb_card p,.post_cqb_faq_answer{color:#cbd5e1}
+  .post_cqb_faq_question{background:rgba(255,255,255,.06);color:#f1f5f9}
+  .post_cqb_faq_question:hover{background:rgba(255,255,255,.12)}
+  .post_cqb_badge,.post_cqb_tldr,.post_cqb_toc,.post_cqb_table_wrap,.post_cqb_table th,.post_cqb_table td,.post_steps li,.post_cqb_card,.post_cqb_faq_item{border-color:#334155}
+}
+@media (prefers-reduced-motion:reduce){.post_cqb_progress,.post_cqb_toast{transition:none}}
+</style>
+
+<div class="post_cqb_progress" id="cqbProg" aria-hidden="true"></div>
+<a class="post_cqb_skip" href="#conteudo-principal">Pular para o conteúdo principal</a>
+
+<main class="post_cqb_wrap post_wrap" id="conteudo-principal" role="main">
+  <div class="post_cqb_meta_bar" aria-label="Informações do artigo">
+    <span class="post_cqb_badge"><i class="fas fa-code-branch" aria-hidden="true"></i> 100% Gratuito &amp; Open-Source</span>
+    <span class="post_cqb_badge"><i class="fas fa-microchip" aria-hidden="true"></i> ESP32-S3 + Nuvem + PC Local</span>
+    <span class="post_cqb_badge"><i class="fas fa-calendar-alt" aria-hidden="true"></i> Atualizado em 30/12/2026</span>
+    <span class="post_cqb_badge"><i class="fas fa-clock" aria-hidden="true"></i> Leitura: 18 min</span>
+  </div>
+
+  <p>Você já imaginou transformar uma placa <strong>ESP32-S3</strong> em uma plataforma completa de <strong>Inteligência Artificial pessoal e corporativa</strong>, acessível pelo navegador e pelo <strong>WhatsApp</strong>, com os seus dados salvos no seu próprio <strong>Google Drive</strong>, suporte a mais de <strong>35.000 servidores MCP</strong>, auditoria de rede, Bluetooth, SNMP, abertura inteligente de chamados, IDE de projetos e inteligência vocal — e tudo isso <strong>gratuito e de código aberto</strong>?</p>
+
+  <p>Hoje o <strong>@CanalQb</strong> libera gratuitamente para toda a comunidade o projeto completo no GitHub: <a href="https://github.com/canalqb/esp32-kimi" target="_blank" rel="noopener noreferrer"><strong>https://github.com/canalqb/esp32-kimi</strong></a>. Neste guia detalhado você vai conhecer cada módulo, entender exatamente quem é o administrador, como funciona o controle de acesso no Chat e no WhatsApp, como operar MCPs, Skills, Rede, Bluetooth, Chamados e todas as seções do painel de Configurações.</p>
+
+  <section class="post_cqb_tldr" aria-label="Resumo rápido do projeto">
+    <h2><i class="fas fa-bolt" aria-hidden="true"></i> Resumo Executivo (TL;DR)</h2>
+    <ul>
+      <li><strong>Código 100% aberto e gratuito:</strong> baixe, estude, adapte e rode na sua própria placa ESP32-S3 com <a href="https://github.com/canalqb/esp32-kimi" target="_blank" rel="noopener noreferrer">github.com/canalqb/esp32-kimi</a>.</li>
+      <li><strong>Privacidade por arquitetura:</strong> cada pessoa conecta sua própria conta <strong>Google Drive</strong> (pasta <code>CanalQb_AI/</code>). Suas conversas, projetos, tokens, chamados e relatórios ficam na sua nuvem pessoal — nunca misturados com os de outros usuários.</li>
+      <li><strong>Administrador automático:</strong> o <strong>primeiro usuário que faz login via Google OAuth</strong> no ESP32 assume o papel de Administrador do dispositivo.</li>
+      <li><strong>Chat Web + WhatsApp com a mesma inteligência:</strong> ambos compartilham o mesmo motor semântico (<strong>UIUE</strong>), os mesmos modelos de IA, os mesmos MCPs, portais autenticados, busca web sem chave e relatórios analíticos.</li>
+      <li><strong>Tudo em um único lugar:</strong> Chat, Projetos com IDE split-view, Biblioteca de documentos, Chamados técnicos, Rede/Wi-Fi/DLNA/SNMP, Bluetooth (BLE GATT + Classic SPP), WhatsApp oficial, Voz (18 personalidades) e 20 seções de Configurações.</li>
+    </ul>
+  </section>
+
+  <nav class="post_cqb_toc" aria-label="Índice do artigo">
+    <h2><i class="fas fa-list-ul" aria-hidden="true"></i> O que você vai encontrar neste guia</h2>
+    <ol>
+      <li><a href="#arquitetura">Arquitetura gratuita e privacidade no Google Drive</a></li>
+      <li><a href="#acesso-admin">Quem é o Administrador e níveis de acesso</a></li>
+      <li><a href="#chat-uiue">Como usar o Chat e o motor de intenções (UIUE)</a></li>
+      <li><a href="#whatsapp">WhatsApp Business Cloud API: quem tem acesso e recursos</a></li>
+      <li><a href="#chamados">Abertura, acompanhamento e relatórios de chamados</a></li>
+      <li><a href="#mcps-skills">Como funcionam os MCPs (35.000+) e as Skills</a></li>
+      <li><a href="#projetos-biblioteca">Projetos com IDE integrada, Biblioteca e Portais</a></li>
+      <li><a href="#rede-bluetooth-snmp">Rede, Wi-Fi, Bluetooth (BLE/SPP) e SNMP/MIB</a></li>
+      <li><a href="#voz-midia">Inteligência Vocal, Imagens, Maps e Player integrado</a></li>
+      <li><a href="#configuracoes">Guia completo das 20 seções de Configurações</a></li>
+      <li><a href="#como-instalar">Como baixar e começar gratuitamente</a></li>
+      <li><a href="#faq">Perguntas frequentes (FAQ)</a></li>
+    </ol>
+  </nav>
+
+  <section id="arquitetura">
+    <h2>1. Arquitetura Gratuita e Privacidade no Seu Próprio Google Drive</h2>
+    <p>O grande diferencial do <strong>ESP32-Kimi</strong> é combinar um hardware de baixíssimo custo (<strong>ESP32-S3 com PSRAM</strong>) com funções serverless gratuitas em nuvem e armazenamento pessoal no <strong>Google Drive</strong>. Em vez de depender de uma VPS cara ou de um servidor central que guarda dados de terceiros, o dispositivo atua como portal HTTPS autenticado, gateway local de rede e ponte segura para seus provedores de IA.</p>
+
+    <div class="post_cqb_grid">
+      <article class="post_cqb_card">
+        <h3><i class="fas fa-microchip" aria-hidden="true"></i> Firmware no ESP32-S3</h3>
+        <p>Interface web completa servida em gzip diretamente da Flash, portal cativo de configuração Wi-Fi no primeiro boot, HTTPS local e proxy autenticado para o backend.</p>
+      </article>
+      <article class="post_cqb_card">
+        <h3><i class="fas fa-cloud" aria-hidden="true"></i> Google Drive Isolado</h3>
+        <p>Ao conectar sua conta Google, o sistema cria automaticamente <code>CanalQb_AI/</code> com subpastas para <code>config/</code>, <code>sessoes/</code>, <code>projetos/</code>, <code>chamados/</code>, <code>biblioteca/</code> e <code>whatsapp/</code>.</p>
+      </article>
+      <article class="post_cqb_card">
+        <h3><i class="fas fa-lock" aria-hidden="true"></i> Cofre Criptografado</h3>
+        <p>Senhas de portais, tokens de APIs e segredos de MCPs são cifrados em repouso com <strong>AES-256-GCM</strong> no servidor e nunca são expostos em texto claro no firmware ou em repositórios públicos.</p>
+      </article>
+      <article class="post_cqb_card">
+        <h3><i class="fas fa-laptop-code" aria-hidden="true"></i> Agentes Locais Opcionais</h3>
+        <p>Quando você deseja auditar a rede do computador atual, Bluetooth avançado, SNMP/MIB ou TTS offline gratuito, módulos Python leves complementam a nuvem sem custo.</p>
+      </article>
+    </div>
+
+    <div class="post_cqb_callout">
+      <strong>Nota importante sobre privacidade:</strong> nenhum usuário tem acesso aos arquivos do Google Drive, conversas, credenciais ou número de WhatsApp de outro usuário. Cada conta Google OAuth opera em seu próprio espaço isolado. Para mais artigos sobre segurança de APIs e microcontroladores, confira também nossa busca sobre <a href="https://www.canalqb.com.br/search?q=esp32" target="_blank" rel="noopener noreferrer">projetos com ESP32</a> e <a href="https://www.canalqb.com.br/search?q=seguranca+esp32" target="_blank" rel="noopener noreferrer">segurança no ESP32</a>.
+    </div>
+  </section>
+
+  <section id="acesso-admin">
+    <h2>2. Quem é o Administrador e Como Funciona o Controle de Acesso</h2>
+    <p>Um dos pontos mais importantes em um sistema multiusuário é deixar cristalino quem manda no dispositivo e o que cada perfil pode visualizar. No <strong>ESP32-Kimi</strong>, o controle de acesso é dividido em três níveis claros:</p>
+
+    <div class="post_cqb_table_wrap">
+      <table class="post_cqb_table">
+        <thead>
+          <tr>
+            <th>Perfil</th>
+            <th>Como é definido</th>
+            <th>O que pode acessar</th>
+            <th>O que fica bloqueado</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Visitante (sem login)</strong></td>
+            <td>Qualquer pessoa que abre o endereço sem autenticar no Google OAuth.</td>
+            <td><strong>Apenas o Chat público</strong> para conversar com a IA.</td>
+            <td>Chamados, Sessões, MCP, Projetos, Rede, Bluetooth, Biblioteca, WhatsApp e Configurações.</td>
+          </tr>
+          <tr>
+            <td><strong>Usuário Logado</strong></td>
+            <td>Qualquer pessoa que conecta sua própria conta Google via OAuth após o primeiro login.</td>
+            <td>Chat, suas próprias Sessões, Projetos, Biblioteca, MCPs, Chamados, WhatsApp próprio, Rede do dispositivo atual (via agente local) e suas Configurações.</td>
+            <td>Rede doméstica privada do ESP32, Cloudflare/Acesso externo do aparelho e dados de outras contas Google.</td>
+          </tr>
+          <tr>
+            <td><strong>Administrador</strong></td>
+            <td><strong>O primeiro usuário que faz login via Google OAuth no ESP32</strong> após a instalação ou reset de fábrica.</td>
+            <td>Acesso total: todos os recursos do usuário + seção <strong>Cloudflare / Acesso Externo</strong>, scanner da rede doméstica onde o ESP32 está conectado, credenciais compartilhadas e diagnósticos avançados.</td>
+            <td>Continua respeitando o isolamento de Drive de outros usuários autenticados.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>No rodapé da barra lateral, o usuário logado vê sua <strong>foto e login do Google OAuth</strong>. Ao clicar nesse bloco, um menu sobe com acesso rápido para <strong>Configurações</strong> e <strong>Sair (Google)</strong> — sempre exibindo uma confirmação antes de encerrar a sessão. Todos os modais do sistema possuem cabeçalho com título, botão <strong>X</strong> e fechamento hierárquico pela tecla <strong>ESC</strong>.</p>
+  </section>
+
+  <section id="chat-uiue">
+    <h2>3. Como Usar o Chat e o Motor Universal de Intenções (UIUE)</h2>
+    <p>Esqueça a obrigação de decorar comandos técnicos ou sintaxes entre chaves. O projeto incorpora o <strong>Universal Intent Understanding Engine (UIUE)</strong>, uma camada semântica compartilhada entre o <strong>Chat Web</strong> e o <strong>WhatsApp</strong> que entende linguagem natural, sinônimos, linguagem informal, erros de digitação, referências ao contexto anterior e <strong>tarefas compostas</strong>.</p>
+
+    <ul class="post_checklist">
+      <li><i class="fas fa-check-circle" aria-hidden="true"></i> <span><strong>Novo chat com 1 clique:</strong> clicar no item <strong>Chat</strong> da barra lateral inicia imediatamente uma nova sessão limpa, preservando o histórico anterior salvo no Google Drive.</span></li>
+      <li><i class="fas fa-check-circle" aria-hidden="true"></i> <span><strong>Menu de comandos <code>/</code> (slash):</strong> ao digitar <code>/</code> no campo de mensagem, abre o autocomplete inteligente com <code>/biblioteca</code>, <code>/player</code>, <code>/maps</code> e todas as ferramentas dos servidores MCP conectados.</span></li>
+      <li><i class="fas fa-check-circle" aria-hidden="true"></i> <span><strong>Seletor de modelos multi-provedor:</strong> escolha manualmente o modelo desejado ou deixe o roteador inteligente alternar automaticamente entre modelos gratuitos (Gemini, TokenRouter, OpenRouter, NVIDIA NIM, DeepSeek, DeepInfra, Ollama Cloud) com fallback automático em caso de cota ou instabilidade.</span></li>
+      <li><i class="fas fa-check-circle" aria-hidden="true"></i> <span><strong>Anexos e visão computacional:</strong> cole imagens direto no chat ou anexe arquivos para análise, OCR, leitura de tabelas e revisão técnica.</span></li>
+      <li><i class="fas fa-check-circle" aria-hidden="true"></i> <span><strong>Pesquisa Web gratuita sem chave de API:</strong> quando você pede para pesquisar algo na internet, o agente executa busca web ao vivo (suportando SearXNG opcional ou DuckDuckGo HTML com proteção SSRF), sem exigir chave paga de buscador.</span></li>
+      <li><i class="fas fa-check-circle" aria-hidden="true"></i> <span><strong>Geração de documentos em background:</strong> solicite posts, artigos, relatórios em HTML, Markdown, PDF, DOCX, TXT ou JSON — o orquestrador gera o documento em segundo plano, exibe cartão com <strong>Pré-visualizar</strong> e <strong>Baixar</strong> e salva uma cópia na sua Biblioteca no Drive.</span></li>
+      <li><i class="fas fa-check-circle" aria-hidden="true"></i> <span><strong>Tarefas compostas e segurança:</strong> pedidos como <em>"pesquise nos portais, monte um relatório e envie pelo WhatsApp"</em> são quebrados em etapas ordenadas; qualquer ação externa ou alteração de equipamento exige autorização explícita e nunca é simulada.</span></li>
+    </ul>
+  </section>
+
+  <section id="whatsapp">
+    <h2>4. WhatsApp Business Cloud API: Quem Tem Acesso e Tudo que Ele Faz</h2>
+    <p>Diferente de bots instáveis que simulam WhatsApp Web por QR Code e arriscam banimento do chip, o projeto usa a <strong>WhatsApp Business Cloud API oficial da Meta</strong> com validação criptográfica <code>X-Hub-Signature-256</code>, idempotência contra mensagens duplicadas e isolamento multiusuário por conta Google. Veja mais detalhes técnicos em nossa busca sobre <a href="https://www.canalqb.com.br/search?q=whatsapp+cloud+api" target="_blank" rel="noopener noreferrer">WhatsApp Cloud API</a>.</p>
+
+    <h3>Quem tem acesso ao WhatsApp do agente?</h3>
+    <ul class="post_checklist">
+      <li><i class="fas fa-shield-alt" aria-hidden="true"></i> <span><strong>Conversas diretas (privadas):</strong> <strong>somente números previamente autorizados</strong> na lista de permissões da sua conta recebem respostas da IA. Se um número desconhecido enviar mensagem, o sistema registra o contato como <em>não autorizado</em> para auditoria, não responde automaticamente e exibe um botão no painel para você autorizar (definindo nome, conta OAuth vinculada e dados de perfil) quando desejar.</span></li>
+      <li><i class="fas fa-users" aria-hidden="true"></i> <span><strong>Grupos do WhatsApp:</strong> o agente só participa quando você adiciona o link de convite nas Configurações e só responde quando mencionado explicitamente com <code>@</code>.</span></li>
+      <li><i class="fas fa-user-check" aria-hidden="true"></i> <span><strong>Vínculo OAuth individual por telefone:</strong> cada número autorizado pode ser vinculado à sua própria conta Google OAuth e aos seus próprios dados de contato, garantindo que cada pessoa consulte e abra chamados usando suas próprias credenciais e permissões.</span></li>
+    </ul>
+
+    <h3>Recursos avançados no WhatsApp</h3>
+    <div class="post_cqb_table_wrap">
+      <table class="post_cqb_table">
+        <thead>
+          <tr>
+            <th>Recurso</th>
+            <th>Como funciona na prática</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Comunicação natural e assertiva</strong></td>
+            <td>Responde direto ao ponto, executando a tarefa sem narrações robotizadas e usando o nome do usuário apenas no início da sessão ou de um novo pedido.</td>
+          </tr>
+          <tr>
+            <td><strong>Áudio bidirecional nativo</strong></td>
+            <td>Recebe mensagens de voz, transcreve automaticamente, arquiva no Drive e pode responder em texto ou em áudio OGG/Opus com Inteligência Vocal.</td>
+          </tr>
+          <tr>
+            <td><strong>Imagens, QR Code, Códigos de Barras e Anexos</strong></td>
+            <td>Decodifica QR Codes e códigos de barras localmente (identificando links ou produtos), além de ler anexos como CSV, PDF, DOCX e TXT enviados na conversa.</td>
+          </tr>
+          <tr>
+            <td><strong>Listas interativas e botões</strong></td>
+            <td>Quando há múltiplos chamados ou opções, envia <em>List Messages</em> paginadas (até 10 itens por página) e <em>Reply Buttons</em> para navegação com um toque.</td>
+          </tr>
+          <tr>
+            <td><strong>Moderação, anti-spam e lembretes</strong></td>
+            <td>Bloqueio e banimento por contato, edição de nome/perfil, exclusão de conversas ou grupos, envio de lembrete positivo adaptado ao DDD/horário e <strong>punição anti-spam automática de 15 minutos</strong> para quem disparar 10+ mensagens em 1 minuto.</td>
+          </tr>
+          <tr>
+            <td><strong>Foto de perfil e links de grupos</strong></td>
+            <td>Permite atualizar a imagem de perfil do WhatsApp direto nas Configurações (ou pedindo pelo Chat/WhatsApp) e gerenciar entradas em grupos via link de convite.</td>
+          </tr>
+          <tr>
+            <td><strong>Navegação rápida na barra lateral</strong></td>
+            <td><strong>1 clique</strong> no contato expande ou colapsa as sessões; <strong>2 cliques</strong> carrega o relatório específico daquele telefone ou da conversa selecionada.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="chamados">
+    <h2>5. Abertura, Acompanhamento e Relatórios Analíticos de Chamados</h2>
+    <p>Para equipes de suporte e manutenção de equipamentos, o sistema conta com um módulo completo de gestão de chamados que funciona de maneira idêntica no <strong>Chat Web</strong> e no <strong>WhatsApp</strong>, integrando-se aos portais corporativos que o próprio usuário cadastrar em sua conta:</p>
+
+    <ol class="post_steps">
+      <li><strong>Validação automática de séries de equipamentos:</strong> o agente reconhece e valida o padrão exato de caracteres de impressoras corporativas (por exemplo, linhas térmicas e laser de grande porte com 9, 12, 13 ou 14 caracteres), avisando imediatamente se houver dígito faltando ou sobrando antes da abertura.</li>
+      <li><strong>Cadastro de localidades e autopreenchimento:</strong> nas Configurações de Chamados, você cadastra unidades por código e CEP (com endereço, bairro, cidade, CNPJ, contato principal e segundo contato no local). Ao informar o código da unidade, o sistema preenche o endereço automaticamente seguindo a regra de complemento.</li>
+      <li><strong>Script revisável + anexo de fotos:</strong> antes de enviar o chamado ao portal cadastrado, o agente monta o script padronizado completo para revisão do usuário e pergunta se há imagens do defeito para anexar ao protocolo.</li>
+      <li><strong>Monitoramento diário e consulta de 1 ano:</strong> os chamados abertos ficam salvos em <code>CanalQb_AI/chamados/</code> e podem ser acompanhados com histórico completo (data de abertura, número do incidente, protocolo, problema, solução, localidade, peças e mensagens), sempre cruzando dados reais sem nunca inventar status.</li>
+      <li><strong>Inteligência analítica automática:</strong> ao perguntar <em>"quantos chamados temos da peça X?"</em> ou <em>"quais falhas mais se repetem?"</em>, o agente não devolve apenas um número — ele gera automaticamente um relatório completo com visão geral, evolução mensal, ranking geográfico, tempo médio/mínimo/máximo de solução e tendências de recorrência.</li>
+    </ol>
+  </section>
+
+  <section id="mcps-skills">
+    <h2>6. Como Funcionam os MCPs (35.000+ Servidores) e as Skills</h2>
+    <p>O <strong>Model Context Protocol (MCP)</strong> é o padrão aberto que conecta agentes de IA a ferramentas externas de forma segura e padronizada. No <strong>ESP32-Kimi</strong>, o suporte a MCP é nativo e multiusuário:</p>
+
+    <h3>Gerenciador e Catálogo de MCPs</h3>
+    <ul class="post_checklist">
+      <li><i class="fas fa-plug" aria-hidden="true"></i> <span><strong>Transporte remoto seguro:</strong> suporta servidores MCP via <strong>HTTPS (Streamable HTTP e SSE)</strong> com proteção SSRF (bloqueando acessos indevidos à rede interna) e autenticação OAuth 2.0 (em popup), Bearer Token, API Key ou Basic.</span></li>
+      <li><i class="fas fa-list" aria-hidden="true"></i> <span><strong>Catálogo integrado com mais de 35.000 MCPs:</strong> deduplicação rigorosa entre diretórios públicos, explicações curtas em português, logo de cada fornecedor e filtros por servidor/cliente, categoria e suporte remoto HTTPS.</span></li>
+      <li><i class="fas fa-user-shield" aria-hidden="true"></i> <span><strong>Segurança por padrão:</strong> toda ferramenta nova ou alterada em um servidor MCP entra <strong>desligada</strong> e marcada como <em>exige aprovação</em>, dando ao usuário controle total sobre o que o agente pode executar automaticamente.</span></li>
+      <li><i class="fas fa-comments" aria-hidden="true"></i> <span><strong>Sessões dedicadas por MCP:</strong> na barra lateral, clicar em um MCP conectado abre uma sessão focada naquele servidor, mantendo histórico organizado no Google Drive.</span></li>
+      <li><i class="fas fa-video" aria-hidden="true"></i> <span><strong>Integração com NotebookLM via MCP oficial:</strong> conectando sua conta Google com o escopo autorizado, é possível interagir com cadernos e geração de conteúdo/vídeo direto pelo Chat ou WhatsApp.</span></li>
+    </ul>
+
+    <h3>Como funcionam as Skills e Regras Modulares</h3>
+    <p>Além dos MCPs, o projeto adota a arquitetura de <strong>Skills</strong> e <strong>Agent Harness</strong> (<code>docs/AGENT_HARNESS.md</code>): em vez de entupir um único prompt gigante, cada domínio — como geração de documentos, auditoria de rede, Bluetooth, SNMP, voz emocional e verificação de segurança — possui suas próprias instruções modulares carregadas sob demanda, sempre seguindo o ciclo <code>Planejar → Testar → Implementar → Verificar → Auditar Segurança → Release</code>.</p>
+  </section>
+
+  <section id="projetos-biblioteca">
+    <h2>7. Projetos com IDE Integrada, Biblioteca e Portais Autenticados</h2>
+
+    <h3>Ambiente de Projetos (IDE Split-View)</h3>
+    <p>A seção <strong>Projetos</strong> funciona como um ambiente integrado de desenvolvimento conectado às suas pastas no Google Drive e aos seus MCPs de origem:</p>
+    <ul class="post_checklist">
+      <li><i class="fas fa-folder-tree" aria-hidden="true"></i> <span><strong>Árvore recursiva completa:</strong> carrega automaticamente todas as pastas e subpastas do projeto no Drive, exibindo ícones por extensão (<code>.html</code>, <code>.css</code>, <code>.js</code>, <code>.jsx</code>, <code>.ts</code>, <code>.py</code>, <code>.json</code>, <code>.md</code>, <code>.sql</code>, entre outros).</span></li>
+      <li><i class="fas fa-columns" aria-hidden="true"></i> <span><strong>Tela dividida (Split-View):</strong> ao abrir qualquer arquivo, a tela divide-se em dois painéis — à esquerda o <strong>Assistente de IA</strong> que conhece o projeto, o caminho e o conteúdo atual do arquivo; à direita o <strong>Editor integrado</strong> com abas, <strong>desfazer/refazer de até 20 alterações</strong>, comparação de diferenças (diff), ferramentas de teste, download, botão para <strong>manter o original</strong> e sincronização com o MCP de origem.</span></li>
+    </ul>
+
+    <h3>Biblioteca Pessoal</h3>
+    <p>Todos os relatórios, documentos, áudios e arquivos gerados pelo Chat ou recebidos pelo WhatsApp são organizados na pasta <code>CanalQb_AI/biblioteca/</code>, com busca rápida, pré-visualização segura e download em um clique.</p>
+
+    <h3>Portais Corporativos e Sistemas Web Autenticados</h3>
+    <p>Cada usuário pode cadastrar seus próprios portais web (sistemas de chamados, servidores Nextcloud/WebDAV, webmails corporativos ou portais genéricos) de forma privada e criptografada:</p>
+    <ul class="post_checklist">
+      <li><i class="fas fa-key" aria-hidden="true"></i> <span><strong>Persistência entre sessões e canais:</strong> uma vez cadastrado e autenticado, o portal permanece acessível no Chat Web e no WhatsApp com cache cifrado de sessão (suportando cookies, JWT, SSO, OAuth 2.0, OIDC e JSESSIONID) e rotas memorizadas para evitar repetir cliques.</span></li>
+      <li><i class="fas fa-user-lock" aria-hidden="true"></i> <span><strong>Desafios humanos no edge:</strong> caso um portal exija código de verificação por SMS/e-mail (OTP) ou captcha manual, o sistema abre o campo diretamente no painel lateral da conversa para o usuário responder e continuar com segurança, além de manter um <strong>log de erros de portais</strong> para diagnóstico.</span></li>
+    </ul>
+  </section>
+
+  <section id="rede-bluetooth-snmp">
+    <h2>8. Rede, Wi-Fi, Bluetooth (BLE/SPP), SNMP/MIB e Central de Equipamentos</h2>
+    <p>O projeto vai muito além de um chatbot: ele inclui uma suíte completa de descoberta, auditoria defensiva e monitoramento de hardware local, com <strong>1 clique para expandir/colapsar</strong> e <strong>2 cliques para abrir o relatório</strong> de cada equipamento na barra lateral.</p>
+
+    <div class="post_cqb_table_wrap">
+      <table class="post_cqb_table">
+        <thead>
+          <tr>
+            <th>Módulo</th>
+            <th>Capacidades incluídas gratuitamente no repositório</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Scanner de Rede Paralelo</strong></td>
+            <td>Varredura simultânea via <strong>SSDP (DLNA/UPnP)</strong>, agente local e lotes concorrentes na sub-rede, identificação de fabricantes por OUI/MAC, estimativa de SO, portas abertas, cadastro de IP manual e <strong>Auditoria Wi-Fi com IA</strong> listando redes e canais.</td>
+          </tr>
+          <tr>
+            <td><strong>Módulo Bluetooth Universal (12 submódulos)</strong></td>
+            <td>Descoberta <strong>BLE GATT</strong> e <strong>Bluetooth Classic SPP</strong> (portas COM no Windows / RFCOMM no Linux), identificação por Company ID da Bluetooth SIG, leitura de características padrão (Device Info, Battery, Environmental, Heart Rate, Nordic UART), notificações contínuas, protocolos JSON/CSV/ASCII/Binário, controle de permissões em <strong>5 níveis</strong>, fluxo obrigatório de configuração em <strong>11 etapas com confirmação e rollback</strong> e gateway REST/MQTT/SNMP.</td>
+          </tr>
+          <tr>
+            <td><strong>SNMP v1/v2c/v3 e MIB/OID</strong></td>
+            <td>Codec ASN.1 BER nativo (incluindo SNMPv3 USM com autenticação e criptografia AES), parser de arquivos <code>.mib</code>, catálogo com centenas de OIDs e PENs, coletor assíncrono compatível com <code>pysnmp 7</code> gravando CSV, ponte BLE→SNMP via <code>NET-SNMP-EXTEND-MIB</code> (marcando leitura vencida como <code>UNAVAILABLE</code>) e serviços <code>systemd</code> prontos.</td>
+          </tr>
+          <tr>
+            <td><strong>Central Universal de Equipamentos</strong></td>
+            <td>Painel web FastAPI + banco SQLite local com 17 áreas (LAN, Wi-Fi, Bluetooth, Ethernet, USB, Portas Seriais/Modbus RTU e TCP, Alvos Remotos autorizados, Inventário, Auditorias, SNMP/MIB, Monitoramento periódico, Cofre de credenciais Fernet e Relatórios).</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="voz-midia">
+    <h2>9. Inteligência Vocal, Geração de Imagens, Google Maps e Player Integrado</h2>
+    <ul class="post_checklist">
+      <li><i class="fas fa-wave-square" aria-hidden="true"></i> <span><strong>Inteligência Vocal Contextual:</strong> modo <strong>Adaptação Inteligente</strong> (padrão) que analisa automaticamente o texto e escolhe o estilo ideal entre <strong>18 personalidades vocais</strong> — incluindo Assistente natural, Narrador cinematográfico, Locutor profissional, Ator interpretativo, Jornalista, Documentarista, Contador de histórias, Professor, Publicitário, Poético, Comediante, Artista musical, Personagem animado, Institucional e perfis teatrais/cômicos — além de suporte a motor TTS local gratuito (Kokoro, Piper e SAPI5).</span></li>
+      <li><i class="fas fa-image" aria-hidden="true"></i> <span><strong>Imagens, Pesquisa e Geração:</strong> integração com múltiplos provedores de geração e pesquisa visual, com recuperação automática de contas vinculadas ao mesmo login Google.</span></li>
+      <li><i class="fas fa-map-marked-alt" aria-hidden="true"></i> <span><strong>Google Maps compartilhado (<code>/maps</code>):</strong> pesquisa de locais, endereços, coordenadas, rotas e distâncias com cache e controle de cota por dispositivo, sem jamais expor a chave de API no navegador ou no ESP32.</span></li>
+      <li><i class="fas fa-play-circle" aria-hidden="true"></i> <span><strong>Player Multimídia no Edge:</strong> abra vídeos e streams diretamente no painel lateral enquanto conversa com o agente, com suporte a legendas (<code>.vtt</code>/<code>.srt</code>) e codecs modernos.</span></li>
+    </ul>
+  </section>
+
+  <section id="configuracoes">
+    <h2>10. Guia Completo de Todos os Itens do Painel de Configurações</h2>
+    <p>Ao clicar na sua foto/nome no rodapé da barra lateral e abrir <strong>Configurações</strong>, você encontra 20 seções organizadas para controlar cada aspecto do sistema:</p>
+
+    <div class="post_cqb_table_wrap">
+      <table class="post_cqb_table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Seção</th>
+            <th>O que você configura nela</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>1</td><td><strong>Google Drive</strong></td><td>Conta Google conectada, pasta raiz <code>CanalQb_AI/</code> (personalizável), cota de espaço, troca de conta, logout e resumo de sincronização.</td></tr>
+          <tr><td>2</td><td><strong>Geral</strong></td><td>Idioma, preferências gerais de comportamento do chat e sincronização.</td></tr>
+          <tr><td>3</td><td><strong>Aparência</strong></td><td>Tema claro/escuro com contraste WCAG AA, tamanho de fonte e ajustes visuais com persistência.</td></tr>
+          <tr><td>4</td><td><strong>Notificações</strong></td><td>Ativação inteligente de alertas do navegador (solicitando permissão automaticamente ao ligar o recurso) e avisos sonoros.</td></tr>
+          <tr><td>5</td><td><strong>Voz</strong></td><td>Entrada de microfone (STT), idioma de reconhecimento e leitura automática de respostas.</td></tr>
+          <tr><td>6</td><td><strong>Inteligência Vocal</strong></td><td>Seletor de Adaptação Inteligente e 18 personalidades vocais, velocidade, entonação, provedores TTS em nuvem e agente TTS local.</td></tr>
+          <tr><td>7</td><td><strong>Personalização</strong></td><td>Instruções personalizadas do assistente, estilo de resposta e regras próprias de formatação de documentos.</td></tr>
+          <tr><td>8</td><td><strong>Chamados</strong></td><td>Dados padrão (nome, telefone, departamento, e-mail), cadastro/busca de localidades por código ou CEP, CNPJ e segundo contato no local.</td></tr>
+          <tr><td>9</td><td><strong>Teclado</strong></td><td>Atalhos de produtividade (<code>Ctrl+,</code>, envio com Enter, fechamento de qualquer modal com <code>ESC</code>).</td></tr>
+          <tr><td>10</td><td><strong>Chats / Sessões</strong></td><td>Organização, limpeza, exportação e gestão do histórico de sessões salvas no Drive.</td></tr>
+          <tr><td>11</td><td><strong>Controlar dados</strong></td><td>Políticas de privacidade, limpeza de cache local e controle sobre o que fica armazenado.</td></tr>
+          <tr><td>12</td><td><strong>Tokens e APIs</strong></td><td>Múltiplas chaves por provedor de IA (Gemini, TokenRouter, OpenRouter, NVIDIA NIM, DeepSeek, DeepInfra, Ollama Cloud) e cofre de outros tokens/APIs no Drive — todos os campos de senha possuem botão de <strong>visualizar/ocultar</strong> (ícone de olho).</td></tr>
+          <tr><td>13</td><td><strong>Imagens e Geração</strong></td><td>Configuração de provedores e modelos de geração de imagem e vídeo, além de fontes de pesquisa visual.</td></tr>
+          <tr><td>14</td><td><strong>Portais / Credenciais</strong></td><td>Cadastro cifrado de portais corporativos (Nextcloud/WebDAV, webmail ou portal web genérico), teste de conexão, cache de sessão e log de erros.</td></tr>
+          <tr><td>15</td><td><strong>WhatsApp</strong></td><td>Credenciais da Cloud API oficial, foto de perfil, lista de contatos autorizados (com vínculo OAuth por número, edição, bloqueio, banimento e lembrete positivo), links de grupos e logs de mensagens.</td></tr>
+          <tr><td>16</td><td><strong>Cloudflare / Externo</strong></td><td><em>Exclusivo do Administrador:</em> configuração de acesso HTTPS externo seguro via túnel sem abrir portas no roteador.</td></tr>
+          <tr><td>17</td><td><strong>Modelos / Extensões</strong></td><td>Visualização de modelos ativos (com prioridade para gratuitos), extensões e agentes auxiliares conectados.</td></tr>
+          <tr><td>18</td><td><strong>MCP</strong></td><td>Conexão de servidores MCP remotos HTTPS, OAuth, gestão de ferramentas habilitadas/aprovação e acesso ao catálogo de 35.000+ MCPs.</td></tr>
+          <tr><td>19</td><td><strong>Interpretação / UIUE</strong></td><td>Simulador de interpretação em tempo real (sem executar ações), ajuste dos limites de confiança (%), catálogo de capacidades, aprendizado de expressões e histórico de intenções não reconhecidas.</td></tr>
+          <tr><td>20</td><td><strong>Rede e Sobre</strong></td><td>Informações do firmware, status do dispositivo, IP/rede atual e diagnóstico do sistema.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="como-instalar">
+    <h2>11. Como Baixar e Começar Gratuitamente</h2>
+    <p>Todo o código-fonte — firmware ESP32-S3, funções serverless, migrações SQL, Central Universal de Equipamentos, módulo Bluetooth, coletor SNMP e motor UIUE — está disponível gratuitamente no repositório oficial. Veja também nossa busca por <a href="https://www.canalqb.com.br/search?q=automacao+api" target="_blank" rel="noopener noreferrer">automação com APIs</a> para ideias de integração.</p>
+
+    <div class="post_cqb_code_wrap">
+      <button type="button" class="post_cqb_copy" onclick="cqbCopy(this)" aria-label="Copiar comandos de instalação"><i class="fas fa-copy" aria-hidden="true"></i> Copiar</button>
+      <pre class="post_cqb_terminal"><code># 1. Clonar o repositório oficial gratuito
+git clone https://github.com/canalqb/esp32-kimi.git
+cd esp32-kimi
+
+# 2. (Opcional) Rodar a Central Universal de Equipamentos + Módulo Bluetooth no PC
+pip install bleak pyserial fastapi uvicorn
+python -m central_equipamentos
+
+# 3. (Opcional) Executar as suítes de testes automatizados
+python -m unittest discover -s core/tests -p "test_*.py" -v
+python -m unittest discover -s bluetooth/tests -p "test_*.py" -v
+python -m unittest discover -s central_equipamentos/tests -p "test_*.py" -v</code></pre>
+    </div>
+
+    <div class="post_cqb_warn">
+      <strong>Cuidados essenciais antes de publicar a sua própria instância:</strong>
+      <ul class="post_checklist">
+        <li><i class="fas fa-exclamation-triangle" aria-hidden="true"></i> <span>Troque a senha padrão do portal AP de configuração inicial do ESP32 antes de usar em produção.</span></li>
+        <li><i class="fas fa-exclamation-triangle" aria-hidden="true"></i> <span>Nunca coloque tokens de IA, chaves do WhatsApp ou senhas de portais em repositórios públicos — use exclusivamente os secrets do servidor e o painel cifrado do sistema.</span></li>
+        <li><i class="fas fa-exclamation-triangle" aria-hidden="true"></i> <span>Lembre-se de que o <strong>primeiro login Google OAuth</strong> define o Administrador do ESP32: faça você mesmo o primeiro acesso logo após gravar o firmware.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="faq" class="post_cqb_faq_container">
+    <h2>12. Perguntas Frequentes (FAQ)</h2>
+    <details class="post_cqb_faq_item">
+      <summary class="post_cqb_faq_question"><i class="fas fa-question-circle" aria-hidden="true"></i> O projeto é realmente gratuito?</summary>
+      <div class="post_cqb_faq_answer">Sim. Todo o código-fonte está aberto em <a href="https://github.com/canalqb/esp32-kimi" target="_blank" rel="noopener noreferrer">https://github.com/canalqb/esp32-kimi</a> para qualquer pessoa baixar, estudar e utilizar gratuitamente. A arquitetura foi projetada para rodar em planos gratuitos (ESP32-S3, Google Drive pessoal, provedores de IA com tier gratuito e banco serverless gratuito), respeitando sempre as cotas de cada serviço.</div>
+    </details>
+    <details class="post_cqb_faq_item">
+      <summary class="post_cqb_faq_question"><i class="fas fa-question-circle" aria-hidden="true"></i> Quem vira o Administrador do sistema?</summary>
+      <div class="post_cqb_faq_answer">O primeiro usuário que concluir o login via Google OAuth no ESP32 após a instalação ou reset de fábrica torna-se automaticamente o Administrador, ganhando acesso às configurações de rede doméstica e acesso externo.</div>
+    </details>
+    <details class="post_cqb_faq_item">
+      <summary class="post_cqb_faq_question"><i class="fas fa-question-circle" aria-hidden="true"></i> Qualquer pessoa que mandar mensagem no WhatsApp consegue usar minha IA?</summary>
+      <div class="post_cqb_faq_answer">Não. Nas conversas diretas, apenas números explicitamente autorizados na sua lista de permissões recebem resposta. Números desconhecidos ficam registrados como não autorizados sem resposta automática até você aprová-los no painel.</div>
+    </details>
+    <details class="post_cqb_faq_item">
+      <summary class="post_cqb_faq_question"><i class="fas fa-question-circle" aria-hidden="true"></i> Preciso decorar comandos para usar o Chat ou o WhatsApp?</summary>
+      <div class="post_cqb_faq_answer">Não. O motor UIUE (Universal Intent Understanding Engine) interpreta linguagem natural, sinônimos, erros de digitação, contexto anterior e pedidos compostos nos dois canais. Se quiser, você também pode usar o menu <code>/</code> no Chat para atalhos rápidos.</div>
+    </details>
+    <details class="post_cqb_faq_item">
+      <summary class="post_cqb_faq_question"><i class="fas fa-question-circle" aria-hidden="true"></i> Posso usar os módulos de Rede, Bluetooth e SNMP sem ter um ESP32?</summary>
+      <div class="post_cqb_faq_answer">Sim. Os pacotes Python <code>central_equipamentos/</code>, <code>bluetooth/</code>, <code>core/</code> e <code>tools/snmp_wifi_ble/</code> funcionam de forma independente em computadores Windows ou Linux com interface web própria via FastAPI.</div>
+    </details>
+  </section>
+
+  <section class="post_cqb_cta" aria-label="Chamada para ação">
+    <h2><i class="fas fa-rocket" aria-hidden="true"></i> Baixe Gratuitamente e Faça Parte da Comunidade</h2>
+    <p>O código completo está liberado para toda a comunidade. Dê uma estrela no GitHub, teste no seu ESP32-S3 ou computador e conte nos comentários qual automação você vai criar primeiro!</p>
+    <a class="post_cqb_cta_btn" href="https://github.com/canalqb/esp32-kimi" target="_blank" rel="noopener noreferrer"><i class="fab fa-github" aria-hidden="true"></i> Acessar Repositório no GitHub</a>
+    <a class="post_cqb_cta_btn" href="https://www.youtube.com/channel/UCdOA_1KzXHIp3gmVyyYv2sg" target="_blank" rel="noopener noreferrer" style="background:#2196f3"><i class="fab fa-youtube" aria-hidden="true"></i> Inscrever-se no @CanalQb</a>
+  </section>
+
+  <p style="text-align:center;font-size:.82em;color:#777;margin-top:24px">Feito com Master Rules Claude v9.6 &middot; <a href="https://canalqb.com.br" target="_blank" rel="noopener noreferrer">canalqb.com.br</a></p>
+</main>
+
+<div class="post_cqb_toast" id="cqbToast" role="status" aria-live="polite"></div>
+<script>
+(function(){
+  window.addEventListener('scroll',function(){
+    var d=document.documentElement,h=d.scrollHeight-d.clientHeight;
+    var p=document.getElementById('cqbProg');
+    if(p&&h>0)p.style.width=Math.min(100,Math.max(0,(d.scrollTop/h)*100))+'%';
+  },{passive:true});
+  window.cqbCopy=function(btn){
+    var pre=btn&&btn.parentNode?btn.parentNode.querySelector('pre'):null;
+    if(!pre)return;
+    var txt=pre.innerText||pre.textContent||'';
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+      navigator.clipboard.writeText(txt).then(function(){showCqbToast('Comandos copiados!');});
+    }
+  };
+  function showCqbToast(msg){
+    var t=document.getElementById('cqbToast');if(!t)return;
+    t.textContent=msg;t.classList.add('on');
+    setTimeout(function(){t.classList.remove('on');},2200);
+  }
+})();
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "headline": "ESP32-Kimi: Agente de IA Gratuito e Open-Source com Chat, WhatsApp, MCP, Rede, Bluetooth e Chamados",
+      "description": "Projeto gratuito e open-source de agente de IA no ESP32-S3 com Chat Web, WhatsApp oficial, MCPs, Skills, Rede, Bluetooth, SNMP, IDE de Projetos, Chamados e Google Drive isolado.",
+      "inLanguage": "pt-BR",
+      "datePublished": "2026-12-30",
+      "dateModified": "2026-12-30",
+      "author": { "@type": "Organization", "name": "@CanalQb", "url": "https://canalqb.com.br" },
+      "publisher": {
+        "@type": "Organization",
+        "name": "CanalQb",
+        "url": "https://canalqb.com.br",
+        "logo": { "@type": "ImageObject", "url": "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEgQqQK5vPHrMLTMD42SkDCIJZojTKLFr5-gMjGHx2QTPbPIlY73-r3tUI0DrC_aa5mEmwv86EprkDl-_O4qnvumUteY9lZtODQdpMiIsW4L5InwdXKMsi8BkDeQWeTiSlX-bYBNE5XescSKmE5ZOi2SPWzbGRXiwzRzy7WF-AitD10pLejjoj21Gi1thncR/s1600/image.png" }
+      },
+      "mainEntityOfPage": "https://canalqb.com.br/esp32-kimi-agente-ia-gratuito-opensource"
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        { "@type": "Question", "name": "O projeto é realmente gratuito?", "acceptedAnswer": { "@type": "Answer", "text": "Sim. Todo o código-fonte está aberto em https://github.com/canalqb/esp32-kimi para qualquer pessoa baixar, estudar e utilizar gratuitamente." } },
+        { "@type": "Question", "name": "Quem vira o Administrador do sistema?", "acceptedAnswer": { "@type": "Answer", "text": "O primeiro usuário que concluir o login via Google OAuth no ESP32 após a instalação ou reset de fábrica torna-se automaticamente o Administrador." } },
+        { "@type": "Question", "name": "Qualquer pessoa que mandar mensagem no WhatsApp consegue usar minha IA?", "acceptedAnswer": { "@type": "Answer", "text": "Não. Nas conversas diretas, apenas números explicitamente autorizados na lista de permissões da sua conta recebem resposta." } }
+      ]
+    }
+  ]
+}
+</script>
