@@ -1,0 +1,14 @@
+[Unit]
+Description=Coletor SNMP Wi-Fi + Ponte BLE (CSV)
+After=network-online.target snmpd.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/snmp_wifi_ble
+ExecStart=/usr/bin/python3 /opt/snmp_wifi_ble/collector.py --config /opt/snmp_wifi_ble/devices.json --out /var/log/snmp_metrics.csv --interval 30
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

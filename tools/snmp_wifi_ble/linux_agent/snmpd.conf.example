@@ -1,0 +1,16 @@
+# /etc/snmp/snmpd.conf — Exemplo seguro (somente leitura, restrito a rede local)
+# 1) Escuta apenas na interface local / LAN (nunca exponha UDP 161 na internet)
+agentAddress udp:127.0.0.1:161,udp:192.168.0.0:161
+
+# 2) SNMPv2c somente leitura restrito a sub-rede local (TROQUE a comunidade!)
+rocommunity TROQUE_ESTA_COMUNIDADE 127.0.0.1
+rocommunity TROQUE_ESTA_COMUNIDADE 192.168.0.0/24
+
+# 3) Recomendado no Linux: SNMPv3 com autenticacao (SHA) e criptografia (AES)
+# Execute uma vez com snmpd parado:
+#   sudo net-snmp-create-v3-user -ro -A SENHA_AUTH -a SHA -X SENHA_PRIV -x AES monitor_v3
+# rouser monitor_v3 priv
+
+# 4) Metricas proprias via NET-SNMP-EXTEND-MIB (sem OID manual)
+extend temp_cpu /usr/local/bin/temp_cpu.sh
+extend ble_sensor /usr/bin/python3 /opt/snmp_wifi_ble/ble_gateway.py --read-for-snmp --state-file /run/esp32_ble_sensor.json --max-age 90

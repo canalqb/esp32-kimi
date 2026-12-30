@@ -1,0 +1,14 @@
+[Unit]
+Description=Gateway BLE para Net-SNMP extend (ESP32-S3/C3)
+After=bluetooth.target network-online.target
+Wants=bluetooth.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/snmp_wifi_ble
+ExecStart=/usr/bin/python3 /opt/snmp_wifi_ble/ble_gateway.py --address AA:BB:CC:DD:EE:FF --char-uuid 00002a6e-0000-1000-8000-00805f9b34fb --state-file /run/esp32_ble_sensor.json --interval 15
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
