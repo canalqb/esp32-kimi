@@ -436,7 +436,10 @@ body:not(.logged-in) .auth-only{display:none!important}
 .omask.on{display:flex}
 .obox{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:16px;max-width:420px;width:100%;padding:20px;box-shadow:0 20px 55px rgba(10,20,40,.35)}
 .oauthbox{max-width:520px}
+.qdlg-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:10px;margin-bottom:10px;border-bottom:1px solid var(--line)}
+.qdlg-head b{font-size:15px}
 .oauth-head{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.oauth-head .xbtn{margin-left:auto}
 .oauth-head .logo{flex:0 0 38px;width:38px;height:38px;font-size:15px}
 .oauth-status{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;margin:8px 0}
 .oauth-note{font-size:11.5px;line-height:1.5;color:var(--mut);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin:10px 0}
@@ -886,6 +889,7 @@ textarea#q{padding:12px 64px 12px 14px}
     <div class="oauth-head">
       <div class="logo">Qb</div>
       <div><b id="oauthTitle" style="font-size:15px;display:block">Login Google &mdash; IA no ESP32</b><div class="sub">Conex&atilde;o segura com o Google Drive</div></div>
+      <button class="xbtn" type="button" onclick="cancelOAuth()" data-tip="Fechar" aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button>
     </div>
     <div class="oauth-status"><span class="spin" id="oauthSpin"></span><span id="oauthStatus">Preparando login seguro do Google...</span></div>
     <p class="hint" style="margin:0 0 8px;font-size:12.5px">O Google bloqueia a exibi&ccedil;&atilde;o da tela de login dentro de sites (X-Frame-Options). O login abre em uma janela segura do Google e retorna automaticamente para este modal.</p>
@@ -2448,8 +2452,12 @@ textarea#q{padding:12px 64px 12px 14px}
   </div>
 </div>
 <div id="libPv"><img alt=""><div class="pc"></div></div>
-<div class="qdlg" id="qDlg" role="dialog" aria-modal="true" onclick="if(event.target===this)qDlgClose(null)">
+<div class="qdlg" id="qDlg" role="dialog" aria-modal="true" aria-labelledby="qDlgTitle" onclick="if(event.target===this)qDlgClose(null)">
   <div class="qdlg-box">
+    <div class="qdlg-head">
+      <b id="qDlgTitle">Confirma&#231;&#227;o</b>
+      <button class="xbtn" type="button" onclick="qDlgClose(null)" data-tip="Fechar" aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+    </div>
     <div class="qdlg-msg" id="qDlgMsg"></div>
     <input class="fi qdlg-in" id="qDlgIn" type="text">
     <div class="qdlg-acts">
@@ -2494,6 +2502,7 @@ function qConfirm(msg,okTxt,danger){
   return new Promise(res=>{
     if(_qDlgRes)qDlgClose(null);
     _qDlgMode='confirm';_qDlgRes=res;
+    const t=$('qDlgTitle');if(t)t.textContent=danger?'Confirmar a\u00e7\u00e3o':'Confirma\u00e7\u00e3o';
     $('qDlgMsg').textContent=msg;
     $('qDlgIn').style.display='none';
     const ok=$('qDlgOk');
@@ -2511,6 +2520,7 @@ function qPrompt(msg,ph,okTxt,initial){
   return new Promise(res=>{
     if(_qDlgRes)qDlgClose(null);
     _qDlgMode='prompt';_qDlgRes=res;
+    const t=$('qDlgTitle');if(t)t.textContent=okTxt||'Informar dados';
     $('qDlgMsg').textContent=msg;
     const inp=$('qDlgIn');
     inp.style.display='block';inp.value=(initial===undefined||initial===null)?'':String(initial);inp.placeholder=ph||'';
@@ -21940,7 +21950,17 @@ this.style.height='auto';this.style.height=Math.min(this.scrollHeight,140)+'px';
 });
 $('q').addEventListener('blur',function(){setTimeout(()=>{const m=$('atMenu');if(m)m.classList.remove('on');const s=$('slashMenu');if(s)s.classList.remove('on')},150)});
 document.addEventListener('keydown',function(e){
-if(e.key==='Escape'){if($('mask').classList.contains('on'))closeModal();if(gateOpen)closeGate();const sm=$('slashMenu');if(sm)sm.classList.remove('on');}
+if(e.key==='Escape'){
+  const qd=$('qDlg');if(qd&&qd.classList.contains('on')){e.preventDefault();qDlgClose(null);return;}
+  const om=$('omask');if(om&&om.classList.contains('on')){e.preventDefault();cancelOAuth();return;}
+  const um=$('userMenuPop');if(um&&um.classList.contains('on')){e.preventDefault();closeUserMenu();return;}
+  const qm=$('qModPop');if(qm&&qm.classList.contains('on')){e.preventDefault();closeQMod();return;}
+  const sm=$('slashMenu');if(sm&&sm.classList.contains('on')){sm.classList.remove('on');return;}
+  const am=$('atMenu');if(am&&am.classList.contains('on')){am.classList.remove('on');return;}
+  if($('mask')&&$('mask').classList.contains('on')){e.preventDefault();closeModal();return;}
+  if(gateOpen){e.preventDefault();closeGate();return;}
+  const tm=$('tmEdge');if(tm&&tm.classList.contains('open')){e.preventDefault();try{tmClose();}catch(_){}return;}
+}
 if((e.ctrlKey||e.metaKey)&&e.key===','){e.preventDefault();openCfg()}
 });
 window.addEventListener('message',function(ev){
