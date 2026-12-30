@@ -2,7 +2,13 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
-## [0.8.124] — 2026-12-29 (backend WhatsApp + Central Universal de Equipamentos 1.0.0)
+## [0.8.124] — 2026-12-29 (backend WhatsApp + Portais sessão/rotas/edge/logs + Central Universal de Equipamentos 1.0.0)
+### Adicionado
+- **Portais — cache cifrado de sessão, caminhos salvos, desafios OTP/reCAPTCHA no edge e Log de Erros (`supabase/migrations/0032_portal_sessions_routes.sql`, `supabase/functions/_shared/portal_session_cache.ts`, `supabase/functions/portal-credentials/index.ts`, `firmware/web/agent.html` — migração e Edge Function publicadas em produção):**
+  - **Cache cifrado de sessão (`esp32.portal_sessions`):** detecta e persiste com AES-GCM (`PORTAL_CREDENTIALS_KEY`) cookies e tokens (`JWT`, `SSO`, `OAuth 2.0`, `OIDC`, `JSESSIONID`, `Bearer`) por portal e usuário, reutilizando a sessão salva sem refazer login a cada acesso.
+  - **Registro persistente de caminhos (`esp32.portal_routes`):** ao acessar um portal, informa os elementos/funções disponíveis e permite salvar o caminho escolhido (`route_save` / `route_list` / `route_delete`) para reutilização automática sem repetir o processo.
+  - **Desafios interativos no Edge de Conversa (`#ptEdgeBox` em `#tmEdge`):** detecta **reCAPTCHA/hCaptcha/Turnstile** não automático (exibindo no edge para o próprio usuário resolver, sem burla) e **campos de código SMS/e-mail/2FA (OTP)** (abrindo campo no edge para o usuário digitar e retransmitindo ao site via `challenge_submit`).
+  - **Log de erros de portais em Configurações → Portais (`#ptLogsBox`):** nova ação `logs` em `portal-credentials` consultando `esp32.portal_access_logs` com filtro **Somente erros** e atualização manual/automática.
 ### Corrigido
 - **Vínculo OAuth / Portais persistentes e consulta de chamados no WhatsApp (`supabase/functions/_shared/portal_persistent.ts`, `supabase/functions/_shared/wa_chat_parity.ts`, `supabase/functions/_shared/ticket_monitor.ts`, `supabase/functions/whatsapp-webhook/index.ts` — publicado em produção):**
   - Corrigido bug SQL em `loadPersistentPortals` que selecionava a coluna inexistente `extra` em `esp32.portal_credentials`, fazendo a consulta retornar `[]` e o WhatsApp responder incorretamente `"Nenhum portal corporativo ativo cadastrado neste dispositivo no momento"` mesmo com 3 portais ativos e conta OAuth `qrodrigob@gmail.com` vinculada.

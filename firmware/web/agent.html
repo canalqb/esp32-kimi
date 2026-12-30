@@ -1077,6 +1077,7 @@ textarea#q{padding:12px 64px 12px 14px}
         </select>
         <button class="tm-ib" type="button" id="tmSearchBtn" onclick="tmSearchTrack()" data-tip="Consultar e acompanhar chamado" aria-label="Pesquisar"><i class="fas fa-magnifying-glass" aria-hidden="true"></i></button>
       </div>
+      <div id="ptEdgeBox" style="display:none;padding:10px;border-bottom:1px solid var(--bd);font-size:12px" aria-live="polite"></div>
       <div class="tm-body" id="tmList">
         <div class="tm-meta">Carregando acompanhamentos...</div>
       </div>
@@ -1743,6 +1744,16 @@ textarea#q{padding:12px 64px 12px 14px}
               </div>
             </div>
             <div id="ptList"><p class="hint">Carregando portais...</p></div>
+          </div>
+          <div class="grp" style="padding:12px" id="ptLogsBox">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+              <b style="font-size:13px">Log de erros de portais</b>
+              <span style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+                <label style="display:flex;gap:5px;align-items:center;font-size:12px"><input type="checkbox" id="ptLogsErrOnly" checked onchange="loadPortalLogs()"> Somente erros</label>
+                <button class="act ghost" type="button" onclick="loadPortalLogs()" data-tip="Atualizar logs de portais" aria-label="Atualizar logs de portais"><i class="fas fa-rotate" aria-hidden="true"></i></button>
+              </span>
+            </div>
+            <div id="ptLogsList" style="max-height:240px;overflow:auto;font-size:12px"><p class="hint">Carregando log de erros...</p></div>
           </div>
           <p class="hint">Os portais cadastrados s&atilde;o conectados automaticamente pelo servidor (com as credenciais protegidas): o agente faz login, navega e devolve no chat as fun&ccedil;&otilde;es, permiss&otilde;es, projetos, clientes e dados dispon&iacute;veis. Voc&ecirc; tamb&eacute;m pode usar <code>/portal</code>, <code>acessar &lt;portal&gt;</code> (entrar e navegar), <code>navegar &lt;portal&gt; &lt;caminho&gt;</code>, <code>funcoes &lt;portal&gt;</code>, <code>testar &lt;portal&gt;</code> ou <code>listar arquivos &lt;portal&gt;</code>. Na lista de portais cadastrados, o administrador pode <b>ativar ou desativar o acesso externo</b> de cada item individualmente. O certificado de um portal interno pode ser autoassinado; marque a op&ccedil;&atilde;o acima apenas para portais confi&aacute;veis.</p>
         </section>
@@ -8563,6 +8574,105 @@ async function loadPortals(silent){
     if(!silent)portalMsg('Falha ao consultar /api/portals',false);
   }finally{portalsLoading=false;}
   try{peCheck(false)}catch(e){}
+  try{if($('ptLogsList'))loadPortalLogs()}catch(e){}
+}
+let ptEdgeState=null;
+async function loadPortalLogs(){
+  const box=$('ptLogsList');if(!box||!isLoggedIn())return;
+  const onlyErr=$('ptLogsErrOnly')?!!$('ptLogsErrOnly').checked:true;
+  box.innerHTML='<p class="hint">Carregando logs...</p>';
+  try{
+    const j=await portalApiPost({action:'logs',client_id:CID,only_errors:onlyErr,limit:50},1);
+    if(!j||!j.ok){box.innerHTML='<p class="hint">Falha ao carregar logs: '+esc((j&&j.error)||'erro')+'</p>';return;}
+    const rows=Array.isArray(j.logs)?j.logs:[];
+    if(!rows.length){box.innerHTML='<p class="hint">'+(onlyErr?'Nenhum erro de portal registrado.':'Nenhum registro de acesso ainda.')+'</p>';return;}
+    box.innerHTML=rows.map(r=>{
+      const dt=r.created_at?new Date(r.created_at).toLocaleString('pt-BR'):'-';
+      const st=r.ok?'OK':'ERRO';
+      const col=r.ok?'#16a34a':'#dc2626';
+      return '<div style="padding:6px 8px;border-bottom:1px solid var(--bd);display:flex;flex-direction:column;gap:2px">'
+        +'<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>'+esc(r.portal_name)+'</b>'
+        +'<span style="color:'+col+';font-weight:600">'+st+' &#183; '+esc(r.action)+' &#183; HTTP '+(r.status_code||0)+'</span></div>'
+        +'<div class="hint" style="margin:0">'+esc(dt)+(r.error?' - '+esc(r.error):'')+'</div></div>';
+    }).join('');
+  }catch(e){box.innerHTML='<p class="hint">Erro ao consultar logs: '+esc(String(e))+'</p>';}
+}
+function ptOpenEdge(p,res,reqPath){
+  const box=$('ptEdgeBox');if(!box)return;
+  ptEdgeState={portal:p,res:res||{},path:reqPath||'/'};
+  const ch=res&&res.challenge?res.challenge:null;
+  const sess=res&&res.session_cache?res.session_cache:null;
+  const routes=Array.isArray(res&&res.saved_routes)?res.saved_routes:[];
+  const h=[];
+  h.push('<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px"><b><i class="fas fa-globe" aria-hidden="true"></i> '+esc(p.name)+'</b>'
+    +'<button class="tm-ib" type="button" onclick="$(\'ptEdgeBox\').style.display=\'none\'" aria-label="Fechar painel do portal"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>');
+  if(sess&&Array.isArray(sess.auth_types)&&sess.auth_types.length){
+    h.push('<div class="hint" style="margin:0 0 6px">Sessao salva ('+(sess.reused?'cache':'nova')+'): <b>'+esc(sess.auth_types.join(', '))+'</b></div>');
+  }
+  if(ch&&ch.type==='otp'){
+    const canal=ch.channel==='sms'?'SMS':(ch.channel==='email'?'E-mail':'Autenticador');
+    h.push('<div style="padding:8px;border:1px solid #f59e0b;border-radius:8px;margin-bottom:6px">'
+      +'<b>Codigo de verificacao ('+canal+')</b><p class="hint" style="margin:4px 0">'+esc(ch.prompt)+'</p>'
+      +'<div style="display:flex;gap:6px"><input id="ptOtpIn" class="fi" inputmode="numeric" autocomplete="one-time-code" placeholder="Digite o codigo recebido..." style="flex:1">'
+      +'<button class="act" type="button" onclick="ptSubmitChallenge()">Enviar</button></div></div>');
+  }else if(ch&&ch.type==='recaptcha'){
+    h.push('<div style="padding:8px;border:1px solid #ef4444;border-radius:8px;margin-bottom:6px">'
+      +'<b>Verificacao '+esc((ch.provider||'reCAPTCHA').toUpperCase())+' necessaria</b>'
+      +'<p class="hint" style="margin:4px 0">'+esc(ch.prompt)+'</p>'
+      +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">'
+      +'<a class="act ghost" href="'+esc(ch.page_url||p.url)+'" target="_blank" rel="noopener">Abrir verificacao do portal</a></div>'
+      +'<div style="display:flex;gap:6px"><input id="ptCapIn" class="fi" placeholder="Cole token de verificacao (se aplicavel)" style="flex:1">'
+      +'<button class="act" type="button" onclick="ptSubmitChallenge()">Reenviar</button></div></div>');
+  }
+  h.push('<div style="display:flex;gap:6px;align-items:center;margin-top:4px">'
+    +'<input id="ptRouteLbl" class="fi" placeholder="Nome do caminho" value="'+esc(reqPath||'/')+'" style="flex:1">'
+    +'<input id="ptRoutePath" class="fi" placeholder="/caminho" value="'+esc(reqPath||'/')+'" style="flex:1">'
+    +'<button class="act ghost" type="button" onclick="ptSaveRouteEdge()" data-tip="Salvar caminho para reutilizar" aria-label="Salvar caminho"><i class="fas fa-bookmark" aria-hidden="true"></i></button></div>');
+  if(routes.length){
+    h.push('<div class="hint" style="margin:6px 0 0">Caminhos salvos: '+routes.slice(0,5).map(r=>'<code>'+esc(r.label)+' ('+esc(r.path)+')</code>').join(' &#183; ')+'</div>');
+  }
+  box.innerHTML=h.join('');
+  box.style.display='block';
+  if(ch&&$('tmEdge')&&!$('tmEdge').classList.contains('open'))try{tmToggle()}catch(e){}
+}
+async function ptSubmitChallenge(){
+  if(!ptEdgeState||!ptEdgeState.portal||!ptEdgeState.res||!ptEdgeState.res.challenge)return;
+  const ch=ptEdgeState.res.challenge;
+  const code=$('ptOtpIn')?$('ptOtpIn').value.trim():'';
+  const rtok=$('ptCapIn')?$('ptCapIn').value.trim():'';
+  if(ch.type==='otp'&&!code){toast('Digite o codigo recebido por SMS ou e-mail');return;}
+  toast('Retransmitindo verificacao ao site...');
+  try{
+    const j=await portalApiPost({
+      action:'challenge_submit',client_id:CID,id:ptEdgeState.portal.id,
+      user_key:(drv&&drv.account_email)||CID,
+      form_action:ch.form_action||ch.page_url||ptEdgeState.portal.url,
+      form_method:ch.form_method||'POST',
+      field_name:ch.field_name||'code',
+      code,recaptcha_token:rtok,hidden_fields:ch.hidden_fields||{}
+    },1);
+    if(j&&j.ok){
+      toast('Verificacao aceita e sessao salva em cache!');
+      if(j.auth_types&&j.auth_types.length)add('bot','Sessao de **'+ptEdgeState.portal.name+'** validada e salva em cache ('+j.auth_types.join(', ')+').');
+      $('ptEdgeBox').style.display='none';
+    }else if(j&&j.challenge){
+      ptOpenEdge(ptEdgeState.portal,j,ptEdgeState.path);
+      toast('O site solicitou outra etapa de verificacao');
+    }else{
+      toast('Falha ao validar codigo: '+((j&&j.error)||'HTTP '+(j&&j.status||0)));
+    }
+  }catch(e){toast('Erro ao enviar verificacao: '+e);}
+}
+async function ptSaveRouteEdge(){
+  if(!ptEdgeState||!ptEdgeState.portal)return;
+  const label=($('ptRouteLbl')?$('ptRouteLbl').value.trim():'')||ptEdgeState.path||'/';
+  const path=($('ptRoutePath')?$('ptRoutePath').value.trim():'')||ptEdgeState.path||'/';
+  const els=(ptEdgeState.res&&ptEdgeState.res.elements_summary&&ptEdgeState.res.elements_summary.functions)||[];
+  try{
+    const j=await portalApiPost({action:'route_save',client_id:CID,id:ptEdgeState.portal.id,user_key:(drv&&drv.account_email)||CID,label,path,elements:els.slice(0,25)},1);
+    if(j&&j.ok)toast('Caminho "'+label+'" registrado para '+ptEdgeState.portal.name);
+    else toast('Erro ao salvar caminho: '+((j&&j.error)||'falha'));
+  }catch(e){toast('Falha ao salvar caminho: '+e);}
 }
 async function savePortal(){
   if(!drv.is_admin){toast('Acesso restrito ao administrador');return}
@@ -18640,6 +18750,13 @@ async function portalContextForPrompt(text){
     if(j&&j.ok){
       okCount++;
       sums.push(p.name+': OK (HTTP '+j.status+')');
+      if(j.session_cache&&Array.isArray(j.session_cache.auth_types)&&j.session_cache.auth_types.length){
+        lines.push('- Sessao em cache ('+(j.session_cache.reused?'reutilizada':'salva')+'): '+j.session_cache.auth_types.join(', '));
+      }
+      if(Array.isArray(j.saved_routes)&&j.saved_routes.length){
+        lines.push('- Caminhos ja registrados (reutilizar sem repetir processo): '+j.saved_routes.slice(0,10).map(r=>r.label+' -> '+r.path).join('; '));
+      }
+      try{ptOpenEdge(p,j,reqPath||'/')}catch(e){}
       if(j.kind==='techub'){
         const u=j.user||{};
         lines.push('- Login: OK (HTTP '+j.status+') - autenticado como '+(u.name||u.email||'usuario')+(u.email?' <'+u.email+'>':'')+(u.id?' (id '+u.id+')':''));
@@ -18685,6 +18802,10 @@ async function portalContextForPrompt(text){
       sums.push(p.name+': falha');
       lines.push('- Conexao: FALHA - '+((j&&j.error)||'erro desconhecido'));
       if(j&&j.login_page)lines.push('- A pagina abriu mas parece ser tela de login; o login automatico nao foi confirmado.');
+      if(j&&j.challenge){
+        lines.push('- Desafio interativo detectado ('+j.challenge.type+'): '+j.challenge.prompt);
+        try{ptOpenEdge(p,j,reqPath||'/')}catch(e){}
+      }
     }
     const ep=peFindPortal(p);
     if(portalEngine.online&&ep){

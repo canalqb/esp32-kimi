@@ -31,6 +31,18 @@ import {
   formatTicketAnalyticsMarkdown,
   loadAllTicketsForAnalytics,
 } from '../_shared/ticket_analytics.ts';
+import {
+  clearPortalSession,
+  deletePortalRoute,
+  detectInteractiveChallenge,
+  extractSessionArtifacts,
+  listPortalAccessLogs,
+  listPortalRoutes,
+  loadPortalSession,
+  savePortalRoute,
+  savePortalSession,
+  submitPortalChallenge,
+} from '../_shared/portal_session_cache.ts';
 
 function slugifyPortalName(text: string) {
   return (
@@ -461,9 +473,30 @@ Deno.serve(async (req) => {
           500,
         );
       }
-      const result = await portalLogin(portalFromRow(row), password, body.group_company_id);
-      await logAccess(deviceId, row.id, 'login', !!result.ok, Number(result.status || 0), String(result.error || ''), cid);
-      return json({ ...result, portal: sanitizePortal(row) });
+      const result: any = await portalLogin(portalFromRow(row), password, body.group_company_id);
+      const uKey = String(body.user_key || body.account || cid || 'default').trim().toLowerCase().slice(0, 120) || 'default';
+      let sessionMeta: any = null;
+      let challenge: any = null;
+      try {
+        const bundle = extractSessionArtifacts({
+          headers: result?.headers || null,
+          setCookies: Array.isArray(result?.set_cookies) ? result.set_cookies : [],
+          bodyText: String(result?.html || result?.snippet || ''),
+          bodyJson: result?.token || result?.jwt || result?.access_token ? result : (result?.data || null),
+          url: String(result?.final_url || result?.url || row.url || ''),
+        });
+        if (result?.ok) {
+          sessionMeta = await savePortalSession(deviceId, row.id, uKey, bundle, 120);
+        }
+        challenge = detectInteractiveChallenge(String(result?.html || result?.snippet || ''), String(result?.final_url || row.url || ''));
+      } catch (_) {}
+      await logAccess(deviceId, row.id, 'login', !!result.ok, Number(result.status || 0), String(result.error || (challenge ? challenge.prompt : '')), cid);
+      return json({
+        ...result,
+        portal: sanitizePortal(row),
+        session_cache: sessionMeta,
+        challenge,
+      });
     }
 
     if (action === 'browse' || action === 'navigate') {
@@ -481,9 +514,126 @@ Deno.serve(async (req) => {
           500,
         );
       }
-      const result = await portalBrowse(portalFromRow(row), password, String(body.path || ''), body.group_company_id);
-      await logAccess(deviceId, row.id, 'browse', !!result.ok, Number(result.status || 0), String(result.error || ''), cid);
-      return json({ ...result, portal: sanitizePortal(row) });
+      const uKey = String(body.user_key || body.account || cid || 'default').trim().toLowerCase().slice(0, 120) || 'default';
+      const [cachedSess, savedRoutes] = await Promise.all([
+        loadPortalSession(deviceId, row.id, uKey).catch(() => null),
+        listPortalRoutes(deviceId, row.id).catch(() => []),
+      ]);
+      const result: any = await portalBrowse(portalFromRow(row), password, String(body.path || ''), body.group_company_id);
+      let sessionMeta: any = cachedSess?.found && !cachedSess.expired
+        ? { saved: true, reused: true, auth_types: cachedSess.auth_types, expires_at: cachedSess.expires_at }
+        : null;
+      let challenge: any = null;
+      try {
+        const bundle = extractSessionArtifacts({
+          headers: result?.headers || null,
+          setCookies: Array.isArray(result?.set_cookies) ? result.set_cookies : [],
+          bodyText: String(result?.html || result?.snippet || ''),
+          bodyJson: result?.token || result?.jwt || result?.access_token ? result : (result?.data || null),
+          url: String(result?.final_url || result?.url || row.url || ''),
+          existingCookies: cachedSess?.bundle?.cookies || {},
+        });
+        if (result?.ok && (bundle.auth_types.length || Object.keys(bundle.cookies).length || Object.keys(bundle.tokens).length)) {
+          const sv = await savePortalSession(deviceId, row.id, uKey, bundle, 120);
+          sessionMeta = { ...sv, reused: !!cachedSess?.found && !cachedSess?.expired };
+        }
+        challenge = detectInteractiveChallenge(String(result?.html || result?.snippet || ''), String(result?.final_url || row.url || ''));
+      } catch (_) {}
+      const elementsSummary = {
+        functions: Array.isArray(result?.functions) ? result.functions.slice(0, 30) : [],
+        links: Array.isArray(result?.links) ? result.links.slice(0, 30) : [],
+        elements: Array.isArray(result?.elements) ? result.elements.slice(0, 40) : [],
+        api_endpoints: Array.isArray(result?.api_endpoints) ? result.api_endpoints.slice(0, 25) : [],
+        entries: Array.isArray(result?.entries) ? result.entries.slice(0, 30) : [],
+      };
+      await logAccess(deviceId, row.id, 'browse', !!result.ok, Number(result.status || 0), String(result.error || (challenge ? challenge.prompt : '')), cid);
+      return json({
+        ...result,
+        portal: sanitizePortal(row),
+        session_cache: sessionMeta,
+        saved_routes: savedRoutes,
+        elements_summary: elementsSummary,
+        challenge,
+      });
+    }
+
+    if (action === 'logs' || action === 'error_logs') {
+      const onlyErrors = body.only_errors !== false;
+      const res = await listPortalAccessLogs(deviceId, {
+        onlyErrors,
+        portalId: String(body.portal_id || '').trim() || undefined,
+        limit: Number(body.limit || 50),
+      });
+      return json(res, res.ok ? 200 : 500);
+    }
+
+    if (action === 'session_info') {
+      const row = await findPortalRow(deviceId, body);
+      if (!row) return json({ ok: false, error: 'Portal nao encontrado' }, 404);
+      const uKey = String(body.user_key || body.account || cid || 'default').trim().toLowerCase().slice(0, 120) || 'default';
+      const sess = await loadPortalSession(deviceId, row.id, uKey);
+      return json({
+        ok: true,
+        portal: sanitizePortal(row),
+        found: sess.found,
+        expired: sess.expired,
+        auth_types: sess.auth_types,
+        expires_at: sess.expires_at,
+      });
+    }
+
+    if (action === 'session_clear') {
+      const row = await findPortalRow(deviceId, body);
+      if (!row) return json({ ok: false, error: 'Portal nao encontrado' }, 404);
+      const uKey = String(body.user_key || body.account || cid || 'default').trim().toLowerCase().slice(0, 120) || 'default';
+      const cleared = await clearPortalSession(deviceId, row.id, uKey);
+      return json({ ok: cleared, portal: sanitizePortal(row) });
+    }
+
+    if (action === 'route_list') {
+      const row = await findPortalRow(deviceId, body);
+      if (!row) return json({ ok: false, error: 'Portal nao encontrado' }, 404);
+      const routes = await listPortalRoutes(deviceId, row.id);
+      return json({ ok: true, portal: sanitizePortal(row), routes });
+    }
+
+    if (action === 'route_save') {
+      const row = await findPortalRow(deviceId, body);
+      if (!row) return json({ ok: false, error: 'Portal nao encontrado' }, 404);
+      const res = await savePortalRoute(deviceId, row.id, {
+        label: String(body.label || body.name_route || body.path || 'Caminho'),
+        path: String(body.path || '/'),
+        method: String(body.method || 'GET'),
+        elements: Array.isArray(body.elements) ? body.elements : [],
+        notes: String(body.notes || ''),
+        created_by: String(body.user_key || body.account || cid || ''),
+      });
+      return json(res, res.ok ? 200 : 400);
+    }
+
+    if (action === 'route_delete') {
+      const routeId = String(body.route_id || body.id || '').trim();
+      if (!routeId) return json({ ok: false, error: 'route_id obrigatorio' }, 400);
+      const ok = await deletePortalRoute(deviceId, routeId);
+      return json({ ok });
+    }
+
+    if (action === 'challenge_submit') {
+      const row = await findPortalRow(deviceId, body);
+      if (!row) return json({ ok: false, error: 'Portal nao encontrado' }, 404);
+      const blocked = inactivePortalError(row);
+      if (blocked) return blocked;
+      const uKey = String(body.user_key || body.account || cid || 'default').trim().toLowerCase().slice(0, 120) || 'default';
+      const res = await submitPortalChallenge(deviceId, row.id, uKey, {
+        form_action: String(body.form_action || row.url || ''),
+        form_method: String(body.form_method || 'POST'),
+        field_name: String(body.field_name || 'code'),
+        code: String(body.code || ''),
+        recaptcha_token: String(body.recaptcha_token || ''),
+        hidden_fields: (body.hidden_fields && typeof body.hidden_fields === 'object') ? body.hidden_fields : {},
+      });
+      await logAccess(deviceId, row.id, 'challenge', !!res.ok, Number(res.status || 0), String((res as any).error || ''), cid);
+      return json({ ...res, portal: sanitizePortal(row) });
     }
 
     if (action === 'stream' || action === 'video') {
