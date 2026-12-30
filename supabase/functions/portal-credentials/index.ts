@@ -246,7 +246,7 @@ Deno.serve(async (req) => {
       if (rawPass.length > 500) return json({ ok: false, error: 'Senha muito longa' }, 400);
       const allowSelfSigned = body.allow_self_signed === true;
       const kindRaw = String(body.kind || 'auto').trim().toLowerCase();
-      const kind = ['auto', 'nextcloud', 'generic', 'techub'].includes(kindRaw) ? kindRaw : 'auto';
+      const kind = ['auto', 'nextcloud', 'generic', 'techub', 'webmail'].includes(kindRaw) ? kindRaw : 'auto';
       const isActive = body.is_active !== false;
       const id = String(body.id || '').trim();
 
