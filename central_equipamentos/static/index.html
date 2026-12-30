@@ -1,0 +1,666 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Central de Equipamentos</title>
+<style>
+:root{
+  --bg:#0f172a; --panel:#111c33; --panel2:#16233f; --line:#263656; --text:#e6edf7;
+  --muted:#93a4c3; --accent:#38bdf8; --accent2:#22c55e; --warn:#f59e0b; --bad:#ef4444;
+  --purple:#a78bfa; --cyan:#06b6d4; --orange:#fb923c; --radius:10px;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);font-size:14px}
+.app{display:grid;grid-template-columns:250px 1fr;min-height:100vh}
+aside{background:#0b1324;border-right:1px solid var(--line);padding:14px 10px;position:sticky;top:0;height:100vh;overflow:auto}
+.brand{font-weight:700;font-size:16px;padding:6px 10px 12px;border-bottom:1px solid var(--line);margin-bottom:10px}
+.brand small{display:block;color:var(--muted);font-weight:400;font-size:11px;margin-top:3px}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav button{background:transparent;border:0;color:var(--muted);text-align:left;padding:8px 10px;border-radius:8px;cursor:pointer;font-size:13px;display:flex;gap:8px;align-items:center}
+.nav button:hover{background:var(--panel2);color:var(--text)}
+.nav button.active{background:#17325c;color:#fff;font-weight:600}
+.nav .ico{width:18px;text-align:center}
+main{padding:18px 22px;min-width:0}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+.topbar h1{margin:0;font-size:20px}
+.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button.btn{background:#1d4ed8;color:#fff;border:0;border-radius:8px;padding:8px 12px;cursor:pointer;font-size:13px}
+button.btn:hover{filter:brightness(1.12)}
+button.btn.sec{background:var(--panel2);border:1px solid var(--line)}
+button.btn.ok{background:#15803d}
+button.btn.warn{background:#b45309}
+button.btn.bad{background:#b91c1c}
+button.btn:disabled{opacity:.5;cursor:not-allowed}
+input,select,textarea{background:#0b1324;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:13px;font-family:inherit}
+textarea{width:100%;min-height:80px;font-family:ui-monospace,Consolas,monospace}
+label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+label.check{flex-direction:row;align-items:center;gap:6px;color:var(--text)}
+.grid{display:grid;gap:12px}
+.g4{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.g2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
+.card h3{margin:0 0 10px;font-size:14px;color:#cfe0ff}
+.stat .num{font-size:26px;font-weight:700;color:#fff}
+.stat .lbl{color:var(--muted);font-size:12px;margin-top:4px}
+.form-row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px}
+.form-row label{min-width:140px;flex:1}
+.form-row label.small{flex:0 0 110px;min-width:90px}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.02em}
+tr:hover td{background:#14213b}
+tr.clickable{cursor:pointer}
+.badge{display:inline-block;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:600;border:1px solid transparent;white-space:nowrap}
+.b-green{background:#052e16;color:#86efac;border-color:#166534}
+.b-yellow{background:#3b2a05;color:#fde68a;border-color:#854d0e}
+.b-red{background:#3b0a0a;color:#fecaca;border-color:#991b1b}
+.b-blue{background:#082f49;color:#7dd3fc;border-color:#075985}
+.b-purple{background:#2e1065;color:#ddd6fe;border-color:#5b21b6}
+.b-cyan{background:#083344;color:#a5f3fc;border-color:#155e75}
+.b-orange{background:#431407;color:#fed7aa;border-color:#9a3412}
+.b-gray{background:#1e293b;color:#cbd5e1;border-color:#334155}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.pre{background:#0b1324;border:1px solid var(--line);border-radius:8px;padding:10px;overflow:auto;max-height:360px;font-family:ui-monospace,Consolas,monospace;font-size:12px;white-space:pre-wrap;word-break:break-word}
+.msg{padding:9px 12px;border-radius:8px;margin:8px 0;font-size:13px}
+.msg.err{background:#3b0a0a;border:1px solid #991b1b;color:#fecaca}
+.msg.ok{background:#052e16;border:1px solid #166534;color:#bbf7d0}
+.msg.info{background:#082f49;border:1px solid #075985;color:#bae6fd}
+.msg.warn{background:#3b2a05;border:1px solid #854d0e;color:#fde68a}
+.section{display:none}
+.section.active{display:block}
+.modal-bg{position:fixed;inset:0;background:rgba(2,6,23,.75);display:none;align-items:flex-start;justify-content:center;padding:24px;z-index:50;overflow:auto}
+.modal-bg.open{display:flex}
+.modal{background:var(--panel);border:1px solid var(--line);border-radius:12px;max-width:1100px;width:100%;padding:16px;max-height:92vh;overflow:auto}
+.modal-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:12px;padding-bottom:6px}
+.tabs button{background:transparent;border:1px solid transparent;color:var(--muted);padding:6px 10px;border-radius:7px;cursor:pointer;font-size:12.5px}
+.tabs button.active{background:#17325c;color:#fff;border-color:#2b4f8a}
+.tab-panel{display:none}
+.tab-panel.active{display:block}
+.kv{display:grid;grid-template-columns:180px 1fr;gap:6px 12px;font-size:13px}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0;word-break:break-word}
+.flex{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.spacer{flex:1}
+.scroll{overflow:auto;max-height:520px}
+code{background:#0b1324;padding:1px 5px;border-radius:5px;font-size:12px}
+@media(max-width:900px){.app{grid-template-columns:1fr}aside{position:static;height:auto}.nav{flex-direction:row;flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div class="brand">Central de Equipamentos<small>Descoberta, auditoria e gerenciamento local</small></div>
+    <nav class="nav" id="nav"></nav>
+  </aside>
+  <main>
+    <div class="topbar">
+      <h1 id="page-title">Visao geral</h1>
+      <div class="actions">
+        <span id="api-status" class="badge b-gray">conectando...</span>
+        <button class="btn sec" onclick="refreshCurrent()">Atualizar</button>
+      </div>
+    </div>
+    <div id="global-msg"></div>
+    <div id="sections"></div>
+  </main>
+</div>
+
+<div class="modal-bg" id="device-modal">
+  <div class="modal">
+    <div class="modal-head">
+      <div><strong id="dm-title">Dispositivo</strong> <span id="dm-badges"></span></div>
+      <button class="btn sec" onclick="closeDeviceModal()">Fechar</button>
+    </div>
+    <div class="tabs" id="dm-tabs"></div>
+    <div id="dm-body"></div>
+  </div>
+</div>
+
+<script>
+const SECTIONS = [
+  ["overview","Visao geral","◎"],
+  ["discovery","Descoberta","🔍"],
+  ["lan","Rede local","🖧"],
+  ["wifi","Wi-Fi","📶"],
+  ["bluetooth","Bluetooth / BLE","ᛒ"],
+  ["ethernet","Ethernet","🔌"],
+  ["usb","USB","🔗"],
+  ["serial","Portas seriais","⌁"],
+  ["remote","Internet / remotos","🌐"],
+  ["inventory","Inventario","📋"],
+  ["audits","Auditorias","🛡"],
+  ["snmp","SNMP / MIB / OID","📡"],
+  ["protocols","Protocolos","⚙"],
+  ["monitoring","Monitoramento","⏱"],
+  ["credentials","Credenciais","🔐"],
+  ["history","Historico","🕘"],
+  ["settings","Configuracoes","🛠"]
+];
+let currentSection = "overview";
+let currentDevice = null;
+let currentDeviceData = null;
+let currentDeviceTab = "geral";
+let lastDiscovery = null;
+let apiToken = localStorage.getItem("central_api_token") || "";
+
+function esc(v){
+  if(v===null||v===undefined) return "";
+  return String(v).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function badge(text, cls){ return `<span class="badge ${cls}">${esc(text)}</span>`; }
+function levelBadge(level){
+  if(level==="identified") return badge("identificado","b-green");
+  if(level==="partial") return badge("parcial","b-yellow");
+  return badge("desconhecido","b-gray");
+}
+function statusBadge(status){
+  if(status==="online"||status==="up"||status==="available") return badge(status,"b-green");
+  if(status==="offline"||status==="down"||status==="unavailable"||status==="error") return badge(status,"b-red");
+  if(status==="partial"||status==="unknown") return badge(status,"b-yellow");
+  return badge(status||"-","b-gray");
+}
+function snmpBadge(v, ver){
+  if(v===true) return badge("SNMP disponivel"+(ver?" v"+ver:""),"b-blue");
+  if(v===false) return badge("sem SNMP","b-gray");
+  return badge("SNMP nao verificado","b-gray");
+}
+function auditBadge(s){
+  if(s==="complete") return badge("auditoria completa","b-green");
+  if(s==="partial") return badge("auditoria parcial/incompleta","b-yellow");
+  if(s==="error") return badge("erro","b-red");
+  if(s==="running") return badge("executando","b-blue");
+  return badge(s||"nao auditado","b-gray");
+}
+function fmt(v){
+  if(v===null||v===undefined||v==="") return "-";
+  if(typeof v==="object") return JSON.stringify(v);
+  return String(v);
+}
+function showMsg(text, type="info", target="global-msg"){
+  const el = document.getElementById(target);
+  if(!el) return;
+  el.innerHTML = text ? `<div class="msg ${type}">${esc(text)}</div>` : "";
+  if(type!=="err") setTimeout(()=>{ if(el.innerHTML.includes(esc(text).slice(0,40))) el.innerHTML=""; }, 8000);
+}
+async function api(path, options={}){
+  const headers = Object.assign({"Content-Type":"application/json"}, options.headers||{});
+  if(apiToken) headers["X-API-Token"] = apiToken;
+  const resp = await fetch(path, Object.assign({}, options, {headers}));
+  const ct = resp.headers.get("content-type")||"";
+  let data;
+  if(ct.includes("application/json")) data = await resp.json();
+  else data = await resp.text();
+  if(!resp.ok){
+    const detail = (data && data.detail) ? data.detail : (typeof data==="string"?data:JSON.stringify(data));
+    throw new Error(detail || ("HTTP "+resp.status));
+  }
+  return data;
+}
+function post(path, body){ return api(path,{method:"POST", body:JSON.stringify(body||{})}); }
+function put(path, body){ return api(path,{method:"PUT", body:JSON.stringify(body||{})}); }
+function del(path){ return api(path,{method:"DELETE"}); }
+
+function buildNav(){
+  const nav = document.getElementById("nav");
+  nav.innerHTML = SECTIONS.map(([id,label,ico])=>`<button data-id="${id}" onclick="switchSection('${id}')"><span class="ico">${ico}</span>${esc(label)}</button>`).join("");
+}
+function switchSection(id){
+  currentSection = id;
+  document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("active", b.dataset.id===id));
+  document.querySelectorAll(".section").forEach(s=>s.classList.toggle("active", s.id==="sec-"+id));
+  const meta = SECTIONS.find(s=>s[0]===id);
+  document.getElementById("page-title").textContent = meta ? meta[1] : id;
+  refreshCurrent();
+}
+function refreshCurrent(){
+  const fns = {
+    overview: loadOverview, discovery: renderDiscovery, lan: renderLan, wifi: renderWifi,
+    bluetooth: renderBluetooth, ethernet: loadEthernet, usb: renderUsb, serial: renderSerial,
+    remote: loadRemote, inventory: loadInventory, audits: loadAudits, snmp: renderSnmp,
+    protocols: loadProtocols, monitoring: loadMonitoring, credentials: loadCredentials,
+    history: loadHistory, settings: loadSettings
+  };
+  (fns[currentSection]||(()=>{}))();
+}
+
+function buildSections(){
+  const defs = {
+    overview: `<div id="ov-cards" class="grid g4"></div><div class="grid g2" style="margin-top:12px"><div class="card"><h3>Distribuicao por conexao</h3><div id="ov-conn"></div></div><div class="card"><h3>Fabricantes no inventario</h3><div id="ov-mfg"></div></div></div><div class="card" style="margin-top:12px"><h3>Acoes rapidas</h3><div class="flex"><button class="btn" onclick="quickDiscoverLan()">Descobrir rede local</button><button class="btn sec" onclick="switchSection('audits')">Auditar alvo</button><button class="btn sec" onclick="quickGeneralReport()">Gerar relatorio geral</button><button class="btn sec" onclick="switchSection('inventory')">Abrir inventario</button></div><div id="ov-report"></div></div><div class="card" style="margin-top:12px"><h3>Ultimas auditorias</h3><div id="ov-audits" class="scroll"></div></div>`,
+    discovery: `<div class="card"><h3>Descoberta por tecnologia</h3><div class="form-row"><label>Adaptador<select id="disc-adapter"><option value="lan">Rede local (LAN)</option><option value="wifi">Wi-Fi</option><option value="bluetooth">Bluetooth / BLE</option><option value="usb">USB</option><option value="serial">Portas seriais</option><option value="remote">Alvos remotos</option></select></label><label>CIDR (LAN, opcional)<input id="disc-cidr" placeholder="ex.: 192.168.0.0/24"></label><label>Alvos (um por linha)<textarea id="disc-targets" style="min-height:38px" placeholder="192.168.0.15"></textarea></label><label class="small">Timeout (s)<input id="disc-timeout" type="number" step="0.5" value="6"></label><label class="small">Endereco GATT (BLE)<input id="disc-gatt" placeholder="opcional"></label></div><div class="form-row"><label class="check"><input type="checkbox" id="disc-snmp" checked> Testar SNMP (comunidade public se vazio)</label><label>Comunidades SNMP (virgula)<input id="disc-communities" placeholder="public"></label><button class="btn" onclick="runDiscovery()">Executar descoberta</button></div><div id="disc-result"></div></div>`,
+    lan: `<div class="card"><h3>Rede local (LAN)</h3><div class="form-row"><label>CIDR privado (max /24)<input id="lan-cidr" placeholder="detectar automaticamente"></label><label class="small">Timeout TCP (s)<input id="lan-timeout" type="number" step="0.05" value="0.25"></label><label class="check"><input type="checkbox" id="lan-snmp" checked> Sonda SNMP</label><label class="check"><input type="checkbox" id="lan-ping"> Ping ICMP</label><button class="btn" onclick="runLanDiscover()">Descobrir LAN</button><button class="btn ok" onclick="runLanAudit()">Descobrir + Auditar</button></div><div id="lan-result"></div></div>`,
+    wifi: `<div class="card"><h3>Wi-Fi (redes e APs)</h3><p class="muted small">Lista redes/APs visiveis e rede atual. Nao presume dispositivos clientes associados sem captura passiva.</p><div class="flex"><button class="btn" onclick="runWifi()">Escanear Wi-Fi</button></div><div id="wifi-result"></div></div>`,
+    bluetooth: `<div class="card"><h3>Bluetooth / BLE</h3><p class="muted small">Escaneia anuncios BLE e dispositivos conhecidos. GATT somente leitura quando endereco informado.</p><div class="form-row"><label class="small">Duracao scan (s)<input id="bt-timeout" type="number" value="6"></label><label>Endereco GATT opcional<input id="bt-gatt" placeholder="AA:BB:CC:DD:EE:FF"></label><button class="btn" onclick="runBluetooth()">Escanear Bluetooth/BLE</button></div><div id="bt-result"></div></div>`,
+    ethernet: `<div class="card"><h3>Interfaces Ethernet, Wi-Fi e virtuais</h3><div class="flex"><button class="btn" onclick="loadEthernet()">Detectar interfaces</button></div><div id="eth-result"></div></div>`,
+    usb: `<div class="card"><h3>Dispositivos USB</h3><div class="flex"><button class="btn" onclick="runUsb()">Listar USB</button></div><div id="usb-result"></div></div>`,
+    serial: `<div class="card"><h3>Portas seriais (COM/RS232/RS485/UART)</h3><div class="flex"><button class="btn" onclick="runSerial()">Listar portas seriais</button></div><div id="serial-result"></div></div><div class="card" style="margin-top:12px"><h3>Leitura Modbus RTU (somente leitura)</h3><div class="form-row"><label class="small">Porta<input id="mb-port" placeholder="COM3"></label><label class="small">Baudrate<input id="mb-baud" type="number" value="9600"></label><label class="small">Paridade<select id="mb-parity"><option>N</option><option>E</option><option>O</option></select></label><label class="small">Slave<input id="mb-slave" type="number" value="1"></label><label class="small">Funcao<select id="mb-fn"><option value="3">3 - Holding</option><option value="4">4 - Input</option><option value="1">1 - Coils</option><option value="2">2 - Discrete</option></select></label><label class="small">Endereco<input id="mb-addr" type="number" value="0"></label><label class="small">Qtd<input id="mb-qty" type="number" value="10"></label><button class="btn sec" onclick="runModbusRtu()">Ler registradores</button></div><div id="mb-result"></div></div>`,
+    remote: `<div class="card"><h3>Alvos remotos autorizados</h3><p class="muted small">Somente dominios/IPs cadastrados aqui podem ser consultados. Varredura de faixas publicas e bloqueada.</p><div class="form-row"><label>Hostname ou IP publico<input id="rt-target" placeholder="exemplo.com.br"></label><label>Nota<input id="rt-note" placeholder="motivo/autorizacao"></label><button class="btn" onclick="addRemoteTarget()">Cadastrar alvo</button><button class="btn sec" onclick="runRemoteDiscover()">Descobrir remotos</button></div><div id="rt-result"></div></div>`,
+    inventory: `<div class="card"><h3>Inventario central</h3><div class="form-row"><label>Busca<input id="inv-q" placeholder="nome, IP, MAC, fabricante, modelo, serial"></label><label class="small">Conexao<select id="inv-conn"><option value="">Todas</option><option>lan</option><option>wifi</option><option>bluetooth</option><option>ble</option><option>usb</option><option>serial</option><option>remote</option></select></label><button class="btn" onclick="loadInventory()">Filtrar</button></div><div id="inv-result" class="scroll"></div></div>`,
+    audits: `<div class="card"><h3>Auditar alvo unico</h3><div class="form-row"><label>Alvo (IP, hostname ou URL)<input id="aud-target" placeholder="127.0.0.1 ou https://esp32.canalqb.com.br"></label><label>Credencial cadastrada (opcional)<input id="aud-cred" placeholder="nome da credencial"></label><label>Comunidades SNMP (virgula)<input id="aud-comm" placeholder="public"></label></div><div class="form-row"><label class="check"><input type="checkbox" id="aud-snmp" checked> Consultar SNMP</label><label class="check"><input type="checkbox" id="aud-modbus"> Sondar Modbus TCP (502)</label><label class="check"><input type="checkbox" id="aud-monitor"> Agendar monitoramento</label><label class="small">Intervalo monitor (s)<input id="aud-interval" type="number" value="300"></label><button class="btn" onclick="runAuditTarget()">Executar auditoria</button></div><div id="aud-result"></div></div><div class="card" style="margin-top:12px"><h3>Auditorias registradas</h3><div id="aud-list" class="scroll"></div></div>`,
+    snmp: `<div class="card"><h3>Repositorio MIB / OID</h3><div class="form-row"><label>Busca<input id="mib-q" placeholder="nome, modulo, descricao, OID"></label><label class="small">Fabricante<input id="mib-mfg" placeholder="Zebra"></label><label class="small">Modelo<input id="mib-model" placeholder="ZT411"></label><label class="small">OID<input id="mib-oid" placeholder="1.3.6.1.2.1.43"></label><button class="btn" onclick="searchMib()">Pesquisar</button></div><div id="mib-result" class="scroll"></div></div><div class="card" style="margin-top:12px"><h3>Importar MIB local</h3><p class="muted small">Cole o conteudo ASN.1 de uma MIB oficial ou importe arquivos de <code>central_equipamentos/mibs/</code>.</p><div class="form-row"><label>Nome<input id="mib-name" placeholder="MINHA-MIB"></label><button class="btn sec" onclick="importMibDir()">Importar diretorio mibs/</button></div><textarea id="mib-text" placeholder="MINHA-MIB DEFINITIONS ::= BEGIN ... END"></textarea><div class="flex" style="margin-top:8px"><button class="btn" onclick="importMibText()">Importar texto MIB</button></div><div id="mib-import-result"></div></div><div class="card" style="margin-top:12px"><h3>Consulta SNMP direta</h3><div class="form-row"><label>Alvo<input id="snmp-target" placeholder="127.0.0.1"></label><label class="small">Versao<select id="snmp-ver"><option value="2c">v2c</option><option value="1">v1</option><option value="3">v3</option></select></label><label>Comunidade<input id="snmp-comm" value="public"></label><label>Credencial (opcional)<input id="snmp-cred" placeholder="nome"></label><label class="small">Porta<input id="snmp-port" type="number" value="161"></label></div><div class="form-row"><label>OIDs (um por linha)<textarea id="snmp-oids" style="min-height:48px">1.3.6.1.2.1.1.1.0
+1.3.6.1.2.1.1.2.0
+1.3.6.1.2.1.1.5.0</textarea></label><label>Raiz WALK (opcional)<input id="snmp-root" placeholder="1.3.6.1.2.1.1"></label><button class="btn" onclick="runSnmpGet()">GET</button><button class="btn sec" onclick="runSnmpWalk()">WALK</button></div><div id="snmp-result" class="scroll"></div></div>`,
+    protocols: `<div class="card"><h3>Adaptadores de descoberta e protocolos</h3><div id="proto-result" class="scroll"></div></div>`,
+    monitoring: `<div class="card"><h3>Monitoramento periodico</h3><div class="form-row"><label>UID do dispositivo<input id="mon-uid" placeholder="dev-..."></label><label class="small">Intervalo (s)<input id="mon-interval" type="number" value="300"></label><button class="btn" onclick="addMonitoring()">Agendar</button></div><div id="mon-result" class="scroll"></div></div>`,
+    credentials: `<div class="card"><h3>Credenciais (cofre criptografado)</h3><p class="muted small">Segredos sao cifrados com Fernet no cofre local e nunca retornam em texto claro pela API.</p><div class="form-row"><label>Nome<input id="cred-name" placeholder="snmp-zebra"></label><label class="small">Tipo<select id="cred-kind"><option value="snmp_v2c">SNMP v2c</option><option value="snmp_v1">SNMP v1</option><option value="snmp_v3">SNMP v3</option><option value="ssh">SSH</option><option value="http">HTTP</option><option value="mqtt">MQTT</option><option value="modbus">Modbus</option></select></label><label>Usuario<input id="cred-user" placeholder="opcional"></label><label>Comunidade / Senha<input id="cred-secret" type="password" placeholder="segredo"></label></div><div class="form-row"><label class="small">Nivel v3<select id="cred-level"><option value="authPriv">authPriv</option><option value="authNoPriv">authNoPriv</option><option value="noAuthNoPriv">noAuthNoPriv</option></select></label><label class="small">Auth v3<select id="cred-auth"><option>SHA</option><option>MD5</option><option>SHA256</option></select></label><label>Senha auth v3<input id="cred-authpass" type="password"></label><label class="small">Priv v3<select id="cred-priv"><option>AES</option><option>AES256</option></select></label><label>Senha priv v3<input id="cred-privpass" type="password"></label><button class="btn" onclick="saveCredential()">Salvar credencial</button></div><div id="cred-result"></div></div>`,
+    history: `<div class="card"><h3>Historico de auditorias</h3><div id="hist-result" class="scroll"></div></div>`,
+    settings: `<div class="card"><h3>Configuracoes da central</h3><div class="form-row"><label>Host de escuta<input id="cfg-host"></label><label class="small">Porta<input id="cfg-port" type="number"></label><label class="small">Timeout SNMP (s)<input id="cfg-snmp-timeout" type="number" step="0.1"></label><label class="small">Retries SNMP<input id="cfg-snmp-retries" type="number"></label><label class="small">Rate limit SNMP/s<input id="cfg-rate" type="number" step="0.5"></label><label class="small">Timeout HTTP (s)<input id="cfg-http-timeout" type="number" step="0.5"></label></div><div class="form-row"><label class="small">Max hosts scan<input id="cfg-max-hosts" type="number"></label><label class="small">Concorrencia<input id="cfg-conc" type="number"></label><label class="small">Intervalo monitor padrao (s)<input id="cfg-mon" type="number"></label><label class="small">Token API (opcional)<input id="cfg-token" type="password" placeholder="deixe em branco para manter"></label></div><div class="form-row"><label class="check"><input type="checkbox" id="cfg-readonly"> Modo somente leitura (read_only)</label><label class="check"><input type="checkbox" id="cfg-allowset"> Permitir escrita/SET (allow_set)</label><button class="btn" onclick="saveSettings()">Salvar configuracoes</button><button class="btn sec" onclick="loadSettings()">Recarregar</button></div><div id="cfg-result"></div></div>`
+  };
+  document.getElementById("sections").innerHTML = SECTIONS.map(([id])=>`<div class="section ${id===currentSection?'active':''}" id="sec-${id}">${defs[id]||""}</div>`).join("");
+}
+
+async function checkHealth(){
+  try{
+    const h = await api("/api/health");
+    document.getElementById("api-status").className = "badge b-green";
+    document.getElementById("api-status").textContent = "API ok v"+h.version;
+  }catch(e){
+    document.getElementById("api-status").className = "badge b-red";
+    document.getElementById("api-status").textContent = "API offline";
+  }
+}
+
+async function loadOverview(){
+  try{
+    const s = await api("/api/status");
+    const st = s.stats||{};
+    const cards = [
+      ["Dispositivos", st.devices||0], ["Interfaces", st.interfaces||0], ["Protocolos", st.protocols||0],
+      ["Entradas MIB/OID", st.mib_entries||0], ["Auditorias", st.audits||0], ["Com SNMP", st.snmp_supported_devices||0],
+      ["Credenciais", st.credentials||0], ["Monitoramentos", st.monitoring||0]
+    ];
+    document.getElementById("ov-cards").innerHTML = cards.map(([l,v])=>`<div class="card stat"><div class="num">${v}</div><div class="lbl">${l}</div></div>`).join("");
+    const conn = st.by_connection||{};
+    document.getElementById("ov-conn").innerHTML = Object.keys(conn).length ? `<table><tr><th>Conexao</th><th>Qtd</th></tr>${Object.entries(conn).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join("")}</table>` : `<p class="muted">Nenhum dispositivo ainda. Use Descoberta ou Auditorias.</p>`;
+    const mfg = st.by_manufacturer||{};
+    document.getElementById("ov-mfg").innerHTML = Object.keys(mfg).length ? `<table><tr><th>Fabricante</th><th>Qtd</th></tr>${Object.entries(mfg).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join("")}</table>` : `<p class="muted">Sem fabricantes identificados.</p>`;
+    const audits = await api("/api/audits?limit=8");
+    document.getElementById("ov-audits").innerHTML = audits.count ? auditsTable(audits.audits) : `<p class="muted">Nenhuma auditoria registrada.</p>`;
+  }catch(e){ showMsg(e.message,"err"); }
+}
+function auditsTable(audits){
+  return `<table><tr><th>#</th><th>Alvo</th><th>Status</th><th>Resumo</th><th>Inicio</th></tr>${audits.map(a=>`<tr><td>${a.id}</td><td>${esc(a.target)}</td><td>${auditBadge(a.status)}</td><td>${esc(a.summary||"-")}</td><td class="small">${esc(a.started_at)}</td></tr>`).join("")}</table>`;
+}
+
+function devicesTable(devices, clickable=true){
+  if(!devices || !devices.length) return `<p class="muted">Nenhum dispositivo encontrado.</p>`;
+  return `<table><tr><th>Nome</th><th>Fabricante / Modelo</th><th>Tipo</th><th>Conexao</th><th>Endereco</th><th>SNMP</th><th>Identificacao</th><th>Auditoria</th></tr>${devices.map(d=>`<tr class="${clickable?'clickable':''}" onclick="openDevice('${esc(d.uid)}')"><td><strong>${esc(d.name||d.uid)}</strong><br><span class="muted small">${esc(d.uid)}</span></td><td>${esc(d.manufacturer||"-")}<br><span class="muted small">${esc(d.model||"")}</span></td><td>${esc(d.device_type)}</td><td>${badge(d.connection_type,"b-blue")}</td><td>${esc(d.address||d.ip||"-")}<br><span class="muted small">${esc(d.mac||"")}</span></td><td>${snmpBadge(d.snmp_supported,d.snmp_version)}</td><td>${levelBadge(d.identification_level)} <span class="small muted">${d.confidence}%</span></td><td>${auditBadge(d.audit_status)}</td></tr>`).join("")}</table>`;
+}
+function discoveryResultHtml(res){
+  if(!res) return "";
+  const items = res.items||[];
+  const lims = (res.limitations||[]).map(l=>`<li>${esc(l)}</li>`).join("");
+  const errs = (res.errors||[]).map(l=>`<li>${esc(l)}</li>`).join("");
+  return `<div class="card" style="margin-top:10px"><h3>Resultado: ${esc(res.adapter_id)} (${items.length} item(ns))</h3>${statsLine(res.stats)}${errs?`<div class="msg err"><strong>Erros:</strong><ul>${errs}</ul></div>`:""}${lims?`<div class="msg warn"><strong>Limitacoes:</strong><ul>${lims}</ul></div>`:""}${devicesTable(items)}</div>`;
+}
+function statsLine(stats){
+  if(!stats||!Object.keys(stats).length) return "";
+  return `<div class="flex small" style="margin-bottom:8px">${Object.entries(stats).map(([k,v])=>`<span class="badge b-gray">${esc(k)}: ${esc(typeof v==="object"?JSON.stringify(v):v)}</span>`).join("")}</div>`;
+}
+
+function renderDiscovery(){}
+async function runDiscovery(){
+  const adapter = document.getElementById("disc-adapter").value;
+  const body = {adapter_id: adapter, timeout: parseFloat(document.getElementById("disc-timeout").value||"6")};
+  const cidr = document.getElementById("disc-cidr").value.trim();
+  if(cidr) body.cidr = cidr;
+  const targets = document.getElementById("disc-targets").value.split(/\s+/).filter(Boolean);
+  if(targets.length) body.targets = targets;
+  const comms = document.getElementById("disc-communities").value.split(",").map(s=>s.trim()).filter(Boolean);
+  if(comms.length) body.communities = comms;
+  body.do_snmp = document.getElementById("disc-snmp").checked;
+  const gatt = document.getElementById("disc-gatt").value.trim();
+  if(gatt) body.gatt_address = gatt;
+  showMsg("Executando descoberta "+adapter+"...","info","disc-result");
+  try{
+    const res = await post("/api/discover", body);
+    lastDiscovery = res;
+    document.getElementById("disc-result").innerHTML = discoveryResultHtml(res);
+  }catch(e){ showMsg(e.message,"err","disc-result"); }
+}
+async function quickDiscoverLan(){ switchSection("lan"); setTimeout(runLanDiscover,150); }
+async function quickGeneralReport(){
+  try{ const r = await api("/api/reports/general?format=json"); document.getElementById("ov-report").innerHTML = `<div class="msg ok">Relatorio gerado: ${esc(r.filename_md)}</div><div class="pre">${esc(r.markdown.slice(0,3000))}</div>`; }
+  catch(e){ showMsg(e.message,"err","ov-report"); }
+}
+
+async function runLanDiscover(){
+  const body = {adapter_id:"lan", do_snmp:document.getElementById("lan-snmp").checked, do_ping:document.getElementById("lan-ping").checked, timeout:parseFloat(document.getElementById("lan-timeout").value||"0.25")};
+  const cidr = document.getElementById("lan-cidr").value.trim();
+  if(cidr) body.cidr = cidr;
+  showMsg("Escaneando rede local...","info","lan-result");
+  try{ const res = await post("/api/discover", body); document.getElementById("lan-result").innerHTML = discoveryResultHtml(res); }
+  catch(e){ showMsg(e.message,"err","lan-result"); }
+}
+async function runLanAudit(){
+  const cidr = document.getElementById("lan-cidr").value.trim();
+  if(!cidr){ showMsg("Informe o CIDR (ex.: 192.168.0.0/24) para auditar a rede.","warn","lan-result"); return; }
+  showMsg("Descobrindo e auditando rede "+cidr+"... isso pode levar alguns segundos.","info","lan-result");
+  try{
+    const res = await post("/api/audit/network", {cidr, do_snmp:document.getElementById("lan-snmp").checked});
+    if(!res.ok){ showMsg(res.error||"Falha","err","lan-result"); return; }
+    const audits = res.audits||[];
+    document.getElementById("lan-result").innerHTML = discoveryResultHtml(res.discovery) + `<div class="card" style="margin-top:10px"><h3>Auditorias (${audits.length})</h3>${auditsTable(audits)}</div>`;
+  }catch(e){ showMsg(e.message,"err","lan-result"); }
+}
+
+function renderWifi(){}
+async function runWifi(){
+  showMsg("Escaneando redes Wi-Fi...","info","wifi-result");
+  try{
+    const res = await post("/api/discover",{adapter_id:"wifi"});
+    const rows = (res.items||[]).map(d=>`<tr class="clickable" onclick="openDevice('${esc(d.uid)}')"><td>${esc(d.extra?.ssid||d.name)} ${d.extra?.current?badge("atual","b-green"):""}</td><td>${esc(d.mac||d.extra?.bssid||"-")}</td><td>${esc(d.manufacturer||"-")}</td><td>${esc(d.extra?.channel??"-")}</td><td>${esc(d.extra?.signal_pct??d.extra?.rssi??"-")}</td><td>${esc(d.extra?.security||"-")}</td><td>${esc(d.extra?.band||"-")}</td></tr>`).join("");
+    const lims=(res.limitations||[]).map(l=>`<li>${esc(l)}</li>`).join(""); const errs=(res.errors||[]).map(l=>`<li>${esc(l)}</li>`).join("");
+    document.getElementById("wifi-result").innerHTML = `${statsLine(res.stats)}${errs?`<div class="msg err"><ul>${errs}</ul></div>`:""}${lims?`<div class="msg warn"><ul>${lims}</ul></div>`:""}<table><tr><th>SSID</th><th>BSSID</th><th>Fabricante</th><th>Canal</th><th>Sinal</th><th>Seguranca</th><th>Banda</th></tr>${rows||`<tr><td colspan="7" class="muted">Nenhuma rede retornada</td></tr>`}</table>`;
+  }catch(e){ showMsg(e.message,"err","wifi-result"); }
+}
+
+function renderBluetooth(){}
+async function runBluetooth(){
+  const body={adapter_id:"bluetooth", timeout:parseFloat(document.getElementById("bt-timeout").value||"6")};
+  const gatt=document.getElementById("bt-gatt").value.trim(); if(gatt) body.gatt_address=gatt;
+  showMsg("Escaneando Bluetooth/BLE...","info","bt-result");
+  try{
+    const res = await post("/api/discover",body);
+    const rows=(res.items||[]).map(d=>`<tr class="clickable" onclick="openDevice('${esc(d.uid)}')"><td>${esc(d.name)}</td><td>${esc(d.address)}</td><td>${esc(d.connection_type)}</td><td>${esc(d.manufacturer||"-")}</td><td>${esc(d.extra?.rssi??"-")}</td><td>${esc((d.extra?.service_uuids||[]).join(", ").slice(0,80)||"-")}</td><td>${d.extra?.advertised_only?badge("anuncio","b-yellow"):badge("conhecido/GATT","b-blue")}</td></tr>`).join("");
+    const lims=(res.limitations||[]).map(l=>`<li>${esc(l)}</li>`).join(""); const errs=(res.errors||[]).map(l=>`<li>${esc(l)}</li>`).join("");
+    document.getElementById("bt-result").innerHTML = `${statsLine(res.stats)}${errs?`<div class="msg err"><ul>${errs}</ul></div>`:""}${lims?`<div class="msg warn"><ul>${lims}</ul></div>`:""}<table><tr><th>Nome</th><th>Endereco</th><th>Tipo</th><th>Fabricante</th><th>RSSI</th><th>Servicos</th><th>Origem</th></tr>${rows||`<tr><td colspan="7" class="muted">Nenhum dispositivo Bluetooth/BLE encontrado</td></tr>`}</table>`;
+  }catch(e){ showMsg(e.message,"err","bt-result"); }
+}
+
+async function loadEthernet(){
+  try{
+    const res = await api("/api/interfaces");
+    const rows = (res.interfaces||[]).filter(i=>["ethernet","wifi","virtual","loopback"].includes(i.kind)).map(i=>`<tr><td>${esc(i.name)}</td><td>${badge(i.kind,"b-blue")}</td><td>${esc(i.mac||"-")}</td><td>${esc(i.ipv4||"-")}</td><td>${esc(i.netmask||"-")}</td><td>${esc(i.gateway||"-")}</td><td>${statusBadge(i.status)}</td><td>${esc(i.speed_mbps??"-")}</td><td>${esc(i.manufacturer||"-")}</td></tr>`).join("");
+    document.getElementById("eth-result").innerHTML = `<table><tr><th>Interface</th><th>Tipo</th><th>MAC</th><th>IPv4</th><th>Mascara</th><th>Gateway</th><th>Status</th><th>Mbps</th><th>Fabricante</th></tr>${rows}</table>`;
+  }catch(e){ showMsg(e.message,"err","eth-result"); }
+}
+
+function renderUsb(){}
+async function runUsb(){
+  showMsg("Enumerando dispositivos USB...","info","usb-result");
+  try{ const res = await post("/api/discover",{adapter_id:"usb"}); document.getElementById("usb-result").innerHTML = discoveryResultHtml(res); }
+  catch(e){ showMsg(e.message,"err","usb-result"); }
+}
+
+function renderSerial(){}
+async function runSerial(){
+  showMsg("Listando portas seriais...","info","serial-result");
+  try{ const res = await post("/api/discover",{adapter_id:"serial"}); document.getElementById("serial-result").innerHTML = discoveryResultHtml(res); }
+  catch(e){ showMsg(e.message,"err","serial-result"); }
+}
+async function runModbusRtu(){
+  const body={transport:"rtu", target:document.getElementById("mb-port").value.trim(), baudrate:parseInt(document.getElementById("mb-baud").value||"9600"), parity:document.getElementById("mb-parity").value, slave:parseInt(document.getElementById("mb-slave").value||"1"), function:parseInt(document.getElementById("mb-fn").value||"3"), address:parseInt(document.getElementById("mb-addr").value||"0"), quantity:parseInt(document.getElementById("mb-qty").value||"10")};
+  if(!body.target){ showMsg("Informe a porta (ex.: COM3)","warn","mb-result"); return; }
+  showMsg("Lendo Modbus RTU (somente leitura)...","info","mb-result");
+  try{ const r=await post("/api/modbus/read",body); document.getElementById("mb-result").innerHTML=`<div class="msg ok">Leitura ok</div><div class="pre">${esc(JSON.stringify(r,null,2))}</div>`; }
+  catch(e){ showMsg(e.message,"err","mb-result"); }
+}
+
+async function loadRemote(){
+  try{
+    const res = await api("/api/remote-targets");
+    const rows = (res.targets||[]).map(t=>`<tr><td>${esc(t.target)}</td><td>${esc(t.note||"-")}</td><td>${esc(t.created_at||"-")}</td><td><button class="btn bad" onclick="removeRemoteTarget('${esc(t.target)}')">Remover</button></td></tr>`).join("");
+    document.getElementById("rt-result").innerHTML = `<table><tr><th>Alvo autorizado</th><th>Nota</th><th>Cadastrado em</th><th></th></tr>${rows||`<tr><td colspan="4" class="muted">Nenhum alvo remoto cadastrado</td></tr>`}</table>`;
+  }catch(e){ showMsg(e.message,"err","rt-result"); }
+}
+async function addRemoteTarget(){
+  const target=document.getElementById("rt-target").value.trim(); const note=document.getElementById("rt-note").value.trim();
+  if(!target){ showMsg("Informe o hostname ou IP","warn","rt-result"); return; }
+  try{ await post("/api/remote-targets",{target,note}); document.getElementById("rt-target").value=""; document.getElementById("rt-note").value=""; showMsg("Alvo cadastrado.","ok","rt-result"); loadRemote(); }
+  catch(e){ showMsg(e.message,"err","rt-result"); }
+}
+async function removeRemoteTarget(t){ try{ await del("/api/remote-targets/"+encodeURIComponent(t)); loadRemote(); }catch(e){ showMsg(e.message,"err","rt-result"); } }
+async function runRemoteDiscover(){
+  showMsg("Consultando alvos remotos autorizados...","info","rt-result");
+  try{ const res=await post("/api/discover",{adapter_id:"remote"}); document.getElementById("rt-result").innerHTML = discoveryResultHtml(res); }
+  catch(e){ showMsg(e.message,"err","rt-result"); }
+}
+
+async function loadInventory(){
+  const q=document.getElementById("inv-q")?.value||""; const conn=document.getElementById("inv-conn")?.value||"";
+  try{
+    const params=new URLSearchParams(); if(q) params.set("q",q); if(conn) params.set("connection_type",conn);
+    const res=await api("/api/devices?"+params.toString());
+    document.getElementById("inv-result").innerHTML = devicesTable(res.devices);
+  }catch(e){ showMsg(e.message,"err","inv-result"); }
+}
+
+async function loadAudits(){
+  try{ const res=await api("/api/audits?limit=100"); document.getElementById("aud-list").innerHTML = res.count?auditsTable(res.audits):`<p class="muted">Nenhuma auditoria registrada.</p>`; }
+  catch(e){ showMsg(e.message,"err","aud-list"); }
+}
+async function runAuditTarget(){
+  const target=document.getElementById("aud-target").value.trim();
+  if(!target){ showMsg("Informe o alvo","warn","aud-result"); return; }
+  const comms=document.getElementById("aud-comm").value.split(",").map(s=>s.trim()).filter(Boolean);
+  const body={target, do_snmp:document.getElementById("aud-snmp").checked, probe_modbus:document.getElementById("aud-modbus").checked, monitor:document.getElementById("aud-monitor").checked, monitor_interval:parseInt(document.getElementById("aud-interval").value||"300")};
+  if(comms.length) body.communities=comms;
+  const cred=document.getElementById("aud-cred").value.trim(); if(cred) body.credential_name=cred;
+  showMsg("Executando auditoria de "+target+"...","info","aud-result");
+  try{
+    const r=await post("/api/audit",body);
+    const steps=(r.steps||[]).map(s=>`<tr><td>${esc(s.step)}</td><td>${statusBadge(s.status)}</td><td>${esc(s.detail)}</td><td>${esc(s.duration_ms)} ms</td></tr>`).join("");
+    document.getElementById("aud-result").innerHTML = `<div class="msg ${r.status==="error"?"err":"ok"}">${esc(r.summary||r.status)}</div>${(r.errors||[]).length?`<div class="msg err"><ul>${r.errors.map(e=>`<li>${esc(e)}</li>`).join("")}</ul></div>`:""}${(r.limitations||[]).length?`<div class="msg warn"><ul>${r.limitations.map(e=>`<li>${esc(e)}</li>`).join("")}</ul></div>`:""}<table><tr><th>Etapa</th><th>Status</th><th>Detalhe</th><th>Duracao</th></tr>${steps}</table>${r.device_uid?`<div class="flex" style="margin-top:8px"><button class="btn" onclick="openDevice('${esc(r.device_uid)}')">Abrir ficha do dispositivo</button></div>`:""}`;
+    loadAudits();
+  }catch(e){ showMsg(e.message,"err","aud-result"); }
+}
+
+function renderSnmp(){}
+async function searchMib(){
+  const params=new URLSearchParams();
+  const q=document.getElementById("mib-q").value.trim(); const mfg=document.getElementById("mib-mfg").value.trim(); const model=document.getElementById("mib-model").value.trim(); const oid=document.getElementById("mib-oid").value.trim();
+  if(q) params.set("q",q); if(mfg) params.set("manufacturer",mfg); if(model) params.set("model",model); if(oid) params.set("oid",oid);
+  try{
+    const res=await api("/api/mib/search?"+params.toString());
+    const rows=(res.entries||[]).map(e=>`<tr><td><code>${esc(e.oid||"-")}</code></td><td>${esc(e.name)}</td><td>${esc(e.module)}</td><td>${esc(e.syntax)}</td><td>${esc(e.max_access)}</td><td>${esc(e.manufacturer||"-")}</td><td>${esc(e.source)}</td><td class="small">${esc((e.description||"").slice(0,140))}</td></tr>`).join("");
+    document.getElementById("mib-result").innerHTML = `<div class="small muted" style="margin-bottom:6px">${res.count} entrada(s)</div><table><tr><th>OID</th><th>Nome</th><th>Modulo</th><th>Sintaxe</th><th>Acesso</th><th>Fabricante</th><th>Fonte</th><th>Descricao</th></tr>${rows}</table>`;
+  }catch(e){ showMsg(e.message,"err","mib-result"); }
+}
+async function importMibText(){
+  const text=document.getElementById("mib-text").value.trim(); const name=document.getElementById("mib-name").value.trim()||"custom";
+  if(!text){ showMsg("Cole o texto da MIB","warn","mib-import-result"); return; }
+  try{ const r=await post("/api/mib/import",{text,name}); document.getElementById("mib-import-result").innerHTML=`<div class="msg ok">Importadas ${r.imported} entradas.</div>`; searchMib(); }
+  catch(e){ showMsg(e.message,"err","mib-import-result"); }
+}
+async function importMibDir(){
+  try{ const r=await post("/api/mib/import-dir",{}); document.getElementById("mib-import-result").innerHTML=`<div class="msg ok">Arquivos: ${r.files}, entradas: ${r.entries}${(r.errors||[]).length?" | Erros: "+esc(r.errors.join("; ")):""}</div>`; searchMib(); }
+  catch(e){ showMsg(e.message,"err","mib-import-result"); }
+}
+async function runSnmpGet(){
+  const body={target:document.getElementById("snmp-target").value.trim(), version:document.getElementById("snmp-ver").value, community:document.getElementById("snmp-comm").value.trim(), port:parseInt(document.getElementById("snmp-port").value||"161"), oids:document.getElementById("snmp-oids").value.split(/\s+/).filter(Boolean)};
+  const cred=document.getElementById("snmp-cred").value.trim(); if(cred) body.credential_name=cred;
+  if(!body.target){ showMsg("Informe o alvo","warn","snmp-result"); return; }
+  showMsg("Consultando SNMP GET...","info","snmp-result");
+  try{ const r=await post("/api/snmp/get",body); document.getElementById("snmp-result").innerHTML=snmpValuesTable(r.values); }
+  catch(e){ showMsg(e.message,"err","snmp-result"); }
+}
+async function runSnmpWalk(){
+  const body={target:document.getElementById("snmp-target").value.trim(), version:document.getElementById("snmp-ver").value, community:document.getElementById("snmp-comm").value.trim(), port:parseInt(document.getElementById("snmp-port").value||"161"), root_oid:document.getElementById("snmp-root").value.trim()||"1.3.6.1.2.1.1"};
+  const cred=document.getElementById("snmp-cred").value.trim(); if(cred) body.credential_name=cred;
+  if(!body.target){ showMsg("Informe o alvo","warn","snmp-result"); return; }
+  showMsg("Executando SNMP WALK...","info","snmp-result");
+  try{ const r=await post("/api/snmp/walk",body); document.getElementById("snmp-result").innerHTML=snmpValuesTable(r.values); }
+  catch(e){ showMsg(e.message,"err","snmp-result"); }
+}
+function snmpValuesTable(values){
+  if(!values||!values.length) return `<p class="muted">Nenhum valor retornado.</p>`;
+  return `<table><tr><th>OID</th><th>Rotulo</th><th>Tipo</th><th>Valor</th><th>Disponivel</th><th>Erro</th></tr>${values.map(v=>`<tr><td><code>${esc(v.oid)}</code></td><td>${esc(v.label||"-")}</td><td>${esc(v.snmp_type)}</td><td>${esc(fmt(v.value).slice(0,160))}</td><td>${v.available?badge("sim","b-green"):badge("nao","b-red")}</td><td>${esc(v.error||"-")}</td></tr>`).join("")}</table>`;
+}
+
+async function loadProtocols(){
+  try{
+    const res=await api("/api/protocols");
+    const mk=(items)=>`<table><tr><th>ID</th><th>Nome</th><th>Biblioteca</th><th>Dependencias</th><th>Interfaces</th><th>Descoberta</th><th>Leitura</th><th>Escrita</th><th>Auth</th><th>Status</th><th>Limitacoes</th></tr>${items.map(p=>`<tr><td><code>${esc(p.id)}</code></td><td><strong>${esc(p.name)}</strong><br><span class="muted small">${esc(p.description)}</span></td><td>${esc(p.library)}</td><td>${esc((p.dependencies||[]).join(", "))}</td><td>${esc((p.compatible_interfaces||[]).join(", "))}</td><td>${p.supports_discovery?"sim":"-"} </td><td>${p.supports_read?"sim":"-"} </td><td>${p.supports_write?badge("sim (confirmacao)","b-orange"):"nao"}</td><td>${esc((p.auth_modes||[]).join(", "))}</td><td>${statusBadge(p.available?"available":"unavailable")}<br><span class="small muted">${esc(p.availability_reason||"")}</span></td><td class="small">${esc((p.limitations||[]).join("; "))}</td></tr>`).join("")}</table>`;
+    document.getElementById("proto-result").innerHTML = `<h4>Descoberta</h4>${mk(res.discovery||[])}<h4 style="margin-top:14px">Protocolos</h4>${mk(res.protocols||[])}`;
+  }catch(e){ showMsg(e.message,"err","proto-result"); }
+}
+
+async function loadMonitoring(){
+  try{
+    const res=await api("/api/monitoring");
+    const rows=(res.monitoring||[]).map(m=>`<tr><td>${esc(m.device_uid)}</td><td>${esc(m.interval_seconds)} s</td><td>${m.enabled?badge("ativo","b-green"):badge("pausado","b-gray")}</td><td>${esc(m.last_run_at||"-")}</td><td>${esc(m.next_run_at||"-")}</td><td>${esc(m.last_status||"-")}</td><td>${esc(m.last_error||"-")}</td><td><button class="btn bad" onclick="removeMonitoring('${esc(m.device_uid)}')">Remover</button></td></tr>`).join("");
+    document.getElementById("mon-result").innerHTML = `<div class="small muted" style="margin-bottom:6px">Scheduler: ${res.scheduler_running?"ativo":"inativo"}</div><table><tr><th>Dispositivo</th><th>Intervalo</th><th>Estado</th><th>Ultima execucao</th><th>Proxima</th><th>Status</th><th>Erro</th><th></th></tr>${rows||`<tr><td colspan="8" class="muted">Nenhum monitoramento agendado</td></tr>`}</table>`;
+  }catch(e){ showMsg(e.message,"err","mon-result"); }
+}
+async function addMonitoring(){
+  const uid=document.getElementById("mon-uid").value.trim(); const interval=parseInt(document.getElementById("mon-interval").value||"300");
+  if(!uid){ showMsg("Informe o UID","warn","mon-result"); return; }
+  try{ await post("/api/monitoring",{device_uid:uid, interval_seconds:interval, enabled:true}); loadMonitoring(); }
+  catch(e){ showMsg(e.message,"err","mon-result"); }
+}
+async function removeMonitoring(uid){ try{ await del("/api/monitoring/"+encodeURIComponent(uid)); loadMonitoring(); }catch(e){ showMsg(e.message,"err","mon-result"); } }
+
+async function loadCredentials(){
+  try{
+    const res=await api("/api/credentials");
+    const rows=(res.credentials||[]).map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.kind)}</td><td>${esc(c.username||"-")}</td><td>${esc(c.security_level||"-")}</td><td>${esc(c.auth_protocol||"-")}</td><td>${esc(c.priv_protocol||"-")}</td><td>${c.has_secret?badge("segredo cifrado","b-green"):badge("sem segredo","b-red")}</td><td>${esc(c.notes||"-")}</td><td><button class="btn bad" onclick="removeCredential('${esc(c.name)}')">Remover</button></td></tr>`).join("");
+    document.getElementById("cred-result").innerHTML = `<table><tr><th>Nome</th><th>Tipo</th><th>Usuario</th><th>Nivel v3</th><th>Auth</th><th>Priv</th><th>Segredo</th><th>Notas</th><th></th></tr>${rows||`<tr><td colspan="9" class="muted">Nenhuma credencial cadastrada</td></tr>`}</table>`;
+  }catch(e){ showMsg(e.message,"err","cred-result"); }
+}
+async function saveCredential(){
+  const name=document.getElementById("cred-name").value.trim(); const kind=document.getElementById("cred-kind").value;
+  const user=document.getElementById("cred-user").value.trim(); const secretVal=document.getElementById("cred-secret").value;
+  const authPass=document.getElementById("cred-authpass").value; const privPass=document.getElementById("cred-privpass").value;
+  if(!name){ showMsg("Informe o nome","warn","cred-result"); return; }
+  const secret={};
+  if(kind==="snmp_v1"||kind==="snmp_v2c"){ if(!secretVal){ showMsg("Informe a comunidade","warn","cred-result"); return; } secret.community=secretVal; }
+  else if(kind==="snmp_v3"){ if(user) secret.username=user; if(authPass) secret.auth_password=authPass; if(privPass) secret.priv_password=privPass; }
+  else { if(user) secret.username=user; if(secretVal) secret.password=secretVal; }
+  const body={name, kind, username:user, secret, security_level:document.getElementById("cred-level").value, auth_protocol:document.getElementById("cred-auth").value, priv_protocol:document.getElementById("cred-priv").value};
+  try{
+    await post("/api/credentials",body);
+    ["cred-name","cred-user","cred-secret","cred-authpass","cred-privpass"].forEach(id=>document.getElementById(id).value="");
+    showMsg("Credencial salva criptografada.","ok","cred-result"); loadCredentials();
+  }catch(e){ showMsg(e.message,"err","cred-result"); }
+}
+async function removeCredential(name){ try{ await del("/api/credentials/"+encodeURIComponent(name)); loadCredentials(); }catch(e){ showMsg(e.message,"err","cred-result"); } }
+
+async function loadHistory(){
+  try{ const res=await api("/api/history?limit=200"); document.getElementById("hist-result").innerHTML = res.count?auditsTable(res.history):`<p class="muted">Sem historico.</p>`; }
+  catch(e){ showMsg(e.message,"err","hist-result"); }
+}
+
+async function loadSettings(){
+  try{
+    const c=await api("/api/config");
+    document.getElementById("cfg-host").value=c.host||""; document.getElementById("cfg-port").value=c.port||8795;
+    document.getElementById("cfg-snmp-timeout").value=c.snmp_timeout??2; document.getElementById("cfg-snmp-retries").value=c.snmp_retries??1;
+    document.getElementById("cfg-rate").value=c.snmp_rate_limit_per_sec??5; document.getElementById("cfg-http-timeout").value=c.http_timeout??4;
+    document.getElementById("cfg-max-hosts").value=c.max_scan_hosts??254; document.getElementById("cfg-conc").value=c.max_concurrency??16;
+    document.getElementById("cfg-mon").value=c.monitoring_interval_default??300;
+    document.getElementById("cfg-readonly").checked=!!c.read_only; document.getElementById("cfg-allowset").checked=!!c.allow_set;
+    document.getElementById("cfg-token").value="";
+  }catch(e){ showMsg(e.message,"err","cfg-result"); }
+}
+async function saveSettings(){
+  const body={host:document.getElementById("cfg-host").value.trim(), port:parseInt(document.getElementById("cfg-port").value||"8795"), snmp_timeout:parseFloat(document.getElementById("cfg-snmp-timeout").value||"2"), snmp_retries:parseInt(document.getElementById("cfg-snmp-retries").value||"1"), snmp_rate_limit_per_sec:parseFloat(document.getElementById("cfg-rate").value||"5"), http_timeout:parseFloat(document.getElementById("cfg-http-timeout").value||"4"), max_scan_hosts:parseInt(document.getElementById("cfg-max-hosts").value||"254"), max_concurrency:parseInt(document.getElementById("cfg-conc").value||"16"), monitoring_interval_default:parseInt(document.getElementById("cfg-mon").value||"300"), read_only:document.getElementById("cfg-readonly").checked, allow_set:document.getElementById("cfg-allowset").checked};
+  const tok=document.getElementById("cfg-token").value.trim(); if(tok){ body.api_token=tok; apiToken=tok; localStorage.setItem("central_api_token",tok); }
+  try{ await put("/api/config",body); showMsg("Configuracoes salvas.","ok","cfg-result"); }
+  catch(e){ showMsg(e.message,"err","cfg-result"); }
+}
+
+// ---------------------------------------------------------------------
+// Ficha do dispositivo
+// ---------------------------------------------------------------------
+const DEVICE_TABS = [
+  ["geral","Informacoes gerais"],["interfaces","Interfaces"],["servicos","Servicos"],
+  ["protocolos","Protocolos"],["snmp","SNMP"],["mib","MIB/OID"],["sensores","Sensores"],
+  ["config","Configuracoes"],["historico","Historico"],["diag","Diagnostico"]
+];
+async function openDevice(uid){
+  currentDevice=uid; currentDeviceTab="geral";
+  document.getElementById("device-modal").classList.add("open");
+  document.getElementById("dm-title").textContent="Carregando...";
+  document.getElementById("dm-body").innerHTML=`<p class="muted">Carregando ficha...</p>`;
+  document.getElementById("dm-tabs").innerHTML="";
+  try{
+    const data=await api("/api/devices/"+encodeURIComponent(uid));
+    currentDeviceData=data;
+    renderDeviceModal();
+  }catch(e){ document.getElementById("dm-body").innerHTML=`<div class="msg err">${esc(e.message)}</div>`; }
+}
+function closeDeviceModal(){ document.getElementById("device-modal").classList.remove("open"); }
+function switchDeviceTab(tab){ currentDeviceTab=tab; renderDeviceModal(); }
+function renderDeviceModal(){
+  const data=currentDeviceData; if(!data) return;
+  const d=data.device;
+  document.getElementById("dm-title").textContent = d.name||d.uid;
+  document.getElementById("dm-badges").innerHTML = ` ${levelBadge(d.identification_level)} ${snmpBadge(d.snmp_supported,d.snmp_version)} ${auditBadge(d.audit_status)}`;
+  document.getElementById("dm-tabs").innerHTML = DEVICE_TABS.map(([id,label])=>`<button class="${id===currentDeviceTab?'active':''}" onclick="switchDeviceTab('${id}')">${label}</button>`).join("");
+  const body=document.getElementById("dm-body");
+  const d2=data.snmp_data||[]; const svcs=data.services||[]; const mib=data.mib_matches||{};
+  const kv=(pairs)=>`<dl class="kv">${pairs.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(fmt(v))}</dd>`).join("")}</dl>`;
+  if(currentDeviceTab==="geral"){
+    body.innerHTML = `<div class="tab-panel active">${kv([
+      ["UID",d.uid],["Nome",d.name],["Hostname",d.hostname],["Fabricante",d.manufacturer],["Modelo",d.model],
+      ["Familia",d.family],["Tipo",d.device_type],["Serial",d.serial_number],["Firmware",d.firmware],
+      ["MAC",d.mac],["IP",d.ip],["Endereco",d.address],["Conexao",d.connection_type],["Status",d.status],
+      ["Identificacao",`${d.identification_level} (${d.confidence}%)`],["SNMP",d.snmp_supported===true?("disponivel v"+d.snmp_version):(d.snmp_supported===false?"nao detectado":"nao verificado")],
+      ["sysDescr",d.sys_descr],["sysObjectID",d.sys_object_id],["sysUpTime",d.sys_uptime],["Localizacao",d.sys_location],["Contato",d.sys_contact],
+      ["Primeiro visto",d.first_seen],["Ultimo visto",d.last_seen],["Ultima auditoria",d.last_audit]
+    ])}<h4>Evidencias de identificacao</h4>${(d.evidence||[]).length?`<table><tr><th>Fonte</th><th>Peso</th><th>Detalhe</th></tr>${d.evidence.map(e=>`<tr><td>${esc(e.source)}</td><td>${esc(e.weight)}</td><td>${esc(e.detail)}</td></tr>`).join("")}</table>`:`<p class="muted">Sem evidencias registradas.</p>`}<div class="flex" style="margin-top:12px"><button class="btn" onclick="reauditDevice('${esc(d.uid)}')">Reauditar</button><button class="btn sec" onclick="deviceReport('${esc(d.uid)}','md')">Relatorio MD</button><button class="btn sec" onclick="deviceReport('${esc(d.uid)}','html')">Relatorio HTML</button><button class="btn bad" onclick="deleteDevice('${esc(d.uid)}')">Excluir</button></div><div id="dm-action-result"></div></div>`;
+  } else if(currentDeviceTab==="interfaces"){
+    const sif=d.extra?.snmp_interfaces||[];
+    body.innerHTML = sif.length ? `<table><tr><th>Indice</th><th>Nome</th><th>Tipo</th><th>MAC</th><th>Oper</th><th>Admin</th><th>Mbps</th><th>In/Out bytes</th><th>Erros In/Out</th></tr>${sif.map(i=>`<tr><td>${esc(i.index)}</td><td>${esc(i.name)}</td><td>${esc(i.type)}</td><td>${esc(i.mac||"-")}</td><td>${statusBadge(i.oper_status)}</td><td>${esc(i.admin_status)}</td><td>${esc(i.high_speed_mbps??(i.speed_bps?Math.round(i.speed_bps/1e6):"-"))}</td><td>${esc(i.in_octets??"-")} / ${esc(i.out_octets??"-")}</td><td>${esc(i.in_errors??"-")} / ${esc(i.out_errors??"-")}</td></tr>`).join("")}</table>` : `<p class="muted">Nenhuma interface SNMP coletada. Execute uma auditoria com SNMP habilitado.</p>`;
+  } else if(currentDeviceTab==="servicos"){
+    body.innerHTML = svcs.length ? `<table><tr><th>Porta</th><th>Protocolo</th><th>Servico</th><th>Estado</th><th>Produto</th><th>Banner</th></tr>${svcs.map(s=>`<tr><td>${s.port}</td><td>${esc(s.protocol)}</td><td>${esc(s.name)}</td><td>${statusBadge(s.state)}</td><td>${esc(s.product||"-")} ${esc(s.version||"")}</td><td class="small">${esc((s.banner||"-").slice(0,120))}</td></tr>`).join("")}</table>` : `<p class="muted">Nenhum servico registrado.</p>`;
+  } else if(currentDeviceTab==="protocolos"){
+    body.innerHTML = `<p>Protocolos detectados: ${(d.protocols||[]).map(p=>badge(p,"b-blue")).join(" ")||"nenhum"}</p><div class="pre">${esc(JSON.stringify({http:d.extra?.http,mqtt:d.extra?.mqtt,ssh:d.extra?.ssh,modbus:d.extra?.modbus},null,2))}</div>`;
+  } else if(currentDeviceTab==="snmp"){
+    body.innerHTML = `${kv([["Suportado",d.snmp_supported],["Versao",d.snmp_version],["Credencial",d.snmp_community_ref],["sysDescr",d.sys_descr],["sysObjectID",d.sys_object_id],["sysUpTime",d.sys_uptime],["sysLocation",d.sys_location],["sysContact",d.sys_contact]])}<div class="form-row" style="margin-top:10px"><label>OIDs GET (um por linha)<textarea id="dm-snmp-oids" style="min-height:48px">1.3.6.1.2.1.1.1.0
+1.3.6.1.2.1.1.5.0</textarea></label><label>Raiz WALK<input id="dm-snmp-root" placeholder="1.3.6.1.2.1.2.2.1"></label><button class="btn" onclick="dmSnmpGet()">GET</button><button class="btn sec" onclick="dmSnmpWalk()">WALK</button></div><div id="dm-snmp-result"></div><h4>Dados SNMP coletados (${d2.length})</h4>${snmpValuesTable(d2)}`;
+  } else if(currentDeviceTab==="mib"){
+    body.innerHTML = `${kv([["PEN",mib.pen],["MIBs relacionadas",(mib.mibs||[]).join(", ")],["Entradas proprietarias importadas",mib.imported_entries],["OIDs consultados",(d.oids_queried||[]).length]])}<h4>OIDs consultados</h4><div class="pre">${esc((d.oids_queried||[]).join("\n")||"nenhum")}</div><h4>OIDs proprietarios do fabricante</h4>${(mib.vendor_oids||[]).length?`<table><tr><th>OID</th><th>Nome</th><th>Modulo</th><th>Sintaxe</th><th>Acesso</th></tr>${mib.vendor_oids.map(e=>`<tr><td><code>${esc(e.oid)}</code></td><td>${esc(e.name)}</td><td>${esc(e.module)}</td><td>${esc(e.syntax)}</td><td>${esc(e.max_access)}</td></tr>`).join("")}</table>`:`<p class="muted">Nenhuma MIB proprietaria importada para este fabricante. Importe a MIB oficial na area SNMP/MIB/OID.</p>`}`;
+  } else if(currentDeviceTab==="sensores"){
+    const sens=d.sensors||{}; const prt=d.extra?.printers||{}; const st=d.extra?.snmp_storages||[];
+    body.innerHTML = `<h4>Sensores</h4>${Object.keys(sens).length?`<table><tr><th>Sensor</th><th>Tipo</th><th>Valor</th><th>Status</th></tr>${Object.entries(sens).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${esc(v.type)}</td><td>${esc(v.value)}</td><td>${esc(v.status??"-")}</td></tr>`).join("")}</table>`:`<p class="muted">Nenhum sensor coletado.</p>`}<h4>Armazenamento / memoria</h4>${st.length?`<table><tr><th>Descricao</th><th>Total</th><th>Usado</th><th>%</th></tr>${st.map(s=>`<tr><td>${esc(s.descr)}</td><td>${esc(s.total_bytes)}</td><td>${esc(s.used_bytes)}</td><td>${esc(s.used_percent??"-")}</td></tr>`).join("")}</table>`:`<p class="muted">Sem dados de armazenamento.</p>`}<h4>Impressora</h4><div class="pre">${esc(JSON.stringify(prt,null,2))}</div><h4>Metricas</h4><div class="pre">${esc(JSON.stringify(d.metrics||{},null,2))}</div>`;
+  } else if(currentDeviceTab==="config"){
+    body.innerHTML = `<p class="muted small">Configuracoes de monitoramento e notas. Escrita SNMP/SET permanece bloqueada por padrao.</p><div class="form-row"><label>Notas<input id="dm-notes" value="${esc(d.notes||"")}"></label><label class="small">Intervalo monitor (s)<input id="dm-mon-interval" type="number" value="${esc(data.monitoring?.[0]?.interval_seconds||300)}"></label><button class="btn" onclick="scheduleDevice('${esc(d.uid)}')">Agendar monitoramento</button></div><div id="dm-config-result"></div><h4>Monitoramento atual</h4><div class="pre">${esc(JSON.stringify(data.monitoring||[],null,2))}</div>`;
+  } else if(currentDeviceTab==="historico"){
+    body.innerHTML = (data.audits||[]).length ? auditsTable(data.audits) : `<p class="muted">Nenhuma auditoria para este dispositivo.</p>`;
+  } else if(currentDeviceTab==="diag"){
+    const last=data.audits?.[0];
+    body.innerHTML = `<h4>Ultima auditoria</h4>${last?`<div class="msg ${last.status==="error"?"err":"info"}">${esc(last.summary||last.status)}</div><table><tr><th>Etapa</th><th>Status</th><th>Detalhe</th><th>ms</th></tr>${(last.steps||[]).map(s=>`<tr><td>${esc(s.step)}</td><td>${statusBadge(s.status)}</td><td>${esc(s.detail)}</td><td>${esc(s.duration_ms)}</td></tr>`).join("")}</table>${(last.errors||[]).length?`<h4>Erros</h4><ul>${last.errors.map(e=>`<li>${esc(e)}</li>`).join("")}</ul>`:""}${(last.limitations||[]).length?`<h4>Limitacoes</h4><ul>${last.limitations.map(e=>`<li>${esc(e)}</li>`).join("")}</ul>`:""}`:`<p class="muted">Sem auditorias.</p>`}<h4>Dados brutos</h4><div class="pre">${esc(JSON.stringify(d,null,2))}</div>`;
+  }
+}
+async function reauditDevice(uid){
+  showMsg("Reauditando dispositivo...","info","dm-action-result");
+  try{ const r=await post("/api/devices/"+encodeURIComponent(uid)+"/audit",{}); showMsg("Auditoria concluida: "+(r.summary||r.status),"ok","dm-action-result"); openDevice(uid); }
+  catch(e){ showMsg(e.message,"err","dm-action-result"); }
+}
+async function deviceReport(uid, fmt){
+  try{
+    const txt=await api("/api/devices/"+encodeURIComponent(uid)+"/report?format="+fmt);
+    const w=window.open("","_blank"); if(w){ w.document.write(fmt==="html"?txt:`<pre>${esc(txt)}</pre>`); w.document.close(); }
+  }catch(e){ showMsg(e.message,"err","dm-action-result"); }
+}
+async function deleteDevice(uid){
+  if(!confirm("Excluir dispositivo "+uid+" do inventario?")) return;
+  try{ await del("/api/devices/"+encodeURIComponent(uid)); closeDeviceModal(); showMsg("Dispositivo excluido.","ok"); refreshCurrent(); }
+  catch(e){ showMsg(e.message,"err","dm-action-result"); }
+}
+async function dmSnmpGet(){
+  const oids=document.getElementById("dm-snmp-oids").value.split(/\s+/).filter(Boolean);
+  try{ const r=await post("/api/devices/"+encodeURIComponent(currentDevice)+"/snmp/get",{oids}); document.getElementById("dm-snmp-result").innerHTML=snmpValuesTable(r.values); }
+  catch(e){ showMsg(e.message,"err","dm-snmp-result"); }
+}
+async function dmSnmpWalk(){
+  const root=document.getElementById("dm-snmp-root").value.trim()||"1.3.6.1.2.1.1";
+  try{ const r=await post("/api/devices/"+encodeURIComponent(currentDevice)+"/snmp/walk",{root_oid:root}); document.getElementById("dm-snmp-result").innerHTML=snmpValuesTable(r.values); }
+  catch(e){ showMsg(e.message,"err","dm-snmp-result"); }
+}
+async function scheduleDevice(uid){
+  const interval=parseInt(document.getElementById("dm-mon-interval").value||"300");
+  try{ await post("/api/monitoring",{device_uid:uid, interval_seconds:interval, enabled:true}); showMsg("Monitoramento agendado.","ok","dm-config-result"); }
+  catch(e){ showMsg(e.message,"err","dm-config-result"); }
+}
+
+document.addEventListener("keydown", e=>{ if(e.key==="Escape") closeDeviceModal(); });
+buildNav(); buildSections(); checkHealth(); loadOverview();
+</script>
+</body>
+</html>

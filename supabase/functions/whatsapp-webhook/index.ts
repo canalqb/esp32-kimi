@@ -1787,8 +1787,8 @@ Deno.serve(async (req) => {
           }
         }
 
-        // ---- Portais persistentes (Diretriz 8): credenciais autorizadas do dispositivo ----
-        const persistentPortals = await loadPersistentPortals(device.id).catch(() => []);
+        // ---- Portais persistentes (Diretriz 8): credenciais autorizadas do dispositivo/conta OAuth ----
+        const persistentPortals = await loadPersistentPortals(device.id, ownerEmail).catch(() => []);
 
         // ---- Analise operacional e relatorio automatico de chamados/pecas/indicadores ----
         const waAnalyticsQ = (!isImage && !isDocFile && userPrompt) ? detectTicketAnalyticsQuery(userPrompt) : null;
@@ -1831,7 +1831,13 @@ Deno.serve(async (req) => {
           try {
             if (waTicketCmd.action === 'list') {
               const ls = await listMonitors(device.id, tUserKey);
-              tReply = formatTicketListWhatsApp(ls.monitors || []);
+              const baseList = formatTicketListWhatsApp(ls.monitors || []);
+              const portalNames = persistentPortals.map((p) => p.name).filter(Boolean);
+              const footer = [
+                `Conta OAuth vinculada: ${ownerEmail}`,
+                portalNames.length ? `Portais ativos (${portalNames.length}): ${portalNames.join(', ')}` : '',
+              ].filter(Boolean).join('\n');
+              tReply = footer ? `${baseList}\n\n_${footer}_` : baseList;
             } else if (waTicketCmd.action === 'open') {
               const r = await openTicketFromWhatsApp(device.id, tUserKey, waTicketCmd, personName || '');
               tReply = r.reply;
@@ -1861,7 +1867,7 @@ Deno.serve(async (req) => {
                     || rows.find((r: any) => /techub/i.test(String(r.slug || r.name || '')))
                     || null;
                   if (pRow && pRow.password_ciphertext) {
-                    const pwd = await decryptPortalPassword(pRow.password_ciphertext, pKey);
+                    const pwd = await decryptPortalPassword(pKey, pRow.password_ciphertext, pRow.password_iv || '');
                     const pCfg: PortalConfig = {
                       id: pRow.id,
                       name: pRow.name,
@@ -1869,7 +1875,7 @@ Deno.serve(async (req) => {
                       url: pRow.url,
                       kind: pRow.kind,
                       username: pRow.username || '',
-                      extra: pRow.extra || {},
+                      allow_self_signed: !!pRow.allow_self_signed,
                     };
                     const sr = await searchAndTrackTickets(device.id, tUserKey, pCfg, pwd, { query: waTicketCmd.query, days: 30 }).catch((e) => ({ ok: false, error: String(e?.message || e), found: 0 }));
                     portalChecked = true;

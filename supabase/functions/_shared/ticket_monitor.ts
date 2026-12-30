@@ -886,8 +886,11 @@ export function parseWhatsAppTicketCommand(text: string): WaTicketCommand | null
   if (!raw || raw.length > 1800) return null;
   const fold = foldPt(raw).replace(/\s+/g, ' ').trim();
 
-  // 1) Listar chamados
-  if (/^(?:\/chamados|listar\s+chamados|meus\s+chamados|ver\s+chamados|chamados\s+acompanhados|chamados\s+abertos)\s*$/i.test(fold)) {
+  // 1) Listar chamados (comando direto ou linguagem natural)
+  if (
+    /^(?:\/chamados|listar\s+chamados|meus\s+chamados|ver\s+chamados|chamados\s+acompanhados|chamados\s+abertos)\s*$/i.test(fold) ||
+    /^(?:quero\s+saber|me\s+(?:fale|diga|mostre|conte|informe)|fale|diga|mostre|mostrar|consultar|ver|quais(?:\s+sao)?|como\s+estao|status|resumo)\s+(?:sobre\s+|dos\s+|de\s+)?(?:os\s+)?meus\s+chamados(?:\s+(?:ativos|abertos|em\s+aberto|atuais|no\s+portal|da\s+techub|techub))?\s*\??$/i.test(fold)
+  ) {
     return { action: 'list', query: '', raw };
   }
 

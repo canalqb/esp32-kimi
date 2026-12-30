@@ -313,7 +313,9 @@ export async function runWhatsAppParityCommand(
     if (!pKey) return { handled: true, reply: 'Chave de portais n\u00e3o configurada no servidor.' };
     let pwd = '';
     try {
-      pwd = row.password_ciphertext ? await decryptPortalPassword(row.password_ciphertext, pKey) : '';
+      pwd = row.password_ciphertext
+        ? await decryptPortalPassword(pKey, row.password_ciphertext, row.password_iv || '')
+        : '';
     } catch (_) {
       return { handled: true, reply: 'Falha ao descriptografar a credencial do portal.' };
     }

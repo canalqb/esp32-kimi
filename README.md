@@ -62,8 +62,28 @@ platformio run -d firmware -t upload   # porta COM3
 - Knowledge Agent local: [docs/KNOWLEDGE_AGENT.md](docs/KNOWLEDGE_AGENT.md).
 - Imagens (recebimento no chat, pesquisa, geração por IA e envio pelo WhatsApp): [docs/IMAGENS.md](docs/IMAGENS.md).
 - Motor TTS local e gratuito (CPU/offline) + arquitetura nuvem vs PC local: [docs/TTS_LOCAL.md](docs/TTS_LOCAL.md).
+- **Central Universal de Equipamentos (descoberta, auditoria MIB/OID/SNMP e inventário local):** [docs/CENTRAL_EQUIPAMENTOS.md](docs/CENTRAL_EQUIPAMENTOS.md).
 
 ## Voz e TTS (Nuvem vs PC Local)
 
 - **Nuvem (Supabase `tts`):** Gemini TTS (`3.8-flash-lite-tts` -> `3.8-flash-tts` -> `3.1-flash-tts-preview` -> `2.5-flash-preview-tts`, com rotação de chaves do dispositivo) -> provedores configurados (`openai`, `elevenlabs`, `groq`, `google_cloud`) -> fallback gratuito automático (`translate`, sem congelar o cache). Inclui pré-processamento pt-BR e normalização segura de PCM com soft-limiter.
 - **PC Local (`ferramentas/tts-local-agent.py`, porta `127.0.0.1:8782`):** Kokoro-82M (ONNX, principal CPU pt-BR), Piper TTS (reserva leve offline), Windows SAPI5/OneCore (fallback nativo offline imediato), além de registros opcionais para Qwen3-TTS, Chatterbox Multilingual pt-BR e CosyVoice. Nenhum modelo é baixado automaticamente sem consentimento. Veja instalação, licenças e resultados reais em [docs/TTS_LOCAL.md](docs/TTS_LOCAL.md).
+
+## Central Universal de Equipamentos (PC Local)
+
+Documentação completa em [docs/CENTRAL_EQUIPAMENTOS.md](docs/CENTRAL_EQUIPAMENTOS.md).
+
+- **Objetivo:** descobrir, identificar, auditar (incluindo MIB/OID/SNMP), inventariar e monitorar equipamentos independentemente da tecnologia de conexão, sem depender de um único fabricante ou interface.
+- **Nuvem vs. PC Local:** a Central executa **localmente no PC (`central_equipamentos/`, Python 3.10+)** para acessar interfaces físicas (LAN, Wi-Fi, Bluetooth/BLE, USB, portas COM/seriais), mantendo o firmware do ESP32 enxuto e os serviços em nuvem no Supabase.
+- **Arquitetura:** núcleo de orquestração (`audit_engine.py`, `database.py`, `identification.py`, `snmp_codec.py`, `snmp_client.py`, `mib_parser.py`, `mib_repository.py`, `security.py`, `reports.py`, `scheduler.py`) + adaptadores independentes em `central_equipamentos/discovery/` + API FastAPI e SPA (`127.0.0.1:8795`, 17 áreas e ficha com 10 abas).
+- **Instalação e dependências:** `pip install -r ferramentas/requirements-central-equipamentos.txt` (principais: `fastapi`, `uvicorn`, `httpx`, `psutil`, `pyserial`, `bleak`, `cryptography`, `dnspython`; codec SNMP v1/v2c/v3 USM, parser MIB, mDNS, SSDP/UPnP, MQTT e Modbus TCP/RTU implementados em Python puro sem exigir `pysnmp`/`scapy`/`pymodbus`).
+- **Execução:** `python -m central_equipamentos serve` (ou `ferramentas/iniciar-central-equipamentos.bat`) e abrir `http://127.0.0.1:8795`. CLI disponível via `python -m central_equipamentos <init|interfaces|discover|audit|snmp-get|snmp-walk|mib-search|mib-import|report|serve>`.
+- **Configuração:** `central_equipamentos/data/config.json` (ignorado pelo Git) ou variáveis `CENTRAL_EQUIP_*` (`read_only=true` e `allow_set=false` por padrão; `CENTRAL_EQUIP_TOKEN` opcional).
+- **Interfaces suportadas:** Ethernet, Wi-Fi (2.4/5/6 GHz), Bluetooth Classic e BLE, USB, portas seriais (COM/RS232/RS485/UART/USB-Serial), interfaces virtuais e alvos remotos (Internet/WAN) previamente autorizados.
+- **Protocolos suportados:** TCP/UDP, ARP, DNS reverso, mDNS, SSDP/UPnP, HTTP/HTTPS, SSH (banner), MQTT (CONNECT/CONNACK), SNMP v1/v2c/v3 USM (GET/GETNEXT/GETBULK/WALK; SET bloqueado por padrão), Modbus TCP/RTU (FC 1/2/3/4).
+- **Como adicionar adaptadores:** criar subclasse de `DiscoveryAdapter` ou `ProtocolAdapter` em `central_equipamentos/discovery/` e registrá-la em `build_default_registry()` (`discovery/base.py`).
+- **Como cadastrar MIBs e OIDs:** colocar arquivos `.mib`/`.txt`/`.my` oficiais em `central_equipamentos/mibs/` e rodar `python -m central_equipamentos mib-import` (ou `POST /api/mib/import` / aba **SNMP / MIB / OID**).
+- **Como configurar SNMP e executar auditorias:** cadastrar credenciais cifradas na aba **Credenciais** (`POST /api/credentials`; cofre Fernet em `data/vault.key`) e executar `python -m central_equipamentos audit --target <ip>` ou pela aba **Auditorias**.
+- **Testes realizados:** **114/114 testes automatizados** (`python -m unittest discover -s central_equipamentos/tests -v`) cobrindo SNMP v1/v2c/v3 USM (mock loopback), RFC 3414, parser MIB, banco SQLite/deduplicação/cofre, identificação (incluindo regras de séries Zebra ZT411/ZQ630, Xerox e Lexmark XM3350/M3350), segurança/escopo, Modbus/MQTT/HTTP/SSH/mDNS/SSDP, motor de auditoria e API REST.
+- **Equipamentos testados em hardware real (Windows local):** interfaces de rede (`psutil`), dispositivos USB, porta serial `COM3` (ESP32-S3 VID:PID `303A:1001`) e Bluetooth conhecido (`BT5.2 Mouse`).
+- **Limitações conhecidas e modelos/protocolos ainda não testados:** hardware físico SNMP (roteadores/switches/impressoras Zebra, Xerox, Lexmark), equipamentos Modbus industriais e brokers MQTT externos foram validados apenas contra simuladores locais; scan Wi-Fi no Windows 11 pode exigir permissão de Localização; LLDP/CDP passivo requer Scapy/Npcap; Telnet autorizado, Zigbee, Thread, Matter, Z-Wave, CAN Bus, OPC UA, BACnet e KNX ainda não implementados (previstos pela arquitetura extensível).

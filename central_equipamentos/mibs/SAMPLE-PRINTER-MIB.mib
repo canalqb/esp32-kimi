@@ -1,0 +1,50 @@
+-- SAMPLE-PRINTER-MIB.mib
+-- ATENCAO: MIB DE EXEMPLO PARA TESTES DO PARSER E DO REPOSITORIO.
+-- NAO E UMA MIB OFICIAL DE FABRICANTE E NAO DEVE SER USADA EM PRODUCAO.
+-- Para equipamentos reais, importe a MIB oficial fornecida pelo fabricante
+-- em central_equipamentos/mibs/.
+
+SAMPLE-PRINTER-MIB DEFINITIONS ::= BEGIN
+
+IMPORTS
+    MODULE-IDENTITY, OBJECT-TYPE, Integer32, enterprises
+        FROM SNMPv2-SMI
+    DisplayString
+        FROM SNMPv2-TC;
+
+samplePrinterMIB MODULE-IDENTITY
+    LAST-UPDATED "202601010000Z"
+    ORGANIZATION "Central Universal de Equipamentos (exemplo)"
+    CONTACT-INFO "Exemplo interno para testes automatizados"
+    DESCRIPTION
+        "MIB de exemplo com OIDs ficticios para validar o parser ASN.1."
+    ::= { enterprises 99999 }
+
+samplePrinterObjects OBJECT IDENTIFIER ::= { samplePrinterMIB 1 }
+
+samplePrinterName OBJECT-TYPE
+    SYNTAX      DisplayString (SIZE (0..63))
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION
+        "Nome amigavel da impressora de exemplo."
+    ::= { samplePrinterObjects 1 }
+
+samplePrinterPageCount OBJECT-TYPE
+    SYNTAX      Integer32
+    MAX-ACCESS  read-only
+    STATUS      current
+    UNITS       "pages"
+    DESCRIPTION
+        "Contador ficticio de paginas impressas."
+    ::= { samplePrinterObjects 2 }
+
+samplePrinterStatus OBJECT-TYPE
+    SYNTAX      INTEGER { idle(1), printing(2), error(3) }
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION
+        "Estado operacional ficticio da impressora."
+    ::= { samplePrinterObjects 3 }
+
+END

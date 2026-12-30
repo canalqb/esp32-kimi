@@ -39,15 +39,24 @@ function cleanStr(v: unknown, max = 300): string {
   return String(v == null ? '' : v).replace(/\r\n/g, '\n').trim().slice(0, max);
 }
 
-export async function loadPersistentPortals(deviceId: string): Promise<PersistentPortalRow[]> {
+export async function loadPersistentPortals(deviceId: string, ownerEmail = ''): Promise<PersistentPortalRow[]> {
   try {
-    const { data } = await db
+    const { data, error } = await db
       .from('portal_credentials')
-      .select('id,name,slug,url,kind,username,is_active,allow_self_signed,password_ciphertext,password_iv,extra')
+      .select('id,name,slug,url,kind,username,is_active,shared,created_by,allow_self_signed,password_ciphertext,password_iv')
       .eq('device_id', deviceId)
       .eq('is_active', true)
       .order('name');
-    const rows = Array.isArray(data) ? data : [];
+    if (error) {
+      console.error('[portal_persistent] loadPersistentPortals error:', error.message || error);
+      return [];
+    }
+    const emailNorm = String(ownerEmail || '').trim().toLowerCase();
+    const rows = (Array.isArray(data) ? data : []).filter((r: any) => {
+      if (r.shared !== false) return true;
+      if (!emailNorm) return false;
+      return String(r.created_by || '').trim().toLowerCase() === emailNorm;
+    });
     return rows.map((r: any) => ({
       id: String(r.id || ''),
       name: cleanStr(r.name || r.slug || 'Portal', 120),
@@ -60,9 +69,10 @@ export async function loadPersistentPortals(deviceId: string): Promise<Persisten
       has_password: !!r.password_ciphertext,
       password_ciphertext: r.password_ciphertext || '',
       password_iv: r.password_iv || '',
-      extra: (r.extra && typeof r.extra === 'object') ? r.extra : {},
+      extra: {},
     }));
-  } catch (_) {
+  } catch (e) {
+    console.error('[portal_persistent] loadPersistentPortals exception:', e);
     return [];
   }
 }

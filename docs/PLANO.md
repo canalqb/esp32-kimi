@@ -192,15 +192,29 @@
 
 ---
 
+## M14. Central Universal de Equipamentos (PC Local)
+
+| ID | Prio | Status | Evidência / Próximo passo |
+|---|---|---|---|
+| **CE01** | P1 | `[CONCLUÍDO]` | **Núcleo modular, inventário SQLite e cofre criptografado (`central_equipamentos/` v1.0.0):** detecção de interfaces (`psutil`, USB, Serial, Bluetooth), 10 tabelas SQLite com deduplicação multi-identificador, cofre Fernet (`data/vault.key`), validação de escopo/segurança (`/24` privado, alvos públicos somente cadastrados), relatórios MD/JSON/HTML, agendador de monitoramento, CLI e servidor FastAPI + SPA (`127.0.0.1:8795`, 17 áreas / 10 abas). **114/114 testes automatizados passando.** |
+| **CE02** | P1 | `[CONCLUÍDO]` | **Auditoria obrigatória MIB/OID/SNMP e identificação inteligente:** codec ASN.1 BER + SNMP v1/v2c/v3 USM (AES-128/256-CFB) em Python puro, parser ASN.1 SMIv1/SMIv2, catálogo embutido (~130 OIDs + PENs IANA), interpretação de interfaces/CPU/memória/entidades/sensores RFC 3433/Printer-MIB/BRIDGE-MIB/LLDP-MIB e regras obrigatórias de séries Zebra ZT411/ZQ630, Xerox e Lexmark XM3350/M3350. |
+| **CE03** | P2 | `[PARCIAL]` | **Validação em hardware físico e adaptadores futuros:** USB, COM3 (ESP32-S3) e Bluetooth conhecido testados em hardware local; faltam testes em hardware físico SNMP (roteadores/switches/impressoras reais), Modbus industrial e MQTT externo; Wi-Fi scan no Windows 11 depende de permissão de Localização; adaptadores futuros (Telnet autorizado, Zigbee, Thread, Matter, Z-Wave, CAN Bus, OPC UA, BACnet, KNX) previstos pela arquitetura extensível. |
+
+---
+
 ## Próxima ordem de execução recomendada
 
-> **Atualização 29/12/2026 (FW 0.8.123):** as etapas abaixo foram parcialmente concluídas entre 0.8.14 e 0.8.123 (E01 testes automatizados OK, E03 concluído, Flash atual em ~93,5% com gzip, MCP real, WhatsApp completo, Edge Player, Diretrizes 7/8, chamados Techub/WhatsApp, restrição de visitante — apenas Chat). A lista atual e priorizada de pendências reais está em **`referencias_solicitacoes.md` §11.1**; ordem recomendada para retomar:
+> **Atualização 29/12/2026 (FW 0.8.123 + Backend 0.8.124 + Central Universal de Equipamentos 1.0.0):** revisados todos os pedidos recentes após interrupções do agente:
+> - **Concluídos e verificados:** anexar imagens em chamados (`d44755e`), validação real sem alucinação (`489a427`), comunicação assertiva no WhatsApp (`ad73f07`), relatórios analíticos automáticos Diretriz 7 e acesso persistente Diretriz 8 (`eed91b6`), regras de séries Zebra/Xerox/Lexmark (`337a0a4`), restrição de visitante sem login apenas ao Chat (`dc16ebc`), **fix do vínculo OAuth/portais no WhatsApp** (removida coluna inexistente `extra` em `portal_persistent.ts`, corrigido `decryptPortalPassword` em `whatsapp-webhook`/`wa_chat_parity.ts`, ampliado `parseWhatsAppTicketCommand` para `"quero saber sobre os meus chamados"` — Edge Function `whatsapp-webhook` publicada em produção) e **Central Universal de Equipamentos v1.0.0** (114/114 testes OK, `docs/CENTRAL_EQUIPAMENTOS.md`).
+> - **Não aplicável no momento:** **Strapi MCP** (`https://mcpmarket.com/server/strapi`) é gratuito/open-source, porém exige uma instância Strapi CMS ativa (este projeto usa Supabase + GitHub Pages + ESP32 + Python, sem Strapi).
+> - **Pendências reais em aberto** (detalhes em `referencias_solicitacoes.md` §11.1):
 > 1. **P39 (atenção imediata):** revisar/descartar modificações locais em `supabase/functions/ai-router/index.ts` e `device-config/index.ts` (revertem `PROVIDER_RANK`/dedupe da 0.8.91).
 > 2. **P37 (estabilidade ESP32):** habilitar PSRAM (`psram=0` atualmente) para eliminar falhas intermitentes de TLS de saída.
 > 3. **P38 (chamados Techub):** capturar o endpoint real da tela `#/app/requests/follow` (API `ByCreateDate` retornou `found: 0` para `99N253402347`) e ajustar `ticket_monitor.ts`.
-> 4. **P24 + P28 + P42 (segurança/secrets):** `USER_KEYS_KEY`/`DRIVE_TOKEN_KEY`/`DEVICE_ENROLL_CODE`, auth no `tts`, rotação da chave Google Maps e revisão de `dados_faltantes.txt`.
-> 5. **P25 (Google Maps):** backend TS + migração `0032_maps_usage.sql` + firmware `/api/maps` + frontend `/maps`.
-> 6. **P26 + P27 + P40 (engenharia/releases/docs):** absorver `everything-claude-code`, formalizar regra de release com hook, atualizar `docs/API.md`/`ARCHITECTURE.md`/`WHATSAPP.md` e pastas `releases/`.
-> 7. **M06 (Memória), M07 (credenciais pessoais), M08/P13 (Skills/Plugins/políticas MCP), Anexos v2/M13 (Preview Manager), L06 (`name`/`account_name` no OAuth).**
-> 8. **Validação/infra externa (P2–P6, P10, P22, P30, S8, E01, B6–B14):** testes manuais, Cloudflare Access/WAF, VLAN, Secure Boot/Flash encryption e revogação de credenciais em `modulos_ESP`.
-> 9. **Opcionais (P17–P21, P29, P31–P36):** retomar conforme prioridade.
+> 4. **CE03 (Central de Equipamentos):** validar em hardware físico real (impressoras Zebra/Xerox/Lexmark, roteador/switch SNMP, Modbus industrial) e implementar adaptadores extras conforme demanda.
+> 5. **P24 + P28 + P42 (segurança/secrets):** `USER_KEYS_KEY`/`DRIVE_TOKEN_KEY`/`DEVICE_ENROLL_CODE`, auth no `tts`, rotação da chave Google Maps e revisão de `dados_faltantes.txt`.
+> 6. **P25 (Google Maps):** backend TS + migração `0032_maps_usage.sql` + firmware `/api/maps` + frontend `/maps`.
+> 7. **P26 + P27 + P40 (engenharia/releases/docs):** absorver `everything-claude-code`, formalizar regra de release com hook, atualizar `docs/API.md`/`ARCHITECTURE.md`/`WHATSAPP.md` e pastas `releases/`.
+> 8. **M06 (Memória), M07 (credenciais pessoais), M08/P13 (Skills/Plugins/políticas MCP), Anexos v2/M13 (Preview Manager), L06 (`name`/`account_name` no OAuth).**
+> 9. **Validação/infra externa (P2–P6, P10, P22, P30, S8, E01, B6–B14):** testes manuais, Cloudflare Access/WAF, VLAN, Secure Boot/Flash encryption e revogação de credenciais em `modulos_ESP`.
+> 10. **Opcionais (P17–P21, P29, P31–P36):** retomar conforme prioridade.

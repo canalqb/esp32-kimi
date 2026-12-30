@@ -2,6 +2,21 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.124] — 2026-12-29 (backend WhatsApp + Central Universal de Equipamentos 1.0.0)
+### Corrigido
+- **Vínculo OAuth / Portais persistentes e consulta de chamados no WhatsApp (`supabase/functions/_shared/portal_persistent.ts`, `supabase/functions/_shared/wa_chat_parity.ts`, `supabase/functions/_shared/ticket_monitor.ts`, `supabase/functions/whatsapp-webhook/index.ts` — publicado em produção):**
+  - Corrigido bug SQL em `loadPersistentPortals` que selecionava a coluna inexistente `extra` em `esp32.portal_credentials`, fazendo a consulta retornar `[]` e o WhatsApp responder incorretamente `"Nenhum portal corporativo ativo cadastrado neste dispositivo no momento"` mesmo com 3 portais ativos e conta OAuth `qrodrigob@gmail.com` vinculada.
+  - Adicionado filtro de visibilidade por conta OAuth (`shared !== false || created_by === ownerEmail`) em `loadPersistentPortals`.
+  - Corrigida a assinatura de `decryptPortalPassword(secret, ciphertext, iv)` em `whatsapp-webhook/index.ts` e `_shared/wa_chat_parity.ts` (antes os argumentos estavam invertidos e sem `password_iv`).
+  - Ampliado `parseWhatsAppTicketCommand` para reconhecer frases naturais como `"quero saber sobre os meus chamados"`, retornando a lista real de chamados da conta OAuth vinculada (`esp32.ticket_monitors`) com indicação da conta OAuth e dos portais ativos.
+
+### Adicionado
+- **Central Universal de Equipamentos (`central_equipamentos/` v1.0.0, `docs/CENTRAL_EQUIPAMENTOS.md`, `ferramentas/requirements-central-equipamentos.txt`, `ferramentas/iniciar-central-equipamentos.bat`):**
+  - Sistema local modular em Python (sem ocupar Flash do ESP32) para descoberta, identificação multi-fonte, auditoria obrigatória MIB/OID/SNMP (v1/v2c/v3 USM com AES-128/256-CFB em Python puro), inventário SQLite com deduplicação e cofre Fernet criptografado, relatórios Markdown/JSON/HTML, monitoramento periódico, CLI e API FastAPI + SPA (`127.0.0.1:8795`, 17 áreas e ficha com 10 abas).
+  - Adaptadores independentes em `central_equipamentos/discovery/`: LAN (ARP, TCP, mDNS, SSDP/UPnP), Wi-Fi, Bluetooth/BLE, USB, portas seriais (COM/RS232/RS485/UART), alvos remotos autorizados, HTTP/HTTPS, SSH banner, MQTT e Modbus TCP/RTU (leitura por padrão; escrita/SET bloqueada sem autorização explícita).
+  - Regras obrigatórias de identificação de séries de impressoras (Zebra ZT411/ZQ630, Xerox, Lexmark XM3350/M3350) integradas ao motor de identificação.
+  - Suíte automatizada com **114/114 testes passando** (`python -m unittest discover -s central_equipamentos/tests -v`).
+
 ## [0.8.123] — 2026-12-29 (firmware)
 ### Alterado
 - **Acesso restrito para usuário não logado — apenas o Chat (`firmware/web/agent.html`, `firmware/src/agent_html.h`, `firmware/platformio.ini`):**
