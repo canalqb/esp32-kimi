@@ -530,9 +530,14 @@ export const VOICE_PROFILES: VoiceProfileDef[] = [
   {
     id: 'animated_character',
     name: 'Personagem animado',
-    description: 'Expressividade elevada, energia e personalidade marcante.',
-    directive: 'Interprete como personagem de animacao: energia alta, mudancas emocionais rapidas, carisma vibrante e personalidade marcante.',
-    settings: { intensity: 92, style: 'theatrical', speed: 1.08, pitch: 1.2, pitch_variation: 70, effects: { ...DEFAULT_EFFECTS } },
+    description: 'Voz original de desenho animado cl\u00e1ssico: alegre, carism\u00e1tica, brincalhona e expressiva.',
+    directive:
+      'Adote uma voz original de personagem de desenho animado classico, com personalidade alegre, carismatica, brincalhona e infantil. ' +
+      'Caracteristicas: timbre agudo e leve, entonacao animada e expressiva, cadencia divertida e dinamica, exclamacoes espontaneas, emocoes bem definidas, risadas naturais quando o contexto permitir e variacoes de intensidade e entonacao conforme a situacao. ' +
+      'Transmita simpatia, entusiasmo, inocencia e humor, como um personagem classico de animacao. ' +
+      'Evite leitura monotona ou excessivamente artificial; preserve a naturalidade e a inteligibilidade. ' +
+      'Utilize uma voz original, sem tentar reproduzir exatamente a voz de um personagem ou dublador existente.',
+    settings: { intensity: 92, style: 'theatrical', speed: 1.07, pitch: 1.5, pitch_variation: 72, effects: { ...DEFAULT_EFFECTS, laugh: true, characters: true } },
   },
   {
     id: 'institutional',
