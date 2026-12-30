@@ -1155,8 +1155,11 @@ textarea#q{padding:12px 64px 12px 14px}
       <div class="tm-bar">
         <input id="tmQuery" type="text" placeholder="N&#186; S&#233;rie ou N&#186; Incidente..." aria-label="S&#233;rie ou Incidente" onkeydown="if(event.key==='Enter'){event.preventDefault();tmSearchTrack()}">
         <select id="tmDays" aria-label="Per&#237;odo">
-          <option value="30" selected>30d</option>
+          <option value="30">30d</option>
           <option value="60">60d</option>
+          <option value="90">90d</option>
+          <option value="365" selected>365d (1 ano)</option>
+        </select>
           <option value="90">90d</option>
           <option value="180">180d</option>
         </select>
@@ -2421,6 +2424,21 @@ textarea#q{padding:12px 64px 12px 14px}
         <div class="frow">
           <div class="fl"><b>Nome do usu&aacute;rio</b><span>Nome exibido na barra lateral, relat&oacute;rios e mensagens</span></div>
           <div class="fc" style="min-width:210px"><input class="fi" id="waEditName" type="text" maxlength="60" placeholder="Ex.: Rodrigo, Maria..." onkeydown="if(event.key==='Enter'){event.preventDefault();saveWaContactModal();}"></div>
+        </div>
+        <div class="frow">
+          <div class="fl"><b>Conta OAuth (Google Drive)</b><span>V&iacute;nculo individual desta pessoa para chamados, anexos e Drive</span></div>
+          <div class="fc" style="min-width:210px"><input class="fi" id="waEditOAuth" type="email" maxlength="120" placeholder="Ex.: usuario@gmail.com"></div>
+        </div>
+        <div class="frow">
+          <div class="fl"><b>E-mail do Portal (TecHub)</b><span>Dono/solicitante usado na abertura e consulta de chamados</span></div>
+          <div class="fc" style="min-width:210px"><input class="fi" id="waEditPortalEmail" type="email" maxlength="120" placeholder="Ex.: nome@techub.com.br"></div>
+        </div>
+        <div class="frow">
+          <div class="fl"><b>Contato no local / Departamento</b><span>Dados pessoais preenchidos automaticamente nos chamados desta pessoa</span></div>
+          <div class="fc" style="min-width:210px;gap:6px;flex-wrap:wrap">
+            <input class="fi" id="waEditContactName" type="text" maxlength="80" style="flex:1;min-width:120px" placeholder="Nome completo">
+            <input class="fi" id="waEditDept" type="text" maxlength="80" style="flex:1;min-width:100px" placeholder="Departamento">
+          </div>
         </div>
       </div>
       <div class="btnrow" style="justify-content:flex-end;margin-top:12px">
@@ -8716,6 +8734,10 @@ function openWaContactModal(contactKey,mode){
     :'Atualize o nome exibido para este contato na barra lateral, relat\u00f3rios e mensagens.';
   if(ph)ph.value=phone;
   if(nm)nm.value=(mode==='authorize'&&isRaw)?'':curLabel;
+  if($('waEditOAuth'))$('waEditOAuth').value=(c&&c.linked_oauth_email)||'';
+  if($('waEditPortalEmail'))$('waEditPortalEmail').value=(c&&c.portal_email)||'';
+  if($('waEditContactName'))$('waEditContactName').value=(c&&c.contact_name)||'';
+  if($('waEditDept'))$('waEditDept').value=(c&&c.department)||'';
   if(btn)btn.innerHTML=mode==='authorize'?'<i class="fas fa-user-check" aria-hidden="true"></i> Autorizar e salvar':'<i class="fas fa-check" aria-hidden="true"></i> Salvar';
   openPanel('pWaContactEdit');
   setTimeout(()=>{if(nm){nm.focus();nm.select();}},40);
@@ -8726,9 +8748,15 @@ async function saveWaContactModal(){
   const label=String((nm&&nm.value)||'').trim();
   if(!label){toast('Informe o nome do usu\u00e1rio');if(nm)nm.focus();return;}
   const isAuth=_waEditCtx.mode==='authorize';
+  const profExtra={
+    linked_oauth_email:String(($('waEditOAuth')&&$('waEditOAuth').value)||'').trim(),
+    portal_email:String(($('waEditPortalEmail')&&$('waEditPortalEmail').value)||'').trim(),
+    contact_name:String(($('waEditContactName')&&$('waEditContactName').value)||'').trim(),
+    department:String(($('waEditDept')&&$('waEditDept').value)||'').trim()
+  };
   const payload=isAuth
-    ?{action:'authorize_contact',client_id:CID,phone_e164:_waEditCtx.phone_e164,label:label}
-    :{action:'edit_contact',client_id:CID,key:_waEditCtx.key,chat_type:_waEditCtx.chat_type,phone_e164:_waEditCtx.phone_e164,label:label};
+    ?Object.assign({action:'authorize_contact',client_id:CID,phone_e164:_waEditCtx.phone_e164,label:label},profExtra)
+    :Object.assign({action:'edit_contact',client_id:CID,key:_waEditCtx.key,chat_type:_waEditCtx.chat_type,phone_e164:_waEditCtx.phone_e164,label:label},profExtra);
   try{
     const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
     const j=await safeJson(r);
@@ -19056,6 +19084,15 @@ if(!data.tel&&defs.tel)data.tel=defs.tel;
 if(!data.cnpj&&defs.cnpj)data.cnpj=defs.cnpj;
 if(!data.contato2&&defs.contato2)data.contato2=defs.contato2;
 if(!data.departamento&&defs.departamento)data.departamento=defs.departamento;
+// Auto-alimenta padroes vazios de Chamados com dados informados pelo usuario no prompt
+try{
+  let prefDirty=false;
+  if(data.contato&&!prefs.ticket_default_nome){prefs.ticket_default_nome=data.contato;if($('pTktNome'))$('pTktNome').value=data.contato;prefDirty=true;}
+  if(data.tel&&!prefs.ticket_default_tel){prefs.ticket_default_tel=data.tel;if($('pTktTel'))$('pTktTel').value=data.tel;prefDirty=true;}
+  if(data.departamento&&!prefs.ticket_default_dept){prefs.ticket_default_dept=data.departamento;if($('pTktDept'))$('pTktDept').value=data.departamento;prefDirty=true;}
+  if(data.cnpj&&!prefs.ticket_default_cnpj){prefs.ticket_default_cnpj=data.cnpj;if($('pTktCnpj'))$('pTktCnpj').value=data.cnpj;prefDirty=true;}
+  if(prefDirty)savePrefs(true);
+}catch(e){}
 const ticketNumber=String(data.numero_incidente||'').trim();
 const createdAt=new Date().toISOString();
 ticketState={data:data,brand:detInfo.brand||'',unit:detInfo.unit||'',title:ticketTitle(data,createdAt),startedAt:Date.now(),ticketId:'tk_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7),createdAt:createdAt,ticketNumber:ticketNumber,kb:null,kbKey:'',awaitConfirm:false};

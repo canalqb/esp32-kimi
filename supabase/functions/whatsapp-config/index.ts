@@ -396,6 +396,10 @@ function newChatReportEntry(
     access_status?: string;
     number_id?: string | null;
     cooldown_until?: string | null;
+    linked_oauth_email?: string;
+    portal_email?: string;
+    contact_name?: string;
+    department?: string;
     phone_e164?: string;
     total_messages?: number;
     last_message_at?: string | null;
@@ -412,6 +416,10 @@ function newChatReportEntry(
     access_status: opts?.access_status || (opts?.allowed === false ? 'unauthorized' : (opts?.is_active === false ? 'blocked' : 'allowed')),
     number_id: opts?.number_id || null,
     cooldown_until: opts?.cooldown_until || null,
+    linked_oauth_email: opts?.linked_oauth_email || '',
+    portal_email: opts?.portal_email || '',
+    contact_name: opts?.contact_name || '',
+    department: opts?.department || '',
     total_messages: Number(opts?.total_messages || 0),
     received_count: 0,
     sent_count: 0,
@@ -444,6 +452,10 @@ function buildChatReport(cfg: any, nums: any[], sessions: any[], aggMsgs: any[])
       access_status: accessStatus,
       number_id: n.id || null,
       cooldown_until: n.cooldown_until || null,
+      linked_oauth_email: String(n.linked_oauth_email || '').trim(),
+      portal_email: String(n.portal_email || '').trim(),
+      contact_name: String(n.contact_name || '').trim(),
+      department: String(n.department || '').trim(),
       phone_e164: String(n.phone_e164 || d),
       total_messages: Number(n.message_count || 0),
       last_message_at: n.last_message_at || null,
@@ -1430,6 +1442,15 @@ Deno.serve(async (req) => {
       const d = digitsOnly(rawPhone);
       if (!d || d.length < 8) return json({ ok: false, error: 'Telefone invalido.' }, 400);
       const label = String(body.label || body.name || '').trim().slice(0, 60) || d;
+      const linkedOauth = String(body.linked_oauth_email || '').trim().toLowerCase().slice(0, 120);
+      const portalEmail = String(body.portal_email || '').trim().toLowerCase().slice(0, 120);
+      const contactName = String(body.contact_name || '').trim().slice(0, 80);
+      const department = String(body.department || '').trim().slice(0, 80);
+      const profilePatch: Record<string, any> = {};
+      if (body.linked_oauth_email !== undefined) profilePatch.linked_oauth_email = linkedOauth;
+      if (body.portal_email !== undefined) profilePatch.portal_email = portalEmail;
+      if (body.contact_name !== undefined) profilePatch.contact_name = contactName;
+      if (body.department !== undefined) profilePatch.department = department;
       const variants = Array.from(new Set([rawPhone, d, `+${d}`, ...phoneVariants(d)].filter(Boolean)));
       const { data: existing } = await db
         .from('whatsapp_allowed_numbers')
@@ -1441,7 +1462,7 @@ Deno.serve(async (req) => {
       if (existing?.id) {
         const up = await db
           .from('whatsapp_allowed_numbers')
-          .update({ label, is_active: true, access_status: 'allowed', cooldown_until: null, drive_client_id: cid })
+          .update({ label, is_active: true, access_status: 'allowed', cooldown_until: null, drive_client_id: cid, ...profilePatch })
           .eq('id', existing.id);
         if (up.error) {
           await db.from('whatsapp_allowed_numbers').update({ label, is_active: true, drive_client_id: cid }).eq('id', existing.id);
@@ -1457,6 +1478,7 @@ Deno.serve(async (req) => {
             is_active: true,
             access_status: 'allowed',
             drive_client_id: cid,
+            ...profilePatch,
           });
         if (ins.error) {
           const ins2 = await db
@@ -1503,12 +1525,20 @@ Deno.serve(async (req) => {
       } else {
         const d = digitsOnly(rawId);
         const variants = Array.from(new Set([rawId, d, ...(d ? [`+${d}`, ...phoneVariants(d)] : [])].filter(Boolean)));
-        await db
+        const editPatch: Record<string, any> = { label };
+        if (body.linked_oauth_email !== undefined) editPatch.linked_oauth_email = String(body.linked_oauth_email || '').trim().toLowerCase().slice(0, 120);
+        if (body.portal_email !== undefined) editPatch.portal_email = String(body.portal_email || '').trim().toLowerCase().slice(0, 120);
+        if (body.contact_name !== undefined) editPatch.contact_name = String(body.contact_name || '').trim().slice(0, 80);
+        if (body.department !== undefined) editPatch.department = String(body.department || '').trim().slice(0, 80);
+        const upEd = await db
           .from('whatsapp_allowed_numbers')
-          .update({ label })
+          .update(editPatch)
           .eq('device_id', deviceId)
           .eq('owner_email', ownerEmail)
           .in('phone_e164', variants);
+        if (upEd.error) {
+          await db.from('whatsapp_allowed_numbers').update({ label }).eq('device_id', deviceId).eq('owner_email', ownerEmail).in('phone_e164', variants);
+        }
         await db
           .from('whatsapp_sessions')
           .update({ chat_name: label })

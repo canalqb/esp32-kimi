@@ -1968,11 +1968,15 @@ Deno.serve(async (req) => {
           continue;
         }
 
-        // ---- Helper: E-mail dono do chamado (login do portal TecHub, nao o Gmail do Drive) ----
+        // ---- Helper: E-mail dono do chamado (perfil do numero -> login do portal TecHub -> OAuth vinculado) ----
         const techubPortalRec = persistentPortals.find((p) => /portal\.techub\.com\.br/i.test(String(p.url || '')))
           || persistentPortals.find((p) => String(p.kind || '').toLowerCase() === 'techub')
           || persistentPortals.find((p) => /techub/i.test(String(p.slug || p.name || '')));
-        const techubOwnerEmail = String(techubPortalRec?.username || '').trim();
+        const senderOauthEmail = String(allowed?.linked_oauth_email || '').trim().toLowerCase();
+        const senderPortalEmail = String(allowed?.portal_email || '').trim().toLowerCase();
+        const senderContactName = String(allowed?.contact_name || '').trim();
+        const techubOwnerEmail = senderPortalEmail || String(techubPortalRec?.username || '').trim();
+        const effectiveTicketUserKey = senderOauthEmail || String(ownerEmail || 'default').trim().toLowerCase() || 'default';
 
         const formatFullTicketDetail = (mon: any, events: any[], drvTkt: any): string => {
           const code = String(mon?.incident_number || mon?.protocolo || mon?.serial || drvTkt?.data?.serie || mon?.id || '').trim();
@@ -2093,7 +2097,7 @@ Deno.serve(async (req) => {
 
         // ---- Cliques interativos de chamados (List Reply / Button Reply) ----
         if (isInteractive && /^(?:chamado_id_|chamado_page_|chamado_list_)/i.test(interactiveReplyId)) {
-          const tUserKey = String(ownerEmail || 'default').trim().toLowerCase() || 'default';
+          const tUserKey = effectiveTicketUserKey;
           let sentOk = false;
           let sendErr = '';
           let logReply = '';
@@ -2176,7 +2180,7 @@ Deno.serve(async (req) => {
         // ---- Chamados via WhatsApp (abrir, consultar status, atualizar, encerrar) ----
         const waTicketCmd = (!isImage && !isDocFile && userPrompt) ? parseWhatsAppTicketCommand(userPrompt) : null;
         if (waTicketCmd) {
-          const tUserKey = String(ownerEmail || 'default').trim().toLowerCase() || 'default';
+          const tUserKey = effectiveTicketUserKey;
           if (waTicketCmd.action === 'list') {
             let sentOk = false;
             let sendErr = '';
@@ -2205,7 +2209,7 @@ Deno.serve(async (req) => {
           let tReply = '';
           try {
             if (waTicketCmd.action === 'open') {
-              const r = await openTicketFromWhatsApp(device.id, tUserKey, waTicketCmd, personName || '');
+              const r = await openTicketFromWhatsApp(device.id, tUserKey, waTicketCmd, senderContactName || personName || '');
               tReply = r.reply;
             } else if (waTicketCmd.action === 'update') {
               const r = await updateTicketFromWhatsApp(device.id, tUserKey, waTicketCmd);
@@ -2243,7 +2247,7 @@ Deno.serve(async (req) => {
                       username: pRow.username || '',
                       allow_self_signed: !!pRow.allow_self_signed,
                     };
-                    const sr = await searchAndTrackTickets(device.id, tUserKey, pCfg, pwd, { query: waTicketCmd.query, days: 30 }).catch((e) => ({ ok: false, error: String(e?.message || e), found: 0 }));
+                    const sr = await searchAndTrackTickets(device.id, tUserKey, pCfg, pwd, { query: waTicketCmd.query, days: 365 }).catch((e) => ({ ok: false, error: String(e?.message || e), found: 0 }));
                     portalChecked = true;
                     portalFound = Number((sr as any)?.found || 0);
                     if (!(sr as any)?.ok) portalErr = String((sr as any)?.error || '');
@@ -2269,7 +2273,7 @@ Deno.serve(async (req) => {
                 parts.push(
                   portalErr
                     ? `_Observa\u00e7\u00e3o: consulta ao portal Techub retornou erro (${portalErr}). Nenhum dado foi inventado._`
-                    : `_Observa\u00e7\u00e3o: a API do portal Techub n\u00e3o retornou registros novos para ${waTicketCmd.query} nos \u00faltimos 30 dias. Exibindo apenas os dados reais salvos no sistema._`,
+                    : `_Observa\u00e7\u00e3o: a API do portal Techub n\u00e3o retornou registros novos para ${waTicketCmd.query} nos \u00faltimos 365 dias (1 ano). Exibindo apenas os dados reais salvos no sistema._`,
                 );
               }
               tReply = parts.join('\n\n');

@@ -168,12 +168,12 @@ export async function techubFollowSearch(
   portal: PortalConfig,
   password: string,
   query: string,
-  days = 30,
+  days = 365,
   groupCompanyId?: number | string,
 ): Promise<{ ok: boolean; error?: string; tickets: NormalizedPortalTicket[]; checked_projects: number; from: string; to: string }> {
   const qNorm = normKey(query);
   const to = localDateYmd();
-  const safeDays = Math.max(1, Math.min(365, Number(days) || 30));
+  const safeDays = Math.max(1, Math.min(365, Number(days) || 365));
   const from = addDaysYmd(to, -safeDays);
 
   const login = await techubLogin(portal, password, groupCompanyId);
@@ -583,7 +583,7 @@ export async function searchAndTrackTickets(
   const today = localDateYmd();
   const nowIso = new Date().toISOString();
 
-  const search = await techubFollowSearch(portal, password, q, opts.days || 30, opts.groupCompanyId);
+  const search = await techubFollowSearch(portal, password, q, opts.days || 365, opts.groupCompanyId);
   if (!search.ok) {
     // Registra erro sem marcar como concluido hoje
     const looksSerial = !/^\d{6}-\d{4,}$/.test(q);
