@@ -1500,7 +1500,7 @@ Deno.serve(async (req) => {
         const mediaFileId = docFileId || imageFileId;
         const mediaErr = audioErr || imageErr || docErr;
 
-        // ---- Autorizacao / grupo ----
+        // ---- Autorizacao / bloqueio / banimento / grupo ----
         let allowed: any = null;
         if (!isGroup) {
           const { data: allowedRow } = await db
@@ -1509,8 +1509,27 @@ Deno.serve(async (req) => {
             .eq('device_id', device.id)
             .eq('owner_email', ownerEmail)
             .in('phone_e164', variants)
-            .eq('is_active', true)
             .maybeSingle();
+          const accStatus = String(allowedRow?.access_status || '').trim().toLowerCase();
+          if (allowedRow && (accStatus === 'banned' || accStatus === 'blocked' || allowedRow.is_active === false)) {
+            const stCode = accStatus === 'banned' ? 'ignored_banned' : 'ignored_blocked';
+            await updateRow({
+              body: bodyForLog.slice(0, 1000),
+              audio_file_id: audioFileId,
+              audio_transcript: transcript.slice(0, 4000),
+              media_file_id: mediaFileId,
+              media_type: mediaType,
+              media_mime: mediaMime,
+              status: stCode,
+              error: mediaErr.slice(0, 300),
+            });
+            await log(device.id, 'info', `whatsapp mensagem ignorada (${stCode})`, {
+              owner: ownerEmail,
+              chat_id: chatId,
+              wa_message_id: waMsgId,
+            });
+            continue;
+          }
           allowed = allowedRow || null;
           if (!allowed) {
             const reqSession = await recordUnauthorizedWhatsappRequest(device.id, ownerEmail, chat, variants);
@@ -1545,6 +1564,68 @@ Deno.serve(async (req) => {
               media_mime: mediaMime,
               status: 'ignored_group_disabled',
               error: mediaErr.slice(0, 300),
+            });
+            continue;
+          }
+        }
+
+        // ---- Anti-spam: 10 mensagens seguidas em 1 minuto -> punicao de 15 minutos ----
+        if (!isGroup) {
+          const nowMs = Date.now();
+          const cooldownMs = allowed?.cooldown_until ? Date.parse(String(allowed.cooldown_until)) : 0;
+          let inCooldown = !!(cooldownMs && cooldownMs > nowMs);
+          if (!inCooldown) {
+            const fifteenMinAgoIso = new Date(nowMs - 15 * 60 * 1000).toISOString();
+            const { data: recentPunish } = await db
+              .from('whatsapp_messages')
+              .select('id, created_at')
+              .eq('device_id', device.id)
+              .eq('owner_email', ownerEmail)
+              .in('from_phone', variants)
+              .eq('status', 'punished_15m_notified')
+              .gte('created_at', fifteenMinAgoIso)
+              .limit(1);
+            if (recentPunish && recentPunish.length > 0) inCooldown = true;
+          }
+          if (inCooldown) {
+            await updateRow({
+              body: bodyForLog.slice(0, 1000),
+              status: 'punished_15m',
+              error: 'Punicao anti-spam ativa (15 min)',
+            });
+            continue;
+          }
+          const oneMinAgoIso = new Date(nowMs - 60 * 1000).toISOString();
+          const { count: recentCount } = await db
+            .from('whatsapp_messages')
+            .select('id', { count: 'exact', head: true })
+            .eq('device_id', device.id)
+            .eq('owner_email', ownerEmail)
+            .in('from_phone', variants)
+            .gte('created_at', oneMinAgoIso);
+          if (Number(recentCount || 0) >= 10) {
+            const untilIso = new Date(nowMs + 15 * 60 * 1000).toISOString();
+            if (allowed?.id) {
+              try {
+                await db
+                  .from('whatsapp_allowed_numbers')
+                  .update({ cooldown_until: untilIso, cooldown_notified_at: new Date(nowMs).toISOString() })
+                  .eq('id', allowed.id);
+              } catch (_) { /* coluna opcional antes da migracao 0033 */ }
+            }
+            const warnText = 'Você enviou 10 ou mais mensagens em menos de 1 minuto. Por segurança, seu atendimento foi pausado temporariamente e você só poderá enviar novas mensagens depois de 15 minutos.';
+            await sendWhatsAppText(phoneNumberId, accessToken, target, warnText, graphVer, recipientType);
+            await updateRow({
+              body: bodyForLog.slice(0, 1000),
+              reply: warnText,
+              status: 'punished_15m_notified',
+              error: 'Flood detectado (10+ msgs/min) -> punicao 15 min',
+            });
+            await log(device.id, 'warn', 'whatsapp punicao anti-spam 15 min aplicada', {
+              owner: ownerEmail,
+              chat_id: chatId,
+              recent_count: recentCount,
+              cooldown_until: untilIso,
             });
             continue;
           }

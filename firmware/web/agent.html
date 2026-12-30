@@ -743,6 +743,11 @@ body:not(.logged-in) .auth-only{display:none!important}
 .fa-paste::before{content:"\f0ea"}
 .fa-pause::before{content:"\f04c"}
 .fa-pen-to-square::before{content:"\f044"}
+.fa-sun::before{content:"\f185"}
+.fa-user-check::before{content:"\f4fc"}
+.fa-user-lock::before{content:"\f502"}
+.fa-ban::before{content:"\f05e"}
+.fa-unlock::before{content:"\f09c"}
 .fa-play::before{content:"\f04b"}
 .fa-plug::before{content:"\f1e6"}
 .fa-plug-circle-check::before{content:"\e55c"}
@@ -2250,6 +2255,27 @@ textarea#q{padding:12px 64px 12px 14px}
       <div id="waRepDetail" style="display:none"></div>
       <div id="waRepList"><p class="hint">Carregando relat&oacute;rio de envios...</p></div>
       <p class="hint">Cada telefone autorizado e cada grupo com atividade aparecem com suas sess&otilde;es de conversa. Clique em uma sess&atilde;o na barra lateral ou em <b>Ver mensagens</b> para abrir o hist&oacute;rico daquela sess&atilde;o.</p>
+    </div>
+  </div>
+
+  <div class="panel auth-only" id="pWaContactEdit" style="max-width:520px">
+    <div class="ph"><b id="waEditTitle">Editar contato do WhatsApp</b><button class="x" onclick="closeModal()" data-tip="Fechar" aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>
+    <div class="pb">
+      <p class="hint" id="waEditHint" style="margin:0 0 10px">Informe o nome do usu&aacute;rio para identificar este telefone no WhatsApp.</p>
+      <div class="grp">
+        <div class="frow">
+          <div class="fl"><b>Telefone / ID</b><span>Identificador do contato no WhatsApp</span></div>
+          <div class="fc" style="min-width:210px"><input class="fi" id="waEditPhone" type="text" readonly></div>
+        </div>
+        <div class="frow">
+          <div class="fl"><b>Nome do usu&aacute;rio</b><span>Nome exibido na barra lateral, relat&oacute;rios e mensagens</span></div>
+          <div class="fc" style="min-width:210px"><input class="fi" id="waEditName" type="text" maxlength="60" placeholder="Ex.: Rodrigo, Maria..." onkeydown="if(event.key==='Enter'){event.preventDefault();saveWaContactModal();}"></div>
+        </div>
+      </div>
+      <div class="btnrow" style="justify-content:flex-end;margin-top:12px">
+        <button class="act ghost" type="button" onclick="closeModal()" data-tip="Cancelar" aria-label="Cancelar"><i class="fas fa-xmark" aria-hidden="true"></i> Cancelar</button>
+        <button class="act" type="button" id="waEditSaveBtn" onclick="saveWaContactModal()" data-tip="Salvar" aria-label="Salvar"><i class="fas fa-check" aria-hidden="true"></i> Salvar</button>
+      </div>
     </div>
   </div>
 
@@ -7902,8 +7928,13 @@ function waContactLabel(c){
 function waContactStatusLabel(c){
   if(!c)return '';
   if(c.chat_type==='group')return c.allowed===false?'Grupo desativado':'Grupo ativo';
+  const st=String(c.access_status||'').toLowerCase();
+  if(st==='banned')return 'Banido';
+  if(st==='blocked'||(c.allowed!==false&&c.is_active===false))return 'Bloqueado';
   if(c.allowed===false)return 'N\u00e3o autorizado';
-  return c.is_active===false?'Pausado':'Ativo';
+  const cd=c.cooldown_until?Date.parse(String(c.cooldown_until)):0;
+  if(cd&&cd>Date.now())return 'Puni\u00e7\u00e3o 15 min';
+  return 'Autorizado';
 }
 function waRepStatus(txt,ok){
   const el=$('waRepSt');if(!el)return;
@@ -7979,7 +8010,14 @@ function renderWhatsappBranch(){
     parent.title=waContactLabel(c)+' \u00b7 '+(c.sent_count||0)+' envio(s)';
     const ic=document.createElement('span');ic.className='sic';ic.innerHTML='<i class="fas '+(c.chat_type==='group'?'fa-users':'fa-mobile-screen')+'" aria-hidden="true"></i>';parent.appendChild(ic);
     const sp=document.createElement('span');sp.textContent=waContactLabel(c);parent.appendChild(sp);
-    const bd=document.createElement('span');bd.className='sbadge';bd.textContent=(c.sent_count||0)+' env';parent.appendChild(bd);
+    const bd=document.createElement('span');bd.className='sbadge';
+    const cst=String(c.access_status||'').toLowerCase();
+    bd.textContent=cst==='banned'?'ban':(cst==='blocked'?'bloq':((c.sent_count||0)+' env'));
+    parent.appendChild(bd);
+    const ped=document.createElement('button');
+    ped.className='sedit';ped.type='button';ped.title='Editar contato';ped.innerHTML='<i class="fas fa-pen-to-square" aria-hidden="true"></i>';ped.setAttribute('data-tip','Editar contato');ped.setAttribute('aria-label','Editar contato');
+    ped.onclick=(ev)=>{ev.stopPropagation();openWaContactModal(c.key,'edit');};
+    parent.appendChild(ped);
     const pdel=document.createElement('button');
     pdel.className='sdel danger';pdel.type='button';pdel.title='Excluir grupo de conversa';pdel.innerHTML='<i class="fas fa-trash" aria-hidden="true"></i>';pdel.setAttribute('data-tip','Excluir grupo de conversa');pdel.setAttribute('aria-label','Excluir grupo de conversa');
     pdel.onclick=(ev)=>{ev.stopPropagation();deleteWhatsappChat(c.key);};
@@ -8099,7 +8137,18 @@ function renderWhatsappReport(errMsg){
           ))
           +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">'
           +(isSingle?'':('<button class="act ghost" type="button" onclick="openWhatsappReport(\''+waJsArg(c.key)+'\')" data-tip="Ver relat\u00f3rio deste contato" aria-label="Ver relat\u00f3rio deste contato"><i class="fas fa-filter" aria-hidden="true"></i></button>'))
-          +(c.allowed!==false?'<button class="act" type="button" onclick="sendWhatsappAuthTest(\''+waJsArg(c.key)+'\')" data-tip="Pedir novo teste" aria-label="Pedir novo teste"><i class="fas fa-paper-plane" aria-hidden="true"></i></button>':'')
+          +(c.chat_type!=='group'?'<button class="act" type="button" onclick="sendWhatsappPositiveReminder(\''+waJsArg(c.key)+'\')" data-tip="Enviar mensagem positiva (dia, hora e DDD)" aria-label="Enviar mensagem positiva (dia, hora e DDD)"><i class="fas fa-sun" aria-hidden="true"></i> Lembrete positivo</button>':'')
+          +(c.chat_type!=='group'&&c.allowed===false?'<button class="act" type="button" onclick="openWaContactModal(\''+waJsArg(c.key)+'\',\'authorize\')" data-tip="Autorizar recebimento de mensagem deste telefone" aria-label="Autorizar recebimento de mensagem deste telefone"><i class="fas fa-user-check" aria-hidden="true"></i> Autorizar telefone</button>':'')
+          +'<button class="act ghost" type="button" onclick="openWaContactModal(\''+waJsArg(c.key)+'\',\'edit\')" data-tip="Editar nome do contato" aria-label="Editar nome do contato"><i class="fas fa-pen-to-square" aria-hidden="true"></i> Editar</button>'
+          +(c.allowed!==false&&c.chat_type!=='group'&&String(c.access_status||'').toLowerCase()!=='banned'&&String(c.access_status||'').toLowerCase()!=='blocked'&&c.is_active!==false?'<button class="act ghost" type="button" onclick="sendWhatsappAuthTest(\''+waJsArg(c.key)+'\')" data-tip="Pedir novo teste" aria-label="Pedir novo teste"><i class="fas fa-paper-plane" aria-hidden="true"></i></button>':'')
+          +(c.allowed!==false&&c.chat_type!=='group'?(
+            (String(c.access_status||'').toLowerCase()==='blocked'||(c.is_active===false&&String(c.access_status||'').toLowerCase()!=='banned')
+              ?'<button class="act ghost" type="button" onclick="setWhatsappContactStatus(\''+waJsArg(c.key)+'\',\'allowed\')" data-tip="Desbloquear usu\u00e1rio" aria-label="Desbloquear usu\u00e1rio"><i class="fas fa-unlock" aria-hidden="true"></i> Desbloquear</button>'
+              :'<button class="act ghost" type="button" onclick="setWhatsappContactStatus(\''+waJsArg(c.key)+'\',\'blocked\')" data-tip="Bloquear usu\u00e1rio" aria-label="Bloquear usu\u00e1rio"><i class="fas fa-user-lock" aria-hidden="true"></i> Bloquear</button>')
+            +(String(c.access_status||'').toLowerCase()==='banned'
+              ?'<button class="act ghost" type="button" onclick="setWhatsappContactStatus(\''+waJsArg(c.key)+'\',\'allowed\')" data-tip="Remover banimento" aria-label="Remover banimento"><i class="fas fa-unlock" aria-hidden="true"></i> Desbanir</button>'
+              :'<button class="act danger" type="button" onclick="setWhatsappContactStatus(\''+waJsArg(c.key)+'\',\'banned\')" data-tip="Banir usu\u00e1rio" aria-label="Banir usu\u00e1rio"><i class="fas fa-ban" aria-hidden="true"></i> Banir</button>')
+          ):'')
           +'<button class="act ghost" type="button" onclick="closeModal();openCfg(\'whatsapp\')" data-tip="Configura\u00e7\u00f5es do WhatsApp" aria-label="Configura\u00e7\u00f5es do WhatsApp"><i class="fas fa-gear" aria-hidden="true"></i></button>'
           +'<button class="act danger" type="button" onclick="deleteWhatsappChat(\''+waJsArg(c.key)+'\')" data-tip="Excluir grupo de conversa" aria-label="Excluir grupo de conversa"><i class="fas fa-trash" aria-hidden="true"></i></button>'
           +'</div>';
@@ -8157,7 +8206,7 @@ function renderWhatsappReport(errMsg){
       }else{
         h+='<div style="display:flex;flex-direction:column;gap:8px">';
         msgs.forEach(m=>{
-          const stMap={replied:'Respondida',session_closed:'Sess\u00e3o encerrada',registered_unauthorized:'Registrada (n\u00e3o autorizado)',ignored_unauthorized:'Registrada (n\u00e3o autorizado)',error:'Erro'};
+          const stMap={replied:'Respondida',session_closed:'Sess\u00e3o encerrada',registered_unauthorized:'Registrada (n\u00e3o autorizado)',ignored_unauthorized:'Registrada (n\u00e3o autorizado)',ignored_blocked:'Bloqueado',ignored_banned:'Banido',punished_15m_notified:'Puni\u00e7\u00e3o 15 min (aviso enviado)',punished_15m:'Puni\u00e7\u00e3o 15 min ativa',error:'Erro'};
           const stLbl=stMap[m.status]||m.status||'';
           const who=m.chat_type==='group'&&m.sender_name?m.sender_name:(waLabelForPhone(m.from_phone)||m.from_phone||'');
           const modeTag=m.reply_mode==='audio'?'[Audio]':'[Texto]';
@@ -8287,6 +8336,91 @@ async function deleteWhatsappChat(contactKey){
       toast('Erro: '+((j&&j.error)||'falha ao excluir'));
     }
   }catch(e){toast('Falha ao excluir grupo de conversa');}
+}
+let _waEditCtx=null;
+function openWaContactModal(contactKey,mode){
+  if(!isLoggedIn()){authRequired('Conecte o Google Drive primeiro');return;}
+  const contacts=waReportContacts().length?waReportContacts():waFallbackContacts();
+  const c=contacts.find(x=>waMatchContact(x,contactKey));
+  const isG=(c&&c.chat_type==='group')||String(contactKey||'').indexOf('group:')===0;
+  const phone=(c&&(c.phone_e164||c.chat_id))||String(contactKey||'').replace(/^(direct|group):/,'');
+  const curLabel=c?waContactLabel(c):phone;
+  const isRaw=/^\+?\d[\d\s()-]{6,}$/.test(curLabel);
+  _waEditCtx={key:String(contactKey||''),mode:mode||'edit',chat_type:isG?'group':'direct',phone_e164:phone};
+  const ttl=$('waEditTitle'),hint=$('waEditHint'),ph=$('waEditPhone'),nm=$('waEditName'),btn=$('waEditSaveBtn');
+  if(ttl)ttl.textContent=mode==='authorize'?'Autorizar telefone no WhatsApp':'Editar contato do WhatsApp';
+  if(hint)hint.textContent=mode==='authorize'
+    ?'D\u00ea um nome ao usu\u00e1rio deste telefone para autorizar o recebimento e resposta autom\u00e1tica de mensagens.'
+    :'Atualize o nome exibido para este contato na barra lateral, relat\u00f3rios e mensagens.';
+  if(ph)ph.value=phone;
+  if(nm)nm.value=(mode==='authorize'&&isRaw)?'':curLabel;
+  if(btn)btn.innerHTML=mode==='authorize'?'<i class="fas fa-user-check" aria-hidden="true"></i> Autorizar e salvar':'<i class="fas fa-check" aria-hidden="true"></i> Salvar';
+  openPanel('pWaContactEdit');
+  setTimeout(()=>{if(nm){nm.focus();nm.select();}},40);
+}
+async function saveWaContactModal(){
+  if(!_waEditCtx)return;
+  const nm=$('waEditName');
+  const label=String((nm&&nm.value)||'').trim();
+  if(!label){toast('Informe o nome do usu\u00e1rio');if(nm)nm.focus();return;}
+  const isAuth=_waEditCtx.mode==='authorize';
+  const payload=isAuth
+    ?{action:'authorize_contact',client_id:CID,phone_e164:_waEditCtx.phone_e164,label:label}
+    :{action:'edit_contact',client_id:CID,key:_waEditCtx.key,chat_type:_waEditCtx.chat_type,phone_e164:_waEditCtx.phone_e164,label:label};
+  try{
+    const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const j=await safeJson(r);
+    if(j&&j.ok){
+      toast(j.message||(isAuth?'Telefone autorizado':'Contato atualizado'));
+      const backKey=_waEditCtx.key;
+      _waEditCtx=null;
+      await loadWhatsReport(true);
+      if(backKey)openWhatsappReport(backKey);else closeModal();
+    }else{
+      toast('Erro: '+((j&&j.error)||'falha ao salvar contato'));
+    }
+  }catch(e){toast('Falha ao salvar contato');}
+}
+async function sendWhatsappPositiveReminder(contactKey){
+  if(!isLoggedIn()){authRequired('Conecte o Google Drive primeiro');return;}
+  const contacts=waReportContacts().length?waReportContacts():waFallbackContacts();
+  const c=contacts.find(x=>waMatchContact(x,contactKey));
+  const phone=(c&&(c.phone_e164||c.chat_id))||String(contactKey||'').replace(/^direct:/,'');
+  const name=c?waContactLabel(c):'';
+  if(!phone){toast('Telefone n\u00e3o identificado');return;}
+  toast('Enviando mensagem positiva...');
+  try{
+    const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'send_positive_reminder',client_id:CID,phone_e164:phone,name:name})});
+    const j=await safeJson(r);
+    if(j&&j.ok){
+      toast(j.message||'Mensagem positiva enviada');
+      await loadWhatsReport(true);
+    }else{
+      toast('Erro: '+((j&&j.error)||'falha ao enviar mensagem positiva'));
+    }
+  }catch(e){toast('Falha ao enviar mensagem positiva');}
+}
+async function setWhatsappContactStatus(contactKey,nextStatus){
+  if(!isLoggedIn()){authRequired('Conecte o Google Drive primeiro');return;}
+  const contacts=waReportContacts().length?waReportContacts():waFallbackContacts();
+  const c=contacts.find(x=>waMatchContact(x,contactKey));
+  const phone=(c&&(c.phone_e164||c.chat_id))||String(contactKey||'').replace(/^direct:/,'');
+  const lbl=c?waContactLabel(c):phone;
+  if(nextStatus==='banned'){
+    if(!(await qConfirm('Banir permanentemente o usu\u00e1rio "'+lbl+'"? Ele n\u00e3o receber\u00e1 mais respostas do WhatsApp.','Banir',true)))return;
+  }else if(nextStatus==='blocked'){
+    if(!(await qConfirm('Bloquear temporariamente o usu\u00e1rio "'+lbl+'"?','Bloquear',true)))return;
+  }
+  try{
+    const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'set_contact_status',client_id:CID,key:String(contactKey||''),phone_e164:phone,label:lbl,status:nextStatus})});
+    const j=await safeJson(r);
+    if(j&&j.ok){
+      toast(j.message||'Status atualizado');
+      await loadWhatsReport(true);
+    }else{
+      toast('Erro: '+((j&&j.error)||'falha ao atualizar status'));
+    }
+  }catch(e){toast('Falha ao atualizar status do usu\u00e1rio');}
 }
 async function testWhatsappConn(){
   if(!(drv&&drv.connected))return;

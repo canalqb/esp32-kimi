@@ -299,6 +299,66 @@ function reportChatKey(chatType: string, id: string): string {
   return `${chatType === 'group' ? 'group' : 'direct'}:${id}`;
 }
 
+function buildPositiveReminderMessage(phoneE164: string, userName?: string): {
+  text: string;
+  ddd: string;
+  region: string;
+  localTime: string;
+  weekday: string;
+} {
+  const digits = digitsOnly(phoneE164);
+  const ddd = digits.startsWith('55') && digits.length >= 12 ? digits.slice(2, 4) : (digits.length >= 10 && digits.length <= 11 ? digits.slice(0, 2) : '');
+  const dddRegions: Record<string, string> = {
+    '11': 'São Paulo (SP)', '12': 'Vale do Paraíba (SP)', '13': 'Baixada Santista (SP)', '14': 'Bauru e região (SP)',
+    '15': 'Sorocaba (SP)', '16': 'Ribeirão Preto (SP)', '17': 'São José do Rio Preto (SP)', '18': 'Presidente Prudente (SP)', '19': 'Campinas (SP)',
+    '21': 'Rio de Janeiro (RJ)', '22': 'Campos e Lagos (RJ)', '24': 'Volta Redonda e Serra (RJ)',
+    '27': 'Vitória (ES)', '28': 'Cachoeiro (ES)',
+    '31': 'Belo Horizonte (MG)', '32': 'Juiz de Fora (MG)', '33': 'Governador Valadares (MG)', '34': 'Uberlândia (MG)',
+    '35': 'Poços de Caldas (MG)', '37': 'Divinópolis (MG)', '38': 'Montes Claros (MG)',
+    '41': 'Curitiba (PR)', '42': 'Ponta Grossa (PR)', '43': 'Londrina (PR)', '44': 'Maringá (PR)', '45': 'Foz do Iguaçu (PR)', '46': 'Pato Branco (PR)',
+    '47': 'Joinville e Blumenau (SC)', '48': 'Florianópolis (SC)', '49': 'Chapecó (SC)',
+    '51': 'Porto Alegre (RS)', '53': 'Pelotas (RS)', '54': 'Caxias do Sul (RS)', '55': 'Santa Maria (RS)',
+    '61': 'Brasília (DF)', '62': 'Goiânia (GO)', '63': 'Palmas (TO)', '64': 'Rio Verde (GO)',
+    '65': 'Cuiabá (MT)', '66': 'Rondonópolis (MT)', '67': 'Campo Grande (MS)', '68': 'Rio Branco (AC)', '69': 'Porto Velho (RO)',
+    '71': 'Salvador (BA)', '73': 'Ilhéus e Itabuna (BA)', '74': 'Juazeiro (BA)', '75': 'Feira de Santana (BA)', '77': 'Vitória da Conquista (BA)', '79': 'Aracaju (SE)',
+    '81': 'Recife (PE)', '82': 'Maceió (AL)', '83': 'João Pessoa (PB)', '84': 'Natal (RN)', '85': 'Fortaleza (CE)',
+    '86': 'Teresina (PI)', '87': 'Petrolina (PE)', '88': 'Juazeiro do Norte (CE)', '89': 'Picos (PI)',
+    '91': 'Belém (PA)', '92': 'Manaus (AM)', '93': 'Santarém (PA)', '94': 'Marabá (PA)', '95': 'Boa Vista (RR)',
+    '96': 'Macapá (AP)', '97': 'Interior do Amazonas (AM)', '98': 'São Luís (MA)', '99': 'Imperatriz (MA)',
+  };
+  const utcOffsetHours = ddd === '68' ? -5 : (['65', '66', '67', '69', '92', '95', '97'].includes(ddd) ? -4 : -3);
+  const localNow = new Date(Date.now() + utcOffsetHours * 3600 * 1000);
+  const hour = localNow.getUTCHours();
+  const min = localNow.getUTCMinutes();
+  const dow = localNow.getUTCDay();
+  const weekdays = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+  const weekday = weekdays[dow] || 'hoje';
+  const localTime = `${String(hour).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+  const greeting = hour >= 5 && hour < 12 ? 'Bom dia' : (hour >= 12 && hour < 18 ? 'Boa tarde' : 'Boa noite');
+  const cleanName = String(userName || '').trim();
+  const isRawPhone = !cleanName || /^\+?\d[\d\s()-]{6,}$/.test(cleanName);
+  const who = isRawPhone ? '' : `, ${cleanName}`;
+  const region = dddRegions[ddd] || (ddd ? `DDD ${ddd}` : 'sua região');
+
+  const dayHints: Record<number, string> = {
+    0: 'Aproveite este domingo para recarregar as energias com leveza e tranquilidade.',
+    1: 'Que esta segunda-feira traga foco, clareza e um ótimo começo de semana para você.',
+    2: 'Que esta terça-feira renda boas conquistas e decisões tranquilas.',
+    3: 'Meio da semana chegando com força — siga firme nos seus objetivos de hoje.',
+    4: 'Que esta quinta-feira seja produtiva e abra caminho para fechar a semana com chave de ouro.',
+    5: 'Sexta-feira no ar! Que o seu dia seja leve e gratificante.',
+    6: 'Um excelente sábado para descansar, cuidar de você e aproveitar bons momentos.',
+  };
+  const periodHint = hour >= 5 && hour < 12
+    ? 'Lembre-se de começar o dia no seu ritmo, com água por perto e uma boa energia.'
+    : (hour >= 12 && hour < 18
+      ? 'Faça uma breve pausa, respire fundo e siga com confiança no restante da sua tarde.'
+      : 'Reserve um momento para desacelerar e valorizar tudo o que você realizou hoje.');
+  const locLine = ddd ? ` (${region} · ${localTime})` : ` (${localTime})`;
+  const text = `${greeting}${who}! Passando nesta ${weekday}${locLine} para deixar um lembrete positivo: ${dayHints[dow] || ''} ${periodHint} Conte comigo sempre que precisar por aqui!`;
+  return { text, ddd, region, localTime, weekday };
+}
+
 function newChatReportEntry(
   chatType: 'direct' | 'group',
   chatId: string,
@@ -306,6 +366,9 @@ function newChatReportEntry(
   opts?: {
     allowed?: boolean;
     is_active?: boolean;
+    access_status?: string;
+    number_id?: string | null;
+    cooldown_until?: string | null;
     phone_e164?: string;
     total_messages?: number;
     last_message_at?: string | null;
@@ -319,6 +382,9 @@ function newChatReportEntry(
     label: label || chatId,
     allowed: opts?.allowed !== false,
     is_active: opts?.is_active !== false,
+    access_status: opts?.access_status || (opts?.allowed === false ? 'unauthorized' : (opts?.is_active === false ? 'blocked' : 'allowed')),
+    number_id: opts?.number_id || null,
+    cooldown_until: opts?.cooldown_until || null,
     total_messages: Number(opts?.total_messages || 0),
     received_count: 0,
     sent_count: 0,
@@ -343,9 +409,14 @@ function buildChatReport(cfg: any, nums: any[], sessions: any[], aggMsgs: any[])
   for (const n of nums || []) {
     const d = digitsOnly(n.phone_e164);
     if (!d) continue;
+    const rawStatus = String(n.access_status || '').trim().toLowerCase();
+    const accessStatus = rawStatus === 'banned' ? 'banned' : (rawStatus === 'blocked' || n.is_active === false ? 'blocked' : 'allowed');
     const entry = newChatReportEntry('direct', d, String(n.label || '').trim() || String(n.phone_e164 || d), {
       allowed: true,
-      is_active: n.is_active !== false,
+      is_active: accessStatus === 'allowed' && n.is_active !== false,
+      access_status: accessStatus,
+      number_id: n.id || null,
+      cooldown_until: n.cooldown_until || null,
       phone_e164: String(n.phone_e164 || d),
       total_messages: Number(n.message_count || 0),
       last_message_at: n.last_message_at || null,
@@ -999,7 +1070,7 @@ Deno.serve(async (req) => {
         db.from('whatsapp_config').select('*').eq('device_id', deviceId).eq('owner_email', ownerEmail).maybeSingle(),
         db
           .from('whatsapp_allowed_numbers')
-          .select('id, phone_e164, label, is_active, last_message_at, message_count, created_at')
+          .select('*')
           .eq('device_id', deviceId)
           .eq('owner_email', ownerEmail)
           .order('created_at', { ascending: true }),
@@ -1131,6 +1202,221 @@ Deno.serve(async (req) => {
         verified_name: res.data?.verified_name || '',
         quality_rating: res.data?.quality_rating || '',
         message: `Conexao Meta OK (${res.data?.verified_name || 'WhatsApp'} · ${res.data?.display_phone_number || phoneId})`,
+      });
+    }
+
+    if (action === 'send_positive_reminder') {
+      const rawPhone = String(body.phone_e164 || body.chat_id || body.to || '').trim();
+      const d = digitsOnly(rawPhone);
+      if (!d || d.length < 8) return json({ ok: false, error: 'Telefone invalido para envio de lembrete.' }, 400);
+      const rawName = String(body.name || body.label || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 60);
+      const { phoneId, token, ver } = await resolveUserTokenAndPhone(deviceId, ownerEmail);
+      if (!phoneId || !token) return json({ ok: false, error: 'Configure Phone Number ID e Access Token primeiro.' }, 400);
+      const reminder = buildPositiveReminderMessage(d, rawName);
+      const res = await sendWhatsAppText(phoneId, token, d, reminder.text, ver, 'individual');
+      if (!res.ok) return json({ ok: false, status: res.status, error: res.error || 'Falha ao enviar lembrete positivo' }, 502);
+      try {
+        await db.from('whatsapp_messages').insert({
+          device_id: deviceId,
+          owner_email: ownerEmail,
+          wa_message_id: `reminder_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+          from_phone: d,
+          chat_type: 'direct',
+          chat_id: d,
+          body: '[Lembrete positivo enviado pelo painel]',
+          reply: reminder.text.slice(0, 1000),
+          status: 'replied',
+          model: 'positive_reminder',
+          reply_mode: 'text',
+        });
+      } catch (_) { /* log opcional */ }
+      await log(deviceId, 'info', 'whatsapp lembrete positivo enviado', { owner: ownerEmail, to: d, ddd: reminder.ddd, region: reminder.region });
+      return json({
+        ok: true,
+        message: `Lembrete positivo enviado (${reminder.region} · ${reminder.localTime}).`,
+        sent_text: reminder.text,
+        ddd: reminder.ddd,
+        region: reminder.region,
+        local_time: reminder.localTime,
+      });
+    }
+
+    if (action === 'authorize_contact') {
+      const rawPhone = String(body.phone_e164 || body.chat_id || '').trim();
+      const d = digitsOnly(rawPhone);
+      if (!d || d.length < 8) return json({ ok: false, error: 'Telefone invalido.' }, 400);
+      const label = String(body.label || body.name || '').trim().slice(0, 60) || d;
+      const variants = Array.from(new Set([rawPhone, d, `+${d}`, ...phoneVariants(d)].filter(Boolean)));
+      const { data: existing } = await db
+        .from('whatsapp_allowed_numbers')
+        .select('id, phone_e164')
+        .eq('device_id', deviceId)
+        .eq('owner_email', ownerEmail)
+        .in('phone_e164', variants)
+        .maybeSingle();
+      if (existing?.id) {
+        const up = await db
+          .from('whatsapp_allowed_numbers')
+          .update({ label, is_active: true, access_status: 'allowed', cooldown_until: null, drive_client_id: cid })
+          .eq('id', existing.id);
+        if (up.error) {
+          await db.from('whatsapp_allowed_numbers').update({ label, is_active: true, drive_client_id: cid }).eq('id', existing.id);
+        }
+      } else {
+        const ins = await db
+          .from('whatsapp_allowed_numbers')
+          .insert({
+            device_id: deviceId,
+            owner_email: ownerEmail,
+            phone_e164: d,
+            label,
+            is_active: true,
+            access_status: 'allowed',
+            drive_client_id: cid,
+          });
+        if (ins.error) {
+          const ins2 = await db
+            .from('whatsapp_allowed_numbers')
+            .insert({ device_id: deviceId, owner_email: ownerEmail, phone_e164: d, label, is_active: true, drive_client_id: cid });
+          if (ins2.error) return json({ ok: false, error: `Falha ao autorizar telefone: ${ins2.error.message}` }, 500);
+        }
+      }
+      await db
+        .from('whatsapp_sessions')
+        .update({ chat_name: label })
+        .eq('device_id', deviceId)
+        .eq('owner_email', ownerEmail)
+        .in('phone_e164', variants);
+      const st = await loadState(deviceId, ownerEmail);
+      if (st.rawConfig) await persistUserWhatsappToDrive(drv, ownerEmail, st.rawConfig, st.allowed_numbers);
+      await log(deviceId, 'info', 'whatsapp contato autorizado', { owner: ownerEmail, phone: d, label });
+      return json({
+        ok: true,
+        owner_email: ownerEmail,
+        message: `Telefone autorizado como "${label}".`,
+        config: st.config,
+        allowed_numbers: st.allowed_numbers,
+        sessions: st.sessions,
+        recent_messages: st.recent_messages,
+      });
+    }
+
+    if (action === 'edit_contact') {
+      const rawKey = String(body.key || '').trim();
+      const isGroup = String(body.chat_type || '') === 'group' || rawKey.startsWith('group:');
+      const rawId = String(body.phone_e164 || body.chat_id || rawKey.replace(/^(direct|group):/, '') || '').trim();
+      const label = String(body.label || body.name || '').trim().slice(0, 60);
+      if (!rawId || !label) return json({ ok: false, error: 'Informe o identificador e o nome do contato.' }, 400);
+      if (isGroup) {
+        await db
+          .from('whatsapp_sessions')
+          .update({ chat_name: label })
+          .eq('device_id', deviceId)
+          .eq('owner_email', ownerEmail)
+          .eq('chat_type', 'group')
+          .eq('phone_e164', rawId);
+      } else {
+        const d = digitsOnly(rawId);
+        const variants = Array.from(new Set([rawId, d, ...(d ? [`+${d}`, ...phoneVariants(d)] : [])].filter(Boolean)));
+        await db
+          .from('whatsapp_allowed_numbers')
+          .update({ label })
+          .eq('device_id', deviceId)
+          .eq('owner_email', ownerEmail)
+          .in('phone_e164', variants);
+        await db
+          .from('whatsapp_sessions')
+          .update({ chat_name: label })
+          .eq('device_id', deviceId)
+          .eq('owner_email', ownerEmail)
+          .in('phone_e164', variants);
+      }
+      const st = await loadState(deviceId, ownerEmail);
+      if (!isGroup && st.rawConfig) await persistUserWhatsappToDrive(drv, ownerEmail, st.rawConfig, st.allowed_numbers);
+      await log(deviceId, 'info', 'whatsapp contato editado', { owner: ownerEmail, id: rawId, label, isGroup });
+      return json({
+        ok: true,
+        owner_email: ownerEmail,
+        message: `Nome atualizado para "${label}".`,
+        config: st.config,
+        allowed_numbers: st.allowed_numbers,
+        sessions: st.sessions,
+        recent_messages: st.recent_messages,
+      });
+    }
+
+    if (action === 'set_contact_status') {
+      const rawPhone = String(body.phone_e164 || body.chat_id || String(body.key || '').replace(/^direct:/, '') || '').trim();
+      const d = digitsOnly(rawPhone);
+      const nextStatus = String(body.status || '').trim().toLowerCase();
+      if (!d || d.length < 8) return json({ ok: false, error: 'Telefone invalido.' }, 400);
+      if (!['allowed', 'blocked', 'banned'].includes(nextStatus)) {
+        return json({ ok: false, error: 'status invalido (use allowed, blocked ou banned).' }, 400);
+      }
+      const isActive = nextStatus === 'allowed';
+      const label = String(body.label || body.name || '').trim().slice(0, 60) || d;
+      const reason = String(body.reason || '').trim().slice(0, 160);
+      const variants = Array.from(new Set([rawPhone, d, `+${d}`, ...phoneVariants(d)].filter(Boolean)));
+      const { data: existing } = await db
+        .from('whatsapp_allowed_numbers')
+        .select('id, label')
+        .eq('device_id', deviceId)
+        .eq('owner_email', ownerEmail)
+        .in('phone_e164', variants)
+        .maybeSingle();
+      if (existing?.id) {
+        const up = await db
+          .from('whatsapp_allowed_numbers')
+          .update({
+            is_active: isActive,
+            access_status: nextStatus,
+            ban_reason: nextStatus === 'banned' ? reason : '',
+            cooldown_until: isActive ? null : undefined,
+          })
+          .eq('id', existing.id);
+        if (up.error) {
+          await db.from('whatsapp_allowed_numbers').update({ is_active: isActive }).eq('id', existing.id);
+        }
+      } else {
+        const ins = await db
+          .from('whatsapp_allowed_numbers')
+          .insert({
+            device_id: deviceId,
+            owner_email: ownerEmail,
+            phone_e164: d,
+            label,
+            is_active: isActive,
+            access_status: nextStatus,
+            ban_reason: nextStatus === 'banned' ? reason : '',
+            drive_client_id: cid,
+          });
+        if (ins.error) {
+          await db.from('whatsapp_allowed_numbers').insert({
+            device_id: deviceId,
+            owner_email: ownerEmail,
+            phone_e164: d,
+            label,
+            is_active: isActive,
+            drive_client_id: cid,
+          });
+        }
+      }
+      const st = await loadState(deviceId, ownerEmail);
+      if (st.rawConfig) await persistUserWhatsappToDrive(drv, ownerEmail, st.rawConfig, st.allowed_numbers);
+      const msgMap: Record<string, string> = {
+        allowed: 'Usuario liberado novamente.',
+        blocked: 'Usuario bloqueado.',
+        banned: 'Usuario banido.',
+      };
+      await log(deviceId, 'info', `whatsapp contato ${nextStatus}`, { owner: ownerEmail, phone: d });
+      return json({
+        ok: true,
+        owner_email: ownerEmail,
+        message: msgMap[nextStatus] || 'Status atualizado.',
+        config: st.config,
+        allowed_numbers: st.allowed_numbers,
+        sessions: st.sessions,
+        recent_messages: st.recent_messages,
       });
     }
 
