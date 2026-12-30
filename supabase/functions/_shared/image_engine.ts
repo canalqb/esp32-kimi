@@ -656,33 +656,79 @@ async function loadImageConfigRaw(deviceId: string, clientId = 'default'): Promi
     }
   } catch (_) { /* Drive opcional para leitura; cai no banco */ }
 
-  if (!cfg) {
-    // Fallback: indice operacional no banco (tokens cifrados)
-    try {
-      const { data } = await db
-        .from('image_provider_configs')
-        .select('*')
-        .eq('user_id', deviceId)
-        .eq('client_id', cid);
-      if (data && data.length) {
-        const providers: Record<string, any> = {};
-        for (const row of data) {
-          providers[row.provider] = {
-            enabled: row.enabled,
-            priority: row.priority,
-            token_enc: row.encrypted_token,
-            token_hint: row.token_hint,
-            endpoint: row.endpoint,
-            model: row.model,
-            ...(row.configuration && typeof row.configuration === 'object' ? row.configuration : {}),
-            last_test_status: row.last_test_status,
-            updated_at: row.updated_at,
-          };
-        }
-        cfg = normalizeImageConfig({ providers });
+  // Recupera e mescla tambem do indice operacional no banco (cid atual + outros cids da mesma conta Google)
+  // para nunca perder contas/tokens ja cadastrados ao trocar de navegador, cookie ou CID.
+  try {
+    const candidateCids: string[] = [cid];
+    const accLower = String(account || '').trim().toLowerCase();
+    if (accLower) {
+      const { data: sameAccConns } = await db
+        .from('drive_connections')
+        .select('client_id, account_email, updated_at')
+        .eq('device_id', deviceId)
+        .order('updated_at', { ascending: false })
+        .limit(40);
+      for (const c of sameAccConns || []) {
+        if (String(c.account_email || '').trim().toLowerCase() !== accLower) continue;
+        const c2 = cleanClientId(c.client_id);
+        if (c2 && !candidateCids.includes(c2)) candidateCids.push(c2);
       }
-    } catch (_) { /* tabela pode nao existir antes da migracao */ }
-  }
+    }
+    const { data } = await db
+      .from('image_provider_configs')
+      .select('*')
+      .eq('user_id', deviceId)
+      .in('client_id', candidateCids)
+      .order('updated_at', { ascending: false });
+    if (data && data.length) {
+      const base = cfg || normalizeImageConfig({});
+      let mergedAny = false;
+      for (const row of data) {
+        const pid = String(row.provider || '').trim();
+        if (!pid) continue;
+        const rowConf = (row.configuration && typeof row.configuration === 'object') ? row.configuration : {};
+        const fromDb = normalizeProviderConfig(pid, {
+          enabled: row.enabled,
+          priority: row.priority,
+          token_enc: row.encrypted_token,
+          token_hint: row.token_hint,
+          endpoint: row.endpoint,
+          model: row.model,
+          ...rowConf,
+          last_test_status: row.last_test_status,
+          updated_at: row.updated_at,
+        });
+        const curP = base.providers[pid];
+        if (!curP) {
+          base.providers[pid] = fromDb;
+          mergedAny = true;
+        } else {
+          // Preenche credenciais que faltarem no Drive a partir do banco sem apagar o que ja existe
+          if (!curP.token_enc && fromDb.token_enc) {
+            curP.token_enc = fromDb.token_enc;
+            curP.token_hint = fromDb.token_hint;
+            curP.enabled = fromDb.enabled;
+            mergedAny = true;
+          }
+          if (!curP.secret_enc && fromDb.secret_enc) {
+            curP.secret_enc = fromDb.secret_enc;
+            curP.secret_hint = fromDb.secret_hint;
+            mergedAny = true;
+          }
+          if (!curP.application_id && fromDb.application_id) {
+            curP.application_id = fromDb.application_id;
+            mergedAny = true;
+          }
+          if (!curP.endpoint && fromDb.endpoint) {
+            curP.endpoint = fromDb.endpoint;
+            mergedAny = true;
+          }
+        }
+      }
+      if (!cfg && mergedAny) cfg = base;
+      else if (cfg && mergedAny) cfg = base;
+    }
+  } catch (_) { /* tabela pode nao existir antes da migracao */ }
   return { cfg, driveConnected, account, own: !!cfg };
 }
 
