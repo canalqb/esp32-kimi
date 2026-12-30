@@ -240,7 +240,7 @@ function buildSections(){
     discovery: `<div class="card"><h3>Descoberta por tecnologia</h3><div class="form-row"><label>Adaptador<select id="disc-adapter"><option value="lan">Rede local (LAN)</option><option value="wifi">Wi-Fi</option><option value="bluetooth">Bluetooth / BLE</option><option value="usb">USB</option><option value="serial">Portas seriais</option><option value="remote">Alvos remotos</option></select></label><label>CIDR (LAN, opcional)<input id="disc-cidr" placeholder="ex.: 192.168.0.0/24"></label><label>Alvos (um por linha)<textarea id="disc-targets" style="min-height:38px" placeholder="192.168.0.15"></textarea></label><label class="small">Timeout (s)<input id="disc-timeout" type="number" step="0.5" value="6"></label><label class="small">Endereco GATT (BLE)<input id="disc-gatt" placeholder="opcional"></label></div><div class="form-row"><label class="check"><input type="checkbox" id="disc-snmp" checked> Testar SNMP (comunidade public se vazio)</label><label>Comunidades SNMP (virgula)<input id="disc-communities" placeholder="public"></label><button class="btn" onclick="runDiscovery()">Executar descoberta</button></div><div id="disc-result"></div></div>`,
     lan: `<div class="card"><h3>Rede local (LAN)</h3><div class="form-row"><label>CIDR privado (max /24)<input id="lan-cidr" placeholder="detectar automaticamente"></label><label class="small">Timeout TCP (s)<input id="lan-timeout" type="number" step="0.05" value="0.25"></label><label class="check"><input type="checkbox" id="lan-snmp" checked> Sonda SNMP</label><label class="check"><input type="checkbox" id="lan-ping"> Ping ICMP</label><button class="btn" onclick="runLanDiscover()">Descobrir LAN</button><button class="btn ok" onclick="runLanAudit()">Descobrir + Auditar</button></div><div id="lan-result"></div></div>`,
     wifi: `<div class="card"><h3>Wi-Fi (redes e APs)</h3><p class="muted small">Lista redes/APs visiveis e rede atual. Nao presume dispositivos clientes associados sem captura passiva.</p><div class="flex"><button class="btn" onclick="runWifi()">Escanear Wi-Fi</button></div><div id="wifi-result"></div></div>`,
-    bluetooth: `<div class="card"><h3>Bluetooth / BLE</h3><p class="muted small">Escaneia anuncios BLE e dispositivos conhecidos. GATT somente leitura quando endereco informado.</p><div class="form-row"><label class="small">Duracao scan (s)<input id="bt-timeout" type="number" value="6"></label><label>Endereco GATT opcional<input id="bt-gatt" placeholder="AA:BB:CC:DD:EE:FF"></label><button class="btn" onclick="runBluetooth()">Escanear Bluetooth/BLE</button></div><div id="bt-result"></div></div>`,
+    bluetooth: `<div class="card"><h3>Bluetooth / BLE e Classic SPP</h3><p class="muted small">Descoberta BLE/Classic, inspecao GATT, telemetria padronizada, configuracao autorizada (11 etapas + rollback) e diagnostico.</p><div class="form-row"><label class="small">Duracao scan (s)<input id="bt-timeout" type="number" value="5"></label><label>Endereco GATT / Dispositivo<input id="bt-gatt" placeholder="AA:BB:CC:DD:EE:FF"></label><button class="btn" onclick="runBluetooth()">Escanear Bluetooth</button><button class="btn sec" onclick="inspectBtGatt()">Inspecionar GATT</button><button class="btn sec" onclick="loadBtDiagnostics()">Diagnostico</button></div><div id="bt-result"></div></div><div class="grid g2" style="margin-top:12px"><div class="card"><h3>Detalhes, Servicos e Caracteristicas</h3><div id="bt-detail" class="scroll"><p class="muted">Selecione um dispositivo na lista acima.</p></div></div><div class="card"><h3>Dados e Telemetria</h3><div id="bt-telemetry" class="scroll"><p class="muted">Nenhuma leitura carregada.</p></div></div></div><div class="grid g2" style="margin-top:12px"><div class="card"><h3>Configuracoes (Fluxo Autorizado + Rollback)</h3><div id="bt-config" class="scroll"><p class="muted">Selecione um dispositivo com caracteristicas gravaveis.</p></div></div><div class="card"><h3>Diagnostico e Logs Bluetooth</h3><div id="bt-diag" class="scroll"><p class="muted">Clique em Diagnostico para auditar adaptadores e protocolos.</p></div></div></div>`,
     ethernet: `<div class="card"><h3>Interfaces Ethernet, Wi-Fi e virtuais</h3><div class="flex"><button class="btn" onclick="loadEthernet()">Detectar interfaces</button></div><div id="eth-result"></div></div>`,
     usb: `<div class="card"><h3>Dispositivos USB</h3><div class="flex"><button class="btn" onclick="runUsb()">Listar USB</button></div><div id="usb-result"></div></div>`,
     serial: `<div class="card"><h3>Portas seriais (COM/RS232/RS485/UART)</h3><div class="flex"><button class="btn" onclick="runSerial()">Listar portas seriais</button></div><div id="serial-result"></div></div><div class="card" style="margin-top:12px"><h3>Leitura Modbus RTU (somente leitura)</h3><div class="form-row"><label class="small">Porta<input id="mb-port" placeholder="COM3"></label><label class="small">Baudrate<input id="mb-baud" type="number" value="9600"></label><label class="small">Paridade<select id="mb-parity"><option>N</option><option>E</option><option>O</option></select></label><label class="small">Slave<input id="mb-slave" type="number" value="1"></label><label class="small">Funcao<select id="mb-fn"><option value="3">3 - Holding</option><option value="4">4 - Input</option><option value="1">1 - Coils</option><option value="2">2 - Discrete</option></select></label><label class="small">Endereco<input id="mb-addr" type="number" value="0"></label><label class="small">Qtd<input id="mb-qty" type="number" value="10"></label><button class="btn sec" onclick="runModbusRtu()">Ler registradores</button></div><div id="mb-result"></div></div>`,
@@ -365,17 +365,67 @@ async function runWifi(){
   }catch(e){ showMsg(e.message,"err","wifi-result"); }
 }
 
-function renderBluetooth(){}
-async function runBluetooth(){
-  const body={adapter_id:"bluetooth", timeout:parseFloat(document.getElementById("bt-timeout").value||"6")};
-  const gatt=document.getElementById("bt-gatt").value.trim(); if(gatt) body.gatt_address=gatt;
-  showMsg("Escaneando Bluetooth/BLE...","info","bt-result");
+async function renderBluetooth(){
   try{
-    const res = await post("/api/discover",body);
-    const rows=(res.items||[]).map(d=>`<tr class="clickable" onclick="openDevice('${esc(d.uid)}')"><td>${esc(d.name)}</td><td>${esc(d.address)}</td><td>${esc(d.connection_type)}</td><td>${esc(d.manufacturer||"-")}</td><td>${esc(d.extra?.rssi??"-")}</td><td>${esc((d.extra?.service_uuids||[]).join(", ").slice(0,80)||"-")}</td><td>${d.extra?.advertised_only?badge("anuncio","b-yellow"):badge("conhecido/GATT","b-blue")}</td></tr>`).join("");
-    const lims=(res.limitations||[]).map(l=>`<li>${esc(l)}</li>`).join(""); const errs=(res.errors||[]).map(l=>`<li>${esc(l)}</li>`).join("");
-    document.getElementById("bt-result").innerHTML = `${statsLine(res.stats)}${errs?`<div class="msg err"><ul>${errs}</ul></div>`:""}${lims?`<div class="msg warn"><ul>${lims}</ul></div>`:""}<table><tr><th>Nome</th><th>Endereco</th><th>Tipo</th><th>Fabricante</th><th>RSSI</th><th>Servicos</th><th>Origem</th></tr>${rows||`<tr><td colspan="7" class="muted">Nenhum dispositivo Bluetooth/BLE encontrado</td></tr>`}</table>`;
+    const res = await api("/api/bluetooth/devices");
+    renderBtTable(res.devices||[], {});
+  }catch(_){}
+}
+function renderBtTable(devices, stats){
+  const rows=(devices||[]).map(d=>`<tr class="clickable" onclick="selectBtDevice('${esc(d.address)}')"><td><strong>${esc(d.name||d.address)}</strong><br><span class="muted small">${esc(d.internal_id||"")}</span></td><td>${esc(d.manufacturer||"-")}<br><span class="muted small">${esc(d.model||"")}</span></td><td>${badge(d.bt_type||"unknown","b-blue")} <span class="small muted">${esc(d.category||"unknown")}</span></td><td>${esc(d.rssi??"-")}</td><td>${d.connected?badge("conectado","b-green"):(d.paired?badge("pareado","b-cyan"):badge("anuncio","b-yellow"))}</td><td>${esc(d.address)}</td></tr>`).join("");
+  document.getElementById("bt-result").innerHTML = `${statsLine(stats)}<table><tr><th>Nome</th><th>Fabricante / Modelo</th><th>Tipo / Categoria</th><th>Sinal (RSSI)</th><th>Estado</th><th>Endereco</th></tr>${rows||`<tr><td colspan="6" class="muted">Nenhum dispositivo Bluetooth encontrado. Clique em Escanear Bluetooth.</td></tr>`}</table>`;
+}
+async function runBluetooth(){
+  const timeout = parseFloat(document.getElementById("bt-timeout").value||"5");
+  showMsg("Escaneando Bluetooth (BLE + Classic + Portas COM)...","info","bt-result");
+  try{
+    const res = await post("/api/bluetooth/discover", {timeout, include_ble:true, include_classic:true, include_registered:true});
+    renderBtTable(res.devices||[], res.stats||{});
   }catch(e){ showMsg(e.message,"err","bt-result"); }
+}
+async function selectBtDevice(addr){
+  document.getElementById("bt-gatt").value = addr;
+  try{
+    const [info, tel, cfg] = await Promise.all([
+      api("/api/bluetooth/devices/"+encodeURIComponent(addr)),
+      api("/api/bluetooth/devices/"+encodeURIComponent(addr)+"/telemetry?limit=20"),
+      api("/api/bluetooth/devices/"+encodeURIComponent(addr)+"/configuration")
+    ]);
+    const d = info.device||{};
+    const svcs = (d.services||[]).map(s=>`<li><strong>${esc(s.name)}</strong> <code>${esc(s.uuid)}</code> (${(s.characteristics||[]).length} caract.)</li>`).join("");
+    document.getElementById("bt-detail").innerHTML = `<dl class="kv"><dt>Endereco</dt><dd><code>${esc(d.address)}</code></dd><dt>Fabricante / Modelo</dt><dd>${esc(d.manufacturer||"-")} / ${esc(d.model||"-")}</dd><dt>Firmware</dt><dd>${esc(d.firmware_version||"-")}</dd><dt>Protocolo</dt><dd>${esc(d.protocol_profile||"unknown")}</dd><dt>Permissao</dt><dd>${badge(info.permission_level||"READ","b-purple")}</dd></dl><h4>Servicos (${(d.services||[]).length})</h4>${svcs?`<ul>${svcs}</ul>`:`<p class="muted small">Clique em Inspecionar GATT para ler servicos e caracteristicas.</p>`}`;
+    const trows = (tel.telemetry||[]).map(t=>`<tr><td class="small">${esc(t.timestamp)}</td><td>${esc(t.protocol)}</td><td><code>${esc(JSON.stringify(t.payload?.data||t.payload))}</code></td></tr>`).join("");
+    document.getElementById("bt-telemetry").innerHTML = trows ? `<table><tr><th>Horario</th><th>Proto</th><th>Dados</th></tr>${trows}</table>` : `<p class="muted small">Sem leituras registradas para ${esc(addr)}.</p>`;
+    const params = cfg.parameters||[];
+    const prows = params.map(p=>`<div class="form-row" style="margin-bottom:6px"><label>${esc(p.parameter)} (atual: <b>${esc(p.current_value??"-")}</b>)<input id="btcfg-${esc(p.characteristic_uuid)}" placeholder="novo valor"></label><button class="btn sec" onclick="applyBtParam('${esc(addr)}','${esc(p.characteristic_uuid)}',false)">Preview</button><button class="btn ok" onclick="applyBtParam('${esc(addr)}','${esc(p.characteristic_uuid)}',true)">Aplicar</button></div>`).join("");
+    const hist = (cfg.history||[]).map(h=>`<tr><td class="small">${esc(h.timestamp)}</td><td>${esc(h.parameter)}</td><td>${esc(h.old_value)} -> ${esc(h.new_value)}</td><td>${badge(h.status,h.status==="applied"?"b-green":"b-yellow")}</td></tr>`).join("");
+    document.getElementById("bt-config").innerHTML = `${prows||`<p class="muted small">Nenhum parametro gravavel identificado.</p>`}<div id="bt-cfg-msg"></div>${hist?`<h4>Historico de alteracoes</h4><table><tr><th>Horario</th><th>Parametro</th><th>Alteracao</th><th>Status</th></tr>${hist}</table>`:""}`;
+  }catch(e){ showMsg(e.message,"err","bt-detail"); }
+}
+async function inspectBtGatt(){
+  const addr = document.getElementById("bt-gatt").value.trim();
+  if(!addr){ showMsg("Informe ou selecione o endereco Bluetooth.","warn","bt-detail"); return; }
+  showMsg("Conectando e descobrindo servicos GATT de "+addr+"...","info","bt-detail");
+  try{
+    await post("/api/bluetooth/devices/"+encodeURIComponent(addr)+"/services", {read_readable:true});
+    await selectBtDevice(addr);
+  }catch(e){ showMsg(e.message,"err","bt-detail"); }
+}
+async function applyBtParam(addr, charUuid, authorized){
+  const inp = document.getElementById("btcfg-"+charUuid);
+  const val = inp ? inp.value : "";
+  try{
+    const res = await post("/api/bluetooth/devices/"+encodeURIComponent(addr)+"/configuration", {characteristic_uuid:charUuid, new_value:val, authorized});
+    showMsg(res.message || ("Status: "+res.status+" (verificado: "+res.verified_value+")"), res.status==="applied"?"ok":"info", "bt-cfg-msg");
+    if(res.status==="applied") await selectBtDevice(addr);
+  }catch(e){ showMsg(e.message,"err","bt-cfg-msg"); }
+}
+async function loadBtDiagnostics(){
+  showMsg("Executando diagnostico Bluetooth...","info","bt-diag");
+  try{
+    const d = await api("/api/bluetooth/diagnostics");
+    document.getElementById("bt-diag").innerHTML = `<div class="pre">${esc(JSON.stringify(d,null,2))}</div>`;
+  }catch(e){ showMsg(e.message,"err","bt-diag"); }
 }
 
 async function loadEthernet(){

@@ -18,6 +18,13 @@ try:
 except Exception:  # pragma: no cover
     BLEAK_AVAILABLE = False
 
+try:
+    from bluetooth import BluetoothManager
+    BT_MODULE_AVAILABLE = True
+except Exception:  # pragma: no cover
+    BluetoothManager = None  # type: ignore[assignment]
+    BT_MODULE_AVAILABLE = False
+
 
 def _run_coro(coro: Any) -> Any:
     """Executa corrotina mesmo se houver event loop ativo na thread atual."""
@@ -66,6 +73,45 @@ class BluetoothDiscoveryAdapter(DiscoveryAdapter):
         legacy = load_bt_agent()
         if BLEAK_AVAILABLE:
             return True, "bleak disponivel" + (" + bt-local-agent.py" if legacy else "")
+        if legacy is None and BT_MODULE_AVAILABLE and BluetoothManager is not None:
+            try:
+                mgr = BluetoothManager()
+                disc = _run_coro(mgr.discover(timeout=timeout, include_registered=False))
+                for d in disc.get("devices") or []:
+                    meta = d.get("metadata") or {}
+                    ctype = "ble" if d.get("bt_type") == "ble" else "bluetooth"
+                    dev = Device(
+                        name=d.get("name") or f"BT {d.get('address')}",
+                        mac=d.get("address", "") if ":" in str(d.get("address", "")) else "",
+                        address=str(d.get("address") or ""),
+                        connection_type=ctype,
+                        protocols=[ctype] + list(d.get("profiles") or []),
+                        status="online",
+                        extra={
+                            "rssi": d.get("rssi"),
+                            "paired": d.get("paired", False),
+                            "service_uuids": meta.get("service_uuids") or [],
+                            "serial_port": meta.get("serial_port", ""),
+                            "advertised_only": bool(meta.get("advertised_only", False)),
+                            "source": "bluetooth_module",
+                        },
+                    )
+                    identify_device(
+                        dev,
+                        bt_info={
+                            "name": dev.name,
+                            "company_ids": meta.get("company_ids") or [],
+                            "service_uuids": meta.get("service_uuids") or [],
+                            "connection_type": ctype,
+                        },
+                    )
+                    result.items.append(dev)
+                result.stats = dict(disc.get("stats") or {"count": len(result.items)})
+                result.finished_at = utc_now()
+                return result
+            except Exception as exc:
+                result.errors.append(f"Modulo bluetooth falhou: {exc}")
+
         if legacy is not None:
             return True, "bt-local-agent.py (limitado sem bleak)"
         return False, "bleak nao instalado e bt-local-agent.py indisponivel"
@@ -77,6 +123,45 @@ class BluetoothDiscoveryAdapter(DiscoveryAdapter):
         timeout = float(ctx.get("timeout", 6.0))
         ble_items: list[dict[str, Any]] = []
         known_items: list[dict[str, Any]] = []
+
+        if legacy is None and BT_MODULE_AVAILABLE and BluetoothManager is not None:
+            try:
+                mgr = BluetoothManager()
+                disc = _run_coro(mgr.discover(timeout=timeout, include_registered=False))
+                for d in disc.get("devices") or []:
+                    meta = d.get("metadata") or {}
+                    ctype = "ble" if d.get("bt_type") == "ble" else "bluetooth"
+                    dev = Device(
+                        name=d.get("name") or f"BT {d.get('address')}",
+                        mac=d.get("address", "") if ":" in str(d.get("address", "")) else "",
+                        address=str(d.get("address") or ""),
+                        connection_type=ctype,
+                        protocols=[ctype] + list(d.get("profiles") or []),
+                        status="online",
+                        extra={
+                            "rssi": d.get("rssi"),
+                            "paired": d.get("paired", False),
+                            "service_uuids": meta.get("service_uuids") or [],
+                            "serial_port": meta.get("serial_port", ""),
+                            "advertised_only": bool(meta.get("advertised_only", False)),
+                            "source": "bluetooth_module",
+                        },
+                    )
+                    identify_device(
+                        dev,
+                        bt_info={
+                            "name": dev.name,
+                            "company_ids": meta.get("company_ids") or [],
+                            "service_uuids": meta.get("service_uuids") or [],
+                            "connection_type": ctype,
+                        },
+                    )
+                    result.items.append(dev)
+                result.stats = dict(disc.get("stats") or {"count": len(result.items)})
+                result.finished_at = utc_now()
+                return result
+            except Exception as exc:
+                result.errors.append(f"Modulo bluetooth falhou: {exc}")
 
         if legacy is not None:
             if BLEAK_AVAILABLE and hasattr(legacy, "_ble_scan"):

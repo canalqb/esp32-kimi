@@ -82,3 +82,6 @@ portal_engine/.env.*
 
 # Central Universal de Equipamentos: dados locais, cofre, banco e relatorios (nunca versionar)
 central_equipamentos/data/
+
+# Bluetooth local data/vault
+bluetooth/data/

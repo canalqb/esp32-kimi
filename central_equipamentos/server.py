@@ -96,6 +96,15 @@ def create_app(
     )
     app.state.engine = eng
     app.state.scheduler = scheduler
+    bt_manager = None
+    try:
+        from bluetooth import BluetoothManager
+        from bluetooth.gateway.rest_api import create_bluetooth_router
+
+        bt_manager = BluetoothManager()
+        app.state.bluetooth = bt_manager
+    except Exception:
+        app.state.bluetooth = None
 
     app.add_middleware(
         CORSMiddleware,
@@ -119,6 +128,11 @@ def create_app(
     @app.on_event("shutdown")
     def _shutdown() -> None:
         scheduler.stop()
+        if bt_manager is not None:
+            try:
+                bt_manager.monitor.stop_all()
+            except Exception:
+                pass
 
     # ------------------------------------------------------------------
     # Raiz e saude
@@ -700,6 +714,11 @@ def create_app(
     def oui_lookup(mac: str = Query(default="")) -> dict[str, Any]:
         vendor, source = lookup_vendor(mac)
         return {"mac": mac, "vendor": vendor, "source": source}
+
+    if bt_manager is not None:
+        from bluetooth.gateway.rest_api import create_bluetooth_router
+
+        app.include_router(create_bluetooth_router(bt_manager, dependencies=[Depends(verify_token)]))
 
     return app
 
