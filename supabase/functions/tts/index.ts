@@ -8,6 +8,7 @@
 // aplica direcao emocional/interpretacao por frase. Provedores configurados pelo
 // usuario (Configuracoes > Inteligencia Vocal) sao usados quando habilitados.
 import { cors, db, json, sha256Hex } from '../_shared/util.ts';
+import { authDevice } from '../_shared/supabase.ts';
 import { bytesToBase64 } from '../_shared/audio.ts';
 import { compactState } from '../_shared/voice/emotional_engine.ts';
 import {
@@ -114,6 +115,14 @@ Deno.serve(async (req) => {
 async function handleRequest(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return json({ ok: false, error: 'use POST' }, 405);
+
+  // Endurecimento P28: valida token de dispositivo quando enviado ou quando TTS_REQUIRE_AUTH=1
+  const requireAuth = (Deno.env.get('TTS_REQUIRE_AUTH') || '').trim() === '1';
+  const hasAuthHeader = !!(req.headers.get('authorization') || req.headers.get('x-device-token'));
+  if (requireAuth || hasAuthHeader) {
+    const auth = await authDevice(req);
+    if (!auth.ok) return json({ ok: false, error: auth.error || 'nao autorizado' }, 401);
+  }
 
   const t0 = Date.now();
   let body: Record<string, any> = {};
