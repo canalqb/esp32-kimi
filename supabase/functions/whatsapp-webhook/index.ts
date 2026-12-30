@@ -61,6 +61,8 @@ import {
   sendWhatsAppAudio,
   sendWhatsAppDocument,
   sendWhatsAppImage,
+  sendWhatsAppInteractiveButtons,
+  sendWhatsAppInteractiveList,
   sendWhatsAppText,
   sendWhatsAppVideo,
   sendWhatsAppTyping,
@@ -1244,9 +1246,19 @@ Deno.serve(async (req) => {
         const docFilename = isDocFile ? (sanitizeFilename(docObj?.filename || 'arquivo', 120) || 'arquivo') : '';
         const docMimeRaw = isDocFile ? String(docObj?.mime_type || '').split(';')[0].trim().toLowerCase() : '';
         const docSizeHint = isDocFile ? (Number(docObj?.file_size || 0) || 0) : 0;
+        const interactiveObj = msgType === 'interactive' ? (m?.interactive || null) : null;
+        const interactiveReplyId = String(
+          interactiveObj?.list_reply?.id || interactiveObj?.button_reply?.id || '',
+        ).trim();
+        const interactiveReplyTitle = String(
+          interactiveObj?.list_reply?.title || interactiveObj?.button_reply?.title || '',
+        ).trim();
+        const isInteractive = msgType === 'interactive' && !!interactiveReplyId;
         const textBody = msgType === 'text'
           ? String(m?.text?.body || '').trim()
-          : String(audioObj?.caption || imageObj?.caption || m?.document?.caption || m?.video?.caption || '').trim();
+          : (isInteractive
+            ? (interactiveReplyTitle || interactiveReplyId)
+            : String(audioObj?.caption || imageObj?.caption || m?.document?.caption || m?.video?.caption || '').trim());
         const mediaId = isAudio
           ? String(audioObj?.id || '').trim()
           : (isImage ? String(imageObj?.id || '').trim() : (isDocFile ? String(docObj?.id || '').trim() : ''));
@@ -1542,7 +1554,7 @@ Deno.serve(async (req) => {
           ? (senderName || chat.senderPhone)
           : (String(allowed?.label || '').trim() || senderName || directPhone);
 
-        if (!isAudio && !isImage && !isDocFile && msgType !== 'text') {
+        if (!isAudio && !isImage && !isDocFile && !isInteractive && msgType !== 'text') {
           await updateRow({
             body: `[${msgType || 'midia'}]`,
             media_file_id: mediaFileId,
@@ -1823,22 +1835,189 @@ Deno.serve(async (req) => {
           continue;
         }
 
+        // ---- Helper: Lista Interativa de Chamados (Meta Cloud API List Message, paginacao ate 10 opcoes) ----
+        const sendTicketsInteractivePage = async (
+          monitors: any[],
+          pageIdx: number,
+        ): Promise<{ sent: boolean; err: string; logReply: string }> => {
+          const safeMonitors = Array.isArray(monitors) ? monitors : [];
+          const portalNames = persistentPortals.map((p) => p.name).filter(Boolean);
+          if (isGroup || !accessToken || !safeMonitors.length) {
+            const baseList = formatTicketListWhatsApp(safeMonitors);
+            const footerTxt = [
+              `Conta OAuth vinculada: ${ownerEmail}`,
+              portalNames.length ? `Portais ativos (${portalNames.length}): ${portalNames.join(', ')}` : '',
+            ].filter(Boolean).join('\n');
+            const fullTxt = footerTxt ? `${baseList}\n\n_${footerTxt}_` : baseList;
+            if (!accessToken) return { sent: false, err: 'Access Token da Meta nao configurado', logReply: fullTxt };
+            const sr = await sendWhatsAppText(phoneNumberId, accessToken, target, fullTxt, graphVer, recipientType);
+            return { sent: sr.ok, err: sr.ok ? '' : String(sr.error || 'falha ao enviar'), logReply: fullTxt };
+          }
+          const hasMorePages = safeMonitors.length > 10;
+          const pageSize = hasMorePages ? 9 : 10;
+          const totalPages = Math.max(1, Math.ceil(safeMonitors.length / pageSize));
+          const p = Math.max(0, Math.min(pageIdx, totalPages - 1));
+          const slice = safeMonitors.slice(p * pageSize, (p + 1) * pageSize);
+          const rows = slice.map((mon: any) => {
+            const code = String(mon.incident_number || mon.protocolo || mon.serial || mon.id || '').trim();
+            const title = `Chamado #${code}`.slice(0, 24);
+            const st = String(mon.status || 'Em andamento').trim();
+            const extra = [mon.brand || mon.model || '', mon.unit || ''].filter(Boolean).join(' ');
+            const desc = `${st}${extra ? ` · ${extra}` : ''} — Consultar historico`.slice(0, 72);
+            return { id: `chamado_id_${mon.id}`, title, description: desc };
+          });
+          if (hasMorePages) {
+            const nextPage = (p + 1) % totalPages;
+            rows.push({
+              id: `chamado_page_${nextPage}`,
+              title: nextPage === 0 ? 'Voltar ao inicio' : 'Proximos chamados',
+              description: `Pagina ${p + 1}/${totalPages} (${safeMonitors.length} chamados no total)`,
+            });
+          }
+          const bodyTxt =
+            `Encontrei *${safeMonitors.length}* chamado(s) vinculado(s) a ${ownerEmail}. Selecione abaixo para ver o historico completo:` +
+            (portalNames.length ? `\nPortais ativos: ${portalNames.join(', ')}` : '');
+          const listRes = await sendWhatsAppInteractiveList(
+            phoneNumberId,
+            accessToken,
+            target,
+            {
+              header: 'Consulta de chamados',
+              body: bodyTxt,
+              footer: totalPages > 1 ? `Pagina ${p + 1} de ${totalPages}` : 'Toque em Ver chamados',
+              button: 'Ver chamados',
+              sections: [{ title: 'Seus chamados', rows }],
+            },
+            graphVer,
+          );
+          if (listRes.ok) {
+            return { sent: true, err: '', logReply: `[Lista interativa: ${slice.length}/${safeMonitors.length} chamados]` };
+          }
+          // Fallback transparente para texto se a API interativa recusar
+          const fallback = formatTicketListWhatsApp(safeMonitors);
+          const sr = await sendWhatsAppText(phoneNumberId, accessToken, target, fallback, graphVer, recipientType);
+          return { sent: sr.ok, err: sr.ok ? '' : String(sr.error || listRes.error || 'falha ao enviar'), logReply: fallback };
+        };
+
+        // ---- Cliques interativos de chamados (List Reply / Button Reply) ----
+        if (isInteractive && /^(?:chamado_id_|chamado_page_|chamado_list_)/i.test(interactiveReplyId)) {
+          const tUserKey = String(ownerEmail || 'default').trim().toLowerCase() || 'default';
+          let sentOk = false;
+          let sendErr = '';
+          let logReply = '';
+          try {
+            if (/^chamado_(?:page|list)_(\d+)$/i.test(interactiveReplyId)) {
+              const pageNum = parseInt(interactiveReplyId.match(/(\d+)$/)?.[1] || '0', 10) || 0;
+              const ls = await listMonitors(device.id, tUserKey);
+              const r = await sendTicketsInteractivePage(ls.monitors || [], pageNum);
+              sentOk = r.sent;
+              sendErr = r.err;
+              logReply = r.logReply;
+            } else if (interactiveReplyId.startsWith('chamado_id_')) {
+              const monId = interactiveReplyId.slice('chamado_id_'.length).trim();
+              // Valida pertencimento ao usuario (device_id + user_key = ownerEmail)
+              const det = await getMonitorDetail(device.id, tUserKey, monId, false);
+              if (!det.ok || !det.monitor) {
+                logReply = 'Chamado nao encontrado ou nao pertence a sua conta vinculada.';
+                if (accessToken) {
+                  const sr = await sendWhatsAppText(phoneNumberId, accessToken, target, logReply, graphVer, recipientType);
+                  sentOk = sr.ok;
+                  sendErr = sr.ok ? '' : String(sr.error || '');
+                }
+              } else {
+                const mon = det.monitor;
+                const events = Array.isArray(det.events) ? det.events : [];
+                const code = String(mon.incident_number || mon.protocolo || mon.serial || mon.id).trim();
+                const histLines: string[] = [];
+                histLines.push(`*Chamado #${code}*`);
+                histLines.push(`Status atual: *${mon.status || 'Em andamento'}*`);
+                if (mon.serial) histLines.push(`Serie: \`${mon.serial}\`${mon.brand ? ` (${mon.brand})` : ''}`);
+                if (mon.unit) histLines.push(`Unidade: ${mon.unit}`);
+                histLines.push('');
+                histLines.push('*Historico:*');
+                let step = 1;
+                histLines.push(`${step++}. *Abertura do chamado* — ${mon.problem || mon.title || 'Solicitacao registrada.'}`);
+                for (const ev of events.slice(-8)) {
+                  const dt = ev.created_at ? new Date(ev.created_at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '';
+                  const msg = String(ev.message || ev.content || ev.title || ev.event_type || 'Atualizacao').trim().slice(0, 140);
+                  histLines.push(`${step++}. ${dt ? `[${dt}] ` : ''}${msg}`);
+                }
+                histLines.push(`${step}. *Status atual:* ${mon.status || 'Em andamento'}`);
+                logReply = histLines.join('\n');
+
+                if (accessToken) {
+                  const btns = [
+                    { id: 'chamado_list_0', title: 'Outros chamados' },
+                    { id: `chamado_id_${mon.id}`, title: 'Atualizar' },
+                  ];
+                  if (logReply.length <= 1000 && !isGroup) {
+                    const br = await sendWhatsAppInteractiveButtons(
+                      phoneNumberId,
+                      accessToken,
+                      target,
+                      { header: `Chamado #${code}`.slice(0, 60), body: logReply, footer: ownerEmail, buttons: btns },
+                      graphVer,
+                    );
+                    sentOk = br.ok;
+                    sendErr = br.ok ? '' : String(br.error || '');
+                  }
+                  if (!sentOk) {
+                    const sr = await sendWhatsAppText(phoneNumberId, accessToken, target, logReply, graphVer, recipientType);
+                    sentOk = sr.ok;
+                    sendErr = sr.ok ? '' : String(sr.error || '');
+                  }
+                } else {
+                  sendErr = 'Access Token da Meta nao configurado';
+                }
+              }
+            }
+          } catch (ie: any) {
+            sendErr = String(ie?.message || ie).slice(0, 200);
+          }
+          await updateRow({
+            body: bodyForLog.slice(0, 1000),
+            reply: logReply.slice(0, 4000),
+            model: 'ticket-interactive',
+            reply_mode: 'text',
+            status: sentOk ? 'replied' : 'error',
+            error: sentOk ? '' : sendErr,
+          });
+          processed++;
+          continue;
+        }
+
         // ---- Chamados via WhatsApp (abrir, consultar status, atualizar, encerrar) ----
         const waTicketCmd = (!isImage && !isDocFile && userPrompt) ? parseWhatsAppTicketCommand(userPrompt) : null;
         if (waTicketCmd) {
           const tUserKey = String(ownerEmail || 'default').trim().toLowerCase() || 'default';
+          if (waTicketCmd.action === 'list') {
+            let sentOk = false;
+            let sendErr = '';
+            let logReply = '';
+            try {
+              const ls = await listMonitors(device.id, tUserKey);
+              const r = await sendTicketsInteractivePage(ls.monitors || [], 0);
+              sentOk = r.sent;
+              sendErr = r.err;
+              logReply = r.logReply;
+            } catch (le: any) {
+              sendErr = String(le?.message || le).slice(0, 200);
+              logReply = `Erro ao listar chamados: ${sendErr}`;
+            }
+            await updateRow({
+              body: bodyForLog.slice(0, 1000),
+              reply: logReply.slice(0, 4000),
+              model: 'ticket-interactive',
+              reply_mode: 'text',
+              status: sentOk ? 'replied' : 'error',
+              error: sentOk ? '' : sendErr,
+            });
+            processed++;
+            continue;
+          }
           let tReply = '';
           try {
-            if (waTicketCmd.action === 'list') {
-              const ls = await listMonitors(device.id, tUserKey);
-              const baseList = formatTicketListWhatsApp(ls.monitors || []);
-              const portalNames = persistentPortals.map((p) => p.name).filter(Boolean);
-              const footer = [
-                `Conta OAuth vinculada: ${ownerEmail}`,
-                portalNames.length ? `Portais ativos (${portalNames.length}): ${portalNames.join(', ')}` : '',
-              ].filter(Boolean).join('\n');
-              tReply = footer ? `${baseList}\n\n_${footer}_` : baseList;
-            } else if (waTicketCmd.action === 'open') {
+            if (waTicketCmd.action === 'open') {
               const r = await openTicketFromWhatsApp(device.id, tUserKey, waTicketCmd, personName || '');
               tReply = r.reply;
             } else if (waTicketCmd.action === 'update') {

@@ -381,6 +381,141 @@ export async function sendWhatsAppText(
   return { ok: true, status: 200, messageId: lastId };
 }
 
+export interface WhatsAppListRow {
+  id: string;
+  title: string;
+  description?: string;
+}
+
+export interface WhatsAppListSection {
+  title?: string;
+  rows: WhatsAppListRow[];
+}
+
+/** Envia uma Lista Interativa (List Message, ate 10 opcoes) pela WhatsApp Cloud API. */
+export async function sendWhatsAppInteractiveList(
+  phoneNumberId: string,
+  accessToken: string,
+  toPhone: string,
+  opts: {
+    header?: string;
+    body: string;
+    footer?: string;
+    button: string;
+    sections: WhatsAppListSection[];
+  },
+  graphVersion = 'v21.0',
+): Promise<{ ok: boolean; status: number; messageId?: string; error?: string }> {
+  const ver = cleanGraphVersion(graphVersion);
+  const bodyText = String(opts.body || '').trim().slice(0, 1024);
+  const buttonText = String(opts.button || 'Ver opcoes').trim().slice(0, 20);
+  if (!bodyText) return { ok: false, status: 400, error: 'body vazio' };
+
+  let totalRows = 0;
+  const sections = (opts.sections || [])
+    .map((sec) => {
+      const rows = (sec.rows || [])
+        .filter((r) => r && r.id && r.title)
+        .map((r) => {
+          if (totalRows >= 10) return null;
+          totalRows++;
+          const row: Record<string, string> = {
+            id: String(r.id).trim().slice(0, 200),
+            title: String(r.title).trim().slice(0, 24),
+          };
+          if (r.description) row.description = String(r.description).trim().slice(0, 72);
+          return row;
+        })
+        .filter(Boolean);
+      const out: Record<string, unknown> = { rows };
+      if (sec.title) out.title = String(sec.title).trim().slice(0, 24);
+      return rows.length ? out : null;
+    })
+    .filter(Boolean);
+
+  if (!sections.length) return { ok: false, status: 400, error: 'lista sem opcoes' };
+
+  const interactive: Record<string, unknown> = {
+    type: 'list',
+    body: { text: bodyText },
+    action: { button: buttonText, sections },
+  };
+  if (opts.header) interactive.header = { type: 'text', text: String(opts.header).trim().slice(0, 60) };
+  if (opts.footer) interactive.footer = { text: String(opts.footer).trim().slice(0, 60) };
+
+  const url = `https://graph.facebook.com/${ver}/${encodeURIComponent(phoneNumberId)}/messages`;
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      messaging_product: 'whatsapp',
+      recipient_type: 'individual',
+      to: toPhone,
+      type: 'interactive',
+      interactive,
+    }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    return { ok: false, status: r.status, error: String(j?.error?.message || `Meta Graph API HTTP ${r.status}`).slice(0, 300) };
+  }
+  return { ok: true, status: 200, messageId: String(j?.messages?.[0]?.id || '') };
+}
+
+/** Envia mensagem com Reply Buttons (ate 3 botoes) pela WhatsApp Cloud API. */
+export async function sendWhatsAppInteractiveButtons(
+  phoneNumberId: string,
+  accessToken: string,
+  toPhone: string,
+  opts: {
+    header?: string;
+    body: string;
+    footer?: string;
+    buttons: Array<{ id: string; title: string }>;
+  },
+  graphVersion = 'v21.0',
+): Promise<{ ok: boolean; status: number; messageId?: string; error?: string }> {
+  const ver = cleanGraphVersion(graphVersion);
+  const bodyText = String(opts.body || '').trim().slice(0, 1024);
+  const buttons = (opts.buttons || [])
+    .filter((b) => b && b.id && b.title)
+    .slice(0, 3)
+    .map((b) => ({
+      type: 'reply',
+      reply: {
+        id: String(b.id).trim().slice(0, 256),
+        title: String(b.title).trim().slice(0, 20),
+      },
+    }));
+  if (!bodyText || !buttons.length) return { ok: false, status: 400, error: 'body ou botoes vazios' };
+
+  const interactive: Record<string, unknown> = {
+    type: 'button',
+    body: { text: bodyText },
+    action: { buttons },
+  };
+  if (opts.header) interactive.header = { type: 'text', text: String(opts.header).trim().slice(0, 60) };
+  if (opts.footer) interactive.footer = { text: String(opts.footer).trim().slice(0, 60) };
+
+  const url = `https://graph.facebook.com/${ver}/${encodeURIComponent(phoneNumberId)}/messages`;
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      messaging_product: 'whatsapp',
+      recipient_type: 'individual',
+      to: toPhone,
+      type: 'interactive',
+      interactive,
+    }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    return { ok: false, status: r.status, error: String(j?.error?.message || `Meta Graph API HTTP ${r.status}`).slice(0, 300) };
+  }
+  return { ok: true, status: 200, messageId: String(j?.messages?.[0]?.id || '') };
+}
+
 /** Envia uma mensagem de voz (OGG/Opus, voice: true) ou audio via upload de midia na Cloud API.
  *  Para o WhatsApp renderizar como gravacao de voz (PTT), o arquivo precisa ser OGG com codec Opus
  *  e o payload deve incluir audio.voice = true. */
