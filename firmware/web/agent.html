@@ -1859,10 +1859,10 @@ textarea#q{padding:12px 64px 12px 14px}
               <input class="fi" id="ptUser" placeholder="Login / usu&aacute;rio">
               <input class="fi secret" id="ptPass" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" placeholder="Senha (em branco = manter a atual)">
             </div>
-            <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:8px">
+            <div style="display:flex;gap:14px 18px;flex-wrap:wrap;align-items:center;margin-top:10px">
               <label style="display:flex;gap:6px;align-items:center;font-size:12px"><input type="checkbox" id="ptSelfSigned"> Permitir certificado TLS autoassinado (ex.: portal interno)</label>
               <label style="display:flex;gap:6px;align-items:center;font-size:12px"><input type="checkbox" id="ptActive" checked> Acesso externo ativado</label>
-              <select class="fi" id="ptKind" style="max-width:210px"><option value="auto">Detectar tipo (Nextcloud/Portal)</option><option value="nextcloud">Nextcloud / Portal (OCS + WebDAV)</option><option value="generic">Gen&eacute;rico (somente login)</option></select>
+              <select class="fi" id="ptKind" style="min-width:300px;max-width:100%;width:auto;padding-right:28px;margin-top:4px"><option value="auto">Detectar tipo (Nextcloud/Portal)</option><option value="nextcloud">Nextcloud / Portal (OCS + WebDAV)</option><option value="generic">Gen&eacute;rico (somente login)</option></select>
             </div>
             <div class="btnrow" style="margin-top:10px">
               <button class="act" type="button" onclick="savePortal()" data-tip="Salvar portal no banco" aria-label="Salvar portal no banco"><i class="fas fa-floppy-disk" aria-hidden="true"></i></button>
