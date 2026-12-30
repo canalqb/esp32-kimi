@@ -385,19 +385,37 @@ export async function searchCatalog(opts: McpCatalogQuery) {
     .order('remote', { ascending: false })
     .order('name', { ascending: true });
 
-  const { data, error, count } = await query.range(from, to);
+  // Busca uma janela um pouco maior para compensar duplicatas removidas na pagina
+  const fetchTo = to + Math.min(limit, 24);
+  const { data, error, count } = await query.range(from, fetchTo);
   if (error) throw new Error('falha ao consultar catalogo: ' + error.message);
 
   const total = count ?? 0;
-  // Deduplicacao defensiva na resposta (por nome+tipo, endpoint, repo_url ou link normalizados)
+  // Deduplicacao rigorosa por nome canonico (sem sufixos mcp/server/official), endpoint, repo_url ou link
   const seenKeys = new Set<string>();
   const rows: any[] = [];
-  const normUrl = (u: unknown) => String(u || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  const normUrl = (u: unknown) =>
+    String(u || '')
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, '')
+      .replace(/^www\./, '')
+      .replace(/[?#].*$/, '')
+      .replace(/\/+$/, '');
+  const canonName = (n: unknown) =>
+    String(n || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/\b(model\s+context\s+protocol|mcp|server|servers|client|clients|official|remote|integration|connector)\b/g, ' ')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
   for (const r of (data || [])) {
+    if (rows.length >= limit) break;
     const k = r.kind === 'client' ? 'client' : 'server';
-    const nm = String(r.name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const cn = canonName(r.name) || String(r.name || '').trim().toLowerCase();
     const keys = [
-      nm ? `nk:${nm}|${k}` : '',
+      cn ? `cn:${cn}|${k}` : '',
       normUrl(r.endpoint) ? `ep:${normUrl(r.endpoint)}` : '',
       normUrl(r.repo_url) ? `rp:${normUrl(r.repo_url)}` : '',
       normUrl(r.link) ? `lk:${normUrl(r.link)}` : '',
@@ -406,7 +424,7 @@ export async function searchCatalog(opts: McpCatalogQuery) {
     for (const key of keys) seenKeys.add(key);
     rows.push(r);
   }
-  const rawDescs = rows.map((r: any) => String(r.description || '').trim());
+  const rawDescs = rows.map((r: any) => String(r.description || '').trim().slice(0, 220));
   const rawCats = rows.map((r: any) => translateCategoryLocal(String(r.category || '').trim()));
 
   const [trDescs, trCats] = await Promise.all([
@@ -414,12 +432,19 @@ export async function searchCatalog(opts: McpCatalogQuery) {
     translateTextsToPtBr(rawCats),
   ]);
 
+  const trimTwoLines = (s: string) => {
+    const clean = String(s || '').replace(/\s+/g, ' ').trim();
+    if (clean.length <= 125) return clean;
+    return clean.slice(0, 122).replace(/[\s,.;:-]+$/, '') + '...';
+  };
+
   const items: McpCatalogItem[] = rows.map((r: any, i: number) => {
     const k = r.kind === 'client' ? 'client' : 'server';
+    const descPt = trimTwoLines(trDescs[i] || rawDescs[i] || '');
     return {
       id: r.id,
       name: r.name || 'MCP',
-      description: trDescs[i] || rawDescs[i] || '',
+      description: descPt,
       link: r.link || '',
       kind: k,
       kind_label: k === 'client' ? 'Cliente' : 'Servidor',

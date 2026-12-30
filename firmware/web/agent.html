@@ -366,6 +366,8 @@ input.fi.secret.reveal{-webkit-text-security:none!important;-moz-text-security:n
 .sec-wrap input.fi{width:100%;padding-right:34px!important}
 .sec-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:transparent;color:var(--mut);cursor:pointer;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;padding:0;z-index:2}
 .sec-eye:hover{color:var(--ac);background:rgba(148,163,184,.14)}
+.mcp-logo{width:28px;height:28px;border-radius:7px;object-fit:contain;background:#fff;padding:2px;border:1px solid var(--line);flex:none}
+.mcp-desc-2l{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.4;max-height:2.8em}
 textarea.fi{min-height:84px;resize:vertical}
 input[type=color]{width:34px;height:30px;padding:0;border:1px solid var(--line);border-radius:7px;background:none;cursor:pointer}
 .sw{display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer}
@@ -7643,6 +7645,92 @@ function mcpCatalogSourceLabel(src){
   if(s==='glama')return 'Glama';
   return src||'Diret\u00f3rio';
 }
+const MCP_VENDOR_DOMAINS={
+  github:'github.com',gitlab:'gitlab.com',supabase:'supabase.com',cloudflare:'cloudflare.com',stripe:'stripe.com',
+  notion:'notion.so',figma:'figma.com',linear:'linear.app',slack:'slack.com',vercel:'vercel.com',openai:'openai.com',
+  anthropic:'anthropic.com',claude:'anthropic.com',gemini:'ai.google.dev',google:'google.com',gmail:'mail.google.com',
+  drive:'drive.google.com',calendar:'calendar.google.com',youtube:'youtube.com',fal:'fal.ai',replicate:'replicate.com',
+  huggingface:'huggingface.co',strapi:'strapi.io',base44:'base44.com',canva:'canva.com',zapier:'zapier.com',
+  obsidian:'obsidian.md',jira:'atlassian.com',confluence:'atlassian.com',atlassian:'atlassian.com',aws:'aws.amazon.com',
+  azure:'azure.microsoft.com',postgres:'postgresql.org',postgresql:'postgresql.org',mongodb:'mongodb.com',redis:'redis.io',
+  docker:'docker.com',kubernetes:'kubernetes.io',brave:'brave.com',firecrawl:'firecrawl.dev',tavily:'tavily.com',
+  playwright:'playwright.dev',sentry:'sentry.io',datadog:'datadoghq.com',hubspot:'hubspot.com',salesforce:'salesforce.com',
+  shopify:'shopify.com',twilio:'twilio.com',discord:'discord.com',telegram:'telegram.org',spotify:'spotify.com',
+  airtable:'airtable.com',asana:'asana.com',trello:'trello.com',dropbox:'dropbox.com',neon:'neon.tech',
+  prisma:'prisma.io',postman:'postman.com',serpapi:'serpapi.com',perplexity:'perplexity.ai',exa:'exa.ai'
+};
+function mcpVendorLogoUrl(it){
+  if(it&&(it.icon_url||it.logo_url))return String(it.icon_url||it.logo_url);
+  const dirs=['pulsemcp.com','mcp.so','glama.ai','mcpmarket.com','lobehub.com','github.com','raw.githubusercontent.com'];
+  const tryHost=function(u){
+    try{
+      if(!u||u.indexOf('http')!==0)return '';
+      const h=new URL(u).hostname.toLowerCase().replace(/^www\./,'');
+      if(!h||dirs.some(function(d){return h===d||h.endsWith('.'+d);}))return '';
+      return h;
+    }catch(e){return '';}
+  };
+  let dom=tryHost(it&&it.endpoint)||tryHost(it&&it.link)||tryHost(it&&it.homepage_url);
+  if(!dom){
+    const blob=((it&&it.name)||'')+' '+((it&&it.author)||'')+' '+((it&&it.slug)||'');
+    const fold=blob.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+    const keys=Object.keys(MCP_VENDOR_DOMAINS);
+    for(let i=0;i<keys.length;i++){
+      if(fold.indexOf(keys[i])>=0){dom=MCP_VENDOR_DOMAINS[keys[i]];break;}
+    }
+  }
+  if(!dom&&it&&it.repo_url&&it.repo_url.indexOf('github.com')>=0)dom='github.com';
+  return dom?('https://www.google.com/s2/favicons?sz=64&domain='+encodeURIComponent(dom)):'';
+}
+function mcpCatCanonKey(it){
+  const nm=String((it&&it.name)||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+    .replace(/\b(model\s+context\s+protocol|mcp|server|servers|client|clients|official|remote|integration|connector)\b/g,' ')
+    .replace(/[^a-z0-9]+/g,' ').trim();
+  const k=(it&&it.kind==='client')?'client':'server';
+  return (nm||String((it&&it.name)||'').toLowerCase())+'|'+k;
+}
+function mcpCatDedupeItems(items){
+  const seen=new Set();
+  const out=[];
+  (items||[]).forEach(function(it){
+    if(!it)return;
+    const ep=it.endpoint?mcpUrlKey(it.endpoint):'';
+    const rp=it.repo_url?mcpUrlKey(it.repo_url):'';
+    const ck=mcpCatCanonKey(it);
+    if((ep&&seen.has('ep:'+ep))||(rp&&seen.has('rp:'+rp))||seen.has('ck:'+ck))return;
+    if(ep)seen.add('ep:'+ep);
+    if(rp)seen.add('rp:'+rp);
+    seen.add('ck:'+ck);
+    out.push(it);
+  });
+  return out;
+}
+function mcpCatDescPt(it,kind,srcLbl){
+  const raw=String((it&&it.description)||'').replace(/\s+/g,' ').trim();
+  const name=String((it&&it.name)||'MCP').trim();
+  const cat=String((it&&it.category)||'').trim();
+  if(!raw){
+    return (kind==='client'?'Cliente MCP para conectar servidores e ferramentas de IA':'Servidor MCP para integrar '+name+(cat?(' ('+cat+')'):'')+' ao agente.');
+  }
+  // Se o texto ainda vier majoritariamente em ingles (sem traducao da API), converte em resumo curto 100% pt-BR
+  const enHits=(raw.match(/\b(the|and|for|with|from|your|that|this|allows|provides|server|client|tools|interact|connect|manage|search|query|access|integration|using|enables|model context protocol)\b/ig)||[]).length;
+  const ptHits=(raw.match(/\b(para|com|que|dos|das|uma|permite|conectar|integrar|servidor|cliente|ferramentas|gerenciar|consultar|dados|arquivos|usando)\b/ig)||[]).length;
+  let txt=raw;
+  if(enHits>=3&&ptHits<=1){
+    const topics=[];
+    if(/\b(database|sql|postgres|mysql|mongo|supabase|sqlite|redis)\b/i.test(raw))topics.push('banco de dados');
+    if(/\b(search|web|crawl|scrape|browser|playwright)\b/i.test(raw))topics.push('pesquisa e navega\u00e7\u00e3o web');
+    if(/\b(file|filesystem|drive|storage|s3|document|doc|pdf)\b/i.test(raw))topics.push('arquivos e documentos');
+    if(/\b(git|github|gitlab|repo|pull request|issue|code)\b/i.test(raw))topics.push('reposit\u00f3rios e c\u00f3digo');
+    if(/\b(image|video|audio|music|media|design|figma|canva)\b/i.test(raw))topics.push('m\u00eddia e design');
+    if(/\b(slack|discord|mail|email|gmail|calendar|chat|message|whatsapp)\b/i.test(raw))topics.push('comunica\u00e7\u00e3o e agenda');
+    if(/\b(pay|stripe|invoice|crm|sales|commerce|shopify)\b/i.test(raw))topics.push('pagamentos e neg\u00f3cios');
+    if(/\b(cloud|aws|azure|cloudflare|vercel|docker|kubernetes|deploy)\b/i.test(raw))topics.push('nuvem e infraestrutura');
+    const foco=topics.length?topics.slice(0,2).join(' e '):(cat?cat.toLowerCase():'ferramentas e automa\u00e7\u00f5es');
+    txt=(kind==='client'?'Cliente MCP de ':'Conector MCP de ')+name+' para '+foco+' integrados ao agente.';
+  }
+  return txt.length>120?(txt.slice(0,117).replace(/[\s,.;:-]+$/,'')+'...'):txt;
+}
 function mcpCatalogCardHtml(it,compact){
   const name=String(it.name||'MCP');
   const kind=it.kind==='client'?'client':'server';
@@ -7652,11 +7740,13 @@ function mcpCatalogCardHtml(it,compact){
   const link=String(it.link||'');
   const endpoint=String(it.endpoint||'');
   const repoUrl=String(it.repo_url||'');
-  const desc=String(it.description||'').trim()||(kind==='client'?('Cliente MCP listado em '+srcLbl+'.'):('Servidor MCP listado em '+srcLbl+'.'));
-  const maxDesc=compact?120:220;
-  const shortDesc=desc.length>maxDesc?(desc.slice(0,maxDesc-3)+'...'):desc;
+  const shortDesc=mcpCatDescPt(it,kind,srcLbl);
   const reg=mcpCatalogIsRegistered(it);
   const iconCls=kind==='client'?'fa-laptop':'fa-server';
+  const logoUrl=mcpVendorLogoUrl(it);
+  const logoHtml=logoUrl
+    ?('<img class="mcp-logo" src="'+esc(logoUrl)+'" alt="'+esc(name)+'" loading="lazy" onerror="this.style.display=\'none\';if(this.nextElementSibling)this.nextElementSibling.style.display=\'inline-flex\';"><div class="fcard-ic" style="display:none" aria-hidden="true"><i class="fas '+iconCls+'" aria-hidden="true" style="font-size:14px"></i></div>')
+    :('<div class="fcard-ic" aria-hidden="true"><i class="fas '+iconCls+'" aria-hidden="true" style="font-size:14px"></i></div>');
   const canConnect=kind==='server'&&(endpoint.indexOf('https://')===0||it.remote);
   const connectUrl=endpoint.indexOf('https://')===0?endpoint:link;
   const metaParts=[kindLbl,srcLabels];
@@ -7664,7 +7754,7 @@ function mcpCatalogCardHtml(it,compact){
   if(it.author)metaParts.push('Por '+String(it.author));
   let h='<div class="fcard" style="margin:0;align-items:flex-start;flex-direction:column;background:var(--card);height:100%;justify-content:space-between">';
   h+='<div style="display:flex;gap:10px;width:100%;align-items:flex-start">'
-    +'<div class="fcard-ic" aria-hidden="true"><i class="fas '+iconCls+'" aria-hidden="true" style="font-size:14px"></i></div>'
+    +logoHtml
     +'<div class="fcard-info" style="min-width:0">'
     +'<div class="fcard-nm" style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;word-break:break-word">'
     +'<span>'+esc(name)+'</span>'
@@ -7673,7 +7763,7 @@ function mcpCatalogCardHtml(it,compact){
     +(it.remote?'<span class="pill" style="font-size:10px;color:var(--ac);opacity:.9">Remoto</span>':'')
     +(reg?'<span class="pill" style="font-size:10px;color:#81c784;opacity:1">Cadastrado</span>':'')
     +'</div>'
-    +'<div class="fcard-meta" style="margin-top:3px;line-height:1.4">'+esc(shortDesc)+'</div>'
+    +'<div class="fcard-meta mcp-desc-2l" style="margin-top:3px" title="'+esc(shortDesc)+'">'+esc(shortDesc)+'</div>'
     +'<div class="fcard-meta" style="margin-top:4px">'+esc(metaParts.join(' \u00b7 '))+'</div>';
   if(link){
     h+='<div class="fcard-meta" style="margin-top:3px;word-break:break-all"><a href="'+esc(link)+'" target="_blank" rel="noopener noreferrer" style="color:var(--ac);text-decoration:none">'+esc(link)+'</a></div>';
@@ -7804,7 +7894,7 @@ function renderMcpCatalog(){
     }else if(!mcpCatState.items.length){
       grid.innerHTML='<p class="hint">Nenhum MCP encontrado com os filtros atuais.</p>';
     }else{
-      grid.innerHTML=mcpCatState.items.map(function(it){return mcpCatalogCardHtml(it,false);}).join('');
+      grid.innerHTML=mcpCatDedupeItems(mcpCatState.items).map(function(it){return mcpCatalogCardHtml(it,false);}).join('');
     }
   }
   if(pager){
@@ -7885,7 +7975,7 @@ function renderMcpCfgCatalog(){
     grid.innerHTML='<p class="hint">Nenhum MCP localizado para este filtro.</p>';
     return;
   }
-  grid.innerHTML=mcpCfgState.items.map(function(it){return mcpCatalogCardHtml(it,true);}).join('');
+  grid.innerHTML=mcpCatDedupeItems(mcpCfgState.items).map(function(it){return mcpCatalogCardHtml(it,true);}).join('');
 }
 async function loadMcpCfgCatalog(){
   mcpCfgState.loading=true;mcpCfgState.error='';
