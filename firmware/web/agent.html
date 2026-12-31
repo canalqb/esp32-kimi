@@ -660,6 +660,13 @@ body:not(.logged-in) .auth-only{display:none!important}
 .tm-edge{position:relative;display:none;flex-direction:column;width:360px;min-width:290px;max-width:46%;border-left:1px solid var(--line);background:var(--card);color:var(--txt);overflow:hidden;flex:0 0 auto}
 .work.tm-open .tm-edge{display:flex}
 .tm-head{display:flex;align-items:center;gap:6px;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--side2);flex:0 0 auto}
+.tm-tabs{display:none;align-items:center;gap:4px;padding:5px 8px;border-bottom:1px solid var(--line);background:var(--bg);overflow-x:auto;flex:0 0 auto}
+.tm-tabs.on{display:flex}
+.tm-tab{display:inline-flex;align-items:center;gap:5px;max-width:155px;padding:4px 7px;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--mut);font-size:11px;cursor:pointer;flex:0 0 auto}
+.tm-tab span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tm-tab.on{border-color:var(--ac);color:var(--txt);background:rgba(59,130,246,.14);font-weight:600}
+.tm-tab-x{border:0;background:transparent;color:inherit;cursor:pointer;padding:0 2px;font-size:11px;line-height:1;opacity:.75}
+.tm-tab-x:hover{opacity:1;color:#ef4444}
 .tm-head b{font-size:13px;white-space:nowrap}
 .tm-sub{font-size:10.5px;padding:2px 7px;border-radius:99px;background:rgba(59,130,246,.16);color:#93c5fd;white-space:nowrap}
 .tm-head .tm-acts{margin-left:auto;display:flex;align-items:center;gap:4px}
@@ -1168,6 +1175,7 @@ textarea#q{padding:12px 64px 12px 14px}
           <button class="tm-ib" type="button" onclick="tmClose()" data-tip="Fechar acompanhamento" aria-label="Fechar acompanhamento"><i class="fas fa-xmark" aria-hidden="true"></i></button>
         </div>
       </div>
+      <div class="tm-tabs" id="tmTabs" role="tablist" aria-label="Abas abertas no edge"></div>
       <div class="tm-bar">
         <input id="tmQuery" type="text" placeholder="N&#186; S&#233;rie ou N&#186; Incidente..." aria-label="S&#233;rie ou Incidente" onkeydown="if(event.key==='Enter'){event.preventDefault();tmSearchTrack()}">
         <select id="tmDays" aria-label="Per&#237;odo">
@@ -2072,18 +2080,46 @@ textarea#q{padding:12px 64px 12px 14px}
             </div>
           </div>
           <div class="grp" style="padding:12px">
-            <b style="font-size:13px;display:block;margin-bottom:8px">Criar grupo oficial na Meta (WhatsApp Groups API)</b>
-            <p class="hint" style="margin:-2px 0 8px">Cria um grupo oficial vinculado ao seu n&uacute;mero Business e gera o link de convite (<code>chat.whatsapp.com</code>) para voc&ecirc; compartilhar com os participantes.</p>
-            <div class="tok" style="grid-template-columns:1.2fr 1.2fr auto auto">
-              <input class="fi" id="waCreateGroupSubject" maxlength="128" placeholder="Nome do grupo (ex.: BRSP38 - Suporte)" onkeydown="if(event.key==='Enter'){event.preventDefault();createWhatsappOfficialGroup();}">
-              <input class="fi" id="waCreateGroupDesc" maxlength="512" placeholder="Descri&ccedil;&atilde;o (opcional)" onkeydown="if(event.key==='Enter'){event.preventDefault();createWhatsappOfficialGroup();}">
-              <select class="fi" id="waCreateGroupMode" style="max-width:170px" aria-label="Modo de aprova&ccedil;&atilde;o">
+            <b style="font-size:13px;display:block;margin-bottom:6px">Grupos WhatsApp gerenciados (Link camuflado, Clonagem autom&aacute;tica e Modera&ccedil;&atilde;o 3 Strikes)</b>
+            <p class="hint" style="margin:0 0 8px">Crie quantos grupos precisar. Informe o <b>telefone autorizado inicial</b> (m&iacute;nimo 2 telefones: Agente + participante). O agente atua como <b>&uacute;nico administrador</b>, conversa com qualquer membro que cham&aacute;-lo, aplica <b>3 strikes</b> (palavr&otilde;es, pol&iacute;tica, religi&atilde;o ou fora do tema) com remo&ccedil;&atilde;o no 3&ordm; strike, gera <b>link camuflado</b> e s&oacute; <b>clona o grupo</b> espelhando o original quando atingir o limite de membros.</p>
+            <input type="hidden" id="waGrpEditId" value="">
+            <div class="tok" style="grid-template-columns:1.2fr 1fr">
+              <input class="fi" id="waGrpName" maxlength="128" placeholder="Nome do grupo (ex.: Procedimentos T&eacute;cnicos Impressoras)">
+              <input class="fi" id="waGrpInitPhone" list="waAuthPhoneOpts" placeholder="Telefone autorizado inicial (ex.: 5511946829458)">
+            </div>
+            <datalist id="waAuthPhoneOpts"></datalist>
+            <div class="tok" style="grid-template-columns:1.2fr 1fr;margin-top:6px">
+              <input class="fi" id="waGrpDesc" maxlength="512" placeholder="Descri&ccedil;&atilde;o do grupo">
+              <input class="fi" id="waGrpIcon" placeholder="URL da imagem de capa do grupo (opcional)">
+            </div>
+            <div class="tok" style="grid-template-columns:1.2fr 1fr;margin-top:6px">
+              <input class="fi" id="waGrpTopic" placeholder="Tema permitido (ex.: Impressoras e solu&ccedil;&otilde;es t&eacute;cnicas)" value="Impressoras, manuten&ccedil;&atilde;o, procedimentos t&eacute;cnicos e solu&ccedil;&otilde;es relacionadas">
+              <input class="fi" id="waGrpExtInv" placeholder="Link chat.whatsapp.com (opcional se Meta #131215)">
+            </div>
+            <textarea class="fi" id="waGrpRules" rows="3" style="width:100%;margin-top:6px" placeholder="Regras do grupo (exibidas no convite e aplicadas na modera&ccedil;&atilde;o)..."></textarea>
+            <div class="tok" style="grid-template-columns:1fr 110px 110px;margin-top:6px">
+              <select class="fi" id="waGrpMode" aria-label="Modo de aprova&ccedil;&atilde;o">
                 <option value="auto_approve">Entrada autom&aacute;tica</option>
                 <option value="approval_required">Exigir aprova&ccedil;&atilde;o</option>
               </select>
-              <button class="act" type="button" id="waCreateGroupBtn" onclick="createWhatsappOfficialGroup()" data-tip="Criar grupo oficial no WhatsApp" aria-label="Criar grupo oficial no WhatsApp"><i class="fas fa-users-line" aria-hidden="true"></i> Criar grupo</button>
+              <input class="fi" id="waGrpMaxMem" type="number" min="2" max="1024" value="1024" title="Limite de membros p/ clonar" placeholder="Limite">
+              <input class="fi" id="waGrpMaxStr" type="number" min="1" max="10" value="3" title="Strikes p/ remover" placeholder="Strikes">
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0;font-size:12px">
+              <label class="sw"><input type="checkbox" id="waGrpAgentAdmin" checked> Agente &uacute;nico admin</label>
+              <label class="sw"><input type="checkbox" id="waGrpAdminEdit" checked> S&oacute; admin edita</label>
+              <label class="sw"><input type="checkbox" id="waGrpAdminSend"> S&oacute; admin envia</label>
+              <label class="sw"><input type="checkbox" id="waGrpBlkProf" checked> Sem palavr&otilde;es</label>
+              <label class="sw"><input type="checkbox" id="waGrpBlkPol" checked> Sem pol&iacute;tica</label>
+              <label class="sw"><input type="checkbox" id="waGrpBlkRel" checked> Sem religi&atilde;o</label>
+              <label class="sw"><input type="checkbox" id="waGrpBlkOff" checked> Somente tema</label>
+            </div>
+            <div class="btnrow" style="margin:4px 0">
+              <button class="act" type="button" id="waCreateGroupBtn" onclick="saveManagedWhatsappGroup()"><i class="fas fa-users-line" aria-hidden="true"></i> <span id="waGrpBtnTxt">Criar grupo</span></button>
+              <button class="act ghost" type="button" id="waGrpCancelBtn" style="display:none" onclick="resetManagedGroupForm()">Cancelar edi&ccedil;&atilde;o</button>
             </div>
             <p class="hint" id="waCreateGroupMsg" style="margin:6px 0 0"></p>
+            <div id="waManagedGroupsList" style="margin-top:10px"><p class="hint">Nenhum grupo gerenciado cadastrado ainda.</p></div>
           </div>
           <div class="grp" style="padding:12px">
             <b style="font-size:13px;display:block;margin-bottom:8px">Entrar em grupos por link de convite (<code>chat.whatsapp.com</code>)</b>
@@ -8448,9 +8484,11 @@ async function loadWhatsapp(silent){
       waCfg=j.config||{};
       waNumbers=Array.isArray(j.allowed_numbers)?j.allowed_numbers:[];
       waGroupLinks=Array.isArray(j.group_links)?j.group_links:[];
+      waManagedGroups=Array.isArray(j.managed_groups)?j.managed_groups:[];
       waLogs=Array.isArray(j.recent_messages)?j.recent_messages:[];
       saveLocalTree();
       renderWhatsapp();
+      renderManagedWhatsappGroups();
       if(!silent)waMsg(j.restored_from_drive?'Configura\u00e7\u00e3o restaurada do seu Google Drive.':'',true);
     }else{
       const err=(j&&j.error)||'falha ao consultar WhatsApp';
@@ -8508,7 +8546,178 @@ function collectWhatsappPayload(rotateVerify){
     rotate_verify_token:!!rotateVerify
   };
 }
-let waGroupLinks=[];
+let waGroupLinks=[],waManagedGroups=[];
+function syncWaAuthPhoneOpts(){
+  const dl=$('waAuthPhoneOpts'),inp=$('waGrpInitPhone');
+  if(dl){
+    dl.innerHTML=(waNumbers||[]).map(function(n){
+      return '<option value="'+esc(n.phone_e164||'')+'">'+esc((n.label||n.phone_e164||'')+' ('+(n.phone_e164||'')+')')+'</option>';
+    }).join('');
+  }
+  if(inp&&!inp.value&&(waNumbers||[]).length){inp.value=String(waNumbers[0].phone_e164||'');}
+}
+function resetManagedGroupForm(){
+  if($('waGrpEditId'))$('waGrpEditId').value='';
+  if($('waGrpName'))$('waGrpName').value='';
+  if($('waGrpDesc'))$('waGrpDesc').value='';
+  if($('waGrpIcon'))$('waGrpIcon').value='';
+  if($('waGrpExtInv'))$('waGrpExtInv').value='';
+  if($('waGrpRules'))$('waGrpRules').value='';
+  if($('waGrpMaxMem'))$('waGrpMaxMem').value='1024';
+  if($('waGrpMaxStr'))$('waGrpMaxStr').value='3';
+  if($('waGrpBtnTxt'))$('waGrpBtnTxt').textContent='Criar grupo';
+  if($('waGrpCancelBtn'))$('waGrpCancelBtn').style.display='none';
+  syncWaAuthPhoneOpts();
+}
+function editManagedWhatsappGroup(id){
+  const g=(waManagedGroups||[]).find(function(x){return String(x.id)===String(id);});
+  if(!g)return;
+  if($('waGrpEditId'))$('waGrpEditId').value=g.id;
+  if($('waGrpName'))$('waGrpName').value=g.name||'';
+  if($('waGrpInitPhone'))$('waGrpInitPhone').value=g.initial_phone||'';
+  if($('waGrpDesc'))$('waGrpDesc').value=g.description||'';
+  if($('waGrpIcon'))$('waGrpIcon').value=g.icon_url||'';
+  if($('waGrpTopic'))$('waGrpTopic').value=g.allowed_topic||'';
+  if($('waGrpExtInv'))$('waGrpExtInv').value=g.invite_url||'';
+  if($('waGrpRules'))$('waGrpRules').value=g.rules_text||'';
+  if($('waGrpMode'))$('waGrpMode').value=g.join_approval_mode||'auto_approve';
+  if($('waGrpMaxMem'))$('waGrpMaxMem').value=String(g.max_members||1024);
+  if($('waGrpMaxStr'))$('waGrpMaxStr').value=String(g.max_strikes||3);
+  if($('waGrpAgentAdmin'))$('waGrpAgentAdmin').checked=g.agent_only_admin!==false;
+  if($('waGrpAdminEdit'))$('waGrpAdminEdit').checked=g.only_admins_edit_info!==false;
+  if($('waGrpAdminSend'))$('waGrpAdminSend').checked=!!g.only_admins_send;
+  if($('waGrpBlkProf'))$('waGrpBlkProf').checked=g.block_profanity!==false;
+  if($('waGrpBlkPol'))$('waGrpBlkPol').checked=g.block_politics!==false;
+  if($('waGrpBlkRel'))$('waGrpBlkRel').checked=g.block_religion!==false;
+  if($('waGrpBlkOff'))$('waGrpBlkOff').checked=g.block_off_topic!==false;
+  if($('waGrpBtnTxt'))$('waGrpBtnTxt').textContent='Salvar e espelhar clones';
+  if($('waGrpCancelBtn'))$('waGrpCancelBtn').style.display='';
+  if($('waGrpName'))$('waGrpName').focus();
+}
+function renderManagedWhatsappGroups(){
+  syncWaAuthPhoneOpts();
+  const box=$('waManagedGroupsList');
+  if(!box)return;
+  if(!(waManagedGroups||[]).length){
+    box.innerHTML='<p class="hint">Nenhum grupo gerenciado cadastrado ainda.</p>';
+    return;
+  }
+  box.innerHTML=waManagedGroups.map(function(g){
+    const stLbl=g.status==='active_meta'?'Meta API Ativo':(g.status==='meta_ineligible'?'Link camuflado ativo (Meta #131215)':(g.status==='full'?'Lotado (clonado)':'Pronto'));
+    const espUrl=(g.cloaked_urls&&g.cloaked_urls.esp_url)||('https://esp32.canalqb.com.br/g/'+encodeURIComponent(g.cloaked_slug||''));
+    const cloudUrl=(g.cloaked_urls&&g.cloaked_urls.cloud_url)||'';
+    const clones=Array.isArray(g.clones)?g.clones:[];
+    const mems=Array.isArray(g.members)?g.members:[];
+    const av=g.icon_url?('<img src="'+esc(g.icon_url)+'" style="width:34px;height:34px;border-radius:50%;object-fit:cover;margin-right:8px;vertical-align:middle">'):'';
+    const clonesHtml=clones.length?('<div style="margin-top:6px;padding-top:6px;border-top:1px dashed var(--line);font-size:11px"><b>Clones espelhados ('+clones.length+'):</b> '+clones.map(function(cl){return esc(cl.name)+' ('+Number(cl.member_count||0)+'/'+Number(cl.max_members||1024)+')';}).join(' &middot; ')+'</div>'):'';
+    const memHtml=mems.length?('<div style="margin-top:4px;font-size:11px;color:var(--mut)"><b>Membros ('+mems.length+'):</b> '+mems.slice(0,6).map(function(m){return esc(m.phone_e164)+(Number(m.strikes||0)?(' ['+m.strikes+' strike(s)'+(m.status==='removed'?' - REMOVIDO':'')+']'):'');}).join(', ')+'</div>'):'';
+    return '<div class="frow col" style="border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px">'
+      +'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">'
+      +'<div>'+av+'<b>'+esc(g.name)+'</b> <span class="trep-badge">'+esc(stLbl)+'</span> <span class="trep-badge">'+Number(g.member_count||0)+'/'+Number(g.max_members||1024)+'</span> <span class="trep-badge">Strikes: '+Number(g.max_strikes||3)+'</span></div>'
+      +'<div style="display:flex;gap:4px;flex-wrap:wrap">'
+      +'<button class="act ghost" type="button" onclick="waCopyText(\''+waJsArg(espUrl)+'\',\'Link camuflado\')" data-tip="Copiar link camuflado"><i class="fas fa-link" aria-hidden="true"></i> Link</button>'
+      +'<button class="act ghost" type="button" onclick="inviteManagedGroupMember(\''+esc(g.id)+'\')" data-tip="Convidar telefone no WhatsApp"><i class="fas fa-user-plus" aria-hidden="true"></i></button>'
+      +'<button class="act ghost" type="button" onclick="testManagedGroupMod(\''+esc(g.id)+'\',\''+waJsArg(g.initial_phone||'')+'\')" data-tip="Testar modera\u00e7\u00e3o 3 strikes"><i class="fas fa-shield-halved" aria-hidden="true"></i></button>'
+      +'<button class="act ghost" type="button" onclick="updateManagedGroupCapacity(\''+esc(g.id)+'\','+Number(g.member_count||2)+','+Number(g.max_members||1024)+')" data-tip="Atualizar lota\u00e7\u00e3o / Clonar se cheio"><i class="fas fa-clone" aria-hidden="true"></i></button>'
+      +'<button class="act ghost" type="button" onclick="syncManagedGroupMeta(\''+esc(g.id)+'\')" data-tip="Sincronizar Meta Groups API"><i class="fas fa-rotate" aria-hidden="true"></i></button>'
+      +'<button class="act ghost" type="button" onclick="editManagedWhatsappGroup(\''+esc(g.id)+'\')" data-tip="Editar (espelha clones)"><i class="fas fa-pen-to-square" aria-hidden="true"></i></button>'
+      +'<button class="act danger" type="button" onclick="deleteManagedWhatsappGroup(\''+esc(g.id)+'\')" data-tip="Excluir grupo"><i class="fas fa-trash" aria-hidden="true"></i></button>'
+      +'</div></div>'
+      +(g.description?'<div class="hint" style="margin:4px 0 0">'+esc(g.description)+'</div>':'')
+      +'<div style="font-size:11.5px;margin-top:4px"><b>Link camuflado:</b> <a href="'+esc(espUrl)+'" target="_blank" rel="noopener">'+esc(espUrl)+'</a>'+(cloudUrl?' &middot; <a href="'+esc(cloudUrl)+'" target="_blank" rel="noopener">Nuvem</a>':'')+' &middot; Cliques: '+Number(g.clicks_count||0)+'</div>'
+      +'<div style="font-size:11px;color:var(--mut);margin-top:2px"><b>Tel. inicial:</b> '+esc(g.initial_phone||'-')+' &middot; <b>Tema:</b> '+esc(g.allowed_topic||'-')+'</div>'
+      +(g.last_error?'<div style="font-size:11px;color:#d97706;margin-top:2px">'+esc(g.last_error)+'</div>':'')
+      +memHtml+clonesHtml
+      +'</div>';
+  }).join('');
+}
+async function saveManagedWhatsappGroup(){
+  if(!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');return;}
+  const editId=String($('waGrpEditId')?$('waGrpEditId').value:'').trim();
+  const name=String($('waGrpName')?$('waGrpName').value:'').trim();
+  const initialPhone=String($('waGrpInitPhone')?$('waGrpInitPhone').value:'').trim();
+  if(!name){toast('Informe o nome do grupo');return;}
+  if(!initialPhone){toast('Informe o telefone autorizado inicial');return;}
+  const btn=$('waCreateGroupBtn'),msgEl=$('waCreateGroupMsg');
+  if(btn)btn.disabled=true;
+  if(msgEl){msgEl.textContent=editId?'Salvando e espelhando clones...':'Criando grupo e gerando link camuflado...';msgEl.style.color='';}
+  try{
+    const payload={
+      action:editId?'update_managed_group':'create_group',
+      id:editId||undefined,
+      client_id:CID,
+      name:name,
+      subject:name,
+      initial_phone:initialPhone,
+      description:String($('waGrpDesc')?$('waGrpDesc').value:'').trim(),
+      icon_url:String($('waGrpIcon')?$('waGrpIcon').value:'').trim(),
+      allowed_topic:String($('waGrpTopic')?$('waGrpTopic').value:'').trim(),
+      external_invite_url:String($('waGrpExtInv')?$('waGrpExtInv').value:'').trim(),
+      rules_text:String($('waGrpRules')?$('waGrpRules').value:'').trim(),
+      join_approval_mode:String($('waGrpMode')?$('waGrpMode').value:'auto_approve'),
+      max_members:Number($('waGrpMaxMem')?$('waGrpMaxMem').value:1024)||1024,
+      max_strikes:Number($('waGrpMaxStr')?$('waGrpMaxStr').value:3)||3,
+      agent_only_admin:!$('waGrpAgentAdmin')||!!$('waGrpAgentAdmin').checked,
+      only_admins_edit_info:!$('waGrpAdminEdit')||!!$('waGrpAdminEdit').checked,
+      only_admins_send:!!($('waGrpAdminSend')&&$('waGrpAdminSend').checked),
+      block_profanity:!$('waGrpBlkProf')||!!$('waGrpBlkProf').checked,
+      block_politics:!$('waGrpBlkPol')||!!$('waGrpBlkPol').checked,
+      block_religion:!$('waGrpBlkRel')||!!$('waGrpBlkRel').checked,
+      block_off_topic:!$('waGrpBlkOff')||!!$('waGrpBlkOff').checked
+    };
+    const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const j=await safeJson(r);
+    if(j&&Array.isArray(j.managed_groups)){waManagedGroups=j.managed_groups;renderManagedWhatsappGroups();}
+    if(j&&j.ok){
+      resetManagedGroupForm();
+      if(msgEl){msgEl.textContent=j.message||'Grupo salvo!';msgEl.style.color='';}
+      toast(j.message||'Grupo salvo!');
+    }else{
+      const err=(j&&(j.error||j.message))||'Falha ao salvar grupo';
+      if(msgEl){msgEl.textContent='Erro: '+err;msgEl.style.color='#dc2626';}
+      toast('Erro: '+err);
+    }
+  }catch(e){if(msgEl){msgEl.textContent='Falha ao conectar em /api/whatsapp';msgEl.style.color='#dc2626';}}
+  finally{if(btn)btn.disabled=false;}
+}
+async function inviteManagedGroupMember(id){
+  const ph=await qPrompt('Digite o telefone (DDI+DDD+n\u00famero) para enviar o convite com link camuflado no WhatsApp:','5511');
+  if(!ph)return;
+  const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'invite_group_member',client_id:CID,id:id,phone_e164:ph})});
+  const j=await safeJson(r);
+  if(j&&Array.isArray(j.managed_groups)){waManagedGroups=j.managed_groups;renderManagedWhatsappGroups();}
+  toast((j&&j.message)||((j&&j.error)||'Convite processado'));
+}
+async function updateManagedGroupCapacity(id,curCnt,maxMem){
+  const v=await qPrompt('Informe a contagem atual de participantes (se >= '+maxMem+', clona automaticamente):',String(curCnt));
+  if(v===null||v==='')return;
+  const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'set_group_member_count',client_id:CID,id:id,member_count:Number(v)||0})});
+  const j=await safeJson(r);
+  if(j&&Array.isArray(j.managed_groups)){waManagedGroups=j.managed_groups;renderManagedWhatsappGroups();}
+  toast((j&&j.message)||((j&&j.error)||'Atualizado'));
+}
+async function syncManagedGroupMeta(id){
+  toast('Sincronizando grupo com Meta Groups API...');
+  const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'sync_managed_group_meta',client_id:CID,id:id})});
+  const j=await safeJson(r);
+  if(j&&Array.isArray(j.managed_groups)){waManagedGroups=j.managed_groups;renderManagedWhatsappGroups();}
+  toast((j&&j.message)||((j&&j.error)||'Retorno da Meta registrado'));
+}
+async function testManagedGroupMod(id,defPhone){
+  const txt=await qPrompt('Digite uma mensagem de teste para avaliar pelas regras do grupo (ex.: assunto de politica ou palavrao):','');
+  if(!txt)return;
+  const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'test_group_moderation',client_id:CID,id:id,phone_e164:defPhone||'5511946829458',text:txt,send_whatsapp:false})});
+  const j=await safeJson(r);
+  if(j&&Array.isArray(j.managed_groups)){waManagedGroups=j.managed_groups;renderManagedWhatsappGroups();}
+  toast((j&&(j.notice_text||j.message||j.error))||'Teste concluido');
+}
+async function deleteManagedWhatsappGroup(id){
+  if(!(await qConfirm('Excluir este grupo gerenciado e seus clones?','Excluir',true)))return;
+  const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete_managed_group',client_id:CID,id:id})});
+  const j=await safeJson(r);
+  if(j&&Array.isArray(j.managed_groups)){waManagedGroups=j.managed_groups;renderManagedWhatsappGroups();}
+  toast((j&&j.message)||'Grupo removido');
+}
 function renderWhatsappGroupLinks(){
   const box=$('waGroupLinksList');
   if(!box)return;
@@ -16675,6 +16884,7 @@ async function openSession(sid,retry){
       else add('bot','Sess\u00e3o vazia. Envie uma mensagem para continuar.',{saveToLibrary:false});
     }
     syncMcpSessionBar();renderMcpBranch();renderSessions();closeModal();
+    try{edgeOpenSessionTab(j.session);}catch(e){}
     toast('Sess\u00e3o aberta: '+curSessTitle);
     return true;
   }catch(e){toast('Falha ao abrir sess\u00e3o: '+(e&&e.message?e.message:e));return false}
@@ -24448,7 +24658,108 @@ setTimeout(()=>{if(!netScanning)autoDiscover()},6000);
 // ---------------------------------------------------------------------------
 // Acompanhamento automatico de chamados (borda direita persistente + 1x/dia)
 // ---------------------------------------------------------------------------
-const tmState={open:false,loading:false,monitors:[],watches:[],today:'',selectedId:'',detail:null,events:[],localTicket:null,showScript:false,inited:false};
+const tmState={open:false,loading:false,monitors:[],watches:[],today:'',selectedId:'',detail:null,events:[],localTicket:null,showScript:false,inited:false,tabs:[],activeTabKey:''};
+function edgeRenderTabs(){
+  const bar=$('tmTabs');
+  if(!bar)return;
+  const tabs=tmState.tabs||[];
+  bar.classList.toggle('on',tabs.length>0);
+  if(!tabs.length){bar.innerHTML='';return;}
+  bar.innerHTML=tabs.map(function(tb){
+    const on=tb.key===tmState.activeTabKey?' on':'';
+    const ic=tb.kind==='ticket'?'fa-clipboard-list':'fa-comments';
+    const kAttr=esc(tb.key).replace(/'/g,'&#39;');
+    return '<div class="tm-tab'+on+'" role="tab" onclick="edgeActivateTab(\''+kAttr+'\')" title="'+esc(tb.title)+'">'
+      +'<i class="fas '+ic+'" aria-hidden="true"></i>'
+      +'<span>'+esc(tb.title)+'</span>'
+      +'<button class="tm-tab-x" type="button" onclick="event.stopPropagation();edgeCloseTab(\''+kAttr+'\')" aria-label="Fechar aba">&times;</button>'
+      +'</div>';
+  }).join('');
+}
+function edgeUpsertTab(tab){
+  if(!tab||!tab.key)return;
+  const tabs=tmState.tabs||[];
+  const idx=tabs.findIndex(function(x){return x.key===tab.key;});
+  if(idx>=0)tabs[idx]=Object.assign({},tabs[idx],tab);
+  else tabs.push(tab);
+  tmState.tabs=tabs;
+  tmState.activeTabKey=tab.key;
+  edgeRenderTabs();
+}
+function edgeRenderSessionTab(tab){
+  const th=$('tmThread'),ls=$('tmList'),hd=$('tmThHead'),evBox=$('tmThEv');
+  if(!th||!hd||!evBox)return;
+  if(ls)ls.style.display='none';
+  th.classList.add('on');
+  const s=tab.session||{};
+  const sid=String(tab.id||s.id||'');
+  const shareUrl=sid?(location.origin+'/'+encodeURIComponent(sid)):'';
+  const msgs=Array.isArray(s.messages)?s.messages:[];
+  hd.innerHTML=''
+    +'<div class="tm-crow">'
+    +'<button class="tm-ib" type="button" onclick="tmBackToList()" data-tip="Voltar para a lista"><i class="fas fa-arrow-left" aria-hidden="true"></i> Lista</button>'
+    +'<span class="tm-st open">Sess\u00e3o</span>'
+    +'<span style="display:flex;gap:4px">'
+    +(shareUrl?'<button class="tm-ib" type="button" onclick="waCopyText(\''+waJsArg(shareUrl)+'\',\'Link da sess\u00e3o\')" data-tip="Copiar link da sess\u00e3o"><i class="fas fa-link" aria-hidden="true"></i></button>':'')
+    +(sid?'<button class="tm-ib" type="button" onclick="openSession(\''+esc(sid)+'\')" data-tip="Recarregar no chat"><i class="fas fa-rotate" aria-hidden="true"></i></button>':'')
+    +'</span></div>'
+    +'<div class="tm-ser">'+esc(tab.title||s.title||'Sess\u00e3o')+'</div>'
+    +(sid?'<div class="tm-meta"><b>Hash:</b> <code>'+esc(sid)+'</code></div>':'')
+    +'<div class="tm-meta"><b>Mensagens:</b> '+msgs.length+(s.mcp_server_name?(' &middot; <b>MCP:</b> '+esc(s.mcp_server_name)):'')+'</div>';
+  if(!msgs.length){
+    evBox.innerHTML='<div class="tm-ev"><div class="tm-evt">Sess\u00e3o aberta no chat</div><div>Sem mensagens nesta sess\u00e3o ainda.</div></div>';
+  }else{
+    evBox.innerHTML=msgs.slice(-25).map(function(m,idx){
+      const isU=m.role==='user';
+      return '<div class="tm-ev'+(isU?' note':'')+'">'
+        +'<div class="tm-evh"><span>#'+(idx+1)+' &middot; '+(isU?'Voc\u00ea':'Agente')+'</span></div>'
+        +'<div>'+esc(String(m.content||'').slice(0,400))+'</div>'
+        +'</div>';
+    }).join('');
+  }
+  evBox.scrollTop=evBox.scrollHeight;
+}
+function edgeOpenSessionTab(sess){
+  if(!sess||!sess.id)return;
+  const key='session:'+String(sess.id);
+  const title=String(sess.title||('Sess\u00e3o '+String(sess.id).slice(0,8))).trim();
+  edgeUpsertTab({key:key,kind:'session',id:String(sess.id),title:title,session:sess});
+  tmState.open=true;
+  const w=$('work');if(w)w.classList.add('tm-open');
+  tmSyncBadge();
+  edgeRenderSessionTab({key:key,kind:'session',id:String(sess.id),title:title,session:sess});
+}
+async function edgeActivateTab(key){
+  const tb=(tmState.tabs||[]).find(function(x){return x.key===key;});
+  if(!tb)return;
+  tmState.activeTabKey=tb.key;
+  edgeRenderTabs();
+  if(tb.kind==='ticket'){
+    await openTicketInEdge(tb.id);
+  }else if(tb.kind==='session'){
+    if(curSessId!==tb.id){
+      await openSession(tb.id);
+    }else{
+      edgeRenderSessionTab(tb);
+    }
+  }
+}
+function edgeCloseTab(key){
+  const tabs=tmState.tabs||[];
+  const idx=tabs.findIndex(function(x){return x.key===key;});
+  if(idx<0)return;
+  tabs.splice(idx,1);
+  tmState.tabs=tabs;
+  if(tmState.activeTabKey===key){
+    const next=tabs[Math.min(idx,tabs.length-1)]||null;
+    tmState.activeTabKey=next?next.key:'';
+    edgeRenderTabs();
+    if(next)edgeActivateTab(next.key);
+    else tmBackToList();
+  }else{
+    edgeRenderTabs();
+  }
+}
 function tmUserKey(){
   try{
     if(drv&&drv.account)return String(drv.account).trim().toLowerCase();
@@ -24562,6 +24873,8 @@ async function openTicketInEdge(id){
   }
   tmState.localTicket=t;
   tmState.showScript=false;
+  const tSerLbl=String(t.serial||(t.data&&t.data.serie)||t.title||'Chamado').trim();
+  edgeUpsertTab({key:'ticket:'+String(t.id||key),kind:'ticket',id:String(t.id||key),title:tSerLbl});
   const tSer=ticketNorm(t.serial||(t.data&&t.data.serie)||'');
   const tInc=String(t.ticket_number||(t.data&&t.data.numero_incidente)||'').trim().toLowerCase();
   const findMon=function(){

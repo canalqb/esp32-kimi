@@ -1907,13 +1907,33 @@ esp_err_t httpsRootHandler(httpd_req_t* req) {
   return httpd_resp_send(req, (const char*)AGENT_HTML_GZ, AGENT_HTML_GZ_LEN);
 }
 
-// Deep-link de sessao: permite abrir/recarregar https://esp32.canalqb.com.br/<hashdasessao>
-// diretamente sem 404, mantendo /api/* e arquivos estaticos inalterados.
+// Deep-link de sessao e link camuflado de grupos WhatsApp (/g/<slug>):
+// permite abrir/recarregar https://esp32.canalqb.com.br/<hashdasessao> e redirecionar
+// https://esp32.canalqb.com.br/g/<slug> para wa-group-redirect (failover automatico).
 esp_err_t httpsSessionDeepLinkHandler(httpd_req_t* req) {
-  const char* uri = req->uri ? req->uri : "";
+  const char* uri = req->uri;
   if (strncmp(uri, "/api/", 5) == 0 || strcmp(uri, "/api") == 0) {
     httpd_resp_set_status(req, "404 Not Found");
     return sendHttpsJson(req, "{\"ok\":false,\"error\":\"rota nao encontrada\"}");
+  }
+  if (strncmp(uri, "/g/", 3) == 0) {
+    const char* s = uri + 3;
+    String slug = "";
+    while (*s && *s != '?' && *s != '/' && slug.length() < 80) {
+      char c = *s++;
+      if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+          (c >= '0' && c <= '9') || c == '-' || c == '_') {
+        slug += c;
+      }
+    }
+    if (slug.length() >= 2) {
+      String loc = String(SB_FUNCTIONS_URL) + "/wa-group-redirect?g=" + slug;
+      httpd_resp_set_status(req, "302 Found");
+      httpd_resp_set_hdr(req, "Location", loc.c_str());
+      httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+      httpd_resp_set_hdr(req, "Connection", "close");
+      return httpd_resp_send(req, "", 0);
+    }
   }
   const char* p = (uri[0] == '/') ? (uri + 1) : uri;
   size_t len = 0;

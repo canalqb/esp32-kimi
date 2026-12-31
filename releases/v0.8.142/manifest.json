@@ -1,0 +1,31 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.142",
+  "tag": "v0.8.142",
+  "release_date": "2026-12-31",
+  "type": "whatsapp_groups_engine_and_edge_tabs",
+  "fw_version": "0.8.142",
+  "migrations_applied": [
+    "0044_whatsapp_groups_engine.sql"
+  ],
+  "edge_functions_deployed": [
+    "wa-group-redirect",
+    "whatsapp-config",
+    "whatsapp-webhook"
+  ],
+  "files": [
+    "supabase/migrations/0044_whatsapp_groups_engine.sql",
+    "supabase/functions/_shared/whatsapp_groups.ts",
+    "supabase/functions/wa-group-redirect/index.ts",
+    "supabase/functions/whatsapp-config/index.ts",
+    "supabase/functions/whatsapp-webhook/index.ts",
+    "firmware/src/main.cpp",
+    "firmware/web/agent.html",
+    "firmware/src/agent_html.h",
+    "firmware/platformio.ini",
+    "releases/v0.8.142/firmware.bin",
+    "releases/v0.8.142/bootloader.bin",
+    "releases/v0.8.142/partitions.bin",
+    "CHANGELOG.md"
+  ]
+}

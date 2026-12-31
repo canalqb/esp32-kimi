@@ -31,6 +31,17 @@ import {
   sendWhatsAppText,
   updateWhatsAppBusinessProfileImage,
 } from '../_shared/whatsapp.ts';
+import {
+  applyGroupModerationStrike,
+  buildCloakedUrls,
+  DEFAULT_ALLOWED_TOPIC,
+  DEFAULT_GROUP_RULES,
+  ensureCloneIfFull,
+  evaluateGroupMessageModeration,
+  generateUniqueGroupSlug,
+  mirrorMasterToClones,
+  updateWhatsAppGroupMetaSettings,
+} from '../_shared/whatsapp_groups.ts';
 
 const DRIVE_CONFIG_FILENAME = 'config_whatsapp.json';
 
@@ -243,8 +254,65 @@ async function restoreFromDriveIfMissing(deviceId: string, ownerEmail: string, c
   return true;
 }
 
+async function loadManagedGroups(deviceId: string, ownerEmail: string) {
+  try {
+    const { data: rows } = await db
+      .from('whatsapp_groups')
+      .select('*')
+      .eq('device_id', deviceId)
+      .eq('owner_email', ownerEmail)
+      .order('created_at', { ascending: false })
+      .limit(100);
+    const list = rows || [];
+    if (!list.length) return [];
+    const ids = list.map((g: any) => g.id);
+    const [{ data: members }, { data: modLogs }] = await Promise.all([
+      db.from('whatsapp_group_members').select('*').in('group_id', ids).order('updated_at', { ascending: false }).limit(200),
+      db.from('whatsapp_group_moderation_logs').select('*').in('group_id', ids).order('created_at', { ascending: false }).limit(80),
+    ]);
+    const memByGroup = new Map<string, any[]>();
+    for (const m of (members || [])) {
+      const arr = memByGroup.get(m.group_id) || [];
+      arr.push(m);
+      memByGroup.set(m.group_id, arr);
+    }
+    const logByGroup = new Map<string, any[]>();
+    for (const l of (modLogs || [])) {
+      const arr = logByGroup.get(l.group_id) || [];
+      if (arr.length < 10) arr.push(l);
+      logByGroup.set(l.group_id, arr);
+    }
+    const masters = list.filter((g: any) => !g.parent_group_id);
+    const clonesByMaster = new Map<string, any[]>();
+    for (const g of list) {
+      if (g.parent_group_id) {
+        const arr = clonesByMaster.get(g.parent_group_id) || [];
+        arr.push({
+          ...g,
+          cloaked_urls: buildCloakedUrls(g.cloaked_slug),
+          members: memByGroup.get(g.id) || [],
+          moderation_logs: logByGroup.get(g.id) || [],
+        });
+        clonesByMaster.set(g.parent_group_id, arr);
+      }
+    }
+    return masters.map((g: any) => {
+      const clones = (clonesByMaster.get(g.id) || []).sort((a, b) => Number(a.clone_index || 0) - Number(b.clone_index || 0));
+      return {
+        ...g,
+        cloaked_urls: buildCloakedUrls(g.cloaked_slug),
+        members: memByGroup.get(g.id) || [],
+        moderation_logs: logByGroup.get(g.id) || [],
+        clones,
+      };
+    });
+  } catch (_) {
+    return [];
+  }
+}
+
 async function loadState(deviceId: string, ownerEmail: string) {
-  const [{ data: cfg }, { data: nums }, { data: msgs }, { data: sessions }, grpLinksRes] = await Promise.all([
+  const [{ data: cfg }, { data: nums }, { data: msgs }, { data: sessions }, grpLinksRes, managedGroups] = await Promise.all([
     db.from('whatsapp_config').select('*').eq('device_id', deviceId).eq('owner_email', ownerEmail).maybeSingle(),
     db
       .from('whatsapp_allowed_numbers')
@@ -274,6 +342,7 @@ async function loadState(deviceId: string, ownerEmail: string) {
       .order('created_at', { ascending: false })
       .limit(50)
       .then((r: any) => r, () => ({ data: [] })),
+    loadManagedGroups(deviceId, ownerEmail),
   ]);
   return {
     rawConfig: cfg || null,
@@ -281,6 +350,7 @@ async function loadState(deviceId: string, ownerEmail: string) {
     allowed_numbers: nums || [],
     sessions: sessions || [],
     group_links: (grpLinksRes && Array.isArray(grpLinksRes.data)) ? grpLinksRes.data : [],
+    managed_groups: managedGroups,
     recent_messages: (msgs || []).map((m: any) => ({
       id: m.id,
       from_phone: m.from_phone,
@@ -1337,66 +1407,408 @@ Deno.serve(async (req) => {
 
     if (action === 'create_group') {
       const { phoneId, token, ver } = await resolveUserTokenAndPhone(deviceId, ownerEmail);
-      if (!phoneId || !token) {
-        return json({ ok: false, error: 'Configure Phone Number ID e Access Token do WhatsApp primeiro.' }, 400);
-      }
       const subject = String(body.subject || body.name || body.label || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 128);
       if (!subject) {
-        return json({ ok: false, error: 'Informe o nome do grupo (subject).' }, 400);
+        return json({ ok: false, error: 'Informe o nome do grupo.' }, 400);
       }
-      const description = String(body.description || '').trim().slice(0, 512);
+      const description = String(body.description || '').trim().slice(0, 1024);
+      const iconUrl = String(body.icon_url || '').trim().slice(0, 1000);
+      const initialPhone = normalizePhone(String(body.initial_phone || '').trim());
+      if (!initialPhone || initialPhone.length < 10) {
+        return json({ ok: false, error: 'Selecione um telefone autorizado inicial para formar o grupo (minimo de 2 telefones: Agente + participante inicial).' }, 400);
+      }
       const mode = body.join_approval_mode === 'approval_required' ? 'approval_required' : 'auto_approve';
-      const createRes = await createWhatsAppOfficialGroup(phoneId, token, subject, description, mode, ver);
-      if (!createRes.ok) {
-        await log(deviceId, 'warn', 'whatsapp falha ao criar grupo oficial', {
-          owner: ownerEmail,
-          subject,
-          error: createRes.error || '',
-        });
-        const stErr = await loadState(deviceId, ownerEmail);
-        return json({
-          ok: false,
-          error: createRes.error || 'A Meta Cloud API recusou a criacao do grupo.',
-          group_links: stErr.group_links,
-        }, 200);
+      const agentOnlyAdmin = body.agent_only_admin !== false;
+      const onlyAdminsSend = !!body.only_admins_send;
+      const onlyAdminsEdit = body.only_admins_edit_info !== false;
+      const rulesText = String(body.rules_text || '').trim().slice(0, 3000) || DEFAULT_GROUP_RULES;
+      const allowedTopic = String(body.allowed_topic || '').trim().slice(0, 240) || DEFAULT_ALLOWED_TOPIC;
+      const blockProfanity = body.block_profanity !== false;
+      const blockPolitics = body.block_politics !== false;
+      const blockReligion = body.block_religion !== false;
+      const blockOffTopic = body.block_off_topic !== false;
+      const maxStrikes = Math.min(10, Math.max(1, Number(body.max_strikes || 3) || 3));
+      const maxMembers = Math.min(1024, Math.max(2, Number(body.max_members || 1024) || 1024));
+      const extInvite = parseWhatsAppGroupInviteCode(String(body.external_invite_url || body.invite_url || '').trim());
+
+      let metaGroupId = '';
+      let inviteUrl = extInvite.url || '';
+      let inviteCode = extInvite.code || '';
+      let status = inviteUrl ? 'local_ready' : 'local_ready';
+      let lastError = '';
+      let metaOk = false;
+
+      if (phoneId && token && !inviteUrl) {
+        const createRes = await createWhatsAppOfficialGroup(phoneId, token, subject, description, mode, ver);
+        if (createRes.ok) {
+          metaOk = true;
+          metaGroupId = createRes.groupId || '';
+          const parsedInv = parseWhatsAppGroupInviteCode(createRes.inviteLink || '');
+          inviteUrl = parsedInv.url || createRes.inviteLink || '';
+          inviteCode = parsedInv.code || '';
+          status = 'active_meta';
+        } else {
+          lastError = String(createRes.error || 'Meta recusou a criacao automatica.');
+          status = /131215|not eligible/i.test(lastError) ? 'meta_ineligible' : 'local_ready';
+        }
       }
-      const nowIso = new Date().toISOString();
-      const parsedInv = parseWhatsAppGroupInviteCode(createRes.inviteLink || '');
-      const codeKey = parsedInv.code || createRes.groupId || `grp_${Date.now()}`;
-      const inviteUrl = parsedInv.url || createRes.inviteLink || (createRes.groupId ? `group:${createRes.groupId}` : '');
-      try {
-        await db.from('whatsapp_group_links').upsert(
-          {
-            device_id: deviceId,
-            owner_email: ownerEmail,
-            invite_url: inviteUrl,
-            invite_code: codeKey,
-            label: subject,
-            group_id: createRes.groupId || '',
-            status: 'created',
-            last_error: '',
-            joined_at: nowIso,
-            updated_at: nowIso,
-          },
-          { onConflict: 'device_id,owner_email,invite_code' },
-        );
-      } catch (_) {}
+
+      const slug = await generateUniqueGroupSlug(subject);
+      const { data: created, error: insErr } = await db
+        .from('whatsapp_groups')
+        .insert({
+          device_id: deviceId,
+          owner_email: ownerEmail,
+          parent_group_id: null,
+          clone_index: 1,
+          cloaked_slug: slug,
+          name: subject,
+          description,
+          icon_url: iconUrl,
+          initial_phone: initialPhone,
+          meta_group_id: metaGroupId,
+          invite_url: inviteUrl,
+          invite_code: inviteCode,
+          join_approval_mode: mode,
+          agent_only_admin: agentOnlyAdmin,
+          only_admins_send: onlyAdminsSend,
+          only_admins_edit_info: onlyAdminsEdit,
+          rules_text: rulesText,
+          allowed_topic: allowedTopic,
+          block_profanity: blockProfanity,
+          block_politics: blockPolitics,
+          block_religion: blockReligion,
+          block_off_topic: blockOffTopic,
+          max_strikes: maxStrikes,
+          max_members: maxMembers,
+          member_count: 2,
+          is_full: false,
+          status,
+          last_error: lastError,
+        })
+        .select('*')
+        .single();
+      if (insErr || !created) {
+        return json({ ok: false, error: insErr?.message || 'Falha ao salvar grupo no banco.' }, 500);
+      }
+
+      await db.from('whatsapp_group_members').upsert({
+        group_id: created.id,
+        phone_e164: initialPhone,
+        display_name: String(body.initial_phone_label || 'Membro Inicial Autorizado').slice(0, 80),
+        role: 'initial_member',
+        status: 'invited',
+        strikes: 0,
+      }, { onConflict: 'group_id,phone_e164' });
+
+      const urls = buildCloakedUrls(slug);
+      let inviteSent = false;
+      if (phoneId && token && body.send_initial_invite !== false) {
+        const welcomeLines = [
+          `Grupo criado e configurado: *${subject}*`,
+          description ? `Descricao: ${description}` : '',
+          `Link camuflado oficial (com clonagem automatica se lotar): ${urls.esp_url}`,
+          `Link alternativo na nuvem: ${urls.cloud_url}`,
+          inviteUrl ? `Link direto WhatsApp: ${inviteUrl}` : 'Nota: sua conta WABA retornou #131215 na Groups API da Meta; assim que a Meta liberar (ou ao colar um link chat.whatsapp.com no painel), o link camuflado acima ja redirecionara automaticamente.',
+          '',
+          rulesText,
+        ].filter(Boolean).join('\n');
+        const sendRes = await sendWhatsAppText(phoneId, token, initialPhone, welcomeLines, ver, 'individual').catch(() => ({ ok: false }));
+        inviteSent = !!sendRes?.ok;
+      }
+
       const st = await loadState(deviceId, ownerEmail);
-      await log(deviceId, 'info', 'whatsapp grupo oficial criado na Meta', {
+      await log(deviceId, metaOk ? 'info' : 'warn', 'whatsapp grupo gerenciado criado', {
         owner: ownerEmail,
         subject,
-        group_id: createRes.groupId || '',
-        has_invite: !!createRes.inviteLink,
+        slug,
+        initial_phone: initialPhone,
+        meta_ok: metaOk,
+        invite_sent: inviteSent,
+        status,
       });
       return json({
         ok: true,
-        group_id: createRes.groupId || '',
-        invite_link: createRes.inviteLink || '',
-        message: createRes.inviteLink
-          ? `Grupo "${subject}" criado! Link oficial: ${createRes.inviteLink}`
-          : `Grupo "${subject}" criado na Meta (ID: ${createRes.groupId || 'pendente webhook'}).`,
+        meta_ok: metaOk,
+        invite_sent: inviteSent,
+        group: { ...created, cloaked_urls: urls },
+        cloaked_urls: urls,
+        warning: metaOk ? '' : (lastError ? `Grupo criado no painel com link camuflado e regras; aviso da Meta API: ${lastError}` : ''),
+        message: metaOk
+          ? `Grupo "${subject}" criado na Meta e link camuflado pronto (${urls.esp_url})!`
+          : `Grupo "${subject}" salvo com link camuflado (${urls.esp_url})${inviteSent ? ` e convite enviado para ${initialPhone}` : ''}. A Meta ainda restringe Groups API neste numero (#131215), mas voce pode colar um link chat.whatsapp.com ou sincronizar assim que liberado.`,
+        managed_groups: st.managed_groups,
         group_links: st.group_links,
       });
+    }
+
+    if (action === 'update_managed_group') {
+      const id = String(body.id || '').trim();
+      if (!id) return json({ ok: false, error: 'id do grupo obrigatorio.' }, 400);
+      const { data: existing } = await db
+        .from('whatsapp_groups')
+        .select('*')
+        .eq('id', id)
+        .eq('device_id', deviceId)
+        .eq('owner_email', ownerEmail)
+        .maybeSingle();
+      if (!existing) return json({ ok: false, error: 'Grupo nao encontrado.' }, 404);
+      const masterId = existing.parent_group_id || existing.id;
+
+      const patch: Record<string, any> = { updated_at: new Date().toISOString() };
+      if (body.name !== undefined || body.subject !== undefined) {
+        const nm = String(body.name ?? body.subject ?? '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 128);
+        if (nm) patch.name = nm;
+      }
+      if (body.description !== undefined) patch.description = String(body.description || '').trim().slice(0, 1024);
+      if (body.icon_url !== undefined) patch.icon_url = String(body.icon_url || '').trim().slice(0, 1000);
+      if (body.initial_phone !== undefined) {
+        const ph = normalizePhone(String(body.initial_phone || '').trim());
+        if (ph && ph.length >= 10) patch.initial_phone = ph;
+      }
+      if (body.join_approval_mode !== undefined) {
+        patch.join_approval_mode = body.join_approval_mode === 'approval_required' ? 'approval_required' : 'auto_approve';
+      }
+      if (body.agent_only_admin !== undefined) patch.agent_only_admin = !!body.agent_only_admin;
+      if (body.only_admins_send !== undefined) patch.only_admins_send = !!body.only_admins_send;
+      if (body.only_admins_edit_info !== undefined) patch.only_admins_edit_info = !!body.only_admins_edit_info;
+      if (body.rules_text !== undefined) patch.rules_text = String(body.rules_text || '').trim().slice(0, 3000);
+      if (body.allowed_topic !== undefined) patch.allowed_topic = String(body.allowed_topic || '').trim().slice(0, 240);
+      if (body.block_profanity !== undefined) patch.block_profanity = !!body.block_profanity;
+      if (body.block_politics !== undefined) patch.block_politics = !!body.block_politics;
+      if (body.block_religion !== undefined) patch.block_religion = !!body.block_religion;
+      if (body.block_off_topic !== undefined) patch.block_off_topic = !!body.block_off_topic;
+      if (body.max_strikes !== undefined) patch.max_strikes = Math.min(10, Math.max(1, Number(body.max_strikes || 3) || 3));
+      if (body.max_members !== undefined) patch.max_members = Math.min(1024, Math.max(2, Number(body.max_members || 1024) || 1024));
+      if (body.invite_url !== undefined || body.external_invite_url !== undefined) {
+        const rawInv = String(body.invite_url ?? body.external_invite_url ?? '').trim();
+        if (!rawInv) {
+          patch.invite_url = '';
+          patch.invite_code = '';
+        } else {
+          const parsed = parseWhatsAppGroupInviteCode(rawInv);
+          patch.invite_url = parsed.url || rawInv;
+          patch.invite_code = parsed.code || '';
+          if (existing.status === 'meta_ineligible') patch.status = 'local_ready';
+        }
+      }
+
+      await db.from('whatsapp_groups').update(patch).eq('id', existing.id);
+
+      const { token, ver } = await resolveUserTokenAndPhone(deviceId, ownerEmail);
+      if (existing.meta_group_id && token && (patch.name || patch.description !== undefined)) {
+        await updateWhatsAppGroupMetaSettings(ver, existing.meta_group_id, token, {
+          subject: patch.name,
+          description: patch.description,
+        });
+      }
+
+      // Se editou o grupo original, espelha automaticamente todas as configuracoes nos clones
+      let mirrored = 0;
+      if (!existing.parent_group_id) {
+        mirrored = await mirrorMasterToClones(masterId, token ? { accessToken: token, graphVersion: ver } : undefined);
+      }
+
+      const st = await loadState(deviceId, ownerEmail);
+      return json({
+        ok: true,
+        mirrored_clones: mirrored,
+        message: mirrored > 0
+          ? `Grupo atualizado e espelhado automaticamente em ${mirrored} clone(s)!`
+          : 'Configuracoes do grupo atualizadas com sucesso!',
+        managed_groups: st.managed_groups,
+      });
+    }
+
+    if (action === 'set_group_member_count') {
+      const id = String(body.id || '').trim();
+      const count = Math.max(0, Number(body.member_count ?? 0) || 0);
+      if (!id) return json({ ok: false, error: 'id obrigatorio.' }, 400);
+      const { data: grp } = await db
+        .from('whatsapp_groups')
+        .select('*')
+        .eq('id', id)
+        .eq('device_id', deviceId)
+        .eq('owner_email', ownerEmail)
+        .maybeSingle();
+      if (!grp) return json({ ok: false, error: 'Grupo nao encontrado.' }, 404);
+      const isFull = count >= Number(grp.max_members || 1024);
+      await db.from('whatsapp_groups').update({
+        member_count: count,
+        is_full: isFull,
+        status: isFull ? 'full' : grp.status,
+        updated_at: new Date().toISOString(),
+      }).eq('id', grp.id);
+
+      const { phoneId, token, ver } = await resolveUserTokenAndPhone(deviceId, ownerEmail);
+      const cloneRes = await ensureCloneIfFull(
+        grp.id,
+        phoneId && token ? { phoneId, accessToken: token, graphVersion: ver } : undefined,
+      );
+      const st = await loadState(deviceId, ownerEmail);
+      return json({
+        ok: true,
+        cloned: cloneRes.cloned,
+        new_clone: cloneRes.newClone || null,
+        message: cloneRes.cloned
+          ? `Limite atingido (${count}/${grp.max_members})! Grupo clone "${cloneRes.newClone?.name}" criado automaticamente espelhando o original e adicionando ${grp.initial_phone}.`
+          : `Contagem atualizada (${count}/${grp.max_members}). Clone so sera criado quando atingir o limite.`,
+        managed_groups: st.managed_groups,
+      });
+    }
+
+    if (action === 'invite_group_member') {
+      const id = String(body.id || '').trim();
+      const phone = normalizePhone(String(body.phone_e164 || body.phone || '').trim());
+      const name = String(body.name || body.display_name || '').trim().slice(0, 80);
+      if (!id || !phone || phone.length < 10) return json({ ok: false, error: 'Grupo e telefone validos obrigatorios.' }, 400);
+      const { data: grp } = await db
+        .from('whatsapp_groups')
+        .select('*')
+        .eq('id', id)
+        .eq('device_id', deviceId)
+        .eq('owner_email', ownerEmail)
+        .maybeSingle();
+      if (!grp) return json({ ok: false, error: 'Grupo nao encontrado.' }, 404);
+      const masterId = grp.parent_group_id || grp.id;
+      const { data: master } = await db.from('whatsapp_groups').select('cloaked_slug, name, description, rules_text').eq('id', masterId).maybeSingle();
+      const urls = buildCloakedUrls(master?.cloaked_slug || grp.cloaked_slug);
+      const { phoneId, token, ver } = await resolveUserTokenAndPhone(deviceId, ownerEmail);
+      if (!phoneId || !token) return json({ ok: false, error: 'Configure WhatsApp primeiro.' }, 400);
+      const msg = [
+        `Ola${name ? ', ' + name : ''}! Voce foi convidado para o grupo *${master?.name || grp.name}*.`,
+        (master?.description || grp.description) ? `Sobre: ${master?.description || grp.description}` : '',
+        `Acesse pelo link oficial: ${urls.esp_url}`,
+        `Link alternativo: ${urls.cloud_url}`,
+        '',
+        master?.rules_text || grp.rules_text || DEFAULT_GROUP_RULES,
+      ].filter(Boolean).join('\n');
+      const sendRes = await sendWhatsAppText(phoneId, token, phone, msg, ver, 'individual');
+      if (!sendRes.ok) return json({ ok: false, error: sendRes.error || 'Falha ao enviar convite no WhatsApp.' }, 502);
+
+      await db.from('whatsapp_group_members').upsert({
+        group_id: grp.id,
+        phone_e164: phone,
+        display_name: name || phone,
+        role: 'member',
+        status: 'invited',
+      }, { onConflict: 'group_id,phone_e164' });
+
+      const st = await loadState(deviceId, ownerEmail);
+      return json({
+        ok: true,
+        message: `Convite com link camuflado enviado no WhatsApp para ${phone}!`,
+        managed_groups: st.managed_groups,
+      });
+    }
+
+    if (action === 'sync_managed_group_meta') {
+      const id = String(body.id || '').trim();
+      if (!id) return json({ ok: false, error: 'id obrigatorio.' }, 400);
+      const { data: grp } = await db
+        .from('whatsapp_groups')
+        .select('*')
+        .eq('id', id)
+        .eq('device_id', deviceId)
+        .eq('owner_email', ownerEmail)
+        .maybeSingle();
+      if (!grp) return json({ ok: false, error: 'Grupo nao encontrado.' }, 404);
+      const { phoneId, token, ver } = await resolveUserTokenAndPhone(deviceId, ownerEmail);
+      if (!phoneId || !token) return json({ ok: false, error: 'Configure WhatsApp primeiro.' }, 400);
+      const createRes = await createWhatsAppOfficialGroup(
+        phoneId,
+        token,
+        grp.name,
+        grp.description || '',
+        grp.join_approval_mode === 'approval_required' ? 'approval_required' : 'auto_approve',
+        ver,
+      );
+      if (!createRes.ok) {
+        await db.from('whatsapp_groups').update({
+          status: /131215|not eligible/i.test(String(createRes.error || '')) ? 'meta_ineligible' : grp.status,
+          last_error: String(createRes.error || '').slice(0, 350),
+          updated_at: new Date().toISOString(),
+        }).eq('id', grp.id);
+        const stErr = await loadState(deviceId, ownerEmail);
+        return json({ ok: false, error: createRes.error || 'Meta recusou sincronizacao.', managed_groups: stErr.managed_groups }, 200);
+      }
+      const parsed = parseWhatsAppGroupInviteCode(createRes.inviteLink || '');
+      await db.from('whatsapp_groups').update({
+        meta_group_id: createRes.groupId || '',
+        invite_url: parsed.url || createRes.inviteLink || grp.invite_url,
+        invite_code: parsed.code || grp.invite_code,
+        status: 'active_meta',
+        last_error: '',
+        updated_at: new Date().toISOString(),
+      }).eq('id', grp.id);
+      const st = await loadState(deviceId, ownerEmail);
+      return json({ ok: true, message: `Grupo "${grp.name}" sincronizado com a Meta Groups API!`, managed_groups: st.managed_groups });
+    }
+
+    if (action === 'test_group_moderation') {
+      const id = String(body.id || '').trim();
+      const phone = normalizePhone(String(body.phone_e164 || '').trim());
+      const sampleText = String(body.text || '').trim();
+      if (!id || !phone || !sampleText) return json({ ok: false, error: 'Informe grupo, telefone e mensagem de teste.' }, 400);
+      const { data: grp } = await db
+        .from('whatsapp_groups')
+        .select('*')
+        .eq('id', id)
+        .eq('device_id', deviceId)
+        .eq('owner_email', ownerEmail)
+        .maybeSingle();
+      if (!grp) return json({ ok: false, error: 'Grupo nao encontrado.' }, 404);
+      const ev = evaluateGroupMessageModeration(grp, sampleText);
+      if (!ev.violated) {
+        return json({ ok: true, violated: false, message: 'Mensagem aprovada pelas regras do grupo (nenhum strike aplicado).' });
+      }
+      const { phoneId, token, ver } = await resolveUserTokenAndPhone(deviceId, ownerEmail);
+      const res = await applyGroupModerationStrike({
+        group: grp,
+        phoneE164: phone,
+        displayName: String(body.display_name || ''),
+        category: ev.category,
+        reason: ev.reason,
+        messageExcerpt: sampleText,
+        metaAuth: phoneId && token ? { phoneId, accessToken: token, graphVersion: ver } : undefined,
+      });
+      if (body.send_whatsapp && phoneId && token) {
+        await sendWhatsAppText(phoneId, token, phone, res.noticeText, ver, 'individual').catch(() => {});
+      }
+      const st = await loadState(deviceId, ownerEmail);
+      return json({
+        ok: true,
+        violated: true,
+        strike_number: res.strikeNumber,
+        max_strikes: res.maxStrikes,
+        removed: res.removed,
+        notice_text: res.noticeText,
+        message: `Strike ${res.strikeNumber}/${res.maxStrikes} aplicado (${ev.category}).`,
+        managed_groups: st.managed_groups,
+      });
+    }
+
+    if (action === 'reset_member_strikes') {
+      const groupId = String(body.group_id || '').trim();
+      const phone = normalizePhone(String(body.phone_e164 || '').trim());
+      if (!groupId || !phone) return json({ ok: false, error: 'group_id e phone_e164 obrigatorios.' }, 400);
+      await db.from('whatsapp_group_members').update({
+        strikes: 0,
+        status: 'active',
+        last_strike_reason: '',
+        removed_at: null,
+        updated_at: new Date().toISOString(),
+      }).eq('group_id', groupId).eq('phone_e164', phone);
+      const st = await loadState(deviceId, ownerEmail);
+      return json({ ok: true, message: `Strikes de ${phone} zerados.`, managed_groups: st.managed_groups });
+    }
+
+    if (action === 'delete_managed_group') {
+      const id = String(body.id || '').trim();
+      if (!id) return json({ ok: false, error: 'id obrigatorio.' }, 400);
+      await db.from('whatsapp_groups').delete().eq('id', id).eq('device_id', deviceId).eq('owner_email', ownerEmail);
+      const st = await loadState(deviceId, ownerEmail);
+      return json({ ok: true, message: 'Grupo removido.', managed_groups: st.managed_groups });
     }
 
     if (action === 'update_profile_image') {

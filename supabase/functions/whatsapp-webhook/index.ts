@@ -23,6 +23,11 @@ import { composeTaskHarnessDirective } from '../_shared/harness2.ts';
 import { formatMemoriesPrompt, loadUserMemories } from '../_shared/memory.ts';
 import { loadDailyPortalBriefing } from '../_shared/portal_daily_intel.ts';
 import {
+  applyGroupModerationStrike,
+  ensureCloneIfFull,
+  evaluateGroupMessageModeration,
+} from '../_shared/whatsapp_groups.ts';
+import {
   cleanClientId,
   ensureSubfolder,
   getDriveAuth,
@@ -1575,6 +1580,87 @@ Deno.serve(async (req) => {
             });
             continue;
           }
+
+          // ---- Moderacao automatica de grupo (3 strikes -> remocao) + clonagem por lotacao ----
+          try {
+            const { data: mg } = await db
+              .from('whatsapp_groups')
+              .select('*')
+              .eq('device_id', device.id)
+              .eq('owner_email', ownerEmail)
+              .eq('meta_group_id', groupId)
+              .maybeSingle();
+            if (mg) {
+              // Herda sempre as regras do grupo original quando for um clone
+              let ruleSource = mg;
+              if (mg.parent_group_id) {
+                const { data: masterRow } = await db
+                  .from('whatsapp_groups')
+                  .select('*')
+                  .eq('id', mg.parent_group_id)
+                  .maybeSingle();
+                if (masterRow) ruleSource = { ...mg, ...masterRow, id: mg.id, name: mg.name, meta_group_id: mg.meta_group_id };
+              }
+              // Registra membro ativo e verifica lotacao para clonagem automatica
+              if (fromPhone) {
+                await db.from('whatsapp_group_members').upsert({
+                  group_id: mg.id,
+                  phone_e164: fromPhone,
+                  display_name: senderName || fromPhone,
+                  status: 'active',
+                  updated_at: new Date().toISOString(),
+                }, { onConflict: 'group_id,phone_e164' });
+                const { count: activeMembers } = await db
+                  .from('whatsapp_group_members')
+                  .select('id', { count: 'exact', head: true })
+                  .eq('group_id', mg.id)
+                  .neq('status', 'removed');
+                const realCnt = Math.max(Number(mg.member_count || 1), Number(activeMembers || 0) + 1);
+                if (realCnt !== Number(mg.member_count || 0)) {
+                  await db.from('whatsapp_groups').update({
+                    member_count: realCnt,
+                    is_full: realCnt >= Number(ruleSource.max_members || 1024),
+                    updated_at: new Date().toISOString(),
+                  }).eq('id', mg.id);
+                }
+                if (realCnt >= Number(ruleSource.max_members || 1024)) {
+                  await ensureCloneIfFull(mg.id, { phoneId: phoneNumberId, accessToken, graphVersion: graphVer });
+                }
+              }
+
+              const textToCheck = String(bodyForLog || transcript || '').trim();
+              const modEval = evaluateGroupMessageModeration(ruleSource, textToCheck);
+              if (modEval.violated && fromPhone) {
+                const strikeRes = await applyGroupModerationStrike({
+                  group: ruleSource,
+                  phoneE164: fromPhone,
+                  displayName: senderName || '',
+                  category: modEval.category,
+                  reason: modEval.reason,
+                  messageExcerpt: textToCheck,
+                  metaAuth: { phoneId: phoneNumberId, accessToken, graphVersion: graphVer },
+                });
+                if (accessToken) {
+                  await sendWhatsAppText(phoneNumberId, accessToken, target, strikeRes.noticeText, graphVer, recipientType);
+                }
+                await updateRow({
+                  body: bodyForLog.slice(0, 1000),
+                  reply: strikeRes.noticeText,
+                  status: strikeRes.removed ? 'group_member_removed' : `group_strike_${strikeRes.strikeNumber}`,
+                  model: 'group_moderation',
+                });
+                await log(device.id, 'warn', 'whatsapp moderacao de grupo acionada', {
+                  owner: ownerEmail,
+                  group_id: groupId,
+                  phone: fromPhone,
+                  strike: strikeRes.strikeNumber,
+                  removed: strikeRes.removed,
+                  category: modEval.category,
+                });
+                continue;
+              }
+            }
+          } catch (_) { /* moderacao nao pode derrubar o webhook */ }
         }
 
         // ---- Anti-spam: 10 mensagens seguidas em 1 minuto -> punicao de 15 minutos ----

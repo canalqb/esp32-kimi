@@ -2,6 +2,16 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.142] — 2026-12-31 (Motor Completo de Grupos WhatsApp: Link Camuflado + Clonagem Automática por Lotação + Moderação 3 Strikes + Abas no Edge do Prompt)
+### Adicionado
+- **Motor Completo de Grupos WhatsApp (`0044_whatsapp_groups_engine.sql` aplicada em produção, `_shared/whatsapp_groups.ts`, `wa-group-redirect`, `whatsapp-config`, `whatsapp-webhook` publicados em produção):**
+  - Criação livre de quantos grupos o administrador precisar, com seleção de **telefone autorizado inicial** (mínimo 2 telefones: Agente + participante inicial), nome, descrição, imagem de capa do grupo, tema permitido, regras completas, modo de aprovação, limite de participantes, limite de strikes e permissões (agente como único administrador).
+  - **Link Camuflado (`/g/<slug>` no ESP32 + `wa-group-redirect?g=<slug>` na nuvem):** redireciona automaticamente para o grupo ativo com vaga e **clona automaticamente** somente quando o grupo atingir `max_members`, espelhando 100% das configurações do grupo original e readicionando/convidando automaticamente o telefone inicial.
+  - **Moderação automática de 3 strikes no `whatsapp-webhook`:** avalia palavrões/ofensas, política, religião e assuntos fora do tema do grupo (1º strike: aviso → 2º strike: último aviso → 3º strike: aviso de desligamento + remoção via Meta Groups API `DELETE /{group_id}/participants`) enquanto o agente conversa livremente com qualquer membro que chamá-lo.
+  - Tratamento completo do erro de elegibilidade `#131215` da Meta: salva o grupo com link camuflado e regras, aceita link externo `chat.whatsapp.com` opcional e permite sincronizar com a Meta em 1 clique assim que o número for liberado.
+- **Abas no Edge do Prompt (`firmware/web/agent.html` → `firmware/src/agent_html.h`):** nova barra `#tmTabs` no topo do painel lateral (`tmEdge`) que cria/ativa automaticamente uma aba para cada **Sessão** ou **Chamado** clicado, com alternância instantânea e fechamento individual (`×`).
+- **Rota `/g/<slug>` no Firmware (`firmware/src/main.cpp`):** redirecionamento HTTP `302` direto de `https://esp32.canalqb.com.br/g/<slug>` para `wa-group-redirect`.
+
 ## [0.8.141] — 2026-12-31 (Chamados abrindo no Edge do Prompt sem modal + Varredura automática de comentários a cada 1 hora via `pg_cron`)
 ### Adicionado
 - **Abertura de Chamados no Edge do Prompt (`firmware/web/agent.html` → `firmware/src/agent_html.h`):**
