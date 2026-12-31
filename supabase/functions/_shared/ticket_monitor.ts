@@ -181,17 +181,38 @@ export async function techubFollowSearch(
     return { ok: false, error: login.error || 'Falha de autenticacao no portal Techub', tickets: [], checked_projects: 0, from, to };
   }
 
-  // Varre todas as empresas do grupo (ex.: TECNOSET e TRSERVICE) quando groupCompanyId nao e fixado
+  // Prioriza empresa conforme regra da serie (Zebra 99/XX/XZ -> TRSERVICE id 18; Lexmark/Xerox -> TECNOSET id 1)
+  const qUp = cleanStr(query, 80).toUpperCase();
+  const isZebraSerial = /^(?:99[A-Z0-9]{10}|X[XZ][A-Z0-9]{12})$/.test(qUp);
+  const isLexXeroxSerial = /^(?:(?:7020|4620)[A-Z0-9]{9}|Y[A-Z0-9]{8})$/.test(qUp);
+  const preferredCompanyId = groupCompanyId
+    ? Number(groupCompanyId)
+    : (isZebraSerial ? 18 : (isLexXeroxSerial ? 1 : 0));
+
   const companiesToCheck: Array<{ id: number; loginRes?: any }> = [];
   if (groupCompanyId) {
     companiesToCheck.push({ id: Number(login.group_company_id), loginRes: login });
   } else {
-    companiesToCheck.push({ id: Number(login.group_company_id), loginRes: login });
+    if (preferredCompanyId > 0) {
+      companiesToCheck.push(
+        Number(login.group_company_id) === preferredCompanyId
+          ? { id: preferredCompanyId, loginRes: login }
+          : { id: preferredCompanyId },
+      );
+    }
+    if (!companiesToCheck.some((c) => c.id === Number(login.group_company_id))) {
+      companiesToCheck.push({ id: Number(login.group_company_id), loginRes: login });
+    }
     const others = Array.isArray(login.group_companies) ? login.group_companies : [];
     for (const g of others) {
       const gid = Number(g?.id ?? g?.groupCompanyId ?? 0);
       if (gid > 0 && !companiesToCheck.some((c) => c.id === gid)) {
         companiesToCheck.push({ id: gid });
+      }
+    }
+    for (const fallbackId of [18, 1]) {
+      if (!companiesToCheck.some((c) => c.id === fallbackId)) {
+        companiesToCheck.push({ id: fallbackId });
       }
     }
   }
@@ -206,13 +227,15 @@ export async function techubFollowSearch(
     const gcId = curLogin.group_company_id;
     const projects = Array.isArray(curLogin.projects) ? curLogin.projects : [];
     const projIds: number[] = [];
+    // Regra fixa Zebra (leitura/chamados.txt): projeto 6888 (011389002 - MERCADO LIVRE - GARANTIA) sempre primeiro
+    if (isZebraSerial && !projIds.includes(6888)) projIds.push(6888);
     for (const p of projects) {
       const pid = Number(p?.id ?? p?.projectId ?? 0);
       if (pid > 0 && !projIds.includes(pid)) projIds.push(pid);
     }
     if (!projIds.length) continue;
 
-    for (const pid of projIds.slice(0, 8)) {
+    for (const pid of projIds.slice(0, 16)) {
       checked++;
       const paths = [
         `/ticket/my/queue/${gcId}/${pid}`,
@@ -230,7 +253,7 @@ export async function techubFollowSearch(
             const kSer = normKey(nt.serial);
             const kInc = normKey(nt.incident_number);
             const kPid = normKey(nt.portal_ticket_id);
-            const kBlob = normKey(`${nt.title || ''} ${nt.problem || ''} ${nt.unit || ''}`);
+            const kBlob = normKey(`${nt.model_location || ''} ${nt.problem || ''} ${nt.solution || ''} ${nt.requester || ''}`);
             if (!kSer.includes(qNorm) && !kInc.includes(qNorm) && !kPid.includes(qNorm) && !kBlob.includes(qNorm)) continue;
           }
           const mk = buildMonitorKey(nt);
@@ -242,7 +265,9 @@ export async function techubFollowSearch(
         // Quando ha filtro (qNorm), so interrompe se realmente encontrou o chamado buscado.
         if (qNorm ? matchedInProject > 0 : items.length > 0) break;
       }
+      if (qNorm && byKey.size > 0) break;
     }
+    if (qNorm && byKey.size > 0) break;
   }
 
   return { ok: true, tickets: Array.from(byKey.values()), checked_projects: checked, from, to };
@@ -745,7 +770,7 @@ export async function checkDueSerialsOncePerDay(
     try {
       const r = await searchAndTrackTickets(deviceId, userKey, portal, password, {
         query: ser,
-        days: 30,
+        days: 365,
         groupCompanyId: opts.groupCompanyId,
         register_only_if_empty: false,
       });

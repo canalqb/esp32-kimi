@@ -1174,10 +1174,8 @@ textarea#q{padding:12px 64px 12px 14px}
           <option value="30">30d</option>
           <option value="60">60d</option>
           <option value="90">90d</option>
-          <option value="365" selected>365d (1 ano)</option>
-        </select>
-          <option value="90">90d</option>
           <option value="180">180d</option>
+          <option value="365" selected>365d (1 ano)</option>
         </select>
         <button class="tm-ib" type="button" id="tmSearchBtn" onclick="tmSearchTrack()" data-tip="Consultar e acompanhar chamado" aria-label="Pesquisar"><i class="fas fa-magnifying-glass" aria-hidden="true"></i></button>
       </div>
@@ -19406,6 +19404,15 @@ async function applyTicketSerialChoice(choice){
   await ticketContinue();
   return true;
 }
+function ticketExtractLookupQuery(text){
+  const raw=String(text||'').trim();
+  if(!raw)return '';
+  const serM=raw.match(/\b((?:99|7020|4620|XX|XZ)[A-Za-z0-9]{6,14}|Y[A-Za-z0-9]{8})\b/i);
+  if(serM)return serM[1].toUpperCase();
+  const cmdM=raw.match(/\b(?:chamado|incidente|ticket|protocolo|s[e\u00e9]rie)\s*(?:n[\u00ba\u00b0o.]*|numero|n\u00famero)?\s*[:#-]?\s*([A-Za-z0-9._-]{4,32})\b/i);
+  if(cmdM&&!/^(?:aberto|abertos|salvo|salvos|ativo|ativos|novo|nova|status|andamento|atualizacao)$/i.test(cmdM[1]))return cmdM[1].toUpperCase();
+  return '';
+}
 function ticketStatusQueryIntent(text){
   const raw=String(text||'').trim();
   if(!raw)return false;
@@ -19413,12 +19420,15 @@ function ticketStatusQueryIntent(text){
   const fold=ticketFold(raw);
   if(/\b(?:abrir|abra|abre|criar|crie|novo|nova|abertura|solicitar\s+novo|iniciar\s+(?:um\s+)?novo)\s+(?:um\s+|o\s+)?chamado\b/.test(fold))return false;
   if(/\b(?:relatorio|exportar|baixar|csv|planilha|ranking|estatisticas|tempo\s+medio|indicadores|quantos|quantidade|total\s+de)\b/.test(fold))return false;
+  const hasDefectWords=/\b(?:abrir|novo|criar|defeito|quebrou|quebrado|parou|nao\s+liga|nao\s+imprime|atolamento|atolando|erro\s+de|falha\s+na|sem\s+energia|trocar\s+peca|cabeca\s+de\s+impressao)\b/.test(fold);
+  // "chamado 99n253402347", "serie 99n253402347", "incidente 123456" ou apenas a serie da impressora sem pedido de abertura
+  const lookupQ=ticketExtractLookupQuery(raw);
+  if(lookupQ&&!hasDefectWords)return true;
+  if(/^\s*chamados?\s*$/i.test(fold))return true;
   if(/\b(?:status|andamento|situacao|atualizacao|atualizacoes|novidade|novidades|historico|acompanhamento|acompanhar|como\s+(?:esta|ta|anda|ficou)|qual\s+(?:e\s+)?(?:o\s+)?status|detalhes|ver|consultar|consulta|checar|verificar|saber\s+(?:do|sobre))\b/.test(fold)&&/\b(?:chamados?|incidentes?|tickets?|protocolos?|atendimentos?)\b/.test(fold))return true;
   if(/^(?:meu|meus|o|os)\s+chamados?\b/.test(fold))return true;
   const all=ticketGatherAllSessions();
-  if(all.length&&ticketMatchFromText(raw,all).length>0){
-    if(!/\b(?:abrir|novo|criar|defeito|quebrou|parou|nao\s+liga|nao\s+imprime|atolamento)\b/.test(fold))return true;
-  }
+  if(all.length&&ticketMatchFromText(raw,all).length>0&&!hasDefectWords)return true;
   return false;
 }
 function ticketGatherAllSessions(){
@@ -19575,11 +19585,11 @@ async function openTicketSessionAndRefreshPortal(item){
   bgBox.style.cssText='margin-top:10px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);font-size:12px;background:var(--bg)';
   const queryKey=item.incident_number||item.serial||'';
   if(queryKey){
-    bgBox.innerHTML='<i class="fas fa-rotate fa-spin" aria-hidden="true"></i> <b>Portal em segundo plano:</b> consultando atualiza&ccedil;&otilde;es de <code>'+esc(queryKey)+'</code> no portal corporativo...';
+    bgBox.innerHTML='<i class="fas fa-rotate fa-spin" aria-hidden="true"></i> <b>Portal em segundo plano (per&iacute;odo 1 ano / 365d):</b> consultando atualiza&ccedil;&otilde;es de <code>'+esc(queryKey)+'</code> no portal corporativo...';
     bubble.appendChild(bgBox);
     (async function(){
       try{
-        const j=await tmApi({action:'monitor_search',query:queryKey,days:30},35000);
+        const j=await tmApi({action:'monitor_search',query:queryKey,days:365},45000);
         await tmLoadList(true);
         const targetMon=(j&&Array.isArray(j.monitors)&&j.monitors[0])||null;
         if(targetMon&&targetMon.id)await tmOpenDetail(targetMon.id);
@@ -19593,7 +19603,7 @@ async function openTicketSessionAndRefreshPortal(item){
           if(targetMon.closed_at)parts.push('<b>Fechamento:</b> '+esc(targetMon.closed_at));
           el.innerHTML='<i class="fas fa-circle-check" style="color:#16a34a" aria-hidden="true"></i> <b>Atualiza&ccedil;&atilde;o do portal ('+(j.changes||0)+' nova(s)):</b><br>'+(parts.length?parts.join(' &middot; '):'Chamado localizado no portal sem mudan&ccedil;as adicionais.');
         }else if(j&&j.ok){
-          el.innerHTML='<i class="fas fa-clock" style="color:#2563eb" aria-hidden="true"></i> <b>Portal verificado em segundo plano:</b> nenhuma nova atualiza&ccedil;&atilde;o registrada no portal nos &uacute;ltimos 30 dias para <code>'+esc(queryKey)+'</code>. Monitoramento di&aacute;rio ativo.';
+          el.innerHTML='<i class="fas fa-clock" style="color:#2563eb" aria-hidden="true"></i> <b>Portal verificado em segundo plano (365 dias):</b> nenhuma nova atualiza&ccedil;&atilde;o registrada no portal para <code>'+esc(queryKey)+'</code>. Monitoramento di&aacute;rio ativo.';
         }else{
           el.innerHTML='<i class="fas fa-triangle-exclamation" style="color:#d97706" aria-hidden="true"></i> <b>Portal em segundo plano:</b> '+esc((j&&j.error)||'n&atilde;o foi poss&iacute;vel consultar o portal agora.');
         }
@@ -19615,16 +19625,57 @@ async function selectTicketStatusOption(idx){
 }
 async function handleTicketStatusQuery(text){
   if(!isLoggedIn()){authRequired('Conecte o Google Drive para consultar seus chamados');return;}
-  if(!tickets||!tickets.length){try{await loadTickets();}catch(_){}}
-  if(!tmState.monitors||!tmState.monitors.length){try{await tmLoadList(true);}catch(_){}}
-  const all=ticketGatherAllSessions();
-  if(!all.length){
-    add('bot','Voc\u00ea ainda n\u00e3o possui chamados salvos na sess\u00e3o de **Chamados**. Se quiser abrir um novo chamado, basta informar a s\u00e9rie e o defeito ou digitar `/chamado`.');
-    return;
+  // Sempre garante acesso e carga atualizada da guia Chamados + Acompanhamento
+  const bBtn=$('navChamados'),bBox=$('branchChamados');
+  if(bBox&&bBox.classList&&!bBox.classList.contains('open')){
+    bBox.classList.add('open');
+    if(bBtn&&bBtn.classList)bBtn.classList.add('exp');
   }
-  const matched=ticketMatchFromText(text,all);
+  await Promise.all([
+    loadTickets().catch(function(){}),
+    tmLoadList(true).catch(function(){})
+  ]);
+  const lookupQ=ticketExtractLookupQuery(text);
+  const all=ticketGatherAllSessions();
+  const matched=ticketMatchFromText(lookupQ||text,all);
   if(matched.length===1){
     await openTicketSessionAndRefreshPortal(matched[0]);
+    return;
+  }
+  // Se informou uma serie/incidente especifica que ainda nao esta na guia Chamados, consulta o portal (365 dias)
+  if(lookupQ&&!matched.length){
+    const cls=ticketClassifyPrinterSerial(lookupQ);
+    if(cls&&cls.error){
+      add('bot',cls.error+'\nVerifique a etiqueta do equipamento e informe o n\u00famero de s\u00e9rie correto.');
+      return;
+    }
+    const modelInfo=(cls&&cls.ok&&cls.model)?(' ('+cls.brand+' '+cls.model+')'):'';
+    const b=add('bot','N\u00e3o encontrei **'+esc(lookupQ)+'**'+modelInfo+' salvo localmente na guia **Chamados** ('+all.length+' chamado(s) salvo(s)). Consultando o portal corporativo nos \u00faltimos **365 dias (1 ano)**...');
+    tmOpen();
+    try{
+      const j=await tmApi({action:'monitor_search',query:lookupQ,days:365},45000);
+      await tmLoadList(true);
+      if(j&&j.ok&&j.found&&Array.isArray(j.monitors)&&j.monitors.length){
+        const m=j.monitors[0];
+        if(m.id)await tmOpenDetail(m.id);
+        const item={
+          id:'',monitor_id:String(m.id||''),title:'Chamado \u2014 S\u00e9rie '+(m.serial||lookupQ),
+          serial:String(m.serial||lookupQ),incident_number:String(m.incident_number||''),
+          protocol:'',status:String(m.status||'Aberto'),problem:String(m.problem||''),
+          solution:String(m.solution||''),local:String(m.model_location||''),
+          opened_at:String(m.opened_at||m.created_at||''),closed_at:String(m.closed_at||''),script:''
+        };
+        b.innerHTML=renderRich(ticketFormatOnScreenSummary(item)).html;
+        return;
+      }
+      b.innerHTML=renderRich('Nenhum chamado encontrado na guia **Chamados** nem no portal nos \u00faltimos **365 dias** para **'+esc(lookupQ)+'**'+modelInfo+'.'+(j&&j.error?('\n\nDetalhe do portal: '+esc(j.error)):'')+'\n\nSe quiser abrir um novo chamado para esta s\u00e9rie, digite `abrir chamado '+esc(lookupQ)+'`.').html;
+    }catch(e){
+      b.innerHTML=renderRich('Falha ao consultar **'+esc(lookupQ)+'** no portal agora.').html;
+    }
+    return;
+  }
+  if(!all.length){
+    add('bot','Voc\u00ea ainda n\u00e3o possui chamados salvos na guia **Chamados**. Se quiser abrir um novo chamado, basta informar a s\u00e9rie e o defeito ou digitar `/chamado`.');
     return;
   }
   const showList=matched.length>1?matched:all.slice(0,10);
@@ -24497,7 +24548,7 @@ async function tmCheckOne(id){
   if(!m)return;
   const q=m.incident_number||m.serial||'';
   if(!q)return;
-  await tmSearchTrack(q,30);
+  await tmSearchTrack(q,365);
 }
 async function tmCheckDue(silent){
   const st=$('tmStatusTxt');
@@ -24619,7 +24670,7 @@ async function tmRunChatCommand(cmd){
   tmOpen();
   if(cmd&&cmd.query){
     add('bot','Consultando o acompanhamento de **'+esc(cmd.query)+'** na borda direita...');
-    await tmSearchTrack(cmd.query,30);
+    await tmSearchTrack(cmd.query,365);
   }else{
     add('bot','Painel de **Acompanhamento de Chamados** aberto na borda direita.');
   }

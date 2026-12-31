@@ -821,7 +821,7 @@ Deno.serve(async (req) => {
       if (!query) return json({ ok: false, error: 'Informe o numero de serie ou numero do incidente' }, 400);
       const res = await searchAndTrackTickets(deviceId, userKey, portalFromRow(row), password, {
         query,
-        days: Number(body.days || 30),
+        days: Number(body.days || 365),
         groupCompanyId: body.group_company_id,
       });
       await logAccess(deviceId, row.id, 'exec', !!res.ok, res.ok ? 200 : 502, String(res.error || ''), cid);

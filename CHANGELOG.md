@@ -2,6 +2,11 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.139] — 2026-12-31 (Consulta direta `chamado <serie>` entrando na guia Chamados + período obrigatório 365 dias + prioridade TRSERVICE/6888 para Zebra)
+### Corrigido
+- **Consulta direta por série/incidente no Chat Web (`firmware/web/agent.html` → `firmware/src/agent_html.h`):** comandos como `chamado 99n253402347`, `serie 99n253402347` ou a própria série válida da impressora agora entram automaticamente na guia **Chamados** (forçando recarga de `loadTickets()` + `tmLoadList(true)`), exibem todos os dados da tela e consultam o portal com período padrão de **365 dias (1 ano)** conforme `leitura/chamados.txt` (sem oferecer abrir um novo chamado por engano).
+- **Busca no portal TecHub (`supabase/functions/_shared/ticket_monitor.ts` e `portal-credentials/index.ts`, publicados em produção):** período padrão alterado de 30 para **365 dias (1 ano)**; priorização automática de **`TRSERVICE (18)` + projeto `6888` (`011389002 - MERCADO LIVRE - GARANTIA`)** para séries Zebra (`99...`, `XX...`, `XZ...`) e **`TECNOSET (1)`** para Lexmark/Xerox (`7020...`, `4620...`, `Y...`), ampliando a varredura de projetos de 8 para 16; corrigido HTML duplicado no seletor `#tmDays`.
+
 ## [0.8.138] — 2026-12-31 (Meta Social: ciclo horário de 1h + resposta no comentário avisando envio no Messenger/Direct + suporte a Threads + Firmware `0.8.138` compilado e gravado)
 ### Adicionado
 - **Ciclo horário (60 min) + Messenger/Direct Private Replies + Threads (`0041_meta_social_threads_dm_hourly.sql` aplicada `HTTP 201`, `_shared/meta_social.ts`, `meta-social` e `meta-social-webhook` publicados `HTTP 200`):**
