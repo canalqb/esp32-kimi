@@ -2,6 +2,17 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.133] — 2026-12-30 (Harness² Fase 2: Evidence Boundary, Deliverable Shape, Ledger, Validator 3-Regras, Selection KEEP_BASE e Tool-Loop Middleware)
+### Adicionado
+- **Harness² Fase 2 (`google-research/harness2`):**
+  - `core/harness/ledger.py` (`ExecutionLedger`, `BudgetError`): contabilidade de rollouts, sessões, tokens e bloqueio de estágios duplicados/loops de ferramentas.
+  - `core/harness/validator.py` (`validate_harness_proposal`): validação pre-flight em 3 regras (gatilhos de skills, bloqueio de `{{`/`{%` em texto always-on, scripts existentes e limite de orçamento always-on).
+  - `core/harness/selection.py` (`assign_anonymous_ids`, `select_best_candidate`): seleção anonimizada com shuffle determinístico SHA-1 e `KEEP_BASE` quando não há ganho real.
+  - `core/harness/middleware.py` (`ToolLoopMiddleware`): hooks no tool loop para compactar saídas gigantes, anexar dicas de recuperação (`401`, `429`, `timeout`, Meta Groups) e bloquear loops repetitivos.
+  - `supabase/functions/_shared/harness2.ts` (publicado em produção em `ai-router` e `whatsapp-webhook`): adicionados `Evidence Boundary` (defesa contra prompt-injection em portais/web/PDFs), `Deliverable Shape Preservation`, novos domínios (`portals_auth`, `documents_media`) e `applyToolLoopMiddleware()`.
+- **Testes:** `core/tests/test_harness2.py` expandido — **9/9 testes** em `core/tests` passando.
+- **Documentação:** atualizados `docs/HARNESS2_ABSORCAO.md` e `referencias/CONSOLIDADO_PROJETO.md`.
+
 ## [0.8.132] — 2026-12-30 (Migração `0039` GRANT `esp32` + mensagem clara Meta Groups API em `whatsapp-config`)
 ### Corrigido
 - **Permissões `service_role` no schema `esp32` (`supabase/migrations/0039_grant_esp32_service_role.sql` aplicada em produção — `HTTP 201`):** concedido `GRANT ALL` em todas as tabelas e sequências do schema `esp32` (`whatsapp_group_links`, `maps_usage`, `agent_memory` e futuras tabelas via `ALTER DEFAULT PRIVILEGES`) + `NOTIFY pgrst, 'reload schema'`, corrigindo a lista vazia `"Nenhum link de grupo cadastrado ainda."` após salvar um link.

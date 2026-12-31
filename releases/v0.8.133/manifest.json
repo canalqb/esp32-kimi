@@ -1,0 +1,19 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.133",
+  "tag": "v0.8.133",
+  "release_date": "2026-12-30",
+  "type": "harness2_phase2_hardening",
+  "fw_version": "0.8.131",
+  "files": [
+    "core/harness/__init__.py",
+    "core/harness/ledger.py",
+    "core/harness/validator.py",
+    "core/harness/selection.py",
+    "core/harness/middleware.py",
+    "core/tests/test_harness2.py",
+    "supabase/functions/_shared/harness2.ts",
+    "docs/HARNESS2_ABSORCAO.md",
+    "CHANGELOG.md"
+  ]
+}
