@@ -8,7 +8,7 @@ import { authDevice, cors, db, json, log } from '../_shared/util.ts';
 import { decryptUserSecret } from '../_shared/secrets.ts';
 import { cleanClientId, driveFetch, ensureSubfolder, getDriveAuth } from '../_shared/drive.ts';
 import { runImageIntent } from '../_shared/image_engine.ts';
-import { runNotebookLmVideoAnalysis } from '../_shared/video_describe.ts';
+import { detectVideoDescribeIntent, runNotebookLmVideoAnalysis } from '../_shared/video_describe.ts';
 import { cleanHumanReply } from '../_shared/humanize.ts';
 import { buildUiueSystemDirective, interpretIntent } from '../_shared/intent_engine.ts';
 import { composeTaskHarnessDirective } from '../_shared/harness2.ts';
@@ -812,13 +812,68 @@ Deno.serve(async (req) => {
     }
   }
 
-  // Plugin NotebookLM / Analise multimodal de videos (YouTube / links de video)
+  // Plugin NotebookLM / Analise multimodal de videos (YouTube / Facebook / Instagram / TikTok / MP4)
   if (lastUserIdx >= 0 && body.skip_video_describe !== true) {
     const lastRawVid = contentToText(messages[lastUserIdx]?.content);
     const lastCleanVid = stripImageMarkers(lastRawVid);
-    if (lastCleanVid) {
+    if (lastCleanVid && detectVideoDescribeIntent(lastCleanVid).matched) {
+      const vidCid = cleanClientId(String(body.client_id || 'default'));
+      if (body.stream === true) {
+        const enc = new TextEncoder();
+        const t0 = Date.now();
+        const stream = new ReadableStream({
+          async start(controller) {
+            const emitRaw = (txt: string) => { try { controller.enqueue(enc.encode(txt)); } catch (_) {} };
+            const emit = (obj: Record<string, unknown>) => emitRaw(`data: ${JSON.stringify(obj)}\n\n`);
+            emitRaw(`: ${' '.repeat(256)}\n\n`);
+            emit({ type: 'status', stage: 'notebooklm', message: 'Analisando video...' });
+            const hb = setInterval(() => emitRaw(': keepalive\n\n'), 4000);
+            try {
+              const vidRes = await runNotebookLmVideoAnalysis({
+                deviceId: device.id,
+                clientId: vidCid,
+                prompt: lastCleanVid,
+              });
+              const reply = vidRes?.reply || 'Nao foi possivel descrever o video agora.';
+              await log(device.id, vidRes?.ok ? 'info' : 'warn', 'plugin-notebooklm-video', {
+                ok: !!vidRes?.ok,
+                source: vidRes?.source || '',
+                model: vidRes?.model || '',
+                ms: Date.now() - t0,
+              });
+              emit({ type: 'delta', d: reply, chars: reply.length });
+              emit({
+                type: 'done',
+                ok: true,
+                provider: 'notebooklm',
+                model: vidRes?.model || 'plugin-notebooklm',
+                partial: false,
+                finish_reason: 'stop',
+                chars: reply.length,
+                ms: Date.now() - t0,
+              });
+            } catch (ve) {
+              const errMsg = ve instanceof Error ? ve.message : String(ve);
+              await log(device.id, 'warn', 'plugin-notebooklm-video falhou', { error: errMsg });
+              emit({ type: 'done', ok: false, error: `Falha ao analisar video: ${errMsg.slice(0, 160)}` });
+            } finally {
+              clearInterval(hb);
+              try { controller.close(); } catch (_) {}
+            }
+          },
+        });
+        return new Response(stream, {
+          status: 200,
+          headers: {
+            ...cors,
+            'Content-Type': 'text/event-stream; charset=utf-8',
+            'Cache-Control': 'no-cache, no-transform',
+            'X-Accel-Buffering': 'no',
+          },
+        });
+      }
       try {
-        const vidCid = cleanClientId(String(body.client_id || 'default'));
+        const t0 = Date.now();
         const vidRes = await runNotebookLmVideoAnalysis({
           deviceId: device.id,
           clientId: vidCid,
@@ -830,40 +885,8 @@ Deno.serve(async (req) => {
             ok: vidRes.ok,
             source: vidRes.source,
             model: vidRes.model,
+            ms: Date.now() - t0,
           });
-          if (body.stream === true) {
-            const enc = new TextEncoder();
-            const t0 = Date.now();
-            const stream = new ReadableStream({
-              start(controller) {
-                const emitRaw = (txt: string) => { try { controller.enqueue(enc.encode(txt)); } catch (_) {} };
-                const emit = (obj: Record<string, unknown>) => emitRaw(`data: ${JSON.stringify(obj)}\n\n`);
-                emitRaw(`: ${' '.repeat(256)}\n\n`);
-                emit({ type: 'status', stage: 'notebooklm', source: vidRes.source });
-                emit({ type: 'delta', d: reply, chars: reply.length });
-                emit({
-                  type: 'done',
-                  ok: true,
-                  provider: 'notebooklm',
-                  model: vidRes.model || 'plugin-notebooklm',
-                  partial: false,
-                  finish_reason: 'stop',
-                  chars: reply.length,
-                  ms: Date.now() - t0,
-                });
-                try { controller.close(); } catch (_) {}
-              },
-            });
-            return new Response(stream, {
-              status: 200,
-              headers: {
-                ...cors,
-                'Content-Type': 'text/event-stream; charset=utf-8',
-                'Cache-Control': 'no-cache, no-transform',
-                'X-Accel-Buffering': 'no',
-              },
-            });
-          }
           return json({
             ok: true,
             provider: 'notebooklm',

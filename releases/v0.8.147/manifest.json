@@ -1,0 +1,20 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.147",
+  "tag": "v0.8.147",
+  "release_date": "2026-12-31",
+  "type": "social_video_multimodal_analysis_and_3tier_harness",
+  "fw_version": "0.8.146",
+  "edge_functions_deployed": [
+    "ai-router",
+    "whatsapp-webhook"
+  ],
+  "files": [
+    "supabase/functions/_shared/video_describe.ts",
+    "supabase/functions/_shared/harness2.ts",
+    "supabase/functions/ai-router/index.ts",
+    "releases/v0.8.147/RELEASE_NOTES.md",
+    "releases/v0.8.147/manifest.json",
+    "CHANGELOG.md"
+  ]
+}

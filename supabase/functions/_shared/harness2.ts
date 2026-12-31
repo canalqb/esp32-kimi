@@ -68,11 +68,29 @@ const EVIDENCE_BOUNDARY_RULE =
 const DELIVERABLE_SHAPE_RULE =
   'Fidelidade de Entrega: entregue diretamente no formato e campos pedidos pelo usuario, com valores reais (sem placeholders nem narracao previa).';
 
+const DECEPTICON_3TIER_RULE =
+  'Arquitetura Multiagente 3-Camadas (Planner / Especialista / Modelo): separe planejamento puro (Chefe) da execucao atomica por etapa (Especialista em contexto limpo, 1 sub-tarefa por vez), usando triagem rapida antes de raciocinio pesado.';
+
+export function selectTieredModelHint(
+  interp: IntentInterpretation,
+  prompt: string,
+): { tier: 'light' | 'strong'; reason: string } {
+  const txt = String(prompt || '').trim();
+  const cat = interp.primary_capability?.category || '';
+  const isComplex =
+    txt.length > 420 ||
+    cat === 'development' ||
+    cat === 'documents_media' ||
+    /\b(plano|arquitetura|auditoria|analise\s+completa|codigo|refator|relatorio|compar|estrateg|debug|corrig)\b/i.test(txt);
+  if (isComplex) return { tier: 'strong', reason: `complexidade/categoria=${cat || 'geral'}` };
+  return { tier: 'light', reason: `triagem/consulta direta (${cat || 'geral'})` };
+}
+
 export function composeTaskHarnessDirective(interp: IntentInterpretation): string {
   const category = interp.primary_capability?.category || '';
   const dom = DOMAIN_HARNESSES[category];
   if (!dom) {
-    return `[Harness2 — Invariantes]\n${EVIDENCE_BOUNDARY_RULE}\n${DELIVERABLE_SHAPE_RULE}`;
+    return `[Harness2 — Invariantes]\n${EVIDENCE_BOUNDARY_RULE}\n${DELIVERABLE_SHAPE_RULE}\n${DECEPTICON_3TIER_RULE}`;
   }
   return [
     `[Harness2 — Micro-Harness Dinamico (${category})]`,
@@ -81,7 +99,8 @@ export function composeTaskHarnessDirective(interp: IntentInterpretation): strin
     `Guardrails invariantes: ${dom.guardrails.join(' ')}`,
     EVIDENCE_BOUNDARY_RULE,
     DELIVERABLE_SHAPE_RULE,
-  ].join('\n').slice(0, 950);
+    DECEPTICON_3TIER_RULE,
+  ].join('\n').slice(0, 1150);
 }
 
 const TOOL_ERROR_HINTS: Array<[RegExp, string]> = [

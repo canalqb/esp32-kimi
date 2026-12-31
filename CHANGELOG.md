@@ -2,6 +2,14 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.147] — 2026-12-31 (Descrição Multimodal Real de Vídeos do Facebook, Instagram, TikTok & YouTube no Chat e WhatsApp + Padrões Multiagente 3-Camadas no Harness2)
+### Adicionado e Corrigido
+- **Análise real de vídeos do Facebook, Instagram, TikTok, YouTube e `.mp4` (`supabase/functions/_shared/video_describe.ts`, `ai-router/index.ts`, `whatsapp-webhook/index.ts`):**
+  - Dispara automaticamente no Chat Web e no WhatsApp mesmo quando o usuário envia apenas o link (ex.: `facebook.com/share/v/...`, `/reel/...`, `fb.watch/...`, `instagram.com/reel/...`, `tiktok.com/...`, `youtube.com/...`).
+  - Extrai o MP4 nativo (priorizando SD), envia pela **Gemini Files API**, assiste e transcreve o vídeo completo com `gemini-2.5-flash` (`thinkingBudget: 0` + streaming SSE com keepalive imediato) e remove o arquivo temporário ao final; inclui fallback multimodal com capa (`og:image`) + legenda (`og:title`/`og:description`) quando o vídeo exigir login.
+- **Padrões Multiagente 3-Camadas (`supabase/functions/_shared/harness2.ts`):**
+  - Adicionada diretriz de separação *Planner puro / Especialistas com contexto isolado / Roteamento em camadas (modelo leve vs. forte)* e helper `selectTieredModelHint()`.
+
 ## [0.8.146] — 2026-12-31 (Multi-Wi-Fi na NVS com Failover Automático e Reenvio DHCP + Plugin NotebookLM Ativar/Desativar com Descrição de Vídeos no Chat e WhatsApp)
 ### Adicionado e Corrigido
 - **Multi-Wi-Fi na NVS + Failover Automático + Diagnóstico L2/DHCP (`firmware/src/wifi_store.h`, `firmware/src/main.cpp`, `firmware/web/agent.html`):**
