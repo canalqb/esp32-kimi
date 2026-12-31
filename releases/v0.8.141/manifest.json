@@ -1,0 +1,25 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.141",
+  "tag": "v0.8.141",
+  "release_date": "2026-12-31",
+  "type": "ticket_edge_and_meta_social_hourly_cron",
+  "fw_version": "0.8.141",
+  "migrations_applied": [
+    "0043_meta_social_hourly_cron.sql"
+  ],
+  "edge_functions_deployed": [
+    "meta-social"
+  ],
+  "files": [
+    "supabase/migrations/0043_meta_social_hourly_cron.sql",
+    "supabase/functions/meta-social/index.ts",
+    "firmware/web/agent.html",
+    "firmware/src/agent_html.h",
+    "firmware/platformio.ini",
+    "releases/v0.8.141/firmware.bin",
+    "releases/v0.8.141/bootloader.bin",
+    "releases/v0.8.141/partitions.bin",
+    "CHANGELOG.md"
+  ]
+}

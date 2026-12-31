@@ -133,25 +133,282 @@ async function resolveMetaTokens(deviceId: string, ownerEmail: string) {
 }
 
 async function loadState(deviceId: string, ownerEmail: string) {
-  const [{ data: cfg }, { data: posts }, { data: comments }] = await Promise.all([
+  const [{ data: cfg }, { data: posts }, { data: comments }, { data: lastCron }] = await Promise.all([
     db.from('social_meta_config').select('*').eq('device_id', deviceId).eq('owner_email', ownerEmail).maybeSingle(),
     db.from('social_meta_posts').select('*').eq('device_id', deviceId).eq('owner_email', ownerEmail).order('published_at', { ascending: false }).limit(25),
     db.from('social_meta_comments').select('*').eq('device_id', deviceId).eq('owner_email', ownerEmail).order('commented_at', { ascending: false }).limit(60),
+    db.from('social_meta_cron_runs').select('id,started_at,finished_at,trigger_source,accounts_scanned,posts_scanned,new_comments,replied_count,dm_sent_count,summary').order('started_at', { ascending: false }).limit(1).maybeSingle(),
   ]);
   return {
     config: sanitizeConfig(cfg, ownerEmail),
     posts: posts || [],
     comments: comments || [],
+    cron_status: {
+      active: true,
+      schedule: '0 * * * *',
+      interval_min: 60,
+      last_run: lastCron || null,
+    },
+  };
+}
+
+function timingSafeEqualStr(a: string, b: string): boolean {
+  if (!a || !b || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+async function runSocialCommentsScanForAccount(
+  deviceId: string,
+  ownerEmail: string,
+  opts: { autoReply?: boolean; respectInterval?: boolean } = {},
+) {
+  const { cfg, mainToken, pageToken, threadsToken, ver } = await resolveMetaTokens(deviceId, ownerEmail);
+  if (!cfg) {
+    return {
+      ok: false,
+      skipped: false,
+      error: 'Configure Facebook, Instagram e Threads primeiro.',
+      posts_scanned: 0,
+      new_comments: 0,
+      replied_count: 0,
+      dm_sent_count: 0,
+      errors: [] as string[],
+      message: 'Configure Facebook, Instagram e Threads primeiro.',
+    };
+  }
+
+  const intervalMin = Math.max(60, Number(cfg.monitor_interval_min || 60) || 60);
+  // Tolerancia de 5 min no cron horario (55 min) para evitar pular um tick por jitter de segundos do pg_cron
+  const effectiveMs = Math.max(55, intervalMin - 5) * 60 * 1000;
+  if (opts.respectInterval && cfg.last_polled_at) {
+    const elapsedMs = Date.now() - new Date(cfg.last_polled_at).getTime();
+    if (elapsedMs >= 0 && elapsedMs < effectiveMs) {
+      const waitMin = Math.max(1, Math.ceil((intervalMin * 60 * 1000 - elapsedMs) / 60000));
+      return {
+        ok: true,
+        skipped: true,
+        error: '',
+        posts_scanned: 0,
+        new_comments: 0,
+        replied_count: 0,
+        dm_sent_count: 0,
+        errors: [] as string[],
+        message: `Ciclo de 1 hora respeitado: proxima execucao automatica em ~${waitMin} min.`,
+      };
+    }
+  }
+
+  const doReply = opts.autoReply !== undefined ? opts.autoReply : (cfg.auto_reply_comments !== false);
+  const sendDm = cfg.send_dm_on_comment !== false;
+  const publicNotice = String(cfg.public_comment_notice || DEFAULT_PUBLIC_NOTICE);
+
+  let postsScanned = 0;
+  let newComments = 0;
+  let repliedCount = 0;
+  let dmSentCount = 0;
+  const errors: string[] = [];
+
+  const upsertAndMaybeReply = async (
+    platform: SocialPlatform,
+    postId: string,
+    postCaption: string,
+    comments: Array<{ remote_comment_id: string; author_id: string; author_name: string; text: string; created_time: string }>,
+  ) => {
+    for (const c of comments) {
+      const { data: ex } = await db
+        .from('social_meta_comments')
+        .select('id, status')
+        .eq('device_id', deviceId)
+        .eq('owner_email', ownerEmail)
+        .eq('platform', platform)
+        .eq('remote_comment_id', c.remote_comment_id)
+        .maybeSingle();
+      if (ex && (ex.status === 'replied' || ex.status === 'ignored')) continue;
+      if (!ex) newComments++;
+
+      let status = ex?.status || 'pending';
+      let replyText = '';
+      let replyId = '';
+      let dmSent = false;
+      let dmText = '';
+      let dmMessageId = '';
+      let dmError = '';
+      let errTxt = '';
+
+      if (doReply) {
+        const flow = await executeCommentMessengerReplyFlow({
+          platform,
+          commentId: c.remote_comment_id,
+          authorName: c.author_name,
+          commentText: c.text,
+          postCaption,
+          fbPageId: cfg.fb_page_id || '',
+          igAccountId: cfg.ig_account_id || '',
+          threadsUserId: cfg.threads_user_id || '',
+          pageToken: pageToken || mainToken,
+          mainToken: mainToken || pageToken,
+          threadsToken: threadsToken || mainToken,
+          graphVersion: ver,
+          sendDm,
+          publicNoticeTemplate: publicNotice,
+          replyPrompt: cfg.reply_prompt || '',
+        });
+        replyText = flow.publicReplyText;
+        replyId = flow.publicReplyId;
+        dmSent = flow.dmSent;
+        dmText = flow.dmText;
+        dmMessageId = flow.dmMessageId;
+        dmError = flow.dmError;
+        errTxt = flow.error;
+        if (flow.ok) {
+          status = 'replied';
+          repliedCount++;
+          if (dmSent) dmSentCount++;
+        } else {
+          status = 'error';
+          errors.push(`${platform}/${c.remote_comment_id}: ${errTxt}`);
+        }
+      }
+
+      await db.from('social_meta_comments').upsert({
+        device_id: deviceId,
+        owner_email: ownerEmail,
+        platform,
+        remote_post_id: postId,
+        post_caption: postCaption.slice(0, 500),
+        remote_comment_id: c.remote_comment_id,
+        author_id: c.author_id,
+        author_name: c.author_name,
+        comment_text: c.text,
+        reply_text: replyText,
+        reply_comment_id: replyId,
+        dm_sent: dmSent,
+        dm_text: dmText,
+        dm_message_id: dmMessageId,
+        dm_error: dmError,
+        status,
+        error: errTxt,
+        commented_at: c.created_time || new Date().toISOString(),
+        replied_at: status === 'replied' ? new Date().toISOString() : null,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'device_id,owner_email,platform,remote_comment_id' });
+    }
+  };
+
+  if (cfg.fb_page_id && (pageToken || mainToken)) {
+    const fbPosts = await fetchFacebookPosts(cfg.fb_page_id, pageToken || mainToken, 8, ver);
+    for (const p of fbPosts) {
+      postsScanned++;
+      await db.from('social_meta_posts').upsert({
+        device_id: deviceId, owner_email: ownerEmail, platform: 'facebook',
+        remote_post_id: p.remote_post_id, caption: p.caption, permalink: p.permalink,
+        status: 'synced', published_at: p.created_time,
+      }, { onConflict: 'device_id,owner_email,platform,remote_post_id' });
+      const fbComments = await fetchFacebookComments(p.remote_post_id, pageToken || mainToken, cfg.fb_page_id, 20, ver);
+      await upsertAndMaybeReply('facebook', p.remote_post_id, p.caption, fbComments);
+    }
+  }
+
+  if (cfg.ig_account_id && (mainToken || pageToken)) {
+    const igPosts = await fetchInstagramMedia(cfg.ig_account_id, mainToken || pageToken, 8, ver);
+    for (const p of igPosts) {
+      postsScanned++;
+      await db.from('social_meta_posts').upsert({
+        device_id: deviceId, owner_email: ownerEmail, platform: 'instagram',
+        remote_post_id: p.remote_post_id, caption: p.caption, permalink: p.permalink,
+        status: 'synced', published_at: p.created_time,
+      }, { onConflict: 'device_id,owner_email,platform,remote_post_id' });
+      const igComments = await fetchInstagramComments(p.remote_post_id, mainToken || pageToken, cfg.ig_username || '', 20, ver);
+      await upsertAndMaybeReply('instagram', p.remote_post_id, p.caption, igComments);
+    }
+  }
+
+  if (cfg.threads_user_id && (threadsToken || mainToken)) {
+    const thPosts = await fetchThreadsPosts(cfg.threads_user_id, threadsToken || mainToken, 8);
+    for (const p of thPosts) {
+      postsScanned++;
+      await db.from('social_meta_posts').upsert({
+        device_id: deviceId, owner_email: ownerEmail, platform: 'threads',
+        remote_post_id: p.remote_post_id, caption: p.caption, permalink: p.permalink,
+        status: 'synced', published_at: p.created_time,
+      }, { onConflict: 'device_id,owner_email,platform,remote_post_id' });
+      const thComments = await fetchThreadsReplies(p.remote_post_id, threadsToken || mainToken, cfg.threads_username || '', 20);
+      await upsertAndMaybeReply('threads', p.remote_post_id, p.caption, thComments);
+    }
+  }
+
+  // Tambem processa quaisquer comentarios pendentes recebidos via webhook na ultima hora
+  if (doReply) {
+    const { data: pendRows } = await db
+      .from('social_meta_comments')
+      .select('*')
+      .eq('device_id', deviceId)
+      .eq('owner_email', ownerEmail)
+      .eq('status', 'pending')
+      .limit(30);
+    for (const row of (pendRows || [])) {
+      const flow = await executeCommentMessengerReplyFlow({
+        platform: row.platform as SocialPlatform,
+        commentId: row.remote_comment_id,
+        authorName: row.author_name || '',
+        commentText: row.comment_text || '',
+        postCaption: row.post_caption || '',
+        fbPageId: cfg.fb_page_id || '',
+        igAccountId: cfg.ig_account_id || '',
+        threadsUserId: cfg.threads_user_id || '',
+        pageToken: pageToken || mainToken,
+        mainToken: mainToken || pageToken,
+        threadsToken: threadsToken || mainToken,
+        graphVersion: ver,
+        sendDm,
+        publicNoticeTemplate: publicNotice,
+        replyPrompt: cfg.reply_prompt || '',
+      });
+      await db.from('social_meta_comments').update({
+        reply_text: flow.publicReplyText,
+        reply_comment_id: flow.publicReplyId,
+        dm_sent: flow.dmSent,
+        dm_text: flow.dmText,
+        dm_message_id: flow.dmMessageId,
+        dm_error: flow.dmError,
+        status: flow.ok ? 'replied' : 'error',
+        error: flow.error,
+        replied_at: flow.ok ? new Date().toISOString() : null,
+        updated_at: new Date().toISOString(),
+      }).eq('id', row.id);
+      if (flow.ok) {
+        repliedCount++;
+        if (flow.dmSent) dmSentCount++;
+      } else {
+        errors.push(`${row.platform}/${row.remote_comment_id}: ${flow.error}`);
+      }
+    }
+  }
+
+  await db
+    .from('social_meta_config')
+    .update({ last_polled_at: new Date().toISOString() })
+    .eq('device_id', deviceId)
+    .eq('owner_email', ownerEmail);
+
+  return {
+    ok: true,
+    skipped: false,
+    error: '',
+    posts_scanned: postsScanned,
+    new_comments: newComments,
+    replied_count: repliedCount,
+    dm_sent_count: dmSentCount,
+    errors,
+    message: `Varredura concluida (ciclo 1h): ${postsScanned} post(s), ${newComments} novo(s), ${repliedCount} respondido(s), ${dmSentCount} enviado(s) no Messenger/Direct.`,
   };
 }
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
   if (req.method !== 'POST') return json({ ok: false, error: 'use POST' }, 405);
-
-  const auth = await authDevice(req);
-  if (!auth.ok) return json({ ok: false, error: auth.error }, 401);
-  const deviceId = auth.device_id;
 
   let body: any = {};
   try {
@@ -160,6 +417,97 @@ Deno.serve(async (req) => {
     return json({ ok: false, error: 'JSON invalido' }, 400);
   }
 
+  // Disparo automatico horario do servidor via pg_cron + pg_net (autenticado por x-cron-token interno)
+  const cronHeader = String(req.headers.get('x-cron-token') || '').trim();
+  const rawAction = String(body.action || 'get').trim().toLowerCase();
+  if (cronHeader && rawAction === 'cron_sync_all') {
+    const { data: tokRow } = await db
+      .from('system_cron_tokens')
+      .select('token')
+      .eq('name', 'meta_social_hourly')
+      .maybeSingle();
+    if (!tokRow?.token || !timingSafeEqualStr(cronHeader, String(tokRow.token))) {
+      return json({ ok: false, error: 'cron token invalido' }, 401);
+    }
+
+    const startedAt = new Date().toISOString();
+    const triggerSource = String(body.trigger_source || 'pg_cron').slice(0, 40);
+    const respectInterval = body.respect_interval !== false;
+    const { data: configs } = await db
+      .from('social_meta_config')
+      .select('device_id, owner_email, fb_page_id, ig_account_id, threads_user_id')
+      .eq('enabled', true);
+
+    let accountsScanned = 0;
+    let postsScanned = 0;
+    let newComments = 0;
+    let repliedCount = 0;
+    let dmSentCount = 0;
+    const allErrors: string[] = [];
+
+    for (const row of (configs || [])) {
+      if (!row.fb_page_id && !row.ig_account_id && !row.threads_user_id) continue;
+      accountsScanned++;
+      try {
+        const res = await runSocialCommentsScanForAccount(
+          String(row.device_id || ''),
+          String(row.owner_email || '').toLowerCase(),
+          { autoReply: undefined, respectInterval },
+        );
+        postsScanned += res.posts_scanned;
+        newComments += res.new_comments;
+        repliedCount += res.replied_count;
+        dmSentCount += res.dm_sent_count;
+        if (res.errors.length) allErrors.push(...res.errors.slice(0, 10));
+        if (!res.ok && res.error) allErrors.push(`${row.owner_email}: ${res.error}`);
+      } catch (err) {
+        allErrors.push(`${row.owner_email}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+
+    const summary = accountsScanned
+      ? `Ciclo 1h automatico: ${accountsScanned} conta(s), ${postsScanned} post(s), ${newComments} novo(s), ${repliedCount} respondido(s), ${dmSentCount} DM(s).`
+      : 'Ciclo 1h automatico: nenhuma conta Meta Social ativa configurada ainda.';
+
+    await db.from('social_meta_cron_runs').insert({
+      started_at: startedAt,
+      finished_at: new Date().toISOString(),
+      trigger_source: triggerSource,
+      accounts_scanned: accountsScanned,
+      posts_scanned: postsScanned,
+      new_comments: newComments,
+      replied_count: repliedCount,
+      dm_sent_count: dmSentCount,
+      errors: allErrors.slice(0, 30),
+      summary,
+    });
+
+    await log(null, 'meta_social_cron_hourly', {
+      trigger_source: triggerSource,
+      accounts_scanned: accountsScanned,
+      posts_scanned: postsScanned,
+      new_comments: newComments,
+      replied_count: repliedCount,
+      dm_sent_count: dmSentCount,
+      errors_count: allErrors.length,
+    });
+
+    return json({
+      ok: true,
+      accounts_scanned: accountsScanned,
+      posts_scanned: postsScanned,
+      new_comments: newComments,
+      replied_count: repliedCount,
+      dm_sent_count: dmSentCount,
+      errors: allErrors.slice(0, 20),
+      summary,
+    });
+  }
+
+  const auth = await authDevice(req);
+  if (!auth.ok) return json({ ok: false, error: auth.error }, 401);
+  const deviceId = auth.device_id;
+
   const cid = cleanClientId(body.client_id);
   if (!cid) return json({ ok: false, error: 'client_id obrigatorio' }, 400);
   const drv = await getDriveAuth(deviceId, cid);
@@ -167,7 +515,7 @@ Deno.serve(async (req) => {
     return json({ ok: false, error: 'Conecte o Google Drive primeiro.' }, 401);
   }
   const ownerEmail = drv.account_email.toLowerCase();
-  const action = String(body.action || 'get').trim().toLowerCase();
+  const action = rawAction;
 
   try {
     if (action === 'get') {
@@ -391,226 +739,18 @@ Deno.serve(async (req) => {
     if (action === 'sync_comments') {
       const autoReply = body.auto_reply !== undefined ? !!body.auto_reply : undefined;
       const respectInterval = !!body.respect_interval;
-      const { cfg, mainToken, pageToken, threadsToken, ver } = await resolveMetaTokens(deviceId, ownerEmail);
-      if (!cfg) return json({ ok: false, error: 'Configure Facebook, Instagram e Threads primeiro.' }, 400);
-
-      const intervalMin = Math.max(60, Number(cfg.monitor_interval_min || 60) || 60);
-      if (respectInterval && cfg.last_polled_at) {
-        const elapsedMs = Date.now() - new Date(cfg.last_polled_at).getTime();
-        if (elapsedMs < intervalMin * 60 * 1000) {
-          const waitMin = Math.ceil((intervalMin * 60 * 1000 - elapsedMs) / 60000);
-          const stSkip = await loadState(deviceId, ownerEmail);
-          return json({
-            ok: true,
-            skipped: true,
-            message: `Ciclo de 1 hora respeitado: proxima execucao automatica em ~${waitMin} min.`,
-            ...stSkip,
-          });
-        }
-      }
-
-      const doReply = autoReply !== undefined ? autoReply : (cfg.auto_reply_comments !== false);
-      const sendDm = cfg.send_dm_on_comment !== false;
-      const publicNotice = String(cfg.public_comment_notice || DEFAULT_PUBLIC_NOTICE);
-
-      let postsScanned = 0;
-      let newComments = 0;
-      let repliedCount = 0;
-      let dmSentCount = 0;
-      const errors: string[] = [];
-
-      const upsertAndMaybeReply = async (
-        platform: SocialPlatform,
-        postId: string,
-        postCaption: string,
-        comments: Array<{ remote_comment_id: string; author_id: string; author_name: string; text: string; created_time: string }>,
-      ) => {
-        for (const c of comments) {
-          const { data: ex } = await db
-            .from('social_meta_comments')
-            .select('id, status')
-            .eq('device_id', deviceId)
-            .eq('owner_email', ownerEmail)
-            .eq('platform', platform)
-            .eq('remote_comment_id', c.remote_comment_id)
-            .maybeSingle();
-          if (ex && (ex.status === 'replied' || ex.status === 'ignored')) continue;
-          if (!ex) newComments++;
-
-          let status = ex?.status || 'pending';
-          let replyText = '';
-          let replyId = '';
-          let dmSent = false;
-          let dmText = '';
-          let dmMessageId = '';
-          let dmError = '';
-          let errTxt = '';
-
-          if (doReply) {
-            const flow = await executeCommentMessengerReplyFlow({
-              platform,
-              commentId: c.remote_comment_id,
-              authorName: c.author_name,
-              commentText: c.text,
-              postCaption,
-              fbPageId: cfg.fb_page_id || '',
-              igAccountId: cfg.ig_account_id || '',
-              threadsUserId: cfg.threads_user_id || '',
-              pageToken: pageToken || mainToken,
-              mainToken: mainToken || pageToken,
-              threadsToken: threadsToken || mainToken,
-              graphVersion: ver,
-              sendDm,
-              publicNoticeTemplate: publicNotice,
-              replyPrompt: cfg.reply_prompt || '',
-            });
-            replyText = flow.publicReplyText;
-            replyId = flow.publicReplyId;
-            dmSent = flow.dmSent;
-            dmText = flow.dmText;
-            dmMessageId = flow.dmMessageId;
-            dmError = flow.dmError;
-            errTxt = flow.error;
-            if (flow.ok) {
-              status = 'replied';
-              repliedCount++;
-              if (dmSent) dmSentCount++;
-            } else {
-              status = 'error';
-              errors.push(`${platform}/${c.remote_comment_id}: ${errTxt}`);
-            }
-          }
-
-          await db.from('social_meta_comments').upsert({
-            device_id: deviceId,
-            owner_email: ownerEmail,
-            platform,
-            remote_post_id: postId,
-            post_caption: postCaption.slice(0, 500),
-            remote_comment_id: c.remote_comment_id,
-            author_id: c.author_id,
-            author_name: c.author_name,
-            comment_text: c.text,
-            reply_text: replyText,
-            reply_comment_id: replyId,
-            dm_sent: dmSent,
-            dm_text: dmText,
-            dm_message_id: dmMessageId,
-            dm_error: dmError,
-            status,
-            error: errTxt,
-            commented_at: c.created_time || new Date().toISOString(),
-            replied_at: status === 'replied' ? new Date().toISOString() : null,
-            updated_at: new Date().toISOString(),
-          }, { onConflict: 'device_id,owner_email,platform,remote_comment_id' });
-        }
-      };
-
-      if (cfg.fb_page_id && (pageToken || mainToken)) {
-        const fbPosts = await fetchFacebookPosts(cfg.fb_page_id, pageToken || mainToken, 8, ver);
-        for (const p of fbPosts) {
-          postsScanned++;
-          await db.from('social_meta_posts').upsert({
-            device_id: deviceId, owner_email: ownerEmail, platform: 'facebook',
-            remote_post_id: p.remote_post_id, caption: p.caption, permalink: p.permalink,
-            status: 'synced', published_at: p.created_time,
-          }, { onConflict: 'device_id,owner_email,platform,remote_post_id' });
-          const fbComments = await fetchFacebookComments(p.remote_post_id, pageToken || mainToken, cfg.fb_page_id, 20, ver);
-          await upsertAndMaybeReply('facebook', p.remote_post_id, p.caption, fbComments);
-        }
-      }
-
-      if (cfg.ig_account_id && (mainToken || pageToken)) {
-        const igPosts = await fetchInstagramMedia(cfg.ig_account_id, mainToken || pageToken, 8, ver);
-        for (const p of igPosts) {
-          postsScanned++;
-          await db.from('social_meta_posts').upsert({
-            device_id: deviceId, owner_email: ownerEmail, platform: 'instagram',
-            remote_post_id: p.remote_post_id, caption: p.caption, permalink: p.permalink,
-            status: 'synced', published_at: p.created_time,
-          }, { onConflict: 'device_id,owner_email,platform,remote_post_id' });
-          const igComments = await fetchInstagramComments(p.remote_post_id, mainToken || pageToken, cfg.ig_username || '', 20, ver);
-          await upsertAndMaybeReply('instagram', p.remote_post_id, p.caption, igComments);
-        }
-      }
-
-      if (cfg.threads_user_id && (threadsToken || mainToken)) {
-        const thPosts = await fetchThreadsPosts(cfg.threads_user_id, threadsToken || mainToken, 8);
-        for (const p of thPosts) {
-          postsScanned++;
-          await db.from('social_meta_posts').upsert({
-            device_id: deviceId, owner_email: ownerEmail, platform: 'threads',
-            remote_post_id: p.remote_post_id, caption: p.caption, permalink: p.permalink,
-            status: 'synced', published_at: p.created_time,
-          }, { onConflict: 'device_id,owner_email,platform,remote_post_id' });
-          const thComments = await fetchThreadsReplies(p.remote_post_id, threadsToken || mainToken, cfg.threads_username || '', 20);
-          await upsertAndMaybeReply('threads', p.remote_post_id, p.caption, thComments);
-        }
-      }
-
-      // Tambem processa quaisquer comentarios pendentes recebidos via webhook na ultima hora
-      if (doReply) {
-        const { data: pendRows } = await db
-          .from('social_meta_comments')
-          .select('*')
-          .eq('device_id', deviceId)
-          .eq('owner_email', ownerEmail)
-          .eq('status', 'pending')
-          .limit(30);
-        for (const row of (pendRows || [])) {
-          const flow = await executeCommentMessengerReplyFlow({
-            platform: row.platform as SocialPlatform,
-            commentId: row.remote_comment_id,
-            authorName: row.author_name || '',
-            commentText: row.comment_text || '',
-            postCaption: row.post_caption || '',
-            fbPageId: cfg.fb_page_id || '',
-            igAccountId: cfg.ig_account_id || '',
-            threadsUserId: cfg.threads_user_id || '',
-            pageToken: pageToken || mainToken,
-            mainToken: mainToken || pageToken,
-            threadsToken: threadsToken || mainToken,
-            graphVersion: ver,
-            sendDm,
-            publicNoticeTemplate: publicNotice,
-            replyPrompt: cfg.reply_prompt || '',
-          });
-          await db.from('social_meta_comments').update({
-            reply_text: flow.publicReplyText,
-            reply_comment_id: flow.publicReplyId,
-            dm_sent: flow.dmSent,
-            dm_text: flow.dmText,
-            dm_message_id: flow.dmMessageId,
-            dm_error: flow.dmError,
-            status: flow.ok ? 'replied' : 'error',
-            error: flow.error,
-            replied_at: flow.ok ? new Date().toISOString() : null,
-            updated_at: new Date().toISOString(),
-          }).eq('id', row.id);
-          if (flow.ok) {
-            repliedCount++;
-            if (flow.dmSent) dmSentCount++;
-          } else {
-            errors.push(`${row.platform}/${row.remote_comment_id}: ${flow.error}`);
-          }
-        }
-      }
-
-      await db
-        .from('social_meta_config')
-        .update({ last_polled_at: new Date().toISOString() })
-        .eq('device_id', deviceId)
-        .eq('owner_email', ownerEmail);
-
+      const res = await runSocialCommentsScanForAccount(deviceId, ownerEmail, { autoReply, respectInterval });
+      if (!res.ok) return json({ ok: false, error: res.error || res.message }, 400);
       const st = await loadState(deviceId, ownerEmail);
       return json({
         ok: true,
-        posts_scanned: postsScanned,
-        new_comments: newComments,
-        replied_count: repliedCount,
-        dm_sent_count: dmSentCount,
-        errors,
-        message: `Varredura concluida (ciclo 1h): ${postsScanned} post(s), ${newComments} novo(s), ${repliedCount} respondido(s), ${dmSentCount} enviado(s) no Messenger/Direct.`,
+        skipped: res.skipped,
+        posts_scanned: res.posts_scanned,
+        new_comments: res.new_comments,
+        replied_count: res.replied_count,
+        dm_sent_count: res.dm_sent_count,
+        errors: res.errors,
+        message: res.message,
         ...st,
       });
     }

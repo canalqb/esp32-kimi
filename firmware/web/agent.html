@@ -2182,6 +2182,7 @@ textarea#q{padding:12px 64px 12px 14px}
               <button class="act" type="button" onclick="saveMetaSocial(false)" data-tip="Salvar configura&#231;&#227;o" aria-label="Salvar"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Salvar</button>
             </div>
             <p class="hint" id="socMsg" style="margin-top:6px"></p>
+            <p class="hint" id="socCronHint" style="margin-top:4px"></p>
           </div>
           <div class="grp" style="padding:12px">
             <b style="font-size:13px;display:block;margin-bottom:6px">Webhook em tempo real (Meta Developers &rarr; Webhooks &rarr; Page <code>feed</code> e Instagram <code>comments</code>)</b>
@@ -8690,7 +8691,7 @@ async function uploadWhatsappProfileImage(){
   }catch(e){waMsg('Falha ao atualizar imagem do WhatsApp',false);toast('Falha ao atualizar imagem');}
   finally{if(btn)btn.disabled=false;}
 }
-let socCfg=null,socComments=[],socPosts=[];
+let socCfg=null,socComments=[],socPosts=[],socCronStatus=null;
 function socSetMsg(txt,ok){const el=$('socMsg');if(!el)return;el.textContent=txt||'';el.style.color=ok===false?'#dc2626':'';}
 function renderMetaSocialUi(){
   const c=socCfg||{};
@@ -8701,7 +8702,14 @@ function renderMetaSocialUi(){
     if(c.ig_account_id)parts.push('Instagram: '+(c.ig_username?('@'+c.ig_username):c.ig_account_id));
     if(c.threads_user_id)parts.push('Threads: '+(c.threads_username?('@'+c.threads_username):c.threads_user_id));
     st.className='st '+(c.enabled&&parts.length?'ok':'');
-    st.innerHTML='<span class="dot"></span>'+(parts.length?((c.enabled?'Ativo (ciclo 1h)':'Pausado')+' &middot; '+esc(parts.join(' | '))):'Configure o token Meta ou clique em Descobrir para vincular Facebook, Instagram e Threads.');
+    st.innerHTML='<span class="dot"></span>'+(parts.length?((c.enabled?'Ativo (varredura autom\u00e1tica 1h)':'Pausado')+' &middot; '+esc(parts.join(' | '))):'Configure o token Meta ou clique em Descobrir para vincular Facebook, Instagram e Threads.');
+  }
+  const ch=$('socCronHint');
+  if(ch){
+    const lr=socCronStatus&&socCronStatus.last_run?socCronStatus.last_run:null;
+    const lastTxt=lr&&lr.started_at?tmFmtDate(lr.started_at):(c.last_polled_at?tmFmtDate(c.last_polled_at):'aguardando pr\u00f3xima hora cheia');
+    const sumTxt=lr&&lr.summary?(' &middot; '+esc(lr.summary)):'';
+    ch.innerHTML='<i class="fas fa-clock" aria-hidden="true"></i> <b>Varredura autom\u00e1tica a cada 1 hora (servidor):</b> ativa (<code>0 * * * *</code>) &middot; \u00daltima execu\u00e7\u00e3o: <b>'+esc(lastTxt)+'</b>'+sumTxt;
   }
   if($('socEnabled'))$('socEnabled').checked=!!c.enabled;
   if($('socReuseWa'))$('socReuseWa').checked=(c.reuse_whatsapp_token!==false);
@@ -8746,7 +8754,7 @@ async function loadMetaSocial(){
   try{
     const r=await qFetch('/api/meta-social',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'get',client_id:CID})});
     const j=await safeJson(r);
-    if(j&&j.ok){socCfg=j.config||{};socPosts=j.posts||[];socComments=j.comments||[];renderMetaSocialUi();}
+    if(j&&j.ok){socCfg=j.config||{};socPosts=j.posts||[];socComments=j.comments||[];socCronStatus=j.cron_status||socCronStatus;renderMetaSocialUi();}
     else socSetMsg('Erro: '+((j&&j.error)||'falha ao carregar'),false);
   }catch(e){socSetMsg('Falha ao conectar em /api/meta-social',false);}
 }
@@ -8839,7 +8847,7 @@ async function syncMetaSocialComments(autoReply){
     const r=await qFetch('/api/meta-social',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'sync_comments',client_id:CID,auto_reply:!!autoReply})});
     const j=await safeJson(r);
     if(j&&j.ok){
-      socCfg=j.config||socCfg;socPosts=j.posts||socPosts;socComments=j.comments||socComments;
+      socCfg=j.config||socCfg;socPosts=j.posts||socPosts;socComments=j.comments||socComments;socCronStatus=j.cron_status||socCronStatus;
       renderMetaSocialUi();
       socSetMsg(j.message||'Sincronizado!',true);toast(j.message||'Sincronizado');
     }else{socSetMsg('Erro: '+((j&&j.error)||'falha ao sincronizar'),false);}
@@ -18899,9 +18907,9 @@ function renderTickets(){
           try{const d=new Date(t.created_at||t.updated_at||'');if(!isNaN(d.getTime()))tDt=d.toLocaleDateString('pt-BR');}catch(e){}
           const navLbl=(tSer&&ticketNorm(tSer)!=='nao informado')?(tSer+(tDt?' - '+tDt:'')):String(t.title||'').replace(/^\s*Chamado\s*(?:\u2014|-|:)?\s*(?:S[e\u00e9]rie\s*)?/i,'').trim()||(tDt||'-');
           row.title=navLbl;
+          row.onclick=()=>openTicketInEdge(t.id);
           const sp=document.createElement('span');
           sp.textContent=navLbl;
-          sp.onclick=()=>openChamados(t.id);
           const ed=document.createElement('button');
           ed.className='sedit';ed.type='button';ed.title='Renomear chamado';ed.innerHTML='<i class="fas fa-pen-to-square" aria-hidden="true"></i>';ed.setAttribute('data-tip','Renomear chamado');ed.setAttribute('aria-label','Renomear chamado');
           ed.onclick=(ev)=>{ev.stopPropagation();renameTicket(t.id)};
@@ -19666,8 +19674,8 @@ async function openTicketSessionAndRefreshPortal(item){
   if(item.id){
     const bOpen=document.createElement('button');
     bOpen.type='button';bOpen.className='act ghost';
-    bOpen.innerHTML='<i class="fas fa-clipboard-list" aria-hidden="true"></i> Abrir na aba Chamados';
-    bOpen.onclick=function(){openChamados(item.id);};
+    bOpen.innerHTML='<i class="fas fa-clipboard-list" aria-hidden="true"></i> Abrir no painel lateral';
+    bOpen.onclick=function(){openTicketInEdge(item.id);};
     acts.appendChild(bOpen);
     const bCopy=document.createElement('button');
     bCopy.type='button';bCopy.className='act ghost';
@@ -24440,7 +24448,7 @@ setTimeout(()=>{if(!netScanning)autoDiscover()},6000);
 // ---------------------------------------------------------------------------
 // Acompanhamento automatico de chamados (borda direita persistente + 1x/dia)
 // ---------------------------------------------------------------------------
-const tmState={open:false,loading:false,monitors:[],watches:[],today:'',selectedId:'',detail:null,events:[],inited:false};
+const tmState={open:false,loading:false,monitors:[],watches:[],today:'',selectedId:'',detail:null,events:[],localTicket:null,showScript:false,inited:false};
 function tmUserKey(){
   try{
     if(drv&&drv.account)return String(drv.account).trim().toLowerCase();
@@ -24491,30 +24499,127 @@ function tmToggle(){
   if(tmState.open)tmClose();else tmOpen();
 }
 function tmBackToList(){
-  tmState.selectedId='';tmState.detail=null;tmState.events=[];
+  tmState.selectedId='';tmState.detail=null;tmState.events=[];tmState.localTicket=null;tmState.showScript=false;
   const th=$('tmThread'),ls=$('tmList');
   if(th)th.classList.remove('on');
   if(ls)ls.style.display='';
   tmRenderList();
 }
+function tmFindLocalTicketForMonitor(m){
+  if(!m)return null;
+  const all=mergeTicketLists(loadLocalTickets(),tickets||[]);
+  const mSer=ticketNorm(m.serial||'');
+  const mInc=String(m.incident_number||'').trim().toLowerCase();
+  return all.find(function(t){
+    const d=t.data||{};
+    const tSer=ticketNorm(t.serial||d.serie||'');
+    const tInc=String(t.ticket_number||d.numero_incidente||'').trim().toLowerCase();
+    return (mSer&&tSer&&mSer===tSer)||(mInc&&tInc&&mInc===tInc);
+  })||null;
+}
+function tmBuildDetailFromLocalTicket(t,mon){
+  const f=ticketReportFields(t||{});
+  const d=(t&&t.data)||{};
+  const base=mon?Object.assign({},mon):{};
+  if(!base.id)base.id='';
+  base.title=(t&&t.title)||base.title||('Chamado'+(f.serie?(' - S\u00e9rie '+f.serie):''));
+  base.serial=base.serial||f.serie||'';
+  base.incident_number=base.incident_number||f.incidente||'';
+  base.protocol=base.protocol||f.protocolo||'';
+  base.problem=base.problem||f.problema||'';
+  base.solution=base.solution||f.solucao||'';
+  base.model_location=base.model_location||f.local||'';
+  base.requester=base.requester||d.contato||'';
+  base.requester_phone=d.telefone||'';
+  base.opened_at=base.opened_at||f.aberturaLabel||'';
+  base.closed_at=base.closed_at||(f.solucaoDataLabel&&f.solucaoDataLabel!=='-'?f.solucaoDataLabel:'');
+  base.status=base.status||(base.closed_at?'Resolvido':'Aberto');
+  base.script=(t&&t.script)||'';
+  return base;
+}
+function tmToggleEdgeScript(){
+  tmState.showScript=!tmState.showScript;
+  tmRenderThread();
+}
+async function openTicketInEdge(id){
+  if(!isLoggedIn()){authRequired('Conecte o Google Drive primeiro');return;}
+  const key=String(id||'').trim();
+  if(key)curTicketId=key;
+  // Fecha qualquer modal aberto para exibir exclusivamente no edge ao lado do prompt
+  try{closeSide();if($('mask'))$('mask').classList.remove('on');hideAllModals();}catch(e){}
+  const btn=$('navChamados'),box=$('branchChamados');
+  if(box&&box.classList&&!box.classList.contains('open')){box.classList.add('open');if(btn&&btn.classList)btn.classList.add('exp');try{sideSaveBranches();}catch(e){}}
+  renderTickets();
+  tmState.open=true;
+  const w=$('work');if(w)w.classList.add('tm-open');
+  tmSyncBadge();
+
+  const all=mergeTicketLists(loadLocalTickets(),tickets||[]);
+  const t=all.find(function(x){return String(x.id||'')===key||String(x.drive_id||'')===key;})||null;
+  if(!t){
+    await tmLoadList();
+    return;
+  }
+  tmState.localTicket=t;
+  tmState.showScript=false;
+  const tSer=ticketNorm(t.serial||(t.data&&t.data.serie)||'');
+  const tInc=String(t.ticket_number||(t.data&&t.data.numero_incidente)||'').trim().toLowerCase();
+  const findMon=function(){
+    return (tmState.monitors||[]).find(function(m){
+      const mSer=ticketNorm(m.serial||'');
+      const mInc=String(m.incident_number||'').trim().toLowerCase();
+      return (tSer&&mSer&&tSer===mSer)||(tInc&&mInc&&tInc===mInc);
+    })||null;
+  };
+  let mon=findMon();
+  // Renderizacao imediata no edge com todos os dados salvos do chamado
+  tmState.selectedId=mon?String(mon.id||''):'';
+  tmState.detail=tmBuildDetailFromLocalTicket(t,mon);
+  const localNotes=Array.isArray(t.data&&t.data.notas)?t.data.notas:[];
+  tmState.events=localNotes.map(function(n){return {event_type:'user_note',title:'Observa\u00e7\u00e3o',content:n.text||String(n||''),event_at:n.at||''};});
+  tmRenderThread();
+
+  // Em segundo plano, sincroniza monitores do servidor para acoplar historico do portal se existir
+  if(mon&&mon.id){
+    tmOpenDetail(mon.id,t);
+  }else if(tSer||tInc){
+    try{
+      await tmLoadList(true);
+      mon=findMon();
+      if(mon&&mon.id&&tmState.localTicket&&String(tmState.localTicket.id||'')===String(t.id||'')){
+        await tmOpenDetail(mon.id,t);
+      }
+    }catch(e){}
+  }
+}
 function tmRenderList(){
   const box=$('tmList'),sub=$('tmHeadSub');
   tmSyncBadge();
+  const mons=tmState.monitors||[];
+  const savedAll=mergeTicketLists(loadLocalTickets(),tickets||[]);
+  const extraLocal=savedAll.filter(function(t){
+    const tSer=ticketNorm(t.serial||(t.data&&t.data.serie)||'');
+    const tInc=String(t.ticket_number||(t.data&&t.data.numero_incidente)||'').trim().toLowerCase();
+    return !mons.some(function(m){
+      const mSer=ticketNorm(m.serial||'');
+      const mInc=String(m.incident_number||'').trim().toLowerCase();
+      return (tSer&&mSer&&tSer===mSer)||(tInc&&mInc&&tInc===mInc);
+    });
+  });
+  const totalN=mons.length+extraLocal.length;
   if(sub){
-    const n=(tmState.monitors||[]).length;
-    sub.textContent=n?(n+' chamado'+(n===1?'':'s')):'Monitoramento ativo';
+    sub.textContent=totalN?(totalN+' chamado'+(totalN===1?'':'s')):'Monitoramento ativo';
   }
   if(!box)return;
-  if(tmState.loading&&!(tmState.monitors||[]).length){
+  if(tmState.loading&&!totalN){
     box.innerHTML='<div class="tm-meta">Carregando acompanhamentos...</div>';
     return;
   }
-  const list=tmState.monitors||[];
-  if(!list.length){
+  if(!totalN){
     box.innerHTML='<div class="tm-meta">Nenhum chamado monitorado ainda.<br>Digite um <b>N\u00ba de S\u00e9rie</b> ou <b>N\u00ba de Incidente</b> acima (ou envie <code>acompanhar &lt;serie&gt;</code> no chat).<br><br>Chamados encerrados permanecem vis\u00edveis at\u00e9 voc\u00ea pedir para retirar.</div>';
     return;
   }
-  box.innerHTML=list.map(function(m){
+  const monHtml=mons.map(function(m){
     const stCls=tmStatusClass(m.status);
     const idAttr=esc(String(m.id||''));
     const ser=esc(m.serial||m.incident_number||'Chamado');
@@ -24535,6 +24640,23 @@ function tmRenderList(){
       +'</div>'
       +'</div>';
   }).join('');
+  const localHtml=extraLocal.map(function(t){
+    const f=ticketReportFields(t);
+    const tid=esc(String(t.id||''));
+    const ser=esc(f.serie||t.title||'Chamado');
+    const inc=f.incidente?('Incidente '+esc(f.incidente)):'Salvo no Drive';
+    const stLbl=f.solucaoDataLabel&&f.solucaoDataLabel!=='-'?'Resolvido':'Aberto';
+    const activeCls=(curTicketId&&curTicketId===t.id&&!tmState.selectedId)?' on':'';
+    return '<div class="tm-card'+activeCls+'" onclick="openTicketInEdge(\''+tid+'\')">'
+      +'<div class="tm-crow">'
+      +'<span class="tm-ser">'+ser+'</span>'
+      +'<span class="tm-st '+tmStatusClass(stLbl)+'">'+esc(stLbl)+'</span>'
+      +'</div>'
+      +'<div class="tm-meta">'+inc+(f.aberturaLabel?(' \u00b7 '+esc(f.aberturaLabel)):'')+'</div>'
+      +(f.problema?'<div class="tm-meta">'+esc(String(f.problema).slice(0,110))+'</div>':'')
+      +'</div>';
+  }).join('');
+  box.innerHTML=monHtml+localHtml;
 }
 function tmRenderThread(){
   const th=$('tmThread'),ls=$('tmList'),hd=$('tmThHead'),evBox=$('tmThEv');
@@ -24542,31 +24664,42 @@ function tmRenderThread(){
   if(!m||!th||!hd||!evBox)return;
   if(ls)ls.style.display='none';
   th.classList.add('on');
+  const lt=tmState.localTicket||tmFindLocalTicketForMonitor(m);
+  const ltId=lt?String(lt.id||'').replace(/[^a-zA-Z0-9_-]/g,''):'';
   const stCls=tmStatusClass(m.status);
   const idAttr=esc(String(m.id||''));
+  const qPortal=esc(String(m.incident_number||m.serial||''));
   const chk=m.last_checked_at?tmFmtDate(m.last_checked_at):(m.last_checked_date?tmFmtDate(m.last_checked_date):'-');
+  const scriptTxt=String(m.script||(lt&&lt.script)||'').trim();
+  const hasMon=!!m.id;
+  const showScr=!!tmState.showScript||(!!scriptTxt&&!hasMon&&!(tmState.events||[]).length);
   hd.innerHTML=''
     +'<div class="tm-crow">'
     +'<button class="tm-ib" type="button" onclick="tmBackToList()" data-tip="Voltar para a lista" aria-label="Voltar"><i class="fas fa-arrow-left" aria-hidden="true"></i> Lista</button>'
     +'<span class="tm-st '+stCls+'">'+esc(m.status||'Aberto')+'</span>'
-    +'<span style="display:flex;gap:4px">'
-    +'<button class="tm-ib" type="button" onclick="$(\'tmFileIn\').click()" data-tip="Anexar imagem do problema" aria-label="Anexar imagem"><i class="fas fa-paperclip" aria-hidden="true"></i></button>'
-    +'<button class="tm-ib" type="button" onclick="tmCheckOne(\''+idAttr+'\')" data-tip="Verificar agora no portal" aria-label="Verificar agora"><i class="fas fa-rotate" aria-hidden="true"></i></button>'
-    +'<button class="tm-ib danger" type="button" onclick="tmRemove(\''+idAttr+'\')" data-tip="Remover acompanhamento" aria-label="Remover"><i class="fas fa-trash" aria-hidden="true"></i></button>'
+    +'<span style="display:flex;gap:4px;flex-wrap:wrap">'
+    +(ltId?'<button class="tm-ib" type="button" onclick="copyTicketScript(\''+ltId+'\')" data-tip="Copiar script do chamado" aria-label="Copiar script"><i class="fas fa-copy" aria-hidden="true"></i></button>':'')
+    +(scriptTxt?'<button class="tm-ib" type="button" onclick="tmToggleEdgeScript()" data-tip="'+(showScr?'Ocultar script':'Ver script')+'" aria-label="Ver script"><i class="fas fa-code" aria-hidden="true"></i></button>':'')
+    +(hasMon?'<button class="tm-ib" type="button" onclick="$(\'tmFileIn\').click()" data-tip="Anexar imagem do problema" aria-label="Anexar imagem"><i class="fas fa-paperclip" aria-hidden="true"></i></button>':'')
+    +(hasMon?'<button class="tm-ib" type="button" onclick="tmCheckOne(\''+idAttr+'\')" data-tip="Verificar agora no portal (365d)" aria-label="Verificar agora"><i class="fas fa-rotate" aria-hidden="true"></i></button>':(qPortal?'<button class="tm-ib" type="button" onclick="tmSearchTrack(\''+qPortal+'\',365)" data-tip="Consultar no portal (365d)" aria-label="Consultar no portal"><i class="fas fa-rotate" aria-hidden="true"></i></button>':''))
+    +(ltId?'<button class="tm-ib" type="button" onclick="renameTicket(\''+ltId+'\')" data-tip="Renomear chamado" aria-label="Renomear"><i class="fas fa-pen-to-square" aria-hidden="true"></i></button>':'')
+    +(hasMon?'<button class="tm-ib danger" type="button" onclick="tmRemove(\''+idAttr+'\')" data-tip="Remover acompanhamento" aria-label="Remover"><i class="fas fa-trash" aria-hidden="true"></i></button>':(ltId?'<button class="tm-ib danger" type="button" onclick="deleteTicket(\''+ltId+'\').then(function(){tmBackToList();})" data-tip="Excluir chamado" aria-label="Excluir"><i class="fas fa-trash" aria-hidden="true"></i></button>':''))
     +'</span>'
     +'</div>'
-    +'<div class="tm-ser">'+(m.serial?('S\u00e9rie '+esc(m.serial)):'Chamado')+(m.incident_number?(' \u00b7 Incidente '+esc(m.incident_number)):'')+'</div>'
-    +(m.model_location?'<div class="tm-meta"><b>Modelo/Localidade:</b> '+esc(m.model_location)+'</div>':'')
+    +(m.title?'<div class="tm-ser">'+esc(m.title)+'</div>':'')
+    +'<div class="tm-meta"><b>S\u00e9rie:</b> '+esc(m.serial||'-')+(m.incident_number?(' &middot; <b>Incidente:</b> '+esc(m.incident_number)):'')+(m.protocol?(' &middot; <b>Protocolo:</b> '+esc(m.protocol)):'')+'</div>'
+    +(m.model_location?'<div class="tm-meta"><b>Local / Endere\u00e7o:</b> '+esc(m.model_location)+'</div>':'')
     +(m.problem?'<div class="tm-meta"><b>Problema:</b> '+esc(m.problem)+'</div>':'')
-    +(m.solution?'<div class="tm-meta"><b>Solu\u00e7\u00e3o:</b> '+esc(m.solution)+'</div>':'')
-    +(m.requester?'<div class="tm-meta"><b>Solicitante:</b> '+esc(m.requester)+'</div>':'')
-    +'<div class="tm-meta"><b>Abertura:</b> '+esc(m.opened_at||'-')+(m.closed_at?(' \u00b7 <b>Fechamento:</b> '+esc(m.closed_at)):'')+'</div>'
-    +'<div class="tm-meta"><b>\u00daltima verifica\u00e7\u00e3o:</b> '+esc(chk)+' \u00b7 Pr\u00f3xima autom\u00e1tica: pr\u00f3ximo dia</div>'
-    +tmAttachmentsHtml(m);
+    +(m.solution?'<div class="tm-meta"><b>Testes / Solu\u00e7\u00e3o:</b> '+esc(m.solution)+'</div>':'')
+    +(m.requester?'<div class="tm-meta"><b>Contato:</b> '+esc(m.requester)+(m.requester_phone?(' ('+esc(m.requester_phone)+')'):'')+'</div>':'')
+    +'<div class="tm-meta"><b>Abertura:</b> '+esc(m.opened_at||'-')+(m.closed_at?(' &middot; <b>Solu\u00e7\u00e3o:</b> '+esc(m.closed_at)):'')+'</div>'
+    +(hasMon?('<div class="tm-meta"><b>\u00daltima verifica\u00e7\u00e3o:</b> '+esc(chk)+' &middot; Pr\u00f3xima autom\u00e1tica: pr\u00f3ximo dia</div>'):'<div class="tm-meta">Clique no bot\u00e3o <b><i class="fas fa-rotate" aria-hidden="true"></i></b> acima para consultar atualiza\u00e7\u00f5es no portal (365d).</div>')
+    +tmAttachmentsHtml(m)
+    +(showScr&&scriptTxt?('<pre style="white-space:pre-wrap;font-size:11px;margin:4px 0 0;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);max-height:190px;overflow:auto">'+esc(scriptTxt)+'</pre>'):'');
 
   const evs=tmState.events||[];
   if(!evs.length){
-    evBox.innerHTML='<div class="tm-ev"><div class="tm-evt">1. Acompanhamento ativo</div><div>Aguardando novas informa\u00e7\u00f5es do suporte.</div></div>';
+    evBox.innerHTML='<div class="tm-ev"><div class="tm-evt">1. Chamado registrado</div><div>'+(hasMon?'Aguardando novas informa\u00e7\u00f5es do suporte.':'Dados carregados do seu Google Drive. Voc\u00ea pode consultar o portal (365d) ou registrar observa\u00e7\u00f5es abaixo.')+'</div></div>';
   }else{
     evBox.innerHTML=evs.map(function(ev,idx){
       const cls=ev.event_type==='closed'?' closed':(ev.event_type==='user_note'?' note':'');
@@ -24592,10 +24725,10 @@ async function tmLoadList(silent){
     }
   }catch(e){}
   tmState.loading=false;
-  if(!tmState.selectedId)tmRenderList();
+  if(!tmState.selectedId&&!tmState.localTicket)tmRenderList();
   else tmSyncBadge();
 }
-async function tmOpenDetail(id){
+async function tmOpenDetail(id,localTicketOpt){
   if(!isLoggedIn()){authRequired();return;}
   const key=String(id||'').trim();if(!key)return;
   tmState.selectedId=key;
@@ -24603,7 +24736,9 @@ async function tmOpenDetail(id){
   try{
     const j=await tmApi({action:'monitor_detail',monitor_id:key,mark_read:true},15000);
     if(j&&j.ok&&j.monitor){
-      tmState.detail=j.monitor;
+      const lt=localTicketOpt||tmFindLocalTicketForMonitor(j.monitor);
+      if(lt)tmState.localTicket=lt;
+      tmState.detail=lt?tmBuildDetailFromLocalTicket(lt,j.monitor):j.monitor;
       tmState.events=Array.isArray(j.events)?j.events:[];
       tmState.monitors=(tmState.monitors||[]).map(function(x){return x.id===key?Object.assign({},x,{has_unread:false}):x;});
       tmSyncBadge();
@@ -24725,12 +24860,33 @@ async function tmUploadFiles(inp){
 async function tmAddNote(){
   const inp=$('tmNoteIn');
   const txt=inp?inp.value.trim():'';
-  if(!txt||!tmState.selectedId)return;
+  if(!txt)return;
+  if(!tmState.selectedId){
+    const lt=tmState.localTicket;
+    if(!lt)return;
+    inp.value='';
+    const nowIso=new Date().toISOString();
+    const nextData=Object.assign({},lt.data||{});
+    const notas=Array.isArray(nextData.notas)?nextData.notas.slice():[];
+    notas.push({text:txt,at:nowIso});
+    nextData.notas=notas;
+    const updated=Object.assign({},lt,{data:nextData,updated_at:nowIso});
+    const saved=await saveTicketRecord(updated);
+    if(saved&&saved.ok){
+      tmState.localTicket=saved.ticket||updated;
+      tmState.detail=tmBuildDetailFromLocalTicket(tmState.localTicket,null);
+      tmState.events=notas.map(function(n){return {event_type:'user_note',title:'Observa\u00e7\u00e3o',content:n.text||'',event_at:n.at||''};});
+      tmRenderThread();
+      toast('Observa\u00e7\u00e3o salva no chamado');
+    }else{toast('Erro ao salvar observa\u00e7\u00e3o');}
+    return;
+  }
   inp.value='';
   try{
     const j=await tmApi({action:'monitor_note',monitor_id:tmState.selectedId,note:txt},15000);
     if(j&&j.ok&&j.monitor){
-      tmState.detail=j.monitor;
+      const lt=tmState.localTicket||tmFindLocalTicketForMonitor(j.monitor);
+      tmState.detail=lt?tmBuildDetailFromLocalTicket(lt,j.monitor):j.monitor;
       tmState.events=Array.isArray(j.events)?j.events:[];
       tmRenderThread();
     }

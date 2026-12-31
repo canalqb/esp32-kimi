@@ -2,6 +2,15 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.141] — 2026-12-31 (Chamados abrindo no Edge do Prompt sem modal + Varredura automática de comentários a cada 1 hora via `pg_cron`)
+### Adicionado
+- **Abertura de Chamados no Edge do Prompt (`firmware/web/agent.html` → `firmware/src/agent_html.h`):**
+  - Clicar em qualquer chamado na barra lateral (`<div class="sit">`) agora abre diretamente o chamado no **edge lateral acoplado ao prompt (`tmEdge`)**, fechando qualquer modal em vez de abrir `pChamados`.
+  - Nova função `openTicketInEdge(id)` exibe instantaneamente todos os campos do chamado salvo (título, série, incidente, protocolo, contato/telefone, problema, testes/solução, local/endereço, data de abertura/solução e script expandível) mesclados com o monitoramento do portal (`tmState.monitors`), com botões rápidos (**Lista**, **Copiar script**, **Ver/Ocultar script**, **Anexar imagem**, **Consultar no portal 365d**, **Renomear**, **Excluir**) e suporte a observações locais salvas no Drive mesmo antes de existir monitor no portal.
+- **Varredura Automática de Comentários a cada 1 hora no Servidor (`0043_meta_social_hourly_cron.sql`, `supabase/functions/meta-social/index.ts`, publicado em produção):**
+  - Habilitadas extensões `pg_cron` e `pg_net` no Supabase, agendando o job `meta_social_hourly_comment_scan` (`0 * * * *`) que executa automaticamente a cada 1 hora no servidor, mesmo sem navegador aberto.
+  - Autenticação interna segura via tabela `esp32.system_cron_tokens` (sem segredos no repositório), ação `cron_sync_all` em `meta-social` escaneando todas as contas ativas (Facebook, Instagram e Threads) com resposta pública + envio no Messenger/Direct, e auditoria completa em `esp32.social_meta_cron_runs` exibida em **Configurações → Redes Sociais**.
+
 ## [0.8.140] — 2026-12-31 (Inteligência Diária de Acesso aos Portais: coleta automática 1x/dia, snapshots SHA-256 + diff e briefing automático no Chat Web e WhatsApp)
 ### Adicionado
 - **Inteligência Diária de Portais (`0042_portal_daily_intelligence.sql` aplicada `HTTP 201`, `_shared/portal_daily_intel.ts`, `portal-credentials`, `ai-router` e `whatsapp-webhook` publicados `HTTP 200`):**
