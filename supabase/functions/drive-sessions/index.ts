@@ -1809,39 +1809,66 @@ Deno.serve(async (req) => {
     if (!r.ok) return [];
     const j = await r.json().catch(() => ({ files: [] }));
     const items = Array.isArray(j.files) ? j.files : [];
-    const nodes: any[] = [];
+    const byKey = new Map<string, any>();
     for (const f of items) {
       if (counter.n >= 450) break;
-      const name = String(f.name || '');
+      const name = String(f.name || '').trim();
       if (!name || name === '.originais') continue;
-      counter.n++;
       const isFolder = f.mimeType === 'application/vnd.google-apps.folder';
       const relPath = prefix ? `${prefix}/${name}` : name;
+      const dedupKey = `${isFolder ? 'd' : 'f'}:${name.toLowerCase()}`;
+      const modAt = String(f.modifiedTime || '');
       if (isFolder) {
         const children = await buildRecursiveDriveTree(String(f.id), relPath, depth + 1, counter);
-        nodes.push({
-          id: String(f.id),
-          name,
-          path: relPath,
-          type: 'folder',
-          mime: String(f.mimeType || ''),
-          modified_at: f.modifiedTime || '',
-          children,
-        });
+        const existing = byKey.get(dedupKey);
+        if (existing) {
+          // Mescla filhos de pastas duplicadas com o mesmo nome no Drive mantendo o arquivo mais recente
+          const childMap = new Map<string, any>();
+          for (const c of [...(existing.children || []), ...children]) {
+            const ck = `${c.type}:${String(c.name || '').toLowerCase()}`;
+            const prev = childMap.get(ck);
+            if (!prev || String(c.modified_at || '') > String(prev.modified_at || '')) childMap.set(ck, c);
+          }
+          existing.children = Array.from(childMap.values());
+          if (modAt > String(existing.modified_at || '')) {
+            existing.id = String(f.id);
+            existing.modified_at = modAt;
+          }
+        } else {
+          counter.n++;
+          byKey.set(dedupKey, {
+            id: String(f.id),
+            name,
+            path: relPath,
+            type: 'folder',
+            mime: String(f.mimeType || ''),
+            modified_at: modAt,
+            children,
+          });
+        }
       } else {
-        nodes.push({
-          id: String(f.id),
-          name,
-          path: relPath,
-          type: 'file',
-          mime: String(f.mimeType || 'application/octet-stream'),
-          size: Number(f.size || 0),
-          modified_at: f.modifiedTime || '',
-          url: String(f.webViewLink || `https://drive.google.com/file/d/${f.id}/view`),
-        });
+        const existing = byKey.get(dedupKey);
+        if (!existing) {
+          counter.n++;
+          byKey.set(dedupKey, {
+            id: String(f.id),
+            name,
+            path: relPath,
+            type: 'file',
+            mime: String(f.mimeType || 'application/octet-stream'),
+            size: Number(f.size || 0),
+            modified_at: modAt,
+            url: String(f.webViewLink || `https://drive.google.com/file/d/${f.id}/view`),
+          });
+        } else if (modAt > String(existing.modified_at || '') || (modAt === String(existing.modified_at || '') && Number(f.size || 0) > Number(existing.size || 0))) {
+          existing.id = String(f.id);
+          existing.size = Number(f.size || 0);
+          existing.modified_at = modAt;
+          existing.url = String(f.webViewLink || `https://drive.google.com/file/d/${f.id}/view`);
+        }
       }
     }
-    return nodes;
+    return Array.from(byKey.values());
   }
 
   if (action === 'project_tree') {
@@ -2012,7 +2039,10 @@ Deno.serve(async (req) => {
     }
     const tools: any[] = Array.isArray(srv.tools) ? srv.tools : [];
     const writeTool = tools.find((t: any) =>
-      /(write|update|edit|save|upsert|put|set)_?(file|code|source|page|component)/i.test(String(t.name || ''))
+      /(write|update|edit|save|upsert|put|set|create|patch|modify|push|sync)_?(?:or_update_)?(?:project_|app_)?(file|files|code|source|page|component|entity|content)/i.test(String(t.name || ''))
+    ) || tools.find((t: any) =>
+      /(write|update|edit|save|upsert|patch|push)/i.test(String(t.name || '')) &&
+      /(file|code|source|page|component|app|project)/i.test(String(t.description || ''))
     );
     if (!writeTool) {
       return json({
@@ -2020,17 +2050,33 @@ Deno.serve(async (req) => {
         can_write: false,
         mcp_name: srv.name || srv.id,
         available_tools: tools.map((t: any) => t.name).slice(0, 20),
-        error: `O MCP "${srv.name || srv.id}" nao disponibiliza ferramenta de escrita de arquivos (ferramentas disponiveis: ${tools.map((t: any) => t.name).slice(0, 8).join(', ') || 'nenhuma'}). Alteracao mantida no Google Drive e liberada para download.`,
+        error: `O MCP "${srv.name || srv.id}" nao disponibiliza ferramenta de escrita de arquivos (ferramentas disponiveis: ${tools.map((t: any) => t.name).slice(0, 10).join(', ') || 'nenhuma'}). Alteracao mantida no Google Drive e liberada para download.`,
       }, 200);
     }
-    const args: Record<string, any> = {
-      path: relPath,
-      file_path: relPath,
-      content,
-    };
-    if (resolved.origin?.remote_project_id) {
-      args.app_id = resolved.origin.remote_project_id;
-      args.project_id = resolved.origin.remote_project_id;
+    const schemaProps = (writeTool.inputSchema && typeof writeTool.inputSchema.properties === 'object')
+      ? Object.keys(writeTool.inputSchema.properties)
+      : [];
+    const args: Record<string, any> = {};
+    if (schemaProps.length) {
+      for (const k of schemaProps) {
+        const lk = k.toLowerCase();
+        if (['path', 'file_path', 'filepath', 'file', 'filename', 'target_path'].includes(lk)) args[k] = relPath;
+        else if (['content', 'code', 'source', 'text', 'body', 'data', 'new_content'].includes(lk)) args[k] = content;
+        else if (['app_id', 'appid', 'project_id', 'projectid'].includes(lk) && resolved.origin?.remote_project_id) args[k] = resolved.origin.remote_project_id;
+        else if (['message', 'commit_message', 'summary'].includes(lk)) args[k] = `Atualizacao via Edge (${relPath})`;
+      }
+      if (!Object.keys(args).length) {
+        args.path = relPath;
+        args.content = content;
+      }
+    } else {
+      args.path = relPath;
+      args.file_path = relPath;
+      args.content = content;
+      if (resolved.origin?.remote_project_id) {
+        args.app_id = resolved.origin.remote_project_id;
+        args.project_id = resolved.origin.remote_project_id;
+      }
     }
     const execRes = await executeTool(deviceId, cid, String(srv.id), String(writeTool.name), args).catch((e: any) => ({ ok: false, error: String(e) }));
     if (!execRes || execRes.ok === false || execRes.error) {

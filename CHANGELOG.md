@@ -2,6 +2,18 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.143] — 2026-12-31 (Chamados 100% funcionais mesmo com projeto aberto + Injeção real de chamados no `ai-router` + Edge IDE MCP sem descarte de contexto + Botão "Aplicar no editor" + Deduplicação da árvore de projetos)
+### Corrigido e Adicionado
+- **Consulta de chamados no Chat Web e `ai-router` (`firmware/web/agent.html` + `supabase/functions/ai-router/index.ts`):**
+  - Removido bloqueio `!curSharedProjId` que impedia consultar chamados quando um projeto compartilhado (como `Capivara Digital`) estava ativo.
+  - Ampliado `ticketStatusQueryIntent()` para reconhecer perguntas naturais como *"fale sobre os chamados abertos"*, *"fale sobre o chamado 99n253402347"*, *"quais chamados estão abertos"*, *"mostre/liste/resuma os chamados"*, abrindo o chamado diretamente no Edge do prompt (`openTicketInEdge`) e atualizando pelo portal em 365 dias.
+  - Nova função `loadUserTicketsContextForAi()` em `ai-router/index.ts` que carrega automaticamente `esp32.ticket_monitors` + `ticket_monitor_events` e `CanalQb_AI/chamados/*.json` no Google Drive sempre que a pergunta mencionar chamados/séries, eliminando respostas falsas de *"base de dados indisponível"*.
+- **Edge de Projetos MCP + Sincronização + Deduplicação (`firmware/web/agent.html` + `supabase/functions/drive-sessions/index.ts`):**
+  - Corrigido o truncamento de `sysPrompt` que descartava `ideBuildAiContext()` (o arquivo aberto no editor do Edge) quando o prompt ultrapassava o orçamento de bytes — agora o conteúdo do arquivo aberto no Edge é preservado com prioridade para a IA responder dúvidas e sugerir correções reais.
+  - Adicionado botão **Aplicar no editor** (`ideApplyArt`) em todos os blocos de código sugeridos pela IA no chat (com histórico Undo de 20 passos) + botão rápido **IA** na barra do editor para iniciar análise do arquivo aberto.
+  - Ampliado `project_file_sync_mcp` em `drive-sessions` para detectar ferramentas de escrita MCP pelo nome/descrição e mapear parâmetros dinamicamente a partir do `inputSchema` da tool do MCP de origem.
+  - Deduplicação recursiva de arquivos e pastas com mesmo nome em `buildRecursiveDriveTree` e `renderProjectTreeDom` (eliminando arquivos triplicados na árvore de projetos como `Capivara Digital`).
+
 ## [0.8.142] — 2026-12-31 (Motor Completo de Grupos WhatsApp: Link Camuflado + Clonagem Automática por Lotação + Moderação 3 Strikes + Abas no Edge do Prompt)
 ### Adicionado
 - **Motor Completo de Grupos WhatsApp (`0044_whatsapp_groups_engine.sql` aplicada em produção, `_shared/whatsapp_groups.ts`, `wa-group-redirect`, `whatsapp-config`, `whatsapp-webhook` publicados em produção):**

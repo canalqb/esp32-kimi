@@ -39,6 +39,110 @@ const KEY_ENV: Record<string, string> = {
 };
 
 // Fallbacks rapidos e confiaveis (tentados logo apos o modelo escolhido pelo usuario).
+async function loadUserTicketsContextForAi(deviceId: string, clientId: string, userText: string): Promise<string> {
+  const lines: string[] = [];
+  let ownerEmail = '';
+  let drv: any = null;
+  try {
+    const cid = cleanClientId(clientId || 'default');
+    if (cid) {
+      const auth = await getDriveAuth(deviceId, cid);
+      if (auth.ok && auth.conn) {
+        drv = auth;
+        ownerEmail = String(auth.conn.account_email || '').trim().toLowerCase();
+      }
+    }
+  } catch (_) {}
+
+  // 1. Chamados monitorados no banco (esp32.ticket_monitors + eventos recentes)
+  try {
+    let q = db
+      .from('ticket_monitors')
+      .select('id, serial, incident_number, status, problem, solution, model_location, requester, opened_at, closed_at, last_checked_at, last_checked_date, updated_at')
+      .eq('device_id', deviceId)
+      .order('updated_at', { ascending: false })
+      .limit(15);
+    if (ownerEmail) q = q.eq('user_key', ownerEmail);
+    const { data: mons } = await q;
+    const list = Array.isArray(mons) ? mons : [];
+    if (list.length) {
+      const monIds = list.map((m: any) => m.id);
+      const { data: evs } = await db
+        .from('ticket_monitor_events')
+        .select('monitor_id, event_type, title, content, event_at, created_at')
+        .in('monitor_id', monIds)
+        .order('created_at', { ascending: false })
+        .limit(30);
+      const evByMon = new Map<string, any[]>();
+      for (const ev of (evs || [])) {
+        const arr = evByMon.get(ev.monitor_id) || [];
+        if (arr.length < 4) arr.push(ev);
+        evByMon.set(ev.monitor_id, arr);
+      }
+      lines.push('--- Monitoramento de Chamados (Portal / Banco) ---');
+      for (const m of list) {
+        const evList = (evByMon.get(m.id) || []).map((e: any) => `[${e.event_at || e.created_at || ''}] ${e.title || ''}: ${String(e.content || '').slice(0, 140)}`).join(' | ');
+        lines.push(
+          `• Serie: ${m.serial || '-'} | Incidente: ${m.incident_number || '-'} | Status: ${m.status || 'Monitorando'} | Abertura: ${m.opened_at || '-'} | Fechamento: ${m.closed_at || '-'} | Local: ${m.model_location || '-'} | Problema: ${String(m.problem || '-').slice(0, 180)} | Solucao: ${String(m.solution || '-').slice(0, 180)}`
+          + (evList ? ` | Eventos: ${evList}` : ''),
+        );
+      }
+    }
+  } catch (_) {}
+
+  // 2. Chamados salvos no Google Drive (CanalQb_AI/chamados/*.json)
+  try {
+    if (drv && drv.conn?.folder_id) {
+      const chFolder = await ensureSubfolder(drv, String(drv.conn.folder_id), 'chamados');
+      if (chFolder) {
+        const qStr = encodeURIComponent(`'${chFolder}' in parents and trashed=false and mimeType!='application/vnd.google-apps.folder'`);
+        const lr = await driveFetch(drv, `https://www.googleapis.com/drive/v3/files?q=${qStr}&fields=files(id,name,modifiedTime)&orderBy=modifiedTime desc&pageSize=12`);
+        if (lr.ok) {
+          const lj = await lr.json().catch(() => ({ files: [] }));
+          const files = (Array.isArray(lj.files) ? lj.files : []).filter((f: any) => /\.json$/i.test(String(f.name || ''))).slice(0, 10);
+          if (files.length) {
+            const driveLines: string[] = [];
+            for (const f of files) {
+              const fr = await driveFetch(drv, `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(String(f.id))}?alt=media`);
+              if (!fr.ok) continue;
+              const txt = await fr.text().catch(() => '');
+              let tj: any = null;
+              try { tj = JSON.parse(txt); } catch (_) { continue; }
+              if (!tj || typeof tj !== 'object') continue;
+              const d = (tj.data && typeof tj.data === 'object') ? tj.data : {};
+              const ser = String(tj.serial || d.serie || '').trim();
+              const inc = String(tj.ticket_number || d.numero_incidente || '').trim();
+              const pro = String(tj.protocolo || d.protocolo || '').trim();
+              const prob = String(tj.problema || d.defeito || d.descricao || '').trim();
+              const sol = String(tj.solucao || d.testes || '').trim();
+              const loc = String(tj.local || d.endereco || '').trim();
+              const dtSol = String(tj.data_solucao || d.data_solucao || '').trim();
+              const contato = String(d.contato || '').trim();
+              const tel = String(d.telefone || '').trim();
+              driveLines.push(
+                `• ${tj.title || f.name} | Status: ${dtSol ? 'Resolvido' : 'Aberto'} | Abertura: ${tj.created_at || f.modifiedTime || '-'} | Serie: ${ser || '-'} | Incidente: ${inc || '-'} | Protocolo: ${pro || '-'} | Contato: ${contato || '-'} ${tel || ''} | Problema: ${prob.slice(0, 220) || '-'} | Testes/Solucao: ${sol.slice(0, 220) || '-'} | Local: ${loc.slice(0, 200) || '-'} | Data solucao: ${dtSol || '-'}`,
+              );
+            }
+            if (driveLines.length) {
+              lines.push('--- Chamados Salvos no Google Drive (CanalQb_AI/chamados) ---');
+              lines.push(...driveLines);
+            }
+          }
+        }
+      }
+    }
+  } catch (_) {}
+
+  if (!lines.length) {
+    return '[CHAMADOS DO USUARIO]\nNenhum chamado salvo encontrado no banco ou no Google Drive para esta conta no momento.';
+  }
+  const serHint = String(userText || '').match(/\b((?:99|7020|4620|XX|XZ)[A-Za-z0-9]{6,14}|Y[A-Za-z0-9]{8})\b/i);
+  return '[CHAMADOS REAIS DO USUARIO — CARREGADOS DO SISTEMA E GOOGLE DRIVE]\n'
+    + (serHint ? `O usuario mencionou a serie ${serHint[1].toUpperCase()}; destaque os dados completos deste chamado.\n` : '')
+    + 'Use exclusivamente estes dados reais para responder ao usuario. Nunca diga que a base de dados ou manuais locais estao indisponiveis.\n'
+    + lines.join('\n');
+}
+
 const FAST_FALLBACKS = [
   { provider: 'gemini', model: 'gemini-2.5-flash' },
   { provider: 'gemini', model: 'gemini-flash-lite-latest' },
@@ -652,9 +756,13 @@ Deno.serve(async (req) => {
       let dir = buildUiueSystemDirective(uiue, 'chat');
       const h2 = composeTaskHarnessDirective(uiue);
       if (h2) dir += '\n\n' + h2;
-      if (body.client_id && (uiue.primary_capability?.category === 'portals_auth' || uiue.primary_capability?.category === 'tickets_support' || /\b(?:portal|portais|chamado|chamados|resumo\s+diario|claramail|email|nextcloud|techub)\b/i.test(lastTxt))) {
+      if (body.client_id && (uiue.primary_capability?.category === 'portals_auth' || uiue.primary_capability?.category === 'tickets_support' || /\b(?:portal|portais|chamado|chamados|incidente|incidentes|serie|zebra|xerox|lexmark|resumo\s+diario|claramail|email|nextcloud|techub)\b/i.test(lastTxt) || /\b(?:99|7020|4620|XX|XZ)[A-Za-z0-9]{6,14}\b/i.test(lastTxt))) {
         const brief = await loadDailyPortalBriefing(deviceId, 8);
         if (brief.prompt_context) dir += '\n\n' + brief.prompt_context;
+      }
+      if (body.client_id && (uiue.primary_capability?.category === 'tickets_support' || /\b(?:chamado|chamados|incidente|incidentes|protocolo|zebra|xerox|lexmark|impressora)\b/i.test(lastTxt) || /\b(?:99|7020|4620|XX|XZ)[A-Za-z0-9]{6,14}\b/i.test(lastTxt))) {
+        const tkCtx = await loadUserTicketsContextForAi(deviceId, String(body.client_id || ''), lastTxt);
+        if (tkCtx) dir += '\n\n' + tkCtx;
       }
       if (uiue.primary_capability?.capability_id === 'web_research' && uiue.confidence >= 70 && !body.long_task) {
         const ws = await searchWebKeyless(lastTxt, 5);

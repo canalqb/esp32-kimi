@@ -1,0 +1,23 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.143",
+  "tag": "v0.8.143",
+  "release_date": "2026-12-31",
+  "type": "tickets_ai_context_and_mcp_project_edge",
+  "fw_version": "0.8.143",
+  "edge_functions_deployed": [
+    "ai-router",
+    "drive-sessions"
+  ],
+  "files": [
+    "supabase/functions/ai-router/index.ts",
+    "supabase/functions/drive-sessions/index.ts",
+    "firmware/web/agent.html",
+    "firmware/src/agent_html.h",
+    "firmware/platformio.ini",
+    "releases/v0.8.143/firmware.bin",
+    "releases/v0.8.143/bootloader.bin",
+    "releases/v0.8.143/partitions.bin",
+    "CHANGELOG.md"
+  ]
+}

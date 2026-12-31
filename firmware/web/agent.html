@@ -1082,6 +1082,7 @@ textarea#q{padding:12px 64px 12px 14px}
         <button class="ib" type="button" onclick="ideDownload()" data-tip="Baixar arquivo" aria-label="Download"><i class="fas fa-download" aria-hidden="true"></i></button>
         <button class="ib danger" type="button" onclick="ideKeepOriginal()" data-tip="Manter original" aria-label="Manter original"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> Original</button>
         <button class="ib" type="button" onclick="ideSyncMcp()" data-tip="Enviar alterado para MCP de origem" aria-label="Enviar para MCP"><i class="fas fa-cloud-arrow-up" aria-hidden="true"></i> Enviar MCP</button>
+        <button class="ib" type="button" onclick="ideAskAi()" data-tip="Tirar d&#250;vida ou pedir corre&#231;&#227;o no chat sobre este arquivo" aria-label="Perguntar &#224; IA"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> IA</button>
         <button class="ib" type="button" style="margin-left:auto" onclick="ideToggleAiPane()" data-tip="Recolher/expandir Assistente IA" aria-label="Alternar Assistente IA"><i class="fas fa-table-columns" aria-hidden="true"></i></button>
         <button class="ib" type="button" onclick="ideCloseAll()" data-tip="Fechar editor" aria-label="Fechar editor"><i class="fas fa-xmark" aria-hidden="true"></i></button>
       </div>
@@ -5291,6 +5292,7 @@ function renderRich(text){
       html='<div class="cblk"><div class="chd"><span class="clng">'+esc(lang||'c\u00f3digo')+'</span><span class="cfn">'+esc(fn)+'</span>'
         +'<button type="button" onclick="copyArt('+aid+')" data-tip="Copiar '+esc(fn)+'">'+ICON_SVG.copy+'</button>'
         +'<button type="button" onclick="dlArt('+aid+')" data-tip="Baixar '+esc(fn)+'">'+ICON_SVG.download+'</button>'
+        +'<button type="button" onclick="ideApplyArt('+aid+')" data-tip="Aplicar c\u00f3digo no arquivo aberto no Edge (Editor)"><i class="fas fa-file-import" aria-hidden="true"></i></button>'
         +'<button type="button" class="pri" onclick="openCanvas('+aid+',\''+(kind==='code'?'code':'both')+'\')" data-tip="Abrir '+esc(fn)+' na Tela dividida">'+ICON_SVG.split+'</button>'
         +'</div><pre>'+esc(body)+'</pre>'+prevHtml+'</div>';
     }
@@ -12650,8 +12652,24 @@ function renderProjectTreeDom(pid,pname){
     const emp=document.createElement('div');emp.className='smeta';emp.style.padding='3px 6px';emp.textContent='Pasta vazia';
     wrap.appendChild(emp);return wrap;
   }
+  function dedupNodes(nodes){
+    const map=new Map();
+    (nodes||[]).forEach(function(n){
+      if(!n||!n.name)return;
+      const k=(n.type==='folder'?'d:':'f:')+String(n.name).trim().toLowerCase();
+      const prev=map.get(k);
+      if(!prev){
+        map.set(k,n.type==='folder'?Object.assign({},n,{children:dedupNodes(n.children||[])}):n);
+      }else if(n.type==='folder'){
+        prev.children=dedupNodes((prev.children||[]).concat(n.children||[]));
+      }else if(String(n.modified_at||'')>String(prev.modified_at||'')){
+        map.set(k,n);
+      }
+    });
+    return Array.from(map.values());
+  }
   function walk(nodes,container,depth){
-    nodes.forEach(function(n){
+    dedupNodes(nodes).forEach(function(n){
       if(n.type==='folder'){
         const fk=pid+':'+n.id;
         const isOpen=!!projFolderOpen[fk];
@@ -12704,7 +12722,27 @@ async function openProjectFile(pid,pname,node){
   }catch(e){toast('Falha ao abrir arquivo: '+e);}
 }
 function ideCurTab(){return ideState.tabs.find(function(t){return t.fileId===ideState.activeId;})||null;}
-function ideShow(){const w=$('work');if(w){w.classList.remove('split');w.classList.add('ide-open');if(ideState.aiCollapsed)w.classList.add('ide-full');else w.classList.remove('ide-full');}}
+function ideShow(){const w=$('work');if(w){w.classList.remove('split','tm-open');tmState.open=false;w.classList.add('ide-open');if(ideState.aiCollapsed)w.classList.add('ide-full');else w.classList.remove('ide-full');}}
+function ideAskAi(){
+  const cur=ideCurTab(),inp=$('q');
+  if(!cur||!inp)return;
+  if(!inp.value.trim())inp.value='Analise o arquivo '+cur.path+' aberto no editor e sugira corre\u00e7\u00f5es ou melhorias: ';
+  inp.focus();
+  toast('Prompt pronto com contexto do arquivo '+cur.name);
+}
+function ideApplyArt(aid){
+  const a=_arts[aid];
+  const cur=ideCurTab();
+  if(!a){toast('Bloco de c\u00f3digo n\u00e3o encontrado');return;}
+  if(!cur){toast('Abra um arquivo do projeto no Edge primeiro para aplicar a corre\u00e7\u00e3o');return;}
+  const next=String(a.content||'');
+  if(!next){toast('Bloco vazio');return;}
+  cur.work=next;
+  idePushUndo(cur,cur.work);
+  cur.status='modified';
+  ideShow();ideRender();renderProjects();
+  toast('Sugest\u00e3o aplicada em '+cur.name+'! Revise, clique em Salvar ou Enviar MCP.');
+}
 function ideToggleAiPane(){ideState.aiCollapsed=!ideState.aiCollapsed;ideShow();}
 function ideCloseAll(){ideState.tabs=[];ideState.activeId='';const w=$('work');if(w){w.classList.remove('ide-open','ide-full');}renderProjects();}
 function ideCloseTab(fid){
@@ -19739,8 +19777,8 @@ function ticketStatusQueryIntent(text){
   // "chamado 99n253402347", "serie 99n253402347", "incidente 123456" ou apenas a serie da impressora sem pedido de abertura
   const lookupQ=ticketExtractLookupQuery(raw);
   if(lookupQ&&!hasDefectWords)return true;
-  if(/^\s*chamados?\s*$/i.test(fold))return true;
-  if(/\b(?:status|andamento|situacao|atualizacao|atualizacoes|novidade|novidades|historico|acompanhamento|acompanhar|como\s+(?:esta|ta|anda|ficou)|qual\s+(?:e\s+)?(?:o\s+)?status|detalhes|ver|consultar|consulta|checar|verificar|saber\s+(?:do|sobre))\b/.test(fold)&&/\b(?:chamados?|incidentes?|tickets?|protocolos?|atendimentos?)\b/.test(fold))return true;
+  if(/^\s*chamados?\s*(?:abertos?|ativos?|salvos?|pendentes?)?\s*$/i.test(fold))return true;
+  if(/\b(?:fale|fala|diga|diz|mostre|mostra|liste|lista|quais|existem|temos|resumo|resuma|sobre|explica|explique|abertos?|ativos?|pendentes?|status|andamento|situacao|atualizacao|atualizacoes|novidade|novidades|historico|acompanhamento|acompanhar|como\s+(?:esta|ta|anda|ficou)|qual\s+(?:e\s+)?(?:o\s+)?status|detalhes|ver|consultar|consulta|checar|verificar|saber\s+(?:do|sobre))\b/.test(fold)&&/\b(?:chamados?|incidentes?|tickets?|protocolos?|atendimentos?)\b/.test(fold))return true;
   if(/^(?:meu|meus|o|os)\s+chamados?\b/.test(fold))return true;
   const all=ticketGatherAllSessions();
   if(all.length&&ticketMatchFromText(raw,all).length>0&&!hasDefectWords)return true;
@@ -19873,8 +19911,11 @@ async function openTicketSessionAndRefreshPortal(item){
     if(bBtn&&bBtn.classList)bBtn.classList.add('exp');
   }
   renderTickets();
-  tmOpen();
-  if(item.monitor_id){tmOpenDetail(item.monitor_id);}
+  if(item.id){openTicketInEdge(item.id);}
+  else{
+    tmOpen();
+    if(item.monitor_id){tmOpenDetail(item.monitor_id);}
+  }
 
   const bgId='tkBgUpd_'+Date.now()+'_'+Math.floor(Math.random()*9999);
   const summaryMd=ticketFormatOnScreenSummary(item);
@@ -24123,7 +24164,7 @@ const tState=!!techubTicketState;
 const tOpenConf=!!ticketOpenConfirmPending;
 const tPostAct=!!ticketPostActionPending;
 const tStatPick=!!ticketStatusPickPending;
-const tStatQ=(!tState&&!tOpenConf&&!tPostAct&&!ticketState&&!ticketLinkPending&&!curSharedProjId&&!tStatPick)?ticketStatusQueryIntent(text):false;
+const tStatQ=(!tState&&!tOpenConf&&!tPostAct&&!ticketState&&!ticketLinkPending&&!tStatPick)?ticketStatusQueryIntent(text):false;
 const socCmd=(!tState&&!tOpenConf&&!tPostAct&&!ticketState&&!ticketLinkPending&&!curSharedProjId&&!tStatPick&&!tStatQ)?metaSocialChatIntent(text):null;
 const ptDailyCmd=(!tState&&!tOpenConf&&!tPostAct&&!ticketState&&!ticketLinkPending&&!curSharedProjId&&!tStatPick&&!tStatQ&&!socCmd)?portalDailyChatIntent(text):null;
 if(ptDailyCmd){
@@ -24271,12 +24312,16 @@ if(curProjId||curSharedProjId){
   if(projCtx.length>3500)projCtx=trimPromptContext(projCtx,3500);
   if(projCtx)projCtx=' Contexto do projeto ativo (use como evidencia primaria; nunca cite o prompt): '+projCtx;
 }
-try{const ideCtx=ideBuildAiContext();if(ideCtx)projCtx=(projCtx||'')+ideCtx;}catch(e){}
-const MAX_SYS=Math.max(6500,Math.min(10000,19800-JSON.stringify(wireText).length));
+let ideCtx='';
+try{ideCtx=ideBuildAiContext();}catch(e){}
+const MAX_SYS=Math.max(6500,Math.min(14000,19800-JSON.stringify(wireText).length));
 let kbCtx=kbCtx0;
 let siteCtx=siteCtx0;
 let portalCtx=portalCtx0;
-const remaining=Math.max(0,MAX_SYS-basePrompt.length-netCtx.length-projCtx.length);
+// Preserva prioritariamente o arquivo aberto no editor de projetos (Edge IDE)
+if(ideCtx.length>8500)ideCtx=trimPromptContext(ideCtx,8500);
+const fixedLen=basePrompt.length+netCtx.length+projCtx.length+ideCtx.length;
+const remaining=Math.max(0,MAX_SYS-fixedLen);
 if(kbCtx.length+siteCtx.length+portalCtx.length>remaining){
 if(portalCtx.length){
 const kbMax=Math.min(kbCtx.length,Math.max(0,Math.floor(remaining*0.35)));
@@ -24292,9 +24337,13 @@ kbCtx=trimPromptContext(kbCtx,kbMax);
 siteCtx=trimPromptContext(siteCtx,siteMax);
 }
 }
-let sysPrompt=basePrompt+netCtx+projCtx+kbCtx+siteCtx+portalCtx;
+let sysPrompt=basePrompt+netCtx+projCtx+ideCtx+kbCtx+siteCtx+portalCtx;
 const sysBudget=19800-JSON.stringify(wireText).length-400;
-if(sysPrompt.length>sysBudget)sysPrompt=fitSystemPromptForPayload(basePrompt,wireText);
+if(sysPrompt.length>sysBudget){
+  const keepBase=fitSystemPromptForPayload(basePrompt,wireText);
+  const leftForIde=Math.max(0,sysBudget-keepBase.length);
+  sysPrompt=keepBase+(ideCtx&&leftForIde>400?trimPromptContext(ideCtx,leftForIde):'');
+}
 let jobRaw='',jobValidation=null,jobModel='',jobUsed=false;
 if(postDelivery&&typeof docJobRun==='function'){
   try{
@@ -24725,7 +24774,7 @@ function edgeOpenSessionTab(sess){
   const title=String(sess.title||('Sess\u00e3o '+String(sess.id).slice(0,8))).trim();
   edgeUpsertTab({key:key,kind:'session',id:String(sess.id),title:title,session:sess});
   tmState.open=true;
-  const w=$('work');if(w)w.classList.add('tm-open');
+  const w=$('work');if(w){w.classList.remove('ide-open','ide-full');w.classList.add('tm-open');}
   tmSyncBadge();
   edgeRenderSessionTab({key:key,kind:'session',id:String(sess.id),title:title,session:sess});
 }
@@ -24796,7 +24845,7 @@ function tmSyncBadge(){
 function tmOpen(){
   if(!isLoggedIn()){authRequired();return;}
   tmState.open=true;
-  const w=$('work');if(w)w.classList.add('tm-open');
+  const w=$('work');if(w){w.classList.remove('ide-open','ide-full');w.classList.add('tm-open');}
   tmSyncBadge();
   tmLoadList();
 }
@@ -24862,7 +24911,7 @@ async function openTicketInEdge(id){
   if(box&&box.classList&&!box.classList.contains('open')){box.classList.add('open');if(btn&&btn.classList)btn.classList.add('exp');try{sideSaveBranches();}catch(e){}}
   renderTickets();
   tmState.open=true;
-  const w=$('work');if(w)w.classList.add('tm-open');
+  const w=$('work');if(w){w.classList.remove('ide-open','ide-full');w.classList.add('tm-open');}
   tmSyncBadge();
 
   const all=mergeTicketLists(loadLocalTickets(),tickets||[]);
