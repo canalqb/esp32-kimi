@@ -2107,13 +2107,13 @@ textarea#q{padding:12px 64px 12px 14px}
         <!-- 9D. REDES SOCIAIS META (FACEBOOK PAGES + INSTAGRAM BUSINESS) -->
         <section class="csec" id="cs-social">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px">
-            <h2 style="margin:0">Facebook &amp; Instagram (Meta Graph API)</h2>
+            <h2 style="margin:0">Facebook, Instagram &amp; Threads (Meta API)</h2>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
-              <button class="act" type="button" onclick="syncMetaSocialComments(false)" data-tip="Verificar e responder coment&#225;rios agora" aria-label="Verificar coment&#225;rios"><i class="fas fa-comments" aria-hidden="true"></i> Monitorar coment&aacute;rios</button>
+              <button class="act" type="button" onclick="syncMetaSocialComments(true)" data-tip="Executar ciclo de respostas agora (Messenger + coment&#225;rio)" aria-label="Responder agora"><i class="fas fa-comments" aria-hidden="true"></i> Responder agora</button>
               <button class="act ghost" type="button" onclick="loadMetaSocial()" data-tip="Atualizar" aria-label="Atualizar"><i class="fas fa-rotate" aria-hidden="true"></i></button>
             </div>
           </div>
-          <p class="lead">Publique automaticamente em <b>P&aacute;ginas do Facebook</b> e <b>Instagram Business</b>, monitore coment&aacute;rios em cada postagem (via webhook ou varredura) e permita que a IA responda cada coment&aacute;rio automaticamente.</p>
+          <p class="lead">Publique em <b>Facebook</b>, <b>Instagram</b> e <b>Threads</b>, monitore coment&aacute;rios a cada <b>1 hora</b>, responda no coment&aacute;rio avisando que enviou mensagem no <b>Messenger/Direct</b> e envie o conte&uacute;do completo no privado automaticamente.</p>
           <div class="st" id="socSt"><span class="dot"></span>Carregando configura&ccedil;&atilde;o Meta Social...</div>
           <div class="grp" style="padding:12px">
             <div class="frow">
@@ -2146,11 +2146,27 @@ textarea#q{padding:12px 64px 12px 14px}
               <div class="fc" style="gap:6px;flex-wrap:wrap"><input class="fi" id="socIgId" style="max-width:170px" placeholder="IG Account ID"><input class="fi" id="socIgUser" style="max-width:180px" placeholder="@usuario"></div>
             </div>
             <div class="frow">
-              <div class="fl"><b>Responder coment&aacute;rios automaticamente com IA</b><span>Sempre que surgir um novo coment&aacute;rio em qualquer post do Facebook ou Instagram, a IA gera e posta a resposta.</span></div>
-              <div class="fc"><label class="sw"><input type="checkbox" id="socAutoReply" checked> Autom&aacute;tico</label></div>
+              <div class="fl"><b>Threads User ID / @usu&aacute;rio</b><span>Conta do Threads (<code>graph.threads.net</code>) para publicar e responder coment&aacute;rios.</span></div>
+              <div class="fc" style="gap:6px;flex-wrap:wrap"><input class="fi" id="socThrId" style="max-width:170px" placeholder="Threads User ID"><input class="fi" id="socThrUser" style="max-width:180px" placeholder="@usuario_threads"></div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Token Threads (opcional)</b><span>Deixe vazio para reaproveitar o token Meta principal.</span></div>
+              <div class="fc" style="min-width:250px"><input class="fi secret" id="socThrToken" type="text" autocomplete="off" placeholder="THAA... (token Threads opcional)"></div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Responder coment&aacute;rios automaticamente (a cada 1 hora)</b><span>Enfileira novos coment&aacute;rios e processa respostas em ciclo de 60 minutos.</span></div>
+              <div class="fc"><label class="sw"><input type="checkbox" id="socAutoReply" checked> Autom&aacute;tico (1h)</label></div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Enviar conte&uacute;do completo no Messenger / Direct</b><span>Envia a resposta detalhada no Messenger (FB) ou Direct (IG) via Private Reply e posta no coment&aacute;rio o aviso abaixo.</span></div>
+              <div class="fc"><label class="sw"><input type="checkbox" id="socSendDm" checked> Messenger/Direct + aviso</label></div>
             </div>
             <div class="frow col">
-              <div class="fl"><b>Instru&ccedil;&otilde;es de tom para respostas de coment&aacute;rios</b><span>Define como a IA deve responder seguidores no Facebook e Instagram.</span></div>
+              <div class="fl"><b>Texto p&uacute;blico no coment&aacute;rio (aviso do Messenger)</b><span>Vari&aacute;veis: <code>{nome}</code> e <code>{canal_dm}</code>.</span></div>
+              <div class="fc"><input class="fi" id="socPublicNotice" placeholder="Ola {nome}! Enviamos uma mensagem no {canal_dm} com todas as informacoes para voce. Confira sua caixa de entrada!"></div>
+            </div>
+            <div class="frow col">
+              <div class="fl"><b>Instru&ccedil;&otilde;es para o conte&uacute;do enviado no Messenger / Direct</b><span>Define como a IA monta a resposta detalhada para cada usu&aacute;rio.</span></div>
               <div class="fc"><textarea class="fi" id="socReplyPrompt" placeholder="Responda de forma cordial, objetiva e util em portugues do Brasil..."></textarea></div>
             </div>
             <div class="btnrow" style="margin-top:10px">
@@ -2173,7 +2189,7 @@ textarea#q{padding:12px 64px 12px 14px}
             <b style="font-size:13px;display:block;margin-bottom:8px">Publicar postagem agora (Facebook / Instagram)</b>
             <div class="frow">
               <div class="fl"><b>Rede de destino</b><span>Instagram exige URL p&uacute;blica HTTPS de imagem.</span></div>
-              <div class="fc"><select class="fi" id="socPubPlat" style="max-width:210px"><option value="facebook">Facebook (P&aacute;gina)</option><option value="instagram">Instagram Business</option><option value="both">Ambos (Facebook + Instagram)</option></select></div>
+              <div class="fc"><select class="fi" id="socPubPlat" style="max-width:240px"><option value="facebook">Facebook (P&aacute;gina)</option><option value="instagram">Instagram Business</option><option value="threads">Threads</option><option value="both">Facebook + Instagram</option><option value="all">Todas (FB + IG + Threads)</option></select></div>
             </div>
             <div class="frow col">
               <div class="fl"><b>Texto / Legenda</b></div>
@@ -2397,7 +2413,7 @@ textarea#q{padding:12px 64px 12px 14px}
         <button class="cmi" data-s="imagens" onclick="showSec('imagens')" data-tip="Imagens e Gera&#231;&#227;o" aria-label="Imagens e Gera&#231;&#227;o"><span><i class="fas fa-image" aria-hidden="true"></i> Imagens e Gera&#231;&#227;o</span></button>
         <button class="cmi" data-s="portais" onclick="showSec('portais')" data-tip="Portais / Credenciais" aria-label="Portais / Credenciais"><span><i class="fas fa-shield-halved" aria-hidden="true"></i> Portais / Credenciais</span></button>
         <button class="cmi" data-s="whatsapp" onclick="showSec('whatsapp')" data-tip="WhatsApp" aria-label="WhatsApp"><span><i class="fas fa-comment-dots" aria-hidden="true"></i> WhatsApp</span></button>
-        <button class="cmi" data-s="social" onclick="showSec('social')" data-tip="Facebook e Instagram" aria-label="Facebook e Instagram"><span><i class="fas fa-share-nodes" aria-hidden="true"></i> Facebook &amp; Instagram</span></button>
+        <button class="cmi" data-s="social" onclick="showSec('social')" data-tip="Facebook, Instagram e Threads" aria-label="Facebook, Instagram e Threads"><span><i class="fas fa-share-nodes" aria-hidden="true"></i> FB, IG &amp; Threads</span></button>
         <button class="cmi admin-only" data-s="ext" onclick="showSec('ext')" data-tip="Cloudflare / Acesso externo" aria-label="Cloudflare / Acesso externo"><span><i class="fas fa-cloud-arrow-up" aria-hidden="true"></i> Cloudflare / Externo</span></button>
         <button class="cmi" data-s="extensoes" onclick="showSec('extensoes')" data-tip="Modelos / Extens&#245;es" aria-label="Modelos / Extens&#245;es"><span><i class="fas fa-cubes" aria-hidden="true"></i> Modelos / Extens&#245;es</span></button>
         <button class="cmi" data-s="mcp" onclick="showSec('mcp')" data-tip="MCP" aria-label="MCP"><span><i class="fas fa-plug" aria-hidden="true"></i> MCP</span></button>
@@ -8674,8 +8690,9 @@ function renderMetaSocialUi(){
     const parts=[];
     if(c.fb_page_id)parts.push('Facebook: '+(c.fb_page_name||c.fb_page_id));
     if(c.ig_account_id)parts.push('Instagram: '+(c.ig_username?('@'+c.ig_username):c.ig_account_id));
+    if(c.threads_user_id)parts.push('Threads: '+(c.threads_username?('@'+c.threads_username):c.threads_user_id));
     st.className='st '+(c.enabled&&parts.length?'ok':'');
-    st.innerHTML='<span class="dot"></span>'+(parts.length?((c.enabled?'Ativo':'Pausado')+' &middot; '+esc(parts.join(' | '))):'Configure o token Meta ou clique em Descobrir para vincular Facebook e Instagram.');
+    st.innerHTML='<span class="dot"></span>'+(parts.length?((c.enabled?'Ativo (ciclo 1h)':'Pausado')+' &middot; '+esc(parts.join(' | '))):'Configure o token Meta ou clique em Descobrir para vincular Facebook, Instagram e Threads.');
   }
   if($('socEnabled'))$('socEnabled').checked=!!c.enabled;
   if($('socReuseWa'))$('socReuseWa').checked=(c.reuse_whatsapp_token!==false);
@@ -8683,7 +8700,11 @@ function renderMetaSocialUi(){
   if($('socFbName'))$('socFbName').value=c.fb_page_name||'';
   if($('socIgId'))$('socIgId').value=c.ig_account_id||'';
   if($('socIgUser'))$('socIgUser').value=c.ig_username||'';
+  if($('socThrId'))$('socThrId').value=c.threads_user_id||'';
+  if($('socThrUser'))$('socThrUser').value=c.threads_username||'';
   if($('socAutoReply'))$('socAutoReply').checked=(c.auto_reply_comments!==false);
+  if($('socSendDm'))$('socSendDm').checked=(c.send_dm_on_comment!==false);
+  if($('socPublicNotice'))$('socPublicNotice').value=c.public_comment_notice||'';
   if($('socReplyPrompt'))$('socReplyPrompt').value=c.reply_prompt||'';
   if($('socWhUrl'))$('socWhUrl').textContent=c.webhook_url||'-';
   if($('socVerifyTok'))$('socVerifyTok').textContent=c.verify_token||'(clique em Salvar para gerar)';
@@ -8693,12 +8714,14 @@ function renderMetaSocialUi(){
       box.innerHTML='<p class="hint">Nenhum coment&aacute;rio sincronizado ainda.</p>';
     }else{
       box.innerHTML=socComments.map(function(cm){
-        const stLbl=cm.status==='replied'?'Respondido':(cm.status==='ignored'?'Ignorado':(cm.status==='error'?'Erro':'Pendente'));
-        const plat=cm.platform==='instagram'?'Instagram':'Facebook';
+        const stLbl=cm.status==='replied'?'Respondido':(cm.status==='ignored'?'Ignorado':(cm.status==='error'?'Erro':'Pendente (aguardando ciclo 1h)'));
+        const plat=cm.platform==='instagram'?'Instagram':(cm.platform==='threads'?'Threads':'Facebook');
         return '<div class="frow" style="border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:6px">'
-          +'<div class="fl"><b>['+plat+'] '+esc(cm.author_name||'Usu\u00e1rio')+' <span class="trep-badge">'+stLbl+'</span></b>'
+          +'<div class="fl"><b>['+plat+'] '+esc(cm.author_name||'Usu\u00e1rio')+' <span class="trep-badge">'+stLbl+'</span>'+(cm.dm_sent?' <span class="trep-badge" style="background:#dcfce7;color:#166534">Messenger/Direct OK</span>':'')+'</b>'
           +'<span>'+esc(cm.comment_text||'')+'</span>'
-          +(cm.reply_text?('<span style="color:#16a34a"><b>Resposta:</b> '+esc(cm.reply_text)+'</span>'):'')
+          +(cm.reply_text?('<span style="color:#16a34a"><b>Coment&aacute;rio:</b> '+esc(cm.reply_text)+'</span>'):'')
+          +(cm.dm_text?('<span style="color:#2563eb"><b>Messenger/Direct:</b> '+esc(cm.dm_text)+'</span>'):'')
+          +(cm.dm_error?('<span style="color:#d97706"><b>Aviso DM:</b> '+esc(cm.dm_error)+'</span>'):'')
           +(cm.error?('<span style="color:#dc2626">'+esc(cm.error)+'</span>'):'')
           +'</div>'
           +'<div class="fc" style="gap:6px;flex-wrap:wrap">'
@@ -8732,7 +8755,13 @@ async function saveMetaSocial(rotateVerify){
       fb_page_name:($('socFbName')?$('socFbName').value:'').trim(),
       ig_account_id:($('socIgId')?$('socIgId').value:'').trim(),
       ig_username:($('socIgUser')?$('socIgUser').value:'').trim(),
+      threads_user_id:($('socThrId')?$('socThrId').value:'').trim(),
+      threads_username:($('socThrUser')?$('socThrUser').value:'').trim(),
+      threads_token:($('socThrToken')?$('socThrToken').value:'').trim(),
       auto_reply_comments:!$('socAutoReply')||!!$('socAutoReply').checked,
+      send_dm_on_comment:!$('socSendDm')||!!$('socSendDm').checked,
+      monitor_interval_min:60,
+      public_comment_notice:($('socPublicNotice')?$('socPublicNotice').value:'').trim(),
       reply_prompt:($('socReplyPrompt')?$('socReplyPrompt').value:'').trim(),
       rotate_verify_token:!!rotateVerify
     })});
@@ -8741,8 +8770,9 @@ async function saveMetaSocial(rotateVerify){
       socCfg=j.config||{};socPosts=j.posts||[];socComments=j.comments||[];
       if($('socToken'))$('socToken').value='';
       if($('socAppSecret'))$('socAppSecret').value='';
+      if($('socThrToken'))$('socThrToken').value='';
       renderMetaSocialUi();
-      socSetMsg(j.message||'Salvo!',true);toast('Facebook & Instagram salvo');
+      socSetMsg(j.message||'Salvo!',true);toast('Facebook, Instagram & Threads salvo');
     }else{socSetMsg('Erro: '+((j&&j.error)||'falha ao salvar'),false);}
   }catch(e){socSetMsg('Falha ao salvar Meta Social',false);}
 }
@@ -8827,20 +8857,27 @@ async function ignoreMetaSocialComment(id){
 function metaSocialChatIntent(text){
   const raw=String(text||'').trim();
   const fold=ticketFold(raw);
-  if(!/\b(?:facebook|instagram|insta|fb|redes?\s+sociais)\b/.test(fold))return null;
+  if(!/\b(?:facebook|instagram|insta|threads|fb|redes?\s+sociais)\b/.test(fold))return null;
   if(/\b(?:comentario|comentarios)\b/.test(fold)&&/\b(?:ver|verificar|checar|monitorar|sincronizar|responder|responda|ler|novos?)\b/.test(fold)){
     return {action:'sync_comments',auto_reply:/\b(?:responder|responda)\b/.test(fold)};
   }
-  const pubM=raw.match(/\b(?:publicar|publique|postar|poste)\s+(?:no\s+|na\s+)?(facebook\s+e\s+instagram|instagram\s+e\s+facebook|facebook|instagram|insta)\b[\s:,-]*(.*)$/i);
+  const pubM=raw.match(/\b(?:publicar|publique|postar|poste)\s+(?:no\s+|na\s+|em\s+)?(todas\s+as\s+redes|facebook\s+e\s+instagram|instagram\s+e\s+facebook|facebook|instagram|insta|threads)\b[\s:,-]*(.*)$/i);
   if(pubM){
     const target=pubM[1].toLowerCase();
-    const plat=(target.indexOf('facebook')>=0&&target.indexOf('insta')>=0)?'both':(target.indexOf('insta')>=0?'instagram':'facebook');
+    const plat=/todas/.test(target)?'all':((target.indexOf('facebook')>=0&&target.indexOf('insta')>=0)?'both':(target.indexOf('threads')>=0?'threads':(target.indexOf('insta')>=0?'instagram':'facebook')));
     const rest=String(pubM[2]||'').trim();
     const imgM=rest.match(/https?:\/\/\S+\.(?:png|jpe?g|webp|gif)(?:\?\S*)?/i);
     return {action:'publish',platform:plat,message:rest.replace(imgM?imgM[0]:'','').trim(),image_url:imgM?imgM[0]:''};
   }
   return null;
 }
+setInterval(function(){
+  try{
+    if(drv&&drv.connected&&socCfg&&socCfg.enabled&&socCfg.auto_reply_comments!==false&&!busy){
+      qFetch('/api/meta-social',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'sync_comments',client_id:CID,auto_reply:true,respect_interval:true})}).catch(function(){});
+    }
+  }catch(e){}
+},15*60*1000);
 async function runMetaSocialChatCommand(cmd){
   if(!isLoggedIn()){authRequired('Conecte o Google Drive primeiro');return;}
   if(cmd.action==='sync_comments'){

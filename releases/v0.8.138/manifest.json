@@ -1,0 +1,29 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.138",
+  "tag": "v0.8.138",
+  "release_date": "2026-12-31",
+  "type": "meta_social_hourly_messenger_threads_and_firmware",
+  "fw_version": "0.8.138",
+  "migrations_applied": [
+    "0041_meta_social_threads_dm_hourly.sql"
+  ],
+  "edge_functions_deployed": [
+    "meta-social",
+    "meta-social-webhook"
+  ],
+  "files": [
+    "supabase/migrations/0041_meta_social_threads_dm_hourly.sql",
+    "supabase/functions/_shared/meta_social.ts",
+    "supabase/functions/meta-social/index.ts",
+    "supabase/functions/meta-social-webhook/index.ts",
+    "firmware/src/main.cpp",
+    "firmware/web/agent.html",
+    "firmware/src/agent_html.h",
+    "firmware/platformio.ini",
+    "releases/v0.8.138/firmware.bin",
+    "releases/v0.8.138/bootloader.bin",
+    "releases/v0.8.138/partitions.bin",
+    "CHANGELOG.md"
+  ]
+}

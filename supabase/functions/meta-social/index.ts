@@ -1,5 +1,6 @@
-// meta-social: gerenciamento, publicacao e monitoramento de comentarios do Facebook e Instagram (Meta Graph API).
-// Reaproveita opcionalmente o Access Token Meta ja cadastrado no WhatsApp ou utiliza token proprio cifrado (AES-256-GCM).
+// meta-social: gerenciamento, publicacao e monitoramento horario (1h) de comentarios do Facebook, Instagram e Threads.
+// Fluxo de atendimento a comentarios: responde o comentario avisando que enviou mensagem no Messenger/Direct
+// e envia o conteudo completo via Meta Private Replies API (Messenger / Instagram Direct).
 
 import { authDevice, cors, db, json, log, randomToken } from '../_shared/util.ts';
 import { cleanClientId, getDriveAuth } from '../_shared/drive.ts';
@@ -10,16 +11,19 @@ import {
   maskSecret,
 } from '../_shared/whatsapp.ts';
 import {
+  DEFAULT_PUBLIC_NOTICE,
   discoverMetaPagesAndInstagram,
+  executeCommentMessengerReplyFlow,
   fetchFacebookComments,
   fetchFacebookPosts,
   fetchInstagramComments,
   fetchInstagramMedia,
-  generateSocialCommentReply,
+  fetchThreadsPosts,
+  fetchThreadsReplies,
   publishFacebookPost,
   publishInstagramPost,
-  replyFacebookComment,
-  replyInstagramComment,
+  publishThreadsPost,
+  type SocialPlatform,
 } from '../_shared/meta_social.ts';
 
 function socialWebhookUrl(): string {
@@ -45,15 +49,21 @@ function sanitizeConfig(row: any, ownerEmail: string) {
       has_fb_page_token: false,
       ig_account_id: '',
       ig_username: '',
+      threads_user_id: '',
+      threads_username: '',
+      has_threads_token: false,
+      threads_token_hint: '',
       auto_reply_comments: true,
-      monitor_interval_min: 10,
+      send_dm_on_comment: true,
+      monitor_interval_min: 60,
+      public_comment_notice: DEFAULT_PUBLIC_NOTICE,
       reply_prompt: 'Responda comentarios de forma cordial, objetiva, util e em portugues do Brasil, representando o canal sem inventar informacoes.',
       webhook_url: socialWebhookUrl(),
       last_polled_at: '',
     };
   }
   return {
-    configured: !!(row.fb_page_id || row.ig_account_id || row.access_token_enc || row.reuse_whatsapp_token),
+    configured: !!(row.fb_page_id || row.ig_account_id || row.threads_user_id || row.access_token_enc || row.reuse_whatsapp_token),
     enabled: !!row.enabled,
     owner_email: ownerEmail,
     reuse_whatsapp_token: row.reuse_whatsapp_token !== false,
@@ -68,8 +78,14 @@ function sanitizeConfig(row: any, ownerEmail: string) {
     has_fb_page_token: !!row.fb_page_token_enc,
     ig_account_id: String(row.ig_account_id || ''),
     ig_username: String(row.ig_username || ''),
+    threads_user_id: String(row.threads_user_id || ''),
+    threads_username: String(row.threads_username || ''),
+    has_threads_token: !!row.threads_token_enc,
+    threads_token_hint: String(row.threads_token_hint || ''),
     auto_reply_comments: row.auto_reply_comments !== false,
-    monitor_interval_min: Number(row.monitor_interval_min || 10),
+    send_dm_on_comment: row.send_dm_on_comment !== false,
+    monitor_interval_min: Math.max(60, Number(row.monitor_interval_min || 60) || 60),
+    public_comment_notice: String(row.public_comment_notice || DEFAULT_PUBLIC_NOTICE),
     reply_prompt: String(row.reply_prompt || ''),
     webhook_url: socialWebhookUrl(),
     last_polled_at: row.last_polled_at || '',
@@ -86,41 +102,41 @@ async function resolveMetaTokens(deviceId: string, ownerEmail: string) {
 
   let mainToken = '';
   if (cfg?.access_token_enc && cfg?.access_token_iv) {
-    try {
-      mainToken = await decryptWhatsappSecret(cfg.access_token_enc, cfg.access_token_iv);
-    } catch (_) {}
+    try { mainToken = await decryptWhatsappSecret(cfg.access_token_enc, cfg.access_token_iv); } catch (_) {}
   }
   if (!mainToken && (!cfg || cfg.reuse_whatsapp_token !== false)) {
     const { data: wa } = await db
       .from('whatsapp_config')
-      .select('access_token_enc, access_token_iv, graph_version')
+      .select('access_token_enc, access_token_iv')
       .eq('device_id', deviceId)
       .eq('owner_email', ownerEmail)
       .maybeSingle();
     if (wa?.access_token_enc && wa?.access_token_iv) {
-      try {
-        mainToken = await decryptWhatsappSecret(wa.access_token_enc, wa.access_token_iv);
-      } catch (_) {}
+      try { mainToken = await decryptWhatsappSecret(wa.access_token_enc, wa.access_token_iv); } catch (_) {}
     }
   }
 
   let pageToken = '';
   if (cfg?.fb_page_token_enc && cfg?.fb_page_token_iv) {
-    try {
-      pageToken = await decryptWhatsappSecret(cfg.fb_page_token_enc, cfg.fb_page_token_iv);
-    } catch (_) {}
+    try { pageToken = await decryptWhatsappSecret(cfg.fb_page_token_enc, cfg.fb_page_token_iv); } catch (_) {}
   }
   if (!pageToken) pageToken = mainToken;
 
+  let threadsToken = '';
+  if (cfg?.threads_token_enc && cfg?.threads_token_iv) {
+    try { threadsToken = await decryptWhatsappSecret(cfg.threads_token_enc, cfg.threads_token_iv); } catch (_) {}
+  }
+  if (!threadsToken) threadsToken = mainToken;
+
   const ver = cleanGraphVersion(cfg?.graph_version || 'v21.0');
-  return { cfg: cfg || null, mainToken, pageToken, ver };
+  return { cfg: cfg || null, mainToken, pageToken, threadsToken, ver };
 }
 
 async function loadState(deviceId: string, ownerEmail: string) {
   const [{ data: cfg }, { data: posts }, { data: comments }] = await Promise.all([
     db.from('social_meta_config').select('*').eq('device_id', deviceId).eq('owner_email', ownerEmail).maybeSingle(),
-    db.from('social_meta_posts').select('*').eq('device_id', deviceId).eq('owner_email', ownerEmail).order('published_at', { ascending: false }).limit(20),
-    db.from('social_meta_comments').select('*').eq('device_id', deviceId).eq('owner_email', ownerEmail).order('commented_at', { ascending: false }).limit(50),
+    db.from('social_meta_posts').select('*').eq('device_id', deviceId).eq('owner_email', ownerEmail).order('published_at', { ascending: false }).limit(25),
+    db.from('social_meta_comments').select('*').eq('device_id', deviceId).eq('owner_email', ownerEmail).order('commented_at', { ascending: false }).limit(60),
   ]);
   return {
     config: sanitizeConfig(cfg, ownerEmail),
@@ -177,11 +193,7 @@ Deno.serve(async (req) => {
       const rawTok = String(body.access_token || '').trim();
       if (rawTok) {
         const enc = await encryptWhatsappSecret(rawTok);
-        accEnc = enc.ciphertext;
-        accIv = enc.iv;
-        accHint = maskSecret(rawTok);
-      } else if (body.clear_access_token === true) {
-        accEnc = ''; accIv = ''; accHint = '';
+        accEnc = enc.ciphertext; accIv = enc.iv; accHint = maskSecret(rawTok);
       }
 
       let secEnc = existing?.app_secret_enc || '';
@@ -190,9 +202,7 @@ Deno.serve(async (req) => {
       const rawSec = String(body.app_secret || '').trim();
       if (rawSec) {
         const enc = await encryptWhatsappSecret(rawSec);
-        secEnc = enc.ciphertext;
-        secIv = enc.iv;
-        secHint = maskSecret(rawSec);
+        secEnc = enc.ciphertext; secIv = enc.iv; secHint = maskSecret(rawSec);
       }
 
       let pageTokEnc = existing?.fb_page_token_enc || '';
@@ -200,8 +210,16 @@ Deno.serve(async (req) => {
       const rawPageTok = String(body.fb_page_token || '').trim();
       if (rawPageTok) {
         const enc = await encryptWhatsappSecret(rawPageTok);
-        pageTokEnc = enc.ciphertext;
-        pageTokIv = enc.iv;
+        pageTokEnc = enc.ciphertext; pageTokIv = enc.iv;
+      }
+
+      let thrTokEnc = existing?.threads_token_enc || '';
+      let thrTokIv = existing?.threads_token_iv || '';
+      let thrTokHint = existing?.threads_token_hint || '';
+      const rawThrTok = String(body.threads_token || '').trim();
+      if (rawThrTok) {
+        const enc = await encryptWhatsappSecret(rawThrTok);
+        thrTokEnc = enc.ciphertext; thrTokIv = enc.iv; thrTokHint = maskSecret(rawThrTok);
       }
 
       const row = {
@@ -223,8 +241,15 @@ Deno.serve(async (req) => {
         fb_page_token_iv: pageTokIv,
         ig_account_id: String(body.ig_account_id ?? existing?.ig_account_id ?? '').trim().slice(0, 80),
         ig_username: String(body.ig_username ?? existing?.ig_username ?? '').trim().slice(0, 120),
+        threads_user_id: String(body.threads_user_id ?? existing?.threads_user_id ?? '').trim().slice(0, 80),
+        threads_username: String(body.threads_username ?? existing?.threads_username ?? '').trim().slice(0, 120),
+        threads_token_enc: thrTokEnc,
+        threads_token_iv: thrTokIv,
+        threads_token_hint: thrTokHint,
         auto_reply_comments: body.auto_reply_comments !== undefined ? !!body.auto_reply_comments : (existing?.auto_reply_comments !== false),
-        monitor_interval_min: Math.max(1, Math.min(120, Number(body.monitor_interval_min ?? existing?.monitor_interval_min ?? 10) || 10)),
+        send_dm_on_comment: body.send_dm_on_comment !== undefined ? !!body.send_dm_on_comment : (existing?.send_dm_on_comment !== false),
+        monitor_interval_min: Math.max(60, Math.min(1440, Number(body.monitor_interval_min ?? existing?.monitor_interval_min ?? 60) || 60)),
+        public_comment_notice: String(body.public_comment_notice ?? existing?.public_comment_notice ?? DEFAULT_PUBLIC_NOTICE).trim().slice(0, 600) || DEFAULT_PUBLIC_NOTICE,
         reply_prompt: String(body.reply_prompt ?? existing?.reply_prompt ?? '').trim().slice(0, 1500),
         updated_at: new Date().toISOString(),
       };
@@ -232,8 +257,14 @@ Deno.serve(async (req) => {
       const { error } = await db.from('social_meta_config').upsert(row, { onConflict: 'device_id,owner_email' });
       if (error) return json({ ok: false, error: `Falha ao salvar configuracao Meta Social: ${error.message}` }, 500);
       const st = await loadState(deviceId, ownerEmail);
-      await log(deviceId, 'info', 'meta social configuracao salva', { owner: ownerEmail, fb_page_id: row.fb_page_id, ig_account_id: row.ig_account_id });
-      return json({ ok: true, message: 'Configuracao de Facebook & Instagram salva!', ...st });
+      await log(deviceId, 'info', 'meta social configuracao salva', {
+        owner: ownerEmail,
+        fb_page_id: row.fb_page_id,
+        ig_account_id: row.ig_account_id,
+        threads_user_id: row.threads_user_id,
+        interval_min: row.monitor_interval_min,
+      });
+      return json({ ok: true, message: 'Configuracao de Facebook, Instagram e Threads salva!', ...st });
     }
 
     if (action === 'discover_pages') {
@@ -245,10 +276,9 @@ Deno.serve(async (req) => {
       if (!disc.ok) {
         return json({
           ok: false,
-          error: `${disc.error} — Confirme que o token Meta possui permissoes pages_show_list, pages_read_engagement, pages_manage_posts, pages_manage_engagement, instagram_basic, instagram_content_publish e instagram_manage_comments.`,
+          error: `${disc.error} — Confirme que o token Meta possui permissoes pages_show_list, pages_read_engagement, pages_manage_posts, pages_manage_engagement, pages_messaging, instagram_basic, instagram_content_publish, instagram_manage_comments e instagram_manage_messages.`,
         }, 200);
       }
-      // Se encontrou pelo menos 1 pagina e ainda nao ha configurada, preenche automaticamente
       if (disc.pages.length && body.auto_select !== false) {
         const first = disc.pages[0];
         const ptEnc = first.page_access_token ? await encryptWhatsappSecret(first.page_access_token) : { ciphertext: '', iv: '' };
@@ -265,6 +295,7 @@ Deno.serve(async (req) => {
           fb_page_token_iv: ptEnc.iv,
           ig_account_id: first.ig_account_id || existing?.ig_account_id || '',
           ig_username: first.ig_username || existing?.ig_username || '',
+          monitor_interval_min: Math.max(60, Number(existing?.monitor_interval_min || 60)),
           updated_at: new Date().toISOString(),
         }, { onConflict: 'device_id,owner_email' });
       }
@@ -279,7 +310,7 @@ Deno.serve(async (req) => {
         })),
         message: disc.pages.length
           ? `${disc.pages.length} pagina(s) Meta localizada(s) e vinculada(s)!`
-          : 'Nenhuma pagina do Facebook vinculada a este token Meta. Verifique as permissoes pages_show_list / instagram_basic no Meta Developers.',
+          : 'Nenhuma pagina do Facebook vinculada a este token Meta.',
         ...st,
       });
     }
@@ -289,11 +320,15 @@ Deno.serve(async (req) => {
       const message = String(body.message || body.caption || '').trim();
       const imageUrl = String(body.image_url || body.media_url || '').trim();
       const link = String(body.link || '').trim();
-      const { cfg, mainToken, pageToken, ver } = await resolveMetaTokens(deviceId, ownerEmail);
-      if (!cfg) return json({ ok: false, error: 'Configure Facebook & Instagram em Configuracoes primeiro.' }, 400);
+      const { cfg, mainToken, pageToken, threadsToken, ver } = await resolveMetaTokens(deviceId, ownerEmail);
+      if (!cfg) return json({ ok: false, error: 'Configure Facebook, Instagram e Threads em Configuracoes primeiro.' }, 400);
 
       const results: Array<{ platform: string; ok: boolean; post_id?: string; permalink?: string; error?: string }> = [];
-      if (platform === 'facebook' || platform === 'both') {
+      const wantFb = platform === 'facebook' || platform === 'both' || platform === 'all';
+      const wantIg = platform === 'instagram' || platform === 'both' || platform === 'all';
+      const wantTh = platform === 'threads' || platform === 'all';
+
+      if (wantFb) {
         if (!cfg.fb_page_id) {
           results.push({ platform: 'facebook', ok: false, error: 'ID da Pagina do Facebook nao configurado.' });
         } else {
@@ -301,20 +336,14 @@ Deno.serve(async (req) => {
           results.push({ platform: 'facebook', ok: rFb.ok, post_id: rFb.postId, permalink: rFb.permalink, error: rFb.error });
           if (rFb.ok && rFb.postId) {
             await db.from('social_meta_posts').upsert({
-              device_id: deviceId,
-              owner_email: ownerEmail,
-              platform: 'facebook',
-              remote_post_id: rFb.postId,
-              caption: message.slice(0, 1000),
-              media_url: imageUrl,
-              permalink: rFb.permalink || '',
-              status: 'published',
-              published_at: new Date().toISOString(),
+              device_id: deviceId, owner_email: ownerEmail, platform: 'facebook',
+              remote_post_id: rFb.postId, caption: message.slice(0, 1000), media_url: imageUrl,
+              permalink: rFb.permalink || '', status: 'published', published_at: new Date().toISOString(),
             }, { onConflict: 'device_id,owner_email,platform,remote_post_id' });
           }
         }
       }
-      if (platform === 'instagram' || platform === 'both') {
+      if (wantIg) {
         if (!cfg.ig_account_id) {
           results.push({ platform: 'instagram', ok: false, error: 'ID da conta Instagram Business nao configurado.' });
         } else {
@@ -322,15 +351,24 @@ Deno.serve(async (req) => {
           results.push({ platform: 'instagram', ok: rIg.ok, post_id: rIg.postId, permalink: rIg.permalink, error: rIg.error });
           if (rIg.ok && rIg.postId) {
             await db.from('social_meta_posts').upsert({
-              device_id: deviceId,
-              owner_email: ownerEmail,
-              platform: 'instagram',
-              remote_post_id: rIg.postId,
-              caption: message.slice(0, 1000),
-              media_url: imageUrl,
-              permalink: rIg.permalink || '',
-              status: 'published',
-              published_at: new Date().toISOString(),
+              device_id: deviceId, owner_email: ownerEmail, platform: 'instagram',
+              remote_post_id: rIg.postId, caption: message.slice(0, 1000), media_url: imageUrl,
+              permalink: rIg.permalink || '', status: 'published', published_at: new Date().toISOString(),
+            }, { onConflict: 'device_id,owner_email,platform,remote_post_id' });
+          }
+        }
+      }
+      if (wantTh) {
+        if (!cfg.threads_user_id) {
+          results.push({ platform: 'threads', ok: false, error: 'ID do usuario Threads nao configurado.' });
+        } else {
+          const rTh = await publishThreadsPost(cfg.threads_user_id, threadsToken || mainToken, message, imageUrl);
+          results.push({ platform: 'threads', ok: rTh.ok, post_id: rTh.postId, permalink: rTh.permalink, error: rTh.error });
+          if (rTh.ok && rTh.postId) {
+            await db.from('social_meta_posts').upsert({
+              device_id: deviceId, owner_email: ownerEmail, platform: 'threads',
+              remote_post_id: rTh.postId, caption: message.slice(0, 1000), media_url: imageUrl,
+              permalink: rTh.permalink || '', status: 'published', published_at: new Date().toISOString(),
             }, { onConflict: 'device_id,owner_email,platform,remote_post_id' });
           }
         }
@@ -352,17 +390,37 @@ Deno.serve(async (req) => {
 
     if (action === 'sync_comments') {
       const autoReply = body.auto_reply !== undefined ? !!body.auto_reply : undefined;
-      const { cfg, mainToken, pageToken, ver } = await resolveMetaTokens(deviceId, ownerEmail);
-      if (!cfg) return json({ ok: false, error: 'Configure Facebook & Instagram primeiro.' }, 400);
+      const respectInterval = !!body.respect_interval;
+      const { cfg, mainToken, pageToken, threadsToken, ver } = await resolveMetaTokens(deviceId, ownerEmail);
+      if (!cfg) return json({ ok: false, error: 'Configure Facebook, Instagram e Threads primeiro.' }, 400);
+
+      const intervalMin = Math.max(60, Number(cfg.monitor_interval_min || 60) || 60);
+      if (respectInterval && cfg.last_polled_at) {
+        const elapsedMs = Date.now() - new Date(cfg.last_polled_at).getTime();
+        if (elapsedMs < intervalMin * 60 * 1000) {
+          const waitMin = Math.ceil((intervalMin * 60 * 1000 - elapsedMs) / 60000);
+          const stSkip = await loadState(deviceId, ownerEmail);
+          return json({
+            ok: true,
+            skipped: true,
+            message: `Ciclo de 1 hora respeitado: proxima execucao automatica em ~${waitMin} min.`,
+            ...stSkip,
+          });
+        }
+      }
+
       const doReply = autoReply !== undefined ? autoReply : (cfg.auto_reply_comments !== false);
+      const sendDm = cfg.send_dm_on_comment !== false;
+      const publicNotice = String(cfg.public_comment_notice || DEFAULT_PUBLIC_NOTICE);
 
       let postsScanned = 0;
       let newComments = 0;
       let repliedCount = 0;
+      let dmSentCount = 0;
       const errors: string[] = [];
 
-      const processPostComments = async (
-        platform: 'facebook' | 'instagram',
+      const upsertAndMaybeReply = async (
+        platform: SocialPlatform,
         postId: string,
         postCaption: string,
         comments: Array<{ remote_comment_id: string; author_id: string; author_name: string; text: string; created_time: string }>,
@@ -378,23 +436,47 @@ Deno.serve(async (req) => {
             .maybeSingle();
           if (ex && (ex.status === 'replied' || ex.status === 'ignored')) continue;
           if (!ex) newComments++;
+
           let status = ex?.status || 'pending';
           let replyText = '';
           let replyId = '';
+          let dmSent = false;
+          let dmText = '';
+          let dmMessageId = '';
+          let dmError = '';
           let errTxt = '';
 
           if (doReply) {
-            replyText = await generateSocialCommentReply(c.text, c.author_name, postCaption, platform, cfg.reply_prompt || '');
-            const repRes = platform === 'facebook'
-              ? await replyFacebookComment(c.remote_comment_id, pageToken || mainToken, replyText, ver)
-              : await replyInstagramComment(c.remote_comment_id, mainToken || pageToken, replyText, ver);
-            if (repRes.ok) {
+            const flow = await executeCommentMessengerReplyFlow({
+              platform,
+              commentId: c.remote_comment_id,
+              authorName: c.author_name,
+              commentText: c.text,
+              postCaption,
+              fbPageId: cfg.fb_page_id || '',
+              igAccountId: cfg.ig_account_id || '',
+              threadsUserId: cfg.threads_user_id || '',
+              pageToken: pageToken || mainToken,
+              mainToken: mainToken || pageToken,
+              threadsToken: threadsToken || mainToken,
+              graphVersion: ver,
+              sendDm,
+              publicNoticeTemplate: publicNotice,
+              replyPrompt: cfg.reply_prompt || '',
+            });
+            replyText = flow.publicReplyText;
+            replyId = flow.publicReplyId;
+            dmSent = flow.dmSent;
+            dmText = flow.dmText;
+            dmMessageId = flow.dmMessageId;
+            dmError = flow.dmError;
+            errTxt = flow.error;
+            if (flow.ok) {
               status = 'replied';
-              replyId = repRes.replyId || '';
               repliedCount++;
+              if (dmSent) dmSentCount++;
             } else {
               status = 'error';
-              errTxt = repRes.error || 'Falha ao responder';
               errors.push(`${platform}/${c.remote_comment_id}: ${errTxt}`);
             }
           }
@@ -411,6 +493,10 @@ Deno.serve(async (req) => {
             comment_text: c.text,
             reply_text: replyText,
             reply_comment_id: replyId,
+            dm_sent: dmSent,
+            dm_text: dmText,
+            dm_message_id: dmMessageId,
+            dm_error: dmError,
             status,
             error: errTxt,
             commented_at: c.created_time || new Date().toISOString(),
@@ -425,17 +511,12 @@ Deno.serve(async (req) => {
         for (const p of fbPosts) {
           postsScanned++;
           await db.from('social_meta_posts').upsert({
-            device_id: deviceId,
-            owner_email: ownerEmail,
-            platform: 'facebook',
-            remote_post_id: p.remote_post_id,
-            caption: p.caption,
-            permalink: p.permalink,
-            status: 'synced',
-            published_at: p.created_time,
+            device_id: deviceId, owner_email: ownerEmail, platform: 'facebook',
+            remote_post_id: p.remote_post_id, caption: p.caption, permalink: p.permalink,
+            status: 'synced', published_at: p.created_time,
           }, { onConflict: 'device_id,owner_email,platform,remote_post_id' });
           const fbComments = await fetchFacebookComments(p.remote_post_id, pageToken || mainToken, cfg.fb_page_id, 20, ver);
-          await processPostComments('facebook', p.remote_post_id, p.caption, fbComments);
+          await upsertAndMaybeReply('facebook', p.remote_post_id, p.caption, fbComments);
         }
       }
 
@@ -444,17 +525,74 @@ Deno.serve(async (req) => {
         for (const p of igPosts) {
           postsScanned++;
           await db.from('social_meta_posts').upsert({
-            device_id: deviceId,
-            owner_email: ownerEmail,
-            platform: 'instagram',
-            remote_post_id: p.remote_post_id,
-            caption: p.caption,
-            permalink: p.permalink,
-            status: 'synced',
-            published_at: p.created_time,
+            device_id: deviceId, owner_email: ownerEmail, platform: 'instagram',
+            remote_post_id: p.remote_post_id, caption: p.caption, permalink: p.permalink,
+            status: 'synced', published_at: p.created_time,
           }, { onConflict: 'device_id,owner_email,platform,remote_post_id' });
           const igComments = await fetchInstagramComments(p.remote_post_id, mainToken || pageToken, cfg.ig_username || '', 20, ver);
-          await processPostComments('instagram', p.remote_post_id, p.caption, igComments);
+          await upsertAndMaybeReply('instagram', p.remote_post_id, p.caption, igComments);
+        }
+      }
+
+      if (cfg.threads_user_id && (threadsToken || mainToken)) {
+        const thPosts = await fetchThreadsPosts(cfg.threads_user_id, threadsToken || mainToken, 8);
+        for (const p of thPosts) {
+          postsScanned++;
+          await db.from('social_meta_posts').upsert({
+            device_id: deviceId, owner_email: ownerEmail, platform: 'threads',
+            remote_post_id: p.remote_post_id, caption: p.caption, permalink: p.permalink,
+            status: 'synced', published_at: p.created_time,
+          }, { onConflict: 'device_id,owner_email,platform,remote_post_id' });
+          const thComments = await fetchThreadsReplies(p.remote_post_id, threadsToken || mainToken, cfg.threads_username || '', 20);
+          await upsertAndMaybeReply('threads', p.remote_post_id, p.caption, thComments);
+        }
+      }
+
+      // Tambem processa quaisquer comentarios pendentes recebidos via webhook na ultima hora
+      if (doReply) {
+        const { data: pendRows } = await db
+          .from('social_meta_comments')
+          .select('*')
+          .eq('device_id', deviceId)
+          .eq('owner_email', ownerEmail)
+          .eq('status', 'pending')
+          .limit(30);
+        for (const row of (pendRows || [])) {
+          const flow = await executeCommentMessengerReplyFlow({
+            platform: row.platform as SocialPlatform,
+            commentId: row.remote_comment_id,
+            authorName: row.author_name || '',
+            commentText: row.comment_text || '',
+            postCaption: row.post_caption || '',
+            fbPageId: cfg.fb_page_id || '',
+            igAccountId: cfg.ig_account_id || '',
+            threadsUserId: cfg.threads_user_id || '',
+            pageToken: pageToken || mainToken,
+            mainToken: mainToken || pageToken,
+            threadsToken: threadsToken || mainToken,
+            graphVersion: ver,
+            sendDm,
+            publicNoticeTemplate: publicNotice,
+            replyPrompt: cfg.reply_prompt || '',
+          });
+          await db.from('social_meta_comments').update({
+            reply_text: flow.publicReplyText,
+            reply_comment_id: flow.publicReplyId,
+            dm_sent: flow.dmSent,
+            dm_text: flow.dmText,
+            dm_message_id: flow.dmMessageId,
+            dm_error: flow.dmError,
+            status: flow.ok ? 'replied' : 'error',
+            error: flow.error,
+            replied_at: flow.ok ? new Date().toISOString() : null,
+            updated_at: new Date().toISOString(),
+          }).eq('id', row.id);
+          if (flow.ok) {
+            repliedCount++;
+            if (flow.dmSent) dmSentCount++;
+          } else {
+            errors.push(`${row.platform}/${row.remote_comment_id}: ${flow.error}`);
+          }
         }
       }
 
@@ -470,8 +608,9 @@ Deno.serve(async (req) => {
         posts_scanned: postsScanned,
         new_comments: newComments,
         replied_count: repliedCount,
+        dm_sent_count: dmSentCount,
         errors,
-        message: `Varredura concluida: ${postsScanned} post(s), ${newComments} comentario(s) novo(s), ${repliedCount} respondido(s).`,
+        message: `Varredura concluida (ciclo 1h): ${postsScanned} post(s), ${newComments} novo(s), ${repliedCount} respondido(s), ${dmSentCount} enviado(s) no Messenger/Direct.`,
         ...st,
       });
     }
@@ -488,31 +627,48 @@ Deno.serve(async (req) => {
         .eq('owner_email', ownerEmail)
         .maybeSingle();
       if (!row) return json({ ok: false, error: 'Comentario nao encontrado.' }, 404);
-      const { cfg, mainToken, pageToken, ver } = await resolveMetaTokens(deviceId, ownerEmail);
-      const replyText = manualText || await generateSocialCommentReply(
-        row.comment_text,
-        row.author_name,
-        row.post_caption || '',
-        row.platform,
-        cfg?.reply_prompt || '',
-      );
-      const repRes = row.platform === 'facebook'
-        ? await replyFacebookComment(row.remote_comment_id, pageToken || mainToken, replyText, ver)
-        : await replyInstagramComment(row.remote_comment_id, mainToken || pageToken, replyText, ver);
+      const { cfg, mainToken, pageToken, threadsToken, ver } = await resolveMetaTokens(deviceId, ownerEmail);
+      const flow = await executeCommentMessengerReplyFlow({
+        platform: row.platform as SocialPlatform,
+        commentId: row.remote_comment_id,
+        authorName: row.author_name || '',
+        commentText: row.comment_text || '',
+        postCaption: row.post_caption || '',
+        fbPageId: cfg?.fb_page_id || '',
+        igAccountId: cfg?.ig_account_id || '',
+        threadsUserId: cfg?.threads_user_id || '',
+        pageToken: pageToken || mainToken,
+        mainToken: mainToken || pageToken,
+        threadsToken: threadsToken || mainToken,
+        graphVersion: ver,
+        sendDm: cfg?.send_dm_on_comment !== false,
+        publicNoticeTemplate: String(cfg?.public_comment_notice || DEFAULT_PUBLIC_NOTICE),
+        replyPrompt: cfg?.reply_prompt || '',
+        manualReplyText: manualText,
+      });
       await db.from('social_meta_comments').update({
-        reply_text: replyText,
-        reply_comment_id: repRes.replyId || '',
-        status: repRes.ok ? 'replied' : 'error',
-        error: repRes.ok ? '' : String(repRes.error || 'Falha ao responder'),
-        replied_at: repRes.ok ? new Date().toISOString() : null,
+        reply_text: flow.publicReplyText,
+        reply_comment_id: flow.publicReplyId,
+        dm_sent: flow.dmSent,
+        dm_text: flow.dmText,
+        dm_message_id: flow.dmMessageId,
+        dm_error: flow.dmError,
+        status: flow.ok ? 'replied' : 'error',
+        error: flow.error,
+        replied_at: flow.ok ? new Date().toISOString() : null,
         updated_at: new Date().toISOString(),
       }).eq('id', id);
       const st = await loadState(deviceId, ownerEmail);
       return json({
-        ok: repRes.ok,
-        reply_text: replyText,
-        message: repRes.ok ? 'Resposta publicada no comentario!' : `Falha ao responder: ${repRes.error}`,
-        error: repRes.ok ? undefined : repRes.error,
+        ok: flow.ok,
+        dm_sent: flow.dmSent,
+        reply_text: flow.publicReplyText,
+        message: flow.ok
+          ? (flow.dmSent
+            ? 'Mensagem enviada no Messenger/Direct e aviso publicado no comentario!'
+            : 'Resposta publicada no comentario!' + (flow.dmError ? ` (DM: ${flow.dmError})` : ''))
+          : `Falha ao responder: ${flow.error}`,
+        error: flow.ok ? undefined : flow.error,
         ...st,
       });
     }

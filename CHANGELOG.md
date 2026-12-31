@@ -2,6 +2,14 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.138] — 2026-12-31 (Meta Social: ciclo horário de 1h + resposta no comentário avisando envio no Messenger/Direct + suporte a Threads + Firmware `0.8.138` compilado e gravado)
+### Adicionado
+- **Ciclo horário (60 min) + Messenger/Direct Private Replies + Threads (`0041_meta_social_threads_dm_hourly.sql` aplicada `HTTP 201`, `_shared/meta_social.ts`, `meta-social` e `meta-social-webhook` publicados `HTTP 200`):**
+  - Novos comentários recebidos via webhook ou varredura são enfileirados e processados a cada **1 hora** (`monitor_interval_min = 60`, com gatilho `?cron=hourly` e ciclo automático).
+  - Para cada comentário (Facebook / Instagram), a IA gera a resposta completa e envia via **Meta Private Replies API** (`POST /{page_id}/messages` no Messenger e `POST /{ig_id}/messages` no Instagram Direct usando `recipient: { comment_id }`), e em seguida posta no comentário público o aviso informando ao usuário que uma mensagem foi enviada no Messenger/Direct (com fallback para resposta pública quando a rede/permissão não permite DM).
+  - Suporte completo à **Threads Graph API (`graph.threads.net/v1.0`)** para publicação, leitura de comentários/respostas e resposta automática em posts do Threads.
+- **Firmware `0.8.138` (`firmware/web/agent.html` → `firmware/src/agent_html.h`, `firmware/src/main.cpp`):** inclui URL amigável `/<hashdasessao>` com deep-link direto, consulta inteligente de chamados com botões internos + portal em segundo plano, e aba **FB, IG & Threads** com rota `/api/meta-social`.
+
 ## [0.8.137] — 2026-12-31 (URL amigável por hash de sessão `/<hashdasessao>` com deep-link direto no ESP32)
 ### Adicionado
 - **URL da sessão na barra do navegador (`firmware/web/agent.html` → `firmware/src/agent_html.h`):** ao abrir ou criar qualquer sessão de conversa, a barra de endereços passa a exibir `https://esp32.canalqb.com.br/<hashdasessao>` via `syncSessionUrl(curSessId)` (`history.replaceState`), voltando automaticamente para `/` ao iniciar um novo chat, excluir a sessão ativa ou sair.
