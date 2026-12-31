@@ -1,0 +1,4 @@
+﻿a35942968c9a9c481196dc2b18a98db2b7dc575b6761a00a66081504852fe064  supabase/migrations/0039_grant_esp32_service_role.sql
+900e92f6f0b24c75e50a5192e017db92333a5b964cadf629af523bd5023f65bd  supabase/functions/_shared/whatsapp.ts
+b0bf90f85632918cb67c859b09981bdce8d7b21c363c9229252c0a35fcbfd98b  releases/v0.8.132/RELEASE_NOTES.md
+2f3d487090040c0775034ec2c6d02bce09ef380819246f1445c94df69523633f  releases/v0.8.132/manifest.json

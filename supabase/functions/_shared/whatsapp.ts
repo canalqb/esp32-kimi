@@ -1135,8 +1135,15 @@ export async function joinWhatsAppGroupByInvite(
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || j?.error) {
-      const msg = j?.error?.message || `Meta Graph API HTTP ${r.status}`;
-      return { ok: false, status: r.status || 502, error: String(msg).slice(0, 320) };
+      const rawMsg = String(j?.error?.message || `Meta Graph API HTTP ${r.status}`);
+      if (/missing\s*:\s*'subject'/i.test(rawMsg)) {
+        return {
+          ok: false,
+          status: r.status || 400,
+          error: 'A Meta Cloud API oficial nao permite entrar em grupos externos por link chat.whatsapp.com (ela so permite criar grupos proprios do numero Business e gerar convite para os membros entrarem). Link mantido no cadastro.',
+        };
+      }
+      return { ok: false, status: r.status || 502, error: rawMsg.slice(0, 320) };
     }
     const gid = String(j?.group_id || j?.id || '').trim();
     return { ok: true, status: 200, groupId: gid };

@@ -2,6 +2,11 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.132] — 2026-12-30 (Migração `0039` GRANT `esp32` + mensagem clara Meta Groups API em `whatsapp-config`)
+### Corrigido
+- **Permissões `service_role` no schema `esp32` (`supabase/migrations/0039_grant_esp32_service_role.sql` aplicada em produção — `HTTP 201`):** concedido `GRANT ALL` em todas as tabelas e sequências do schema `esp32` (`whatsapp_group_links`, `maps_usage`, `agent_memory` e futuras tabelas via `ALTER DEFAULT PRIVILEGES`) + `NOTIFY pgrst, 'reload schema'`, corrigindo a lista vazia `"Nenhum link de grupo cadastrado ainda."` após salvar um link.
+- **Mensagem explicativa da Meta Groups API (`supabase/functions/_shared/whatsapp.ts`, `whatsapp-config` publicado em produção):** traduzido o retorno `missing : 'subject'` da Graph API explicando claramente que a Meta Cloud API oficial não permite entrar em grupos externos via `chat.whatsapp.com` (apenas criar grupos próprios do número Business e gerar convite).
+
 ## [0.8.131] — 2026-12-30 (Firmware ESP32-S3: streaming até 1 MB em `/api/whatsapp` para upload de imagem de perfil)
 ### Corrigido
 - **Upload de imagem de perfil do WhatsApp (`firmware/src/main.cpp` → `httpsWhatsappPostHandler`):** payloads maiores que 4 KB (como imagens JPEG/PNG em base64 enviadas pelo botão **Escolher arquivo → Aplicar imagem**) antes falhavam com `Erro: corpo invalido` por excederem `sbProxyBuf[4096]`. Agora payloads de até **1 MB** são enviados em streaming direto ao Supabase via `HttpdBodyStream` + `sbPostStreamToHttpd`, sem alocar a imagem inteira na RAM do ESP32.

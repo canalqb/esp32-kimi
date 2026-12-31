@@ -1,0 +1,13 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.132",
+  "tag": "v0.8.132",
+  "release_date": "2026-12-30",
+  "type": "supabase_grants_and_whatsapp_groups_msg",
+  "fw_version": "0.8.131",
+  "files": [
+    "supabase/migrations/0039_grant_esp32_service_role.sql",
+    "supabase/functions/_shared/whatsapp.ts",
+    "CHANGELOG.md"
+  ]
+}
