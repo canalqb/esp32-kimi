@@ -101,30 +101,30 @@ async function resolveMetaTokens(deviceId: string, ownerEmail: string) {
     .maybeSingle();
 
   let mainToken = '';
-  if (cfg?.access_token_enc && cfg?.access_token_iv) {
-    try { mainToken = await decryptWhatsappSecret(cfg.access_token_enc, cfg.access_token_iv); } catch (_) {}
+  if (cfg?.access_token_enc) {
+    try { mainToken = await decryptWhatsappSecret(cfg.access_token_enc); } catch (_) {}
   }
   if (!mainToken && (!cfg || cfg.reuse_whatsapp_token !== false)) {
     const { data: wa } = await db
       .from('whatsapp_config')
-      .select('access_token_enc, access_token_iv')
+      .select('access_token_enc')
       .eq('device_id', deviceId)
       .eq('owner_email', ownerEmail)
       .maybeSingle();
-    if (wa?.access_token_enc && wa?.access_token_iv) {
-      try { mainToken = await decryptWhatsappSecret(wa.access_token_enc, wa.access_token_iv); } catch (_) {}
+    if (wa?.access_token_enc) {
+      try { mainToken = await decryptWhatsappSecret(wa.access_token_enc); } catch (_) {}
     }
   }
 
   let pageToken = '';
-  if (cfg?.fb_page_token_enc && cfg?.fb_page_token_iv) {
-    try { pageToken = await decryptWhatsappSecret(cfg.fb_page_token_enc, cfg.fb_page_token_iv); } catch (_) {}
+  if (cfg?.fb_page_token_enc) {
+    try { pageToken = await decryptWhatsappSecret(cfg.fb_page_token_enc); } catch (_) {}
   }
   if (!pageToken) pageToken = mainToken;
 
   let threadsToken = '';
-  if (cfg?.threads_token_enc && cfg?.threads_token_iv) {
-    try { threadsToken = await decryptWhatsappSecret(cfg.threads_token_enc, cfg.threads_token_iv); } catch (_) {}
+  if (cfg?.threads_token_enc) {
+    try { threadsToken = await decryptWhatsappSecret(cfg.threads_token_enc); } catch (_) {}
   }
   if (!threadsToken) threadsToken = mainToken;
 
@@ -511,10 +511,11 @@ Deno.serve(async (req) => {
   const cid = cleanClientId(body.client_id);
   if (!cid) return json({ ok: false, error: 'client_id obrigatorio' }, 400);
   const drv = await getDriveAuth(deviceId, cid);
-  if (!drv.ok || !drv.account_email) {
+  const accEmail = String(drv?.conn?.account_email || '').trim().toLowerCase();
+  if (!drv || !accEmail) {
     return json({ ok: false, error: 'Conecte o Google Drive primeiro.' }, 401);
   }
-  const ownerEmail = drv.account_email.toLowerCase();
+  const ownerEmail = accEmail;
   const action = rawAction;
 
   try {
@@ -540,8 +541,8 @@ Deno.serve(async (req) => {
       let accHint = existing?.access_token_hint || '';
       const rawTok = String(body.access_token || '').trim();
       if (rawTok) {
-        const enc = await encryptWhatsappSecret(rawTok);
-        accEnc = enc.ciphertext; accIv = enc.iv; accHint = maskSecret(rawTok);
+        accEnc = await encryptWhatsappSecret(rawTok);
+        accIv = 'v1'; accHint = maskSecret(rawTok);
       }
 
       let secEnc = existing?.app_secret_enc || '';
@@ -549,16 +550,16 @@ Deno.serve(async (req) => {
       let secHint = existing?.app_secret_hint || '';
       const rawSec = String(body.app_secret || '').trim();
       if (rawSec) {
-        const enc = await encryptWhatsappSecret(rawSec);
-        secEnc = enc.ciphertext; secIv = enc.iv; secHint = maskSecret(rawSec);
+        secEnc = await encryptWhatsappSecret(rawSec);
+        secIv = 'v1'; secHint = maskSecret(rawSec);
       }
 
       let pageTokEnc = existing?.fb_page_token_enc || '';
       let pageTokIv = existing?.fb_page_token_iv || '';
       const rawPageTok = String(body.fb_page_token || '').trim();
       if (rawPageTok) {
-        const enc = await encryptWhatsappSecret(rawPageTok);
-        pageTokEnc = enc.ciphertext; pageTokIv = enc.iv;
+        pageTokEnc = await encryptWhatsappSecret(rawPageTok);
+        pageTokIv = 'v1';
       }
 
       let thrTokEnc = existing?.threads_token_enc || '';
@@ -566,8 +567,8 @@ Deno.serve(async (req) => {
       let thrTokHint = existing?.threads_token_hint || '';
       const rawThrTok = String(body.threads_token || '').trim();
       if (rawThrTok) {
-        const enc = await encryptWhatsappSecret(rawThrTok);
-        thrTokEnc = enc.ciphertext; thrTokIv = enc.iv; thrTokHint = maskSecret(rawThrTok);
+        thrTokEnc = await encryptWhatsappSecret(rawThrTok);
+        thrTokIv = 'v1'; thrTokHint = maskSecret(rawThrTok);
       }
 
       const row = {

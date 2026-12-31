@@ -2,6 +2,16 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.144] — 2026-12-31 (Auditoria geral de estabilidade: correção crítica em `meta-social`, `meta-social-webhook` e OAuth NotebookLM em `_shared/mcp.ts`)
+### Corrigido
+- **Meta Social (`supabase/functions/meta-social/index.ts` e `supabase/functions/meta-social-webhook/index.ts`, publicados em produção):**
+  - Corrigida leitura de autenticação do Google Drive (`getDriveAuth` retorna `{ conn, access, clientId, deviceId } | null`, não `drv.ok`/`drv.account_email`), eliminando erro 401 que travava a tela em *"Carregando configuração Meta Social..."* com Callback URL e Verify Token vazios.
+  - Corrigida cifragem e decifragem de tokens (`encryptWhatsappSecret` retorna string `v1:...` e `decryptWhatsappSecret` aceita 1 argumento; removida referência à coluna inexistente `access_token_iv` em `esp32.whatsapp_config`).
+  - Configuração inicial de `esp32.social_meta_config` salva e ativada em produção com `verify_token` gerado, `reuse_whatsapp_token = true` e ciclo horário de 60 min (`pg_cron`).
+- **NotebookLM MCP OAuth (`supabase/functions/_shared/mcp.ts` + Edge Function `mcp` publicada em produção):**
+  - Corrigida propriedade `drv.access_token` → `drv.access` na injeção automática do cabeçalho `Authorization: Bearer <TOKEN>` para `https://notebook.googleapis.com/mcp`.
+- **Auditoria geral das 15 Edge Functions em produção:** 15/15 validadas sem erros de boot (`ZERO HTTP 503/500`).
+
 ## [0.8.143] — 2026-12-31 (Chamados 100% funcionais mesmo com projeto aberto + Injeção real de chamados no `ai-router` + Edge IDE MCP sem descarte de contexto + Botão "Aplicar no editor" + Deduplicação da árvore de projetos)
 ### Corrigido e Adicionado
 - **Consulta de chamados no Chat Web e `ai-router` (`firmware/web/agent.html` + `supabase/functions/ai-router/index.ts`):**

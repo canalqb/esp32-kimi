@@ -969,8 +969,8 @@ async function openClient(server: McpServer, ctx: OAuthCtx, tipo: 'http' | 'sse'
     extraHeaders = {};
     if (!baseHeaders.Authorization && !baseHeaders.authorization) {
       const drv = await getDriveAuth(ctx.deviceId, ctx.clientId).catch(() => null);
-      if (drv && drv.access_token) {
-        extraHeaders.Authorization = `Bearer ${drv.access_token}`;
+      if (drv && drv.access) {
+        extraHeaders.Authorization = `Bearer ${drv.access}`;
       }
     }
     const hasProj = Object.keys(baseHeaders).some((k) => k.toLowerCase() === 'x-goog-user-project' && String(baseHeaders[k] || '').trim());

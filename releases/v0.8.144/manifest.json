@@ -1,0 +1,19 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.144",
+  "tag": "v0.8.144",
+  "release_date": "2026-12-31",
+  "type": "stability_audit_meta_social_and_mcp_oauth",
+  "fw_version": "0.8.143",
+  "edge_functions_deployed": [
+    "meta-social",
+    "meta-social-webhook",
+    "mcp"
+  ],
+  "files": [
+    "supabase/functions/meta-social/index.ts",
+    "supabase/functions/meta-social-webhook/index.ts",
+    "supabase/functions/_shared/mcp.ts",
+    "CHANGELOG.md"
+  ]
+}

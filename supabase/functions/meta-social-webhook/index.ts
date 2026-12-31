@@ -34,28 +34,28 @@ async function verifyMetaSignature(rawBody: string, headerSig: string, appSecret
 
 async function resolveCfgTokens(cfg: any) {
   let mainToken = '';
-  if (cfg.access_token_enc && cfg.access_token_iv) {
-    try { mainToken = await decryptWhatsappSecret(cfg.access_token_enc, cfg.access_token_iv); } catch (_) {}
+  if (cfg.access_token_enc) {
+    try { mainToken = await decryptWhatsappSecret(cfg.access_token_enc); } catch (_) {}
   }
   if (!mainToken && cfg.reuse_whatsapp_token !== false) {
     const { data: wa } = await db
       .from('whatsapp_config')
-      .select('access_token_enc, access_token_iv')
+      .select('access_token_enc')
       .eq('device_id', cfg.device_id)
       .eq('owner_email', cfg.owner_email)
       .maybeSingle();
-    if (wa?.access_token_enc && wa?.access_token_iv) {
-      try { mainToken = await decryptWhatsappSecret(wa.access_token_enc, wa.access_token_iv); } catch (_) {}
+    if (wa?.access_token_enc) {
+      try { mainToken = await decryptWhatsappSecret(wa.access_token_enc); } catch (_) {}
     }
   }
   let pageToken = '';
-  if (cfg.fb_page_token_enc && cfg.fb_page_token_iv) {
-    try { pageToken = await decryptWhatsappSecret(cfg.fb_page_token_enc, cfg.fb_page_token_iv); } catch (_) {}
+  if (cfg.fb_page_token_enc) {
+    try { pageToken = await decryptWhatsappSecret(cfg.fb_page_token_enc); } catch (_) {}
   }
   if (!pageToken) pageToken = mainToken;
   let threadsToken = '';
-  if (cfg.threads_token_enc && cfg.threads_token_iv) {
-    try { threadsToken = await decryptWhatsappSecret(cfg.threads_token_enc, cfg.threads_token_iv); } catch (_) {}
+  if (cfg.threads_token_enc) {
+    try { threadsToken = await decryptWhatsappSecret(cfg.threads_token_enc); } catch (_) {}
   }
   if (!threadsToken) threadsToken = mainToken;
   return { mainToken, pageToken, threadsToken, ver: cleanGraphVersion(cfg.graph_version || 'v21.0') };
@@ -237,9 +237,9 @@ Deno.serve(async (req) => {
       .limit(5);
 
     for (const cfg of (configs || [])) {
-      if (cfg.app_secret_enc && cfg.app_secret_iv) {
+      if (cfg.app_secret_enc) {
         try {
-          const sec = await decryptWhatsappSecret(cfg.app_secret_enc, cfg.app_secret_iv);
+          const sec = await decryptWhatsappSecret(cfg.app_secret_enc);
           if (!(await verifyMetaSignature(rawBody, sigHeader, sec))) continue;
         } catch (_) {
           continue;
