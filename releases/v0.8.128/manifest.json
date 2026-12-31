@@ -1,0 +1,12 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.128",
+  "tag": "v0.8.128",
+  "release_date": "2026-12-30",
+  "type": "ui_attachments_v2",
+  "fw_version": "0.8.124",
+  "files": [
+    "firmware/web/agent.html",
+    "firmware/src/agent_html.h"
+  ]
+}

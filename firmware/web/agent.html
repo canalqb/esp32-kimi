@@ -16820,7 +16820,12 @@ function renderPendingImgs(){
   const box=$('pAttach');if(!box)return;
   if(!pendingImgs.length){box.classList.remove('on');box.innerHTML='';return;}
   box.classList.add('on');
-  box.innerHTML=pendingImgs.map((im,i)=>'<div class="patt"><img src="'+esc(im.preview)+'" alt=""><div class="meta"><span class="nm">'+esc(im.name)+'</span><span class="sz">'+esc(fmtBytes(im.size))+'</span></div><button class="rm" type="button" onclick="removePendingImg('+i+')" data-tip="Remover imagem" aria-label="Remover imagem"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>').join('')+'<span class="phint">A imagem sera enviada junto com o prompt</span>';
+  box.innerHTML=pendingImgs.map((im,i)=>'<div class="patt" onclick="previewPendingImg('+i+')" style="cursor:pointer" title="Clique para pre-visualizar"><img src="'+esc(im.preview)+'" alt=""><div class="meta"><span class="nm">'+esc(im.name)+'</span><span class="sz">'+esc(fmtBytes(im.size))+'</span></div><button class="rm" type="button" onclick="event.stopPropagation();removePendingImg('+i+')" data-tip="Remover anexo" aria-label="Remover anexo"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>').join('')+'<span class="phint">Clique no anexo para pr\u00e9-visualizar &middot; Ctrl+U para upload</span>';
+}
+function previewPendingImg(i){
+  const im=pendingImgs[i];if(!im||!im.preview)return;
+  if(typeof openImgPreview==='function'){openImgPreview(im.preview,im.name||'Anexo');return;}
+  window.open(im.preview,'_blank','noopener');
 }
 function removePendingImg(i){
   const im=pendingImgs[i];if(!im)return;
@@ -16835,6 +16840,7 @@ function clearPendingImgs(keepPreviews){
 async function addPendingImageFile(file){
   if(!file||!/^image\//i.test(file.type||''))return false;
   if(file.size>12*1024*1024){toast('Imagem muito grande (max 12 MB)');return false;}
+  if(file.name&&pendingImgs.some(x=>x.origName===file.name&&x.origSize===file.size)){toast('Anexo ja adicionado');return false;}
   if(pendingImgs.length>=4){toast('Limite de 4 imagens por mensagem');return false;}
   const srcMime=String(file.type||'image/png').toLowerCase();
   const prep=await preparePastedImage(file,srcMime);
@@ -16842,7 +16848,7 @@ async function addPendingImageFile(file){
   const base=pastedImgName(mime,pendingImgs.length+1).replace(/\.[^.]+$/,'');
   const name=base+'.'+pastedImgExt(mime);
   const preview=URL.createObjectURL(prep.blob);
-  pendingImgs.push({id:'pimg_'+Date.now()+'_'+Math.random().toString(36).slice(2,7),blob:prep.blob,mime:mime,name:name,size:prep.blob.size,preview:preview});
+  pendingImgs.push({id:'pimg_'+Date.now()+'_'+Math.random().toString(36).slice(2,7),blob:prep.blob,mime:mime,name:name,origName:file.name||name,origSize:file.size||prep.blob.size,size:prep.blob.size,preview:preview});
   return true;
 }
 async function handlePromptPaste(e){
@@ -23436,6 +23442,30 @@ else if(!sendEnter&&(e.ctrlKey||e.metaKey)){e.preventDefault();send(e)}
 }
 });
 $('q').addEventListener('paste',handlePromptPaste);
+// M13 Anexos v2: Ctrl+V global (fora de inputs), Ctrl+U upload e prevencao de drop fora da caixa
+document.addEventListener('paste',function(e){
+  const t=e.target;
+  if(t&&(t.id==='q'||t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.isContentEditable))return;
+  const cd=e.clipboardData||window.clipboardData;
+  if(cd&&cd.items&&Array.from(cd.items).some(it=>it&&it.kind==='file'))handlePromptPaste(e);
+});
+window.addEventListener('dragover',function(e){if(e.dataTransfer&&Array.from(e.dataTransfer.types||[]).includes('Files'))e.preventDefault();});
+window.addEventListener('drop',async function(e){
+  if(e.defaultPrevented)return;
+  const dt=e.dataTransfer;if(!dt||!dt.files||!dt.files.length)return;
+  e.preventDefault();
+  let added=0;
+  for(const f of Array.from(dt.files)){
+    if(/^image\//i.test(f.type||'')){if(await addPendingImageFile(f))added++;}
+  }
+  if(added){renderPendingImgs();toast(added+' imagem(ns) anexada(s)');}
+});
+$('q').addEventListener('keydown',function(e){
+  if((e.ctrlKey||e.metaKey)&&String(e.key||'').toLowerCase()==='u'){
+    e.preventDefault();
+    const inp=$('pImgIn')||$('libFileIn');if(inp)inp.click();
+  }
+});
 $('q').addEventListener('click',function(){try{updateSlashMenu()}catch(e){}});
 $('q').addEventListener('focus',function(){try{updateSlashMenu()}catch(e){}});
 $('q').addEventListener('input',function(){

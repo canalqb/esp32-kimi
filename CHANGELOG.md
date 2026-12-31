@@ -2,6 +2,10 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.128] — 2026-12-30 (Anexos v2 e Preview Manager — M13)
+### Adicionado
+- **M13 (`firmware/web/agent.html` → `firmware/src/agent_html.h`):** `Ctrl+V` global de arquivos/imagens (mesmo fora do campo `#q`), drag-and-drop global prevenindo abertura da aba pelo navegador, atalho `Ctrl+U` no prompt, deduplicação de anexos repetidos e pré-visualização ao clicar no anexo pendente.
+
 ## [0.8.127] — 2026-12-30 (Atualização completa de docs/API.md, ARCHITECTURE.md e WHATSAPP.md — P40)
 ### Alterado
 - `docs/ARCHITECTURE.md`, `docs/API.md` e `docs/WHATSAPP.md` atualizados com todas as entregas de `v0.8.124`–`v0.8.126` (UIUE, Bluetooth 12 módulos, SNMP Wi-Fi/BLE, Maps `/maps`, NotebookLM, Colibri Web Search, Memória `M06`, Cofre Pessoal `M07`, WhatsApp `0033`–`0036` e auth `tts`).
