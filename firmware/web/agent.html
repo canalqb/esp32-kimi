@@ -2063,6 +2063,20 @@ textarea#q{padding:12px 64px 12px 14px}
             </div>
           </div>
           <div class="grp" style="padding:12px">
+            <b style="font-size:13px;display:block;margin-bottom:8px">Criar grupo oficial na Meta (WhatsApp Groups API)</b>
+            <p class="hint" style="margin:-2px 0 8px">Cria um grupo oficial vinculado ao seu n&uacute;mero Business e gera o link de convite (<code>chat.whatsapp.com</code>) para voc&ecirc; compartilhar com os participantes.</p>
+            <div class="tok" style="grid-template-columns:1.2fr 1.2fr auto auto">
+              <input class="fi" id="waCreateGroupSubject" maxlength="128" placeholder="Nome do grupo (ex.: BRSP38 - Suporte)" onkeydown="if(event.key==='Enter'){event.preventDefault();createWhatsappOfficialGroup();}">
+              <input class="fi" id="waCreateGroupDesc" maxlength="512" placeholder="Descri&ccedil;&atilde;o (opcional)" onkeydown="if(event.key==='Enter'){event.preventDefault();createWhatsappOfficialGroup();}">
+              <select class="fi" id="waCreateGroupMode" style="max-width:170px" aria-label="Modo de aprova&ccedil;&atilde;o">
+                <option value="auto_approve">Entrada autom&aacute;tica</option>
+                <option value="approval_required">Exigir aprova&ccedil;&atilde;o</option>
+              </select>
+              <button class="act" type="button" id="waCreateGroupBtn" onclick="createWhatsappOfficialGroup()" data-tip="Criar grupo oficial no WhatsApp" aria-label="Criar grupo oficial no WhatsApp"><i class="fas fa-users-line" aria-hidden="true"></i> Criar grupo</button>
+            </div>
+            <p class="hint" id="waCreateGroupMsg" style="margin:6px 0 0"></p>
+          </div>
+          <div class="grp" style="padding:12px">
             <b style="font-size:13px;display:block;margin-bottom:8px">Entrar em grupos por link de convite (<code>chat.whatsapp.com</code>)</b>
             <p class="hint" style="margin:-2px 0 8px">Cole o link de convite de um grupo do WhatsApp para tentar ingressar automaticamente pela Groups API oficial da Meta. Se a conta WABA ainda n&atilde;o tiver Groups API liberada pela Meta, o link fica registrado com o retorno real da API.</p>
             <div class="tok" style="grid-template-columns:1.5fr 1fr auto">
@@ -8361,19 +8375,57 @@ function renderWhatsappGroupLinks(){
     return;
   }
   box.innerHTML=waGroupLinks.map(function(g){
-    const ok=g.status==='joined';
-    const badge=ok?'Entrou':(g.status==='failed'?'Erro Meta API':'Pendente');
+    const ok=g.status==='joined'||g.status==='created';
+    const badge=g.status==='created'?'Criado na Meta':(g.status==='joined'?'Entrou':(g.status==='failed'?'Erro Meta API':'Pendente'));
     const errLine=g.last_error?('<span style="color:#dc2626">'+esc(g.last_error)+'</span>'):'';
     const gidLine=g.group_id?(' <code>'+esc(g.group_id)+'</code>'):'';
+    const hasHttp=/^https?:\/\//i.test(String(g.invite_url||''));
+    const urlLine=hasHttp?('<a href="'+esc(g.invite_url)+'" target="_blank" rel="noopener noreferrer">'+esc(g.invite_url)+'</a>'):esc(g.invite_url||'');
+    const copyBtn=hasHttp?('<button class="act ghost" type="button" onclick="waCopyText(\''+waJsArg(g.invite_url)+'\',\'Link do grupo\')" data-tip="Copiar link de convite" aria-label="Copiar link de convite"><i class="fas fa-copy" aria-hidden="true"></i></button>'):'';
     return '<div class="frow" style="border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:6px">'
       +'<div class="fl"><b>'+esc(g.label||g.invite_code)+' <span class="trep-badge">'+badge+'</span></b>'
-      +'<span><a href="'+esc(g.invite_url)+'" target="_blank" rel="noopener noreferrer">'+esc(g.invite_url)+'</a>'+gidLine+'</span>'
+      +'<span>'+urlLine+gidLine+'</span>'
       +errLine+'</div>'
       +'<div class="fc" style="gap:6px;flex-wrap:wrap">'
+      +copyBtn
       +'<button class="act ghost" type="button" onclick="joinWhatsappGroupLink(\''+waJsArg(g.invite_code)+'\',\''+esc(g.label||'')+'\')" data-tip="Tentar entrar novamente" aria-label="Tentar entrar novamente"><i class="fas fa-rotate" aria-hidden="true"></i></button>'
       +'<button class="act danger" type="button" onclick="deleteWhatsappGroupLink(\''+esc(g.id)+'\')" data-tip="Remover link" aria-label="Remover link"><i class="fas fa-trash" aria-hidden="true"></i></button>'
       +'</div></div>';
   }).join('');
+}
+async function createWhatsappOfficialGroup(){
+  if(!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');return;}
+  const subEl=$('waCreateGroupSubject'),descEl=$('waCreateGroupDesc'),modeEl=$('waCreateGroupMode'),msgEl=$('waCreateGroupMsg'),btn=$('waCreateGroupBtn');
+  const subject=String(subEl?subEl.value:'').trim();
+  const description=String(descEl?descEl.value:'').trim();
+  const mode=String(modeEl?modeEl.value:'auto_approve');
+  if(!subject){toast('Informe o nome do grupo primeiro');if(subEl)subEl.focus();return;}
+  if(btn)btn.disabled=true;
+  if(msgEl){msgEl.textContent='Criando grupo oficial pela Meta Cloud API...';msgEl.style.color='';}
+  try{
+    const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      action:'create_group',
+      client_id:CID,
+      subject:subject,
+      description:description,
+      join_approval_mode:mode
+    })});
+    const j=await safeJson(r);
+    if(j&&Array.isArray(j.group_links)){waGroupLinks=j.group_links;renderWhatsappGroupLinks();}
+    if(j&&j.ok){
+      if(subEl)subEl.value='';
+      if(descEl)descEl.value='';
+      if(msgEl){msgEl.textContent=j.message||'Grupo criado com sucesso!';msgEl.style.color='';}
+      toast(j.message||'Grupo oficial criado!');
+    }else{
+      const err=(j&&(j.error||j.message))||'Nao foi possivel criar o grupo na Meta';
+      if(msgEl){msgEl.textContent='Erro: '+err;msgEl.style.color='#dc2626';}
+      toast('Erro: '+err);
+    }
+  }catch(e){
+    if(msgEl){msgEl.textContent='Falha ao enviar criacao de grupo para /api/whatsapp.';msgEl.style.color='#dc2626';}
+    toast('Falha ao criar grupo');
+  }finally{if(btn)btn.disabled=false;}
 }
 async function joinWhatsappGroupLink(overrideUrl,overrideLabel){
   if(!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');return;}

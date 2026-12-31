@@ -1151,3 +1151,63 @@ export async function joinWhatsAppGroupByInvite(
     return { ok: false, status: 502, error: (e instanceof Error ? e.message : String(e)).slice(0, 300) };
   }
 }
+
+/**
+ * Cria um grupo oficial do numero Business na Meta WhatsApp Cloud Groups API
+ * (POST /{ver}/{phone_number_id}/groups) e retorna o group_id + invite_link oficial.
+ */
+export async function createWhatsAppOfficialGroup(
+  phoneNumberId: string,
+  accessToken: string,
+  subject: string,
+  description = '',
+  joinApprovalMode: 'auto_approve' | 'approval_required' = 'auto_approve',
+  graphVersion = 'v21.0',
+): Promise<{ ok: boolean; status: number; groupId?: string; inviteLink?: string; error?: string }> {
+  if (!phoneNumberId || !accessToken) {
+    return { ok: false, status: 400, error: 'Phone Number ID ou Access Token ausente.' };
+  }
+  const cleanSubject = String(subject || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 128);
+  if (!cleanSubject) {
+    return { ok: false, status: 400, error: 'Informe o nome (subject) do grupo (ate 128 caracteres).' };
+  }
+  const cleanDesc = String(description || '').trim().slice(0, 512);
+  const mode = joinApprovalMode === 'approval_required' ? 'approval_required' : 'auto_approve';
+  const ver = cleanGraphVersion(graphVersion);
+  try {
+    const payload: Record<string, unknown> = {
+      messaging_product: 'whatsapp',
+      subject: cleanSubject,
+      join_approval_mode: mode,
+    };
+    if (cleanDesc) payload.description = cleanDesc;
+    const r = await fetch(`https://graph.facebook.com/${ver}/${encodeURIComponent(phoneNumberId)}/groups`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j?.error) {
+      const msg = j?.error?.message || `Meta Graph API HTTP ${r.status}`;
+      return { ok: false, status: r.status || 502, error: String(msg).slice(0, 320) };
+    }
+    const gid = String(j?.group_id || j?.id || '').trim();
+    let inviteLink = String(j?.invite_link || '').trim();
+    if (!inviteLink && gid) {
+      try {
+        const lr = await fetch(`https://graph.facebook.com/${ver}/${encodeURIComponent(gid)}/invite_link`, {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        const lj = await lr.json().catch(() => ({}));
+        if (lr.ok && lj?.invite_link) inviteLink = String(lj.invite_link).trim();
+      } catch (_) {}
+    }
+    return { ok: true, status: 200, groupId: gid, inviteLink };
+  } catch (e) {
+    return { ok: false, status: 502, error: (e instanceof Error ? e.message : String(e)).slice(0, 300) };
+  }
+}

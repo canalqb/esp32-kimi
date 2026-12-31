@@ -19,6 +19,7 @@ import {
   cleanReplyMode,
   cleanTriggers,
   cleanVoice,
+  createWhatsAppOfficialGroup,
   DEFAULT_VOICE,
   decryptWhatsappSecret,
   encryptWhatsappSecret,
@@ -1330,6 +1331,70 @@ Deno.serve(async (req) => {
       return json({
         ok: true,
         message: 'Link de grupo removido.',
+        group_links: st.group_links,
+      });
+    }
+
+    if (action === 'create_group') {
+      const { phoneId, token, ver } = await resolveUserTokenAndPhone(deviceId, ownerEmail);
+      if (!phoneId || !token) {
+        return json({ ok: false, error: 'Configure Phone Number ID e Access Token do WhatsApp primeiro.' }, 400);
+      }
+      const subject = String(body.subject || body.name || body.label || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 128);
+      if (!subject) {
+        return json({ ok: false, error: 'Informe o nome do grupo (subject).' }, 400);
+      }
+      const description = String(body.description || '').trim().slice(0, 512);
+      const mode = body.join_approval_mode === 'approval_required' ? 'approval_required' : 'auto_approve';
+      const createRes = await createWhatsAppOfficialGroup(phoneId, token, subject, description, mode, ver);
+      if (!createRes.ok) {
+        await log(deviceId, 'warn', 'whatsapp falha ao criar grupo oficial', {
+          owner: ownerEmail,
+          subject,
+          error: createRes.error || '',
+        });
+        const stErr = await loadState(deviceId, ownerEmail);
+        return json({
+          ok: false,
+          error: createRes.error || 'A Meta Cloud API recusou a criacao do grupo.',
+          group_links: stErr.group_links,
+        }, 200);
+      }
+      const nowIso = new Date().toISOString();
+      const parsedInv = parseWhatsAppGroupInviteCode(createRes.inviteLink || '');
+      const codeKey = parsedInv.code || createRes.groupId || `grp_${Date.now()}`;
+      const inviteUrl = parsedInv.url || createRes.inviteLink || (createRes.groupId ? `group:${createRes.groupId}` : '');
+      try {
+        await db.from('whatsapp_group_links').upsert(
+          {
+            device_id: deviceId,
+            owner_email: ownerEmail,
+            invite_url: inviteUrl,
+            invite_code: codeKey,
+            label: subject,
+            group_id: createRes.groupId || '',
+            status: 'created',
+            last_error: '',
+            joined_at: nowIso,
+            updated_at: nowIso,
+          },
+          { onConflict: 'device_id,owner_email,invite_code' },
+        );
+      } catch (_) {}
+      const st = await loadState(deviceId, ownerEmail);
+      await log(deviceId, 'info', 'whatsapp grupo oficial criado na Meta', {
+        owner: ownerEmail,
+        subject,
+        group_id: createRes.groupId || '',
+        has_invite: !!createRes.inviteLink,
+      });
+      return json({
+        ok: true,
+        group_id: createRes.groupId || '',
+        invite_link: createRes.inviteLink || '',
+        message: createRes.inviteLink
+          ? `Grupo "${subject}" criado! Link oficial: ${createRes.inviteLink}`
+          : `Grupo "${subject}" criado na Meta (ID: ${createRes.groupId || 'pendente webhook'}).`,
         group_links: st.group_links,
       });
     }

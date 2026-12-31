@@ -2,6 +2,11 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.135] — 2026-12-30 (Botão "Criar grupo oficial na Meta" em Configurações → WhatsApp + ação `create_group` em produção)
+### Adicionado
+- **Criação de grupos oficiais pela Meta WhatsApp Cloud Groups API (`supabase/functions/_shared/whatsapp.ts` → `createWhatsAppOfficialGroup`, `supabase/functions/whatsapp-config/index.ts` → `action: 'create_group'`, publicado em produção):** cria grupos oficiais via `POST /{phone_number_id}/groups` (`subject`, `description`, `join_approval_mode`), consulta automaticamente `GET /{group_id}/invite_link` e salva o grupo + link oficial em `esp32.whatsapp_group_links` com status `created`.
+- **Interface em Configurações → WhatsApp (`firmware/web/agent.html` → `firmware/src/agent_html.h`):** novo bloco **Criar grupo oficial na Meta** com campos de nome (`subject`), descrição, modo de aprovação (`auto_approve` / `approval_required`), botão **Criar grupo** e botão de copiar link oficial na lista.
+
 ## [0.8.134] — 2026-12-30 (Hotfix WhatsApp: `whatsapp-webhook` HTTP 200 + `delete_chat` preserva números autorizados + atualização imediata da sidebar)
 ### Corrigido
 - **`whatsapp-webhook` HTTP 503 (`BOOT_ERROR`) resolvido em produção (`supabase/functions/_shared/web_search.ts`):** restaurada a exportação `detectWebOrPriceSearchIntent` (e compatibilidade dual de `searchWebKeyless(query, limitOrOpts)` para `ai-router` e `whatsapp-webhook`). Verificado ao vivo: `whatsapp-webhook`, `whatsapp-config` e `ai-router` respondendo **HTTP 200**.

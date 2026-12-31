@@ -1,0 +1,16 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.135",
+  "tag": "v0.8.135",
+  "release_date": "2026-12-30",
+  "type": "whatsapp_create_official_group",
+  "fw_version": "0.8.135",
+  "files": [
+    "supabase/functions/_shared/whatsapp.ts",
+    "supabase/functions/whatsapp-config/index.ts",
+    "firmware/web/agent.html",
+    "firmware/src/agent_html.h",
+    "firmware/platformio.ini",
+    "CHANGELOG.md"
+  ]
+}
