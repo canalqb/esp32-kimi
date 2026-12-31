@@ -1,0 +1,15 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.137",
+  "tag": "v0.8.137",
+  "release_date": "2026-12-31",
+  "type": "session_hash_url_deeplink",
+  "fw_version": "0.8.137",
+  "files": [
+    "firmware/src/main.cpp",
+    "firmware/web/agent.html",
+    "firmware/src/agent_html.h",
+    "firmware/platformio.ini",
+    "CHANGELOG.md"
+  ]
+}

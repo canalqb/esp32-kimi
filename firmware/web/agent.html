@@ -2924,6 +2924,24 @@ let gateChecking=false,gateCheckPending=0,silentOAuthBusy=false,silentOAuthTried
 let driveEpoch=0,manualLoggedOut=false;
 try{manualLoggedOut=sessionStorage.getItem('qb_manual_logout')==='1';}catch(e){}
 let st={},drv={},prefs={},toks=[],provs=[],portals=[],portalLastRef='',techubTicketState=null,portalsLoadedAt=0,portalEditId='',portalsMeta={ok:false,error:'',has_key:true},waCfg=null,waNumbers=[],waLogs=[],waReport=null,waRepFilter='',waRepSession=null,waRepSessionData=null,waRepLoading=false,waRepLoadedAt=0,sessions=[],projects=[],sharedProjects=[],netData={consent:false,devices:[],client_devices:[],client_network:null,client_last_scan_at:'',client_scan_count:0,client_last_scan_new:0,bluetooth:{pin:'1234',devices:[]}},netScanning=false,curSessId=null,curSessTitle='',curSessParent='',curSessSubIndex=0,curSessTitleManual=false,curMcpServerId='',curMcpServerName='',curProjId=null,curProjName='',curProjCtx='',curProjCtxKey='',curProjMsgs=[],curSharedProjId=null,curSharedLastId=0,curSharedMsgs=[],projFilterOn=false,sharedPollTimer=null,busy=false,modelDirty=false,gateOpen=false,oauthWin=null,oauthWatch=null,tickets=[],curTicketId=null,mcpServers=[],mcpMeta={owner_email:'',drive_path:'CanalQb_AI/config/config_mcp.json',audit:[]},mcpEditId='',mcpLoadedAt=0,mcpLastAuthUrl='',slashItems=[],slashRange=null,slashLoading=false,slashMcpTriedAt=0,mcpHelpItems=[],mcpHelpRange=null,mcpHelpServerFocus='';
+let _pendingUrlSessionId=(function(){
+  try{
+    const p=String((window.location&&window.location.pathname)||'').replace(/^\/+|\/+$/g,'');
+    const reserved=/^(?:|index\.html|config|setup|sobre|contato|privacidade|cookies|termos|disclaimer|robots\.txt|sitemap\.xml|ads\.txt|oauth-callback)$/i;
+    if(p&&!reserved.test(p)&&/^[A-Za-z0-9_-]{8,128}$/.test(p))return p;
+  }catch(e){}
+  return '';
+})();
+function syncSessionUrl(sid){
+  try{
+    if(!window.history||!window.history.replaceState)return;
+    const clean=String(sid||'').trim();
+    const target=clean?('/'+encodeURIComponent(clean)):'/';
+    if(window.location.pathname!==target){
+      window.history.replaceState({sessId:clean},'',target);
+    }
+  }catch(e){}
+}
 let waLogSelMode=false,waLogSelIds={},waLogDeleting=false;
 let apiQueue=Promise.resolve();
 let projEditTarget=null,projEditShared=false,projEditMembers=[];
@@ -4456,6 +4474,7 @@ function resetUiLoggedOut(){
   sessions=[];projects=[];sharedProjects=[];portals=[];portalLastRef='';techubTicketState=null;ticketState=null;ticketOpenConfirmPending=null;ticketPostActionPending=null;ticketLinkPending=null;lastTicketReport=null;portalsLoadedAt=0;portalEditId='';portalsMeta={ok:false,error:'',has_key:true};waLogResetSel();waCfg=null;waNumbers=[];waLogs=[];waReport=null;waRepFilter='';waRepSession=null;waRepSessionData=null;waRepLoadedAt=0;mcpServers=[];mcpMeta={owner_email:'',drive_path:'CanalQb_AI/config/config_mcp.json',audit:[]};mcpLoadedAt=0;curMcpServerId='';curMcpServerName='';sideLoadAllAt=0;lastSessionsLoadAt=0;bgSyncLastAt=0;bgSyncLastOk=0;
   libFiles=[];libFolderUrl='';libLoadedAt=0;
   curSessId=null;curSessTitle='';curSessParent='';curSessSubIndex=0;curSessTitleManual=false;
+  syncSessionUrl('');
   curProjId=null;curProjName='';curSharedProjId=null;curSharedLastId=0;curTicketId=null;
   try{tickets=loadLocalTickets();}catch(e){tickets=[];}
   try{localStorage.removeItem('qb_tree');}catch(e){}
@@ -12835,6 +12854,10 @@ async function loadSessions(){
       netNormalize();
       if(typeof netSanitizeForRole==='function')netSanitizeForRole();
       saveLocalTree();renderSideAll();
+      if(_pendingUrlSessionId&&!curSessId){
+        const targetSid=_pendingUrlSessionId;_pendingUrlSessionId='';
+        setTimeout(function(){try{openSession(targetSid);}catch(e){}},80);
+      }
       return true;
     }
     if(!(sessions&&sessions.length)&&!(projects&&projects.length)&&!(sharedProjects&&sharedProjects.length)){
@@ -16486,6 +16509,7 @@ async function openSession(sid,retry){
     if(j.ok&&j.session&&j.session.id)sessCacheSave(j.session);
     await qFetch('/api/clear',{method:'POST'}).catch(()=>{});
     curSessId=j.session.id;curSessTitle=j.session.title||'Sess\u00e3o';
+    syncSessionUrl(curSessId);
     curSessParent=String(j.session.parent_id||'');curSessSubIndex=Number(j.session.subsession_index||0)||0;curSessTitleManual=(j.session.title_source==='manual');
     curMcpServerId=String(j.session.mcp_server_id||'');curMcpServerName=String(j.session.mcp_server_name||'');
     if(curMcpServerId&&!curMcpServerName){const ms=mcpFindServer(curMcpServerId);if(ms)curMcpServerName=mcpServerNameOf(ms);}
@@ -16521,7 +16545,7 @@ async function deleteSession(sid){
     const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete',client_id:CID,session_id:sid})});
     const j=await safeJson(r);
     if(j.ok){
-      if(curSessId===sid){curSessId=null;curSessTitle='';curSessParent='';curSessSubIndex=0;curSessTitleManual=false;curMcpServerId='';curMcpServerName='';syncMcpSessionBar();}
+      if(curSessId===sid){curSessId=null;curSessTitle='';curSessParent='';curSessSubIndex=0;curSessTitleManual=false;curMcpServerId='';curMcpServerName='';syncSessionUrl('');syncMcpSessionBar();}
       sessions=j.sessions||[];saveLocalTree();renderSessions();renderMcpBranch();toast('Sess\u00e3o removida');
     }else toast('Erro ao remover sess\u00e3o: '+(j.error||'falha'));
   }catch(e){toast('Falha ao remover sess\u00e3o')}
@@ -16623,6 +16647,7 @@ async function saveTurnToSession(userMsg,botMsg,model,title){
       if(j.session.mcp_server_name)curMcpServerName=String(j.session.mcp_server_name);
       if(isNew)curSessTitleManual=false;
       sessions=[j.session].concat(sessions.filter(x=>x.id!==j.session.id));
+      syncSessionUrl(curSessId);
       saveLocalTree();renderSessions();renderMcpBranch();syncMcpSessionBar();
       if(isNew)toast('Sess\u00e3o criada no Drive: '+curSessTitle);
       const needRename=!isNew&&!!desiredTitle&&desiredTitle!==prevRaw&&(normSessionTitle(desiredTitle)!==normSessionTitle(prevRaw)||!sessionPrefixFromTitle(prevRaw));
@@ -16639,6 +16664,7 @@ async function newChat(){
   closeSide();
   try{await qFetch('/api/clear',{method:'POST'})}catch(e){}
   curSessId=null;curSessTitle='';curSessParent='';curSessSubIndex=0;curSessTitleManual=false;curMcpServerId='';curMcpServerName='';portalLastRef='';techubTicketState=null;ticketOpenConfirmPending=null;ticketPostActionPending=null;
+  syncSessionUrl('');
   _arts.length=0;_curArt=null;closeCanvas();syncToolbar();
   $('msgs').innerHTML='<div class="msg bot">Nova conversa. A primeira mensagem cria automaticamente uma sess\u00e3o no seu Google Drive com o assunto para voc\u00ea retomar depois.</div>';
   try{syncChatAd()}catch(e){}
@@ -17361,7 +17387,7 @@ async function archiveAllSessions(){
   try{
     const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'archive_all',client_id:CID})});
     const j=await safeJson(r);
-    if(j.ok){sessions=[];curSessId=null;curMcpServerId='';curMcpServerName='';syncMcpSessionBar();saveLocalTree();renderSessions();renderMcpBranch();toast((j.moved||0)+' sess\u00e3o(\u00f5es) arquivada(s)');}
+    if(j.ok){sessions=[];curSessId=null;curMcpServerId='';curMcpServerName='';syncSessionUrl('');syncMcpSessionBar();saveLocalTree();renderSessions();renderMcpBranch();toast((j.moved||0)+' sess\u00e3o(\u00f5es) arquivada(s)');}
     else toast('Erro: '+(j.error||'falha'));
   }catch(e){toast('Falha: '+e)}
 }
@@ -17372,7 +17398,7 @@ async function deleteAllSessions(){
   try{
     const r=await qFetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete_all',client_id:CID})});
     const j=await safeJson(r);
-    if(j.ok){sessions=[];curSessId=null;curMcpServerId='';curMcpServerName='';syncMcpSessionBar();saveLocalTree();renderSessions();renderMcpBranch();toast((j.deleted||0)+' sess\u00e3o(\u00f5es) removida(s)');}
+    if(j.ok){sessions=[];curSessId=null;curMcpServerId='';curMcpServerName='';syncSessionUrl('');syncMcpSessionBar();saveLocalTree();renderSessions();renderMcpBranch();toast((j.deleted||0)+' sess\u00e3o(\u00f5es) removida(s)');}
     else toast('Erro: '+(j.error||'falha'));
   }catch(e){toast('Falha: '+e)}
 }

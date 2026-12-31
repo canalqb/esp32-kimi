@@ -2,6 +2,11 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.137] — 2026-12-31 (URL amigável por hash de sessão `/<hashdasessao>` com deep-link direto no ESP32)
+### Adicionado
+- **URL da sessão na barra do navegador (`firmware/web/agent.html` → `firmware/src/agent_html.h`):** ao abrir ou criar qualquer sessão de conversa, a barra de endereços passa a exibir `https://esp32.canalqb.com.br/<hashdasessao>` via `syncSessionUrl(curSessId)` (`history.replaceState`), voltando automaticamente para `/` ao iniciar um novo chat, excluir a sessão ativa ou sair.
+- **Deep-link direto no servidor HTTPS do ESP32 (`firmware/src/main.cpp` → `httpsSessionDeepLinkHandler`):** ativado `httpd_uri_match_wildcard` + rota fallback `GET /*` que serve `agent_html.h` para hashes válidos de sessão (`8–128` chars `[A-Za-z0-9_-]`) sem interferir em `/api/*` ou páginas estáticas/legais — permitindo recarregar (`F5`) ou colar o link `https://esp32.canalqb.com.br/<hashdasessao>` diretamente para reabrir aquela sessão.
+
 ## [0.8.136] — 2026-12-31 (Consulta inteligente de chamados no Chat Web com botões internos + Integração Facebook & Instagram Meta Graph API com monitoramento/resposta automática de comentários)
 ### Adicionado
 - **Consulta inteligente de status de chamados no Chat Web (`firmware/web/agent.html` → `firmware/src/agent_html.h`):**
