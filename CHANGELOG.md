@@ -2,6 +2,16 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.146] — 2026-12-31 (Multi-Wi-Fi na NVS com Failover Automático e Reenvio DHCP + Plugin NotebookLM Ativar/Desativar com Descrição de Vídeos no Chat e WhatsApp)
+### Adicionado e Corrigido
+- **Multi-Wi-Fi na NVS + Failover Automático + Diagnóstico L2/DHCP (`firmware/src/wifi_store.h`, `firmware/src/main.cpp`, `firmware/web/agent.html`):**
+  - Suporte a até 7 perfis Wi-Fi salvos exclusivamente na NVS local do ESP32 (1 principal + até 6 redes de backup), sem credenciais no código-fonte.
+  - Compatibilidade 2.4 GHz (`WIFI_BW20`, `WIFI_AUTH_WPA_PSK`, `WIFI_ALL_CHANNEL_SCAN`, `WIFI_CONNECT_AP_BY_SIGNAL`, `WIFI_PS_NONE`), scan prévio para selecionar o melhor RSSI, reenvio automático de `DHCP DISCOVER` aos 4,5 s após associação L2 sem IP e failover automático entre redes salvas (12 s sem L2 / 16 s sem DHCP).
+  - Novo endpoint administrativo `GET/POST /api/wifi/profiles` e card **Redes Wi-Fi salvas no ESP32 (failover automático)** em **Configurações → Rede, diagnóstico e sobre**.
+- **Plugin NotebookLM (Ativar / Desativar) + Descrição de Vídeos (`firmware/web/agent.html`, `supabase/functions/_shared/video_describe.ts`, `ai-router/index.ts`, `whatsapp-webhook/index.ts`):**
+  - Novo card **Plugins do Agente → NotebookLM (Google — Descrição de Vídeos & Cadernos)** em **Configurações → MCP** com chave liga/desliga real que cria/conecta ou pausa o servidor MCP oficial (`https://notebook.googleapis.com/mcp`) via OAuth Google Drive.
+  - Novo motor unificado `_shared/video_describe.ts` (Chat Web + WhatsApp) que respeita o estado Ativado/Desativado do plugin, aciona o MCP NotebookLM quando disponível e utiliza análise multimodal de vídeo via Gemini (`gemini-2.5-flash` com `fileData`) para descrever cenas, falas, textos na tela e marcações de tempo (`MM:SS`).
+
 ## [0.8.145] — 2026-12-31 (Sanitização completa de privacidade no repositório GitHub: remoção total de referências a portais, clientes e dados particulares + adaptador genérico `support_portal`)
 ### Segurança e Privacidade
 - **Remoção completa de referências particulares no repositório público:** revisados todos os arquivos rastreados no Git (`supabase/functions/`, `firmware/web/agent.html`, `firmware/src/agent_html.h`, `core/`, `portal_engine/`, `docs/`, `site/`, `PROJETO.md`, `referencias_solicitacoes.md`, `CHANGELOG.md` e `releases/`) removendo todas as referências hardcoded a portais privados, clientes, unidades logísticas, endereços, e-mails, telefones e números de série reais (incluindo os binários legados `v0.8.11`–`v0.8.13`).

@@ -37,6 +37,7 @@ import {
   uploadDriveBinaryFile,
 } from '../_shared/drive.ts';
 import { executeTool, loadMcpConfig } from '../_shared/mcp.ts';
+import { runNotebookLmVideoAnalysis } from '../_shared/video_describe.ts';
 import { decryptUserSecret } from '../_shared/secrets.ts';
 import {
   audioExtension,
@@ -2269,62 +2270,32 @@ Deno.serve(async (req) => {
           continue;
         }
 
-        // ---- NotebookLM via MCP oficial (Gemini Notebook API + OAuth Google) ----
-        const nbVideoReq = (!isImage && !isDocFile && userPrompt)
-          && /\bnotebook\s*lm\b|\bgemini\s+notebook\b/i.test(userPrompt)
-          && /\b(video|v[ií]deo|criar|crie|gerar|gere|produzir|fazer|resumo|overview|apresenta[cç][aã]o|audio|[aá]udio)\b/i.test(userPrompt);
-        if (nbVideoReq) {
-          let nbReply = '';
-          let nbOk = false;
-          try {
-            const nbCid = cleanClientId(cfg?.drive_client_id || 'default');
-            const mcpCfg = await loadMcpConfig(device.id, nbCid).catch(() => null);
-            const servers: any[] = Array.isArray(mcpCfg?.servidores) ? mcpCfg.servidores : (Array.isArray((mcpCfg as any)?.servers) ? (mcpCfg as any).servers : []);
-            const nbSrv = servers.find((s: any) =>
-              /notebook\.googleapis\.com/i.test(String(s.url || '')) || /notebook\s*lm/i.test(String(s.nome || s.name || ''))
-            );
-            if (!nbSrv) {
-              nbReply = 'O MCP do *NotebookLM (Google)* ainda não está conectado nesta conta. Abra *Configurações → MCP*, clique no botão *NotebookLM (Google)* (`https://notebook.googleapis.com/mcp`) e conecte usando seu OAuth Google (com `notebook.googleapis.com` habilitada no projeto GCP).';
-            } else {
-              const toolsObj = (nbSrv.ferramentas && typeof nbSrv.ferramentas === 'object') ? nbSrv.ferramentas : {};
-              const toolNames = Object.keys(toolsObj);
-              const videoTool = toolNames.find((n) => /(video|overview|studio|generate|create_artifact|create_notebook)/i.test(n));
-              if (!videoTool) {
-                nbReply = `MCP *${nbSrv.nome || 'NotebookLM'}* conectado, mas nenhuma ferramenta de geração de vídeo foi exposta pela API (${toolNames.length ? toolNames.slice(0, 10).join(', ') : 'reconecte para descobrir ferramentas'}).`;
-              } else {
-                const execRes = await executeTool(device.id, nbCid, String(nbSrv.id), videoTool, {
-                  prompt: userPrompt,
-                  topic: userPrompt,
-                  title: userPrompt.slice(0, 80),
-                }).catch((e: any) => ({ ok: false, error: String(e?.message || e) }));
-                if (execRes && execRes.ok !== false && !execRes.error) {
-                  nbOk = true;
-                  const txt = typeof execRes.text === 'string' ? execRes.text : JSON.stringify(execRes.result || execRes).slice(0, 1200);
-                  nbReply = `*NotebookLM (${videoTool}):*\n${txt}`;
-                } else {
-                  const errTxt = String(execRes?.error || 'erro ao executar ferramenta NotebookLM').slice(0, 260);
-                  nbReply = `Não foi possível gerar no NotebookLM via MCP (${videoTool}): ${errTxt}. Verifique se a API \`notebook.googleapis.com\` está ativada no GCP e se o OAuth Google foi reconectado com o escopo \`notebook\`.`;
-                }
-              }
+        // ---- Plugin NotebookLM + Analise/Descricao de Videos (YouTube / MCP) ----
+        if (!isImage && !isDocFile && userPrompt) {
+          const nbCid = cleanClientId(cfg?.drive_client_id || 'default');
+          const nbRes = await runNotebookLmVideoAnalysis({
+            deviceId: device.id,
+            clientId: nbCid,
+            prompt: userPrompt,
+          }).catch(() => null);
+          if (nbRes && nbRes.handled) {
+            const nbReply = nbRes.reply || 'Nao foi possivel processar via NotebookLM agora.';
+            let sendErr = '';
+            if (accessToken) {
+              const sr = await sendWhatsAppText(phoneNumberId, accessToken, target, nbReply, graphVer, recipientType);
+              if (!sr.ok) sendErr = String(sr.error || 'falha ao enviar');
             }
-          } catch (nbe: any) {
-            nbReply = `Falha ao consultar o MCP NotebookLM: ${String(nbe?.message || nbe).slice(0, 200)}`;
+            await updateRow({
+              body: bodyForLog.slice(0, 1000),
+              reply: nbReply.slice(0, 4000),
+              model: nbRes.model || 'plugin-notebooklm',
+              reply_mode: 'text',
+              status: sendErr ? 'error' : 'replied',
+              error: sendErr,
+            });
+            processed++;
+            continue;
           }
-          let sendErr = '';
-          if (accessToken) {
-            const sr = await sendWhatsAppText(phoneNumberId, accessToken, target, nbReply, graphVer, recipientType);
-            if (!sr.ok) sendErr = String(sr.error || 'falha ao enviar');
-          }
-          await updateRow({
-            body: bodyForLog.slice(0, 1000),
-            reply: nbReply.slice(0, 4000),
-            model: 'mcp-notebooklm',
-            reply_mode: 'text',
-            status: sendErr ? 'error' : 'replied',
-            error: sendErr,
-          });
-          processed++;
-          continue;
         }
 
         // ---- Chamados via WhatsApp (abrir, consultar status, atualizar, encerrar) ----

@@ -1,0 +1,28 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.146",
+  "tag": "v0.8.146",
+  "release_date": "2026-12-31",
+  "type": "multi_wifi_failover_and_notebooklm_video_plugin",
+  "fw_version": "0.8.146",
+  "edge_functions_deployed": [
+    "ai-router",
+    "whatsapp-webhook"
+  ],
+  "files": [
+    "firmware/src/wifi_store.h",
+    "firmware/src/main.cpp",
+    "firmware/web/agent.html",
+    "firmware/src/agent_html.h",
+    "firmware/platformio.ini",
+    "supabase/functions/_shared/video_describe.ts",
+    "supabase/functions/ai-router/index.ts",
+    "supabase/functions/whatsapp-webhook/index.ts",
+    "releases/v0.8.146/firmware.bin",
+    "releases/v0.8.146/bootloader.bin",
+    "releases/v0.8.146/partitions.bin",
+    "releases/v0.8.146/SHA256SUMS.txt",
+    "releases/v0.8.146/RELEASE_NOTES.md",
+    "CHANGELOG.md"
+  ]
+}

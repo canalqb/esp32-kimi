@@ -2331,6 +2331,13 @@ textarea#q{padding:12px 64px 12px 14px}
           </div>
           <p class="lead">Conecte servidores MCP remotos por HTTPS para dar ferramentas ao agente. Tudo fica salvo no seu Google Drive em <code>CanalQb_AI/config/config_mcp.json</code>; tokens e segredos s&atilde;o cifrados (AES-256-GCM) e nunca voltam para o navegador.</p>
           <p class="hint" id="mcpOwnerTag" style="margin:0 0 10px">Conta Google Drive: -</p>
+          <div class="grp" style="padding:12px">
+            <b style="font-size:13.5px;display:block;margin-bottom:6px">Plugins do Agente</b>
+            <div class="frow" style="padding:6px 0;border:0">
+              <div class="fl"><b><i class="fas fa-video" aria-hidden="true"></i> NotebookLM (Google &mdash; Descri&ccedil;&atilde;o de V&iacute;deos &amp; Cadernos)</b><span id="nbPlugHint">Ative para analisar e descrever v&iacute;deos do YouTube/links no Chat e WhatsApp via MCP + Gemini multimodal.</span></div>
+              <div class="fc" style="gap:8px"><span class="pill" id="nbPlugSt">-</span><label class="sw"><input type="checkbox" id="nbPlugToggle" onchange="toggleNotebookLmPlugin(this.checked)"> <span id="nbPlugLbl">Ativar</span></label></div>
+            </div>
+          </div>
           <div class="grp" style="padding:10px 12px">
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
               <input class="fi" id="mcpCfgSearch" type="search" style="flex:1;min-width:190px" placeholder="Procurar MCP cadastrado ou localizado..." oninput="mcpCfgScheduleSearch()" autocomplete="off">
@@ -2431,6 +2438,23 @@ textarea#q{padding:12px 64px 12px 14px}
             <div class="frow"><div class="fl"><b>Tempo ligado</b><span>Uptime</span></div><div class="fc"><b id="sUp">-</b></div></div>
             <div class="frow"><div class="fl"><b>Google Drive deste computador</b><span>Conta vinculada nesta sess&atilde;o</span></div><div class="fc"><b id="sDrv">-</b><button class="act ghost" onclick="disconnectDrive()" data-tip="Trocar conta" aria-label="Trocar conta"><i class="fas fa-arrows-rotate" aria-hidden="true"></i></button></div></div>
             <div class="frow admin-only"><div class="fl"><b>Reconfigurar Wi-Fi</b><span>Apaga a rede salva e reabre o AP Intelig&ecirc;ncia CanalQb (somente administrador)</span></div><div class="fc"><button class="act danger" onclick="resetWifi()" data-tip="Reconfigurar Wi-Fi" aria-label="Reconfigurar Wi-Fi"><i class="fas fa-wifi" aria-hidden="true"></i></button></div></div>
+          </div>
+          <div class="grp admin-only" style="padding:12px">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
+              <b style="font-size:13.5px"><i class="fas fa-wifi" aria-hidden="true"></i> Redes Wi-Fi salvas no ESP32 (failover autom&aacute;tico)</b>
+              <button class="act ghost" type="button" style="padding:4px 8px;font-size:11px" onclick="loadWifiProfiles()" data-tip="Atualizar redes" aria-label="Atualizar redes"><i class="fas fa-rotate" aria-hidden="true"></i></button>
+            </div>
+            <p class="hint" style="margin:0 0 8px">Salva v&aacute;rias redes 2.4 GHz na mem&oacute;ria NVS (com modo HT20 + WPA2). O ESP32 escolhe o melhor sinal e alterna sozinho se uma rede cair.</p>
+            <div id="wifiProfList"><p class="hint">Clique em atualizar para listar redes salvas.</p></div>
+            <div class="tok" style="grid-template-columns:1fr 1fr auto auto;margin-top:8px">
+              <input class="fi" id="wpSsid" placeholder="Nome da rede (SSID 2.4 GHz)" autocomplete="off">
+              <input class="fi secret" id="wpPass" type="text" placeholder="Senha Wi-Fi" autocomplete="off" spellcheck="false">
+              <button class="act ghost" type="button" onclick="saveWifiProfile(false)" data-tip="Salvar como backup" aria-label="Salvar backup"><i class="fas fa-floppy-disk" aria-hidden="true"></i></button>
+              <button class="act" type="button" onclick="saveWifiProfile(true)" data-tip="Salvar e conectar agora" aria-label="Conectar agora"><i class="fas fa-plug" aria-hidden="true"></i></button>
+            </div>
+            <p class="hint" id="wpMsg" style="margin:6px 0 0"></p>
+          </div>
+          <div class="grp">
             <div class="frow admin-only"><div class="fl"><b>Atualizar firmware por HTTPS (OTA verificado)</b><span>Envie o <code>firmware.bin</code>. O navegador calcula o SHA-256 e o ESP32 valida integridade, magic <code>0xE9</code> e vers&atilde;o antes de gravar.</span></div><div class="fc" style="flex-wrap:wrap;gap:6px"><input type="text" id="otaVer" placeholder="Vers&atilde;o (ex.: 0.8.14)" style="width:130px"><input type="text" id="otaSha" placeholder="SHA-256 esperado (opcional, 64 hex)" style="width:240px;font-family:monospace;font-size:11px"><input type="file" id="otaFile" accept=".bin,application/octet-stream" style="display:none" onchange="startOta(this)"><button class="act" type="button" onclick="$('otaFile').click()" data-tip="Escolher firmware.bin" aria-label="Escolher firmware.bin"><i class="fas fa-file-arrow-up" aria-hidden="true"></i></button></div></div>
             <div class="admin-only" id="otaBox" style="display:none;padding:4px 2px 0">
               <div class="gmsg" id="otaMsg"></div>
@@ -4251,6 +4275,7 @@ function showSec(id){
   if(id==='whatsapp')loadWhatsapp();
   if(id==='social')loadMetaSocial();
   if(id==='mcp'&&!mcpOAuthSkipLoad){loadMcp();if(typeof loadMcpCfgCatalog==='function')loadMcpCfgCatalog();}
+  if(id==='sobre'&&typeof loadWifiProfiles==='function')loadWifiProfiles();
   if(id==='intents'&&typeof renderIntentsSection==='function')renderIntentsSection();
   if(id==='extensoes'&&drv&&drv.connected)loadMcp(true);
 }
@@ -7613,6 +7638,7 @@ function renderMcp(errMsg){
   if($('mcpOwnerTag'))$('mcpOwnerTag').textContent='Conta Google Drive: '+(meta.owner_email||(drv&&drv.account)||'-')+' \u00b7 Arquivo: '+(meta.drive_path||'CanalQb_AI/config/config_mcp.json');
   const allServers=(typeof mcpEnsureDeduped==='function')?mcpEnsureDeduped():((typeof mcpDedupeServers==='function')?mcpDedupeServers(mcpServers||[]):(mcpServers||[]));
   if($('mcpCount'))$('mcpCount').textContent=String(allServers.length);
+  try{renderNbPlugin(allServers);}catch(eNb){}
   const stEl=$('cMcpSt');
   if(stEl){
     const n=allServers.length;
@@ -7907,6 +7933,86 @@ async function mcpToggleServer(id,ativo){
     toast(ativo?'Servidor MCP ativado':'Servidor MCP pausado');
     await loadMcp(true);
   }catch(e){s.ativo=prev;renderMcp();toast('Falha ao atualizar servidor MCP');}
+}
+function findNbServer(list){
+  const arr=Array.isArray(list)?list:(mcpServers||[]);
+  return arr.find(function(s){return s&&(/notebook\.googleapis\.com/i.test(String(s.url||''))||/notebook\s*l{1,2}m/i.test(String(s.nome||'')));})||null;
+}
+function renderNbPlugin(list){
+  const sw=$('nbPlugToggle'),st=$('nbPlugSt'),lb=$('nbPlugLbl');
+  if(!sw)return;
+  const s=findNbServer(list);
+  const on=!!(s&&s.ativo!==false);
+  sw.checked=on;
+  if(lb)lb.textContent=on?'Ativado':'Desativado';
+  if(st){st.textContent=on?(s.status==='conectado'?'Ativo \u00b7 MCP conectado':'Ativo \u00b7 V\u00eddeos prontos'):'Desativado';st.style.color=on?'#81c784':'#ffb74d';}
+}
+async function toggleNotebookLmPlugin(on){
+  if(!isLoggedIn()){authRequired();return;}
+  const sw=$('nbPlugToggle'),st=$('nbPlugSt');
+  if(sw)sw.disabled=true;
+  if(st)st.textContent=on?'Ativando...':'Desativando...';
+  try{
+    const s=findNbServer();
+    if(s){
+      const j=await mcpApi({action:'toggle_server',id:s.id,ativo:!!on});
+      if(!(j&&j.ok)){toast('Erro: '+((j&&j.error)||'falha ao alterar NotebookLM'));renderNbPlugin();return;}
+      toast(on?'Plugin NotebookLM ativado':'Plugin NotebookLM desativado');
+      await loadMcp(true);
+    }else if(on){
+      const j=await mcpApi({action:'save_server',nome:'NotebookLM (Google)',url:'https://notebook.googleapis.com/mcp',transporte:'http',auth:'none',ativo:true,headers:'{"x-goog-user-project":"canalqb-drive"}',return_url:mcpReturnUrl()});
+      if(!(j&&j.ok)){toast('Erro: '+((j&&j.error)||'falha ao ativar NotebookLM'));renderNbPlugin();return;}
+      toast('Plugin NotebookLM ativado! Agora voc\u00ea pode pedir para descrever v\u00eddeos do YouTube no Chat ou WhatsApp.');
+      await loadMcp(true);
+    }else{renderNbPlugin();}
+  }catch(e){toast('Falha ao atualizar plugin NotebookLM');renderNbPlugin();}
+  finally{if(sw)sw.disabled=false;}
+}
+async function loadWifiProfiles(){
+  const box=$('wifiProfList');if(!box||!isAdminUser())return;
+  box.innerHTML='<p class="hint">Carregando redes salvas...</p>';
+  try{
+    const r=await fetch('/api/wifi/profiles?cid='+encodeURIComponent(getClientId()),{cache:'no-store'});
+    const j=await r.json();
+    if(!(j&&j.ok)){box.innerHTML='<p class="hint">'+esc((j&&j.error)||'Erro ao listar redes')+'</p>';return;}
+    const list=Array.isArray(j.profiles)?j.profiles:[];
+    if(!list.length){box.innerHTML='<p class="hint">Nenhuma rede salva.</p>';return;}
+    box.innerHTML=list.map(function(p){
+      const tags=(p.connected?' <span class="pill" style="color:#81c784">Conectado ('+esc(String(j.rssi||''))+' dBm \u00b7 Ch '+esc(String(j.channel||''))+')</span>':'')+(p.primary?' <span class="pill">Principal</span>':'');
+      return '<div class="frow" style="padding:5px 0"><div class="fl"><b>'+esc(p.ssid)+'</b>'+tags+'</div><div class="fc" style="gap:6px">'
+        +(p.connected?'':'<button class="act ghost" type="button" style="padding:4px 8px;font-size:11px" onclick="switchWifiProfile(\''+mcpJsArg(p.ssid)+'\')">Conectar</button>')
+        +(list.length>1?'<button class="act ghost danger" type="button" style="padding:4px 8px;font-size:11px" onclick="removeWifiProfile(\''+mcpJsArg(p.ssid)+'\')"><i class="fas fa-trash" aria-hidden="true"></i></button>':'')
+        +'</div></div>';
+    }).join('');
+  }catch(e){box.innerHTML='<p class="hint">Falha ao consultar /api/wifi/profiles</p>';}
+}
+async function saveWifiProfile(connectNow){
+  const ssid=($('wpSsid')?$('wpSsid').value:'').trim(),pass=$('wpPass')?$('wpPass').value:'',msg=$('wpMsg');
+  if(!ssid){if(msg)msg.textContent='Informe o SSID.';return;}
+  if(msg)msg.textContent=connectNow?'Salvando e alternando para '+ssid+'...':'Salvando '+ssid+'...';
+  try{
+    const r=await fetch('/api/wifi/profiles',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cid:getClientId(),action:'add',ssid:ssid,pass:pass,connect:!!connectNow})});
+    const j=await r.json();
+    if(!(j&&j.ok)){if(msg)msg.textContent='Erro: '+((j&&j.error)||'falha');return;}
+    if($('wpSsid'))$('wpSsid').value='';if($('wpPass'))$('wpPass').value='';
+    if(msg)msg.textContent=connectNow?'Alternando para '+ssid+' (com failover autom\u00e1tico se falhar)...':'Rede '+ssid+' salva na NVS!';
+    setTimeout(loadWifiProfiles,connectNow?7000:400);
+  }catch(e){if(msg)msg.textContent='Falha ao salvar rede.';}
+}
+async function switchWifiProfile(ssid){
+  const msg=$('wpMsg');if(msg)msg.textContent='Alternando para '+ssid+'...';
+  try{
+    const r=await fetch('/api/wifi/profiles',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cid:getClientId(),action:'connect',ssid:ssid})});
+    const j=await r.json();
+    if(msg)msg.textContent=(j&&j.ok)?'Conectando em '+ssid+' (aguarde ~8s)...':'Erro: '+((j&&j.error)||'falha');
+    setTimeout(loadWifiProfiles,7000);
+  }catch(e){if(msg)msg.textContent='Falha ao alternar rede.';}
+}
+async function removeWifiProfile(ssid){
+  if(!await qConfirm('Remover a rede Wi-Fi "'+ssid+'" da mem\u00f3ria do ESP32?','Remover rede',true))return;
+  const r=await fetch('/api/wifi/profiles',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cid:getClientId(),action:'remove',ssid:ssid})});
+  const j=await r.json().catch(function(){return null;});
+  if(j&&j.ok){toast('Rede removida');loadWifiProfiles();}else toast('Erro ao remover rede');
 }
 async function mcpDeleteServer(id){
   const s=mcpFindServer(id);if(!s)return;

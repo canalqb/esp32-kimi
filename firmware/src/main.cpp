@@ -1,5 +1,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
+#include <esp_wifi.h>
+#include <esp_netif.h>
 #include <WebServer.h>
 #include <DNSServer.h>
 #include <ArduinoJson.h>
@@ -106,6 +108,29 @@ static uint32_t lastConfigRefresh = 0;  // ultima atualizacao bem-sucedida do ca
 static uint32_t lastWebTry = 0;      // ultima tentativa de subir o HTTPS
 static uint32_t portalOpenedAt = 0;  // quando o portal AP foi aberto
 static bool portalTouched = false;   // usuario ja interagiu com o portal
+
+// Multi-perfil Wi-Fi (NVS) + failover automatico entre redes salvas
+static SavedWifi wifiTryList[WifiStore::MAX_EXTRA + 1];
+static int wifiTryCount = 0;
+static int wifiTryIdx = 0;
+static uint32_t wifiTryAt = 0;
+static bool wifiSwitchPending = false;
+static String wifiSwitchTarget;
+static uint32_t wifiSwitchAt = 0;
+static volatile uint8_t lastWifiReason = 0;
+static volatile bool wifiStaL2Up = false;
+static volatile uint32_t wifiStaL2At = 0;
+static bool wifiDhcpRetried = false;
+
+static void applyWifiStaCompat() {
+  WiFi.setAutoReconnect(true);
+  WiFi.setSleep(false);
+  WiFi.setMinSecurity(WIFI_AUTH_WPA_PSK);
+  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
+  esp_wifi_set_bandwidth(WIFI_IF_STA, WIFI_BW20);
+  esp_wifi_set_ps(WIFI_PS_NONE);
+}
 
 // Heartbeat e logs pendentes de envio ao backend
 static String pendingLogs[8];
@@ -1759,9 +1784,10 @@ void handleConnect() {
 
   Serial.printf("[WIFI] Tentando conectar em '%s' (seguranca=%s)\n", p.ssid.c_str(), p.security.c_str());
 
-  // Desliga tentativa anterior, se houver
-  WiFi.disconnect(false, false);
-  delay(100);
+  // Desliga tentativa anterior sem desligar o radio e aplica compatibilidade 2.4GHz
+  WiFi.disconnect(false, true);
+  delay(120);
+  applyWifiStaCompat();
 
   if (p.staticIp) {
     IPAddress ip, gw, mask, d1, d2;
@@ -3362,6 +3388,103 @@ esp_err_t httpsWifiDiagHandler(httpd_req_t* req) {
   return sendHttpsJson(req, wifiDiagJson(force));
 }
 
+esp_err_t httpsWifiProfilesGetHandler(httpd_req_t* req) {
+  String cid;
+  char q[192];
+  if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK) {
+    char c[96];
+    if (httpd_query_key_value(q, "cid", c, sizeof(c)) == ESP_OK) cid = String(c);
+  }
+  if (!adminOkCached(cid)) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"Acesso restrito ao administrador do dispositivo\"}");
+  }
+  SavedWifi all[WifiStore::MAX_EXTRA + 1];
+  int n = store.loadAll(all, WifiStore::MAX_EXTRA + 1);
+  String curSsid = WiFi.status() == WL_CONNECTED ? WiFi.SSID() : "";
+  JsonDocument doc;
+  doc["ok"] = true;
+  doc["connected_ssid"] = curSsid;
+  doc["ip"] = WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : "";
+  doc["rssi"] = WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0;
+  doc["channel"] = WiFi.status() == WL_CONNECTED ? WiFi.channel() : 0;
+  doc["bssid"] = WiFi.status() == WL_CONNECTED ? WiFi.BSSIDstr() : "";
+  doc["last_reason"] = (int)lastWifiReason;
+  JsonArray arr = doc["profiles"].to<JsonArray>();
+  for (int i = 0; i < n; i++) {
+    JsonObject o = arr.add<JsonObject>();
+    o["ssid"] = all[i].ssid;
+    o["primary"] = all[i].primary;
+    o["connected"] = (curSsid.length() > 0 && curSsid == all[i].ssid);
+    o["has_pass"] = all[i].pass.length() > 0;
+  }
+  String out;
+  serializeJson(doc, out);
+  return sendHttpsJson(req, out);
+}
+
+esp_err_t httpsWifiProfilesPostHandler(httpd_req_t* req) {
+  static char wbuf[768];
+  if (!readHttpsBody(req, wbuf, sizeof(wbuf))) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido\"}");
+  }
+  JsonDocument doc;
+  if (deserializeJson(doc, wbuf)) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"JSON invalido\"}");
+  }
+  String cid = doc["cid"] | "";
+  if (!adminOkCached(cid)) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"Acesso restrito ao administrador do dispositivo\"}");
+  }
+  String action = doc["action"] | "add";
+  String ssid = doc["ssid"] | "";
+  String pass = doc["pass"] | "";
+  bool connectNow = doc["connect"] | false;
+  ssid.trim();
+  if (!ssid.length()) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"SSID obrigatorio\"}");
+  }
+  if (action == "remove") {
+    bool ok = store.removeProfile(ssid);
+    loadProfile(profile);
+    return sendHttpsJson(req, ok ? "{\"ok\":true,\"removed\":true}" : "{\"ok\":false,\"error\":\"rede nao encontrada\"}");
+  }
+  if (action == "connect") {
+    if (!store.setPrimary(ssid, pass)) {
+      return sendHttpsJson(req, "{\"ok\":false,\"error\":\"falha ao promover rede\"}");
+    }
+    loadProfile(profile);
+    wifiSwitchTarget = ssid;
+    wifiSwitchPending = true;
+    wifiSwitchAt = millis() + 450;
+    JsonDocument r;
+    r["ok"] = true;
+    r["switching"] = true;
+    r["ssid"] = ssid;
+    String out; serializeJson(r, out);
+    return sendHttpsJson(req, out);
+  }
+  // action == "add" ou "save"
+  if (pass.length() > 0 && pass.length() < 8) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"senha precisa ter ao menos 8 caracteres\"}");
+  }
+  bool ok = connectNow ? store.setPrimary(ssid, pass) : store.upsertExtra(ssid, pass);
+  if (!ok) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"falha ao salvar rede na NVS\"}");
+  }
+  loadProfile(profile);
+  if (connectNow) {
+    wifiSwitchTarget = ssid;
+    wifiSwitchPending = true;
+    wifiSwitchAt = millis() + 450;
+  }
+  JsonDocument r;
+  r["ok"] = true;
+  r["ssid"] = ssid;
+  r["switching"] = connectNow;
+  String out; serializeJson(r, out);
+  return sendHttpsJson(req, out);
+}
+
 esp_err_t httpsWifiRoamingScanHandler(httpd_req_t* req) {
   static char rbuf[256];
   bool fullMode = false;
@@ -4127,6 +4250,10 @@ void startStationWeb() {
     httpd_register_uri_handler(httpsServer, &ninsp);
     httpd_uri_t wdiag = {}; wdiag.uri = "/api/wifi/diag"; wdiag.method = HTTP_GET; wdiag.handler = httpsWifiDiagHandler;
     httpd_register_uri_handler(httpsServer, &wdiag);
+    httpd_uri_t wprofg = {}; wprofg.uri = "/api/wifi/profiles"; wprofg.method = HTTP_GET; wprofg.handler = httpsWifiProfilesGetHandler;
+    httpd_register_uri_handler(httpsServer, &wprofg);
+    httpd_uri_t wprofp = {}; wprofp.uri = "/api/wifi/profiles"; wprofp.method = HTTP_POST; wprofp.handler = httpsWifiProfilesPostHandler;
+    httpd_register_uri_handler(httpsServer, &wprofp);
     httpd_uri_t wroam = {}; wroam.uri = "/api/wifi/roaming/scan"; wroam.method = HTTP_POST; wroam.handler = httpsWifiRoamingScanHandler;
     httpd_register_uri_handler(httpsServer, &wroam);
     httpd_uri_t wroamres = {}; wroamres.uri = "/api/wifi/roaming/results"; wroamres.method = HTTP_GET; wroamres.handler = httpsWifiRoamingResultsHandler;
@@ -4241,36 +4368,97 @@ void stopPortal() {
   Serial.println("[WIFI] Portal encerrado; operando como estacao (STA)");
 }
 
-void startStation() {
-  portalActive = false;
-  stationWebStarted = false;
-  backendTried = false;
+static void beginWifiCandidate(int idx) {
+  if (idx < 0 || idx >= wifiTryCount) return;
+  wifiTryIdx = idx;
+  wifiTryAt = millis();
+  lastWifiReason = 0;
+  wifiStaL2Up = false;
+  wifiStaL2At = 0;
+  wifiDhcpRetried = false;
+  const SavedWifi& c = wifiTryList[idx];
   WiFi.mode(WIFI_STA);
-  WiFi.setAutoReconnect(true);
-  WiFi.setSleep(false);
-  // IPv6 fica DESLIGADO de proposito: com SLAAC ativo o DNS passa a devolver
-  // AAAA e as conexoes de saida (Supabase/Cloudflare) caem em "connection
-  // refused" no IPv6 da operadora, derrubando o backend.
-  Serial.printf("[WIFI] Conectando a rede salva '%s'...\n", profile.ssid.c_str());
-  if (profile.staticIp) {
+  WiFi.disconnect(false, true);
+  delay(150);
+  applyWifiStaCompat();
+  Serial.printf("[WIFI] Tentando rede [%d/%d] '%s'...\n", idx + 1, wifiTryCount, c.ssid.c_str());
+  bool isPrimaryEnt = (c.ssid == profile.ssid && profile.security == "enterprise");
+  if (c.ssid == profile.ssid && profile.staticIp) {
     IPAddress ip, gw, mask, d1, d2;
     if (ip.fromString(profile.ip) && gw.fromString(profile.gateway) && mask.fromString(profile.netmask)) {
       if (!profile.dns1.length() || !d1.fromString(profile.dns1)) d1 = gw;
       if (!profile.dns2.length() || !d2.fromString(profile.dns2)) d2 = IPAddress(0, 0, 0, 0);
       WiFi.config(ip, gw, mask, d1, d2);
     }
+  } else {
+    WiFi.config(IPAddress(0, 0, 0, 0), IPAddress(0, 0, 0, 0), IPAddress(0, 0, 0, 0));
   }
-  if (profile.security == "enterprise") {
+  if (isPrimaryEnt) {
     wpa2_auth_method_t method = WPA2_AUTH_PEAP;
     if (profile.eapMethod == "ttls") method = WPA2_AUTH_TTLS;
     else if (profile.eapMethod == "tls") method = WPA2_AUTH_TLS;
     const char* ca = profile.caCert.length() ? profile.caCert.c_str() : NULL;
     const char* cc = profile.clientCert.length() ? profile.clientCert.c_str() : NULL;
     const char* ck = profile.clientKey.length() ? profile.clientKey.c_str() : NULL;
-    WiFi.begin(profile.ssid.c_str(), method, profile.identity.c_str(), profile.username.c_str(), profile.eapPass.c_str(), ca, cc, ck, true);
+    WiFi.begin(c.ssid.c_str(), method, profile.identity.c_str(), profile.username.c_str(), profile.eapPass.c_str(), ca, cc, ck, true);
   } else {
-    WiFi.begin(profile.ssid.c_str(), profile.pass.length() ? profile.pass.c_str() : NULL);
+    WiFi.begin(c.ssid.c_str(), c.pass.length() ? c.pass.c_str() : NULL);
   }
+}
+
+void startStation(const String& preferredSsid = "") {
+  portalActive = false;
+  stationWebStarted = false;
+  backendTried = false;
+  WiFi.mode(WIFI_STA);
+  applyWifiStaCompat();
+  // IPv6 fica DESLIGADO de proposito: com SLAAC ativo o DNS passa a devolver
+  // AAAA e as conexoes de saida (Supabase/Cloudflare) caem em "connection
+  // refused" no IPv6 da operadora, derrubando o backend.
+  wifiTryCount = store.loadAll(wifiTryList, WifiStore::MAX_EXTRA + 1);
+  if (wifiTryCount == 0 && profile.ssid.length()) {
+    wifiTryList[0].ssid = profile.ssid;
+    wifiTryList[0].pass = profile.pass;
+    wifiTryList[0].primary = true;
+    wifiTryCount = 1;
+  }
+  if (wifiTryCount > 1) {
+    if (preferredSsid.length()) {
+      for (int i = 1; i < wifiTryCount; i++) {
+        if (wifiTryList[i].ssid == preferredSsid) {
+          SavedWifi tmp = wifiTryList[i];
+          for (int j = i; j > 0; j--) wifiTryList[j] = wifiTryList[j - 1];
+          wifiTryList[0] = tmp;
+          break;
+        }
+      }
+    } else {
+      // Scan rapido 2.4GHz para priorizar a rede salva com melhor sinal (RSSI).
+      int found = WiFi.scanNetworks(false, true, false, 160);
+      if (found > 0) {
+        int bestRssi[WifiStore::MAX_EXTRA + 1];
+        for (int i = 0; i < wifiTryCount; i++) bestRssi[i] = -127;
+        for (int s = 0; s < found; s++) {
+          String ss = WiFi.SSID(s);
+          int rs = WiFi.RSSI(s);
+          for (int i = 0; i < wifiTryCount; i++) {
+            if (wifiTryList[i].ssid == ss && rs > bestRssi[i]) bestRssi[i] = rs;
+          }
+        }
+        WiFi.scanDelete();
+        for (int i = 0; i < wifiTryCount - 1; i++) {
+          for (int j = i + 1; j < wifiTryCount; j++) {
+            if (bestRssi[j] > bestRssi[i]) {
+              int tr = bestRssi[i]; bestRssi[i] = bestRssi[j]; bestRssi[j] = tr;
+              SavedWifi tw = wifiTryList[i]; wifiTryList[i] = wifiTryList[j]; wifiTryList[j] = tw;
+            }
+          }
+        }
+        Serial.printf("[WIFI] Melhor rede salva no scan: '%s' (%d dBm)\n", wifiTryList[0].ssid.c_str(), bestRssi[0]);
+      }
+    }
+  }
+  beginWifiCandidate(0);
 }
 
 // ---------------------------------------------------------------------------
@@ -4301,6 +4489,24 @@ void setup() {
   sbTlsMutex = xSemaphoreCreateRecursiveMutex();
   delay(300);
   printBanner();
+  WiFi.onEvent([](WiFiEvent_t event, WiFiEventInfo_t info) {
+    if (event == ARDUINO_EVENT_WIFI_STA_CONNECTED) {
+      wifiStaL2Up = true;
+      wifiStaL2At = millis();
+      wifiDhcpRetried = false;
+      Serial.printf("[WIFI] Associado L2! Ch=%u BSSID=%02X:%02X:%02X:%02X:%02X:%02X (aguardando DHCP...)\n",
+                    (unsigned)info.wifi_sta_connected.channel,
+                    info.wifi_sta_connected.bssid[0], info.wifi_sta_connected.bssid[1],
+                    info.wifi_sta_connected.bssid[2], info.wifi_sta_connected.bssid[3],
+                    info.wifi_sta_connected.bssid[4], info.wifi_sta_connected.bssid[5]);
+    } else if (event == ARDUINO_EVENT_WIFI_STA_GOT_IP) {
+      Serial.printf("[WIFI] DHCP OK! IP=%s GW=%s\n", WiFi.localIP().toString().c_str(), WiFi.gatewayIP().toString().c_str());
+    } else if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
+      wifiStaL2Up = false;
+      lastWifiReason = info.wifi_sta_disconnected.reason;
+      Serial.printf("[WIFI] Desconectado reason=%u\n", (unsigned)lastWifiReason);
+    }
+  });
   pinMode(RESET_PIN, INPUT_PULLUP);
   registerRoutes();
   bootMillis = millis();
@@ -4341,6 +4547,19 @@ void loop() {
     return;
   }
 
+  // Troca de rede solicitada pelo admin via /api/wifi/profiles (com auto-failover)
+  if (wifiSwitchPending && (int32_t)(millis() - wifiSwitchAt) >= 0) {
+    wifiSwitchPending = false;
+    String tgt = wifiSwitchTarget;
+    wifiSwitchTarget = "";
+    Serial.printf("[WIFI] Alternando para rede '%s' (com failover para redes salvas)...\n", tgt.c_str());
+    stopStationWeb();
+    backendReady = false;
+    disconnectedAt = millis();
+    startStation(tgt);
+    return;
+  }
+
   // Modo estacao (somente HTTPS na porta 443)
   static wl_status_t last = WL_IDLE_STATUS;
   wl_status_t now = WiFi.status();
@@ -4349,7 +4568,7 @@ void loop() {
     if (now == WL_CONNECTED) {
       everConnected = true;
       disconnectedAt = 0;
-      Serial.printf("[WIFI] Conectado a '%s' IP=%s RSSI=%d dBm\n", WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(), WiFi.RSSI());
+      Serial.printf("[WIFI] Conectado a '%s' Ch=%d IP=%s RSSI=%d dBm\n", WiFi.SSID().c_str(), (int)WiFi.channel(), WiFi.localIP().toString().c_str(), (int)WiFi.RSSI());
       startStationWeb();
       if (!backendTried) {
         backendTried = true;
@@ -4359,11 +4578,37 @@ void loop() {
         bgTlsBusy = false;
       }
     } else {
-      if (everConnected) disconnectedAt = millis();
+      if (everConnected && disconnectedAt == 0) disconnectedAt = millis();
       Serial.printf("[WIFI] Status: %d\n", (int)now);
       stopStationWeb();
       backendReady = false;
     }
+  }
+
+  // Se associou em L2 mas nao recebeu IP em 4.5s (comum em repetidores/bridges TP-Link),
+  // reinicia o cliente DHCP para forcar um novo DHCP DISCOVER com a bridge ja estabilizada.
+  if (now != WL_CONNECTED && wifiStaL2Up && !wifiDhcpRetried &&
+      wifiStaL2At > 0 && (int32_t)(millis() - wifiStaL2At) >= 4500) {
+    wifiDhcpRetried = true;
+    esp_netif_t* netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+    if (netif) {
+      Serial.println("[WIFI] L2 ativo sem IP em 4.5s; reenviando DHCP DISCOVER...");
+      esp_netif_dhcpc_stop(netif);
+      delay(60);
+      esp_netif_dhcpc_start(netif);
+    }
+  }
+
+  // Failover automatico entre redes salvas: 12s sem associar L2, ou 16s se ja associou L2 aguardando DHCP
+  uint32_t tryLimitMs = wifiStaL2Up ? 16000UL : 12000UL;
+  if (now != WL_CONNECTED && wifiTryCount > 1 && (int32_t)(millis() - wifiTryAt) >= (int32_t)tryLimitMs) {
+    int nextIdx = (wifiTryIdx + 1) % wifiTryCount;
+    Serial.printf("[WIFI] Rede '%s' %s (reason=%u); tentando failover para '%s'...\n",
+                  wifiTryList[wifiTryIdx].ssid.c_str(),
+                  wifiStaL2Up ? "associou L2 mas nao recebeu IP via DHCP em 16s" : "indisponivel/sem handshake",
+                  (unsigned)lastWifiReason,
+                  wifiTryList[nextIdx].ssid.c_str());
+    beginWifiCandidate(nextIdx);
   }
 
   // Atualiza o catalogo a cada SB_SYNC_INTERVAL_H horas de operacao: o backend
@@ -4382,9 +4627,10 @@ void loop() {
     startStationWeb();
   }
 
-  // Reabre o portal apenas se nunca conectou no boot, ou apos 60 s sem rede
+  // Reabre o portal apenas se nunca conectou no boot (apos tentar todas as redes salvas), ou apos 60 s sem rede
+  uint32_t bootGrace = wifiTryCount > 1 ? (uint32_t)wifiTryCount * 14000UL + 6000UL : STA_CONNECT_TIMEOUT_MS;
   bool semRede = !everConnected
-      ? (millis() - bootMillis > STA_CONNECT_TIMEOUT_MS)
+      ? (millis() - bootMillis > bootGrace)
       : (disconnectedAt > 0 && (int32_t)(millis() - disconnectedAt) >= 60000);
   if (now != WL_CONNECTED && semRede) {
     Serial.println("[WIFI] Sem conexao persistente. Reabrindo portal de configuracao.");
