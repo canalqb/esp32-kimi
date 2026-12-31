@@ -168,3 +168,16 @@ supabase functions deploy whatsapp-webhook --no-verify-jwt --project-ref <PROJEC
 - **Conflito bloqueado:** se o `Phone Number ID` já estiver vinculado a outra conta, o servidor devolve HTTP 409.
 - **Tokens cifrados:** tanto no `CanalQb_AI/config/config_whatsapp.json` do Drive pessoal quanto no banco, `access_token` e `app_secret` ficam cifrados com AES-256-GCM e nunca são salvos na flash/NVS do ESP32.
 - **Desconectar:** o botão **Desconectar WhatsApp** desativa e limpa as credenciais do usuário no Drive e no banco.
+
+
+## Evolucao v0.8.124 - v0.8.127 (Migracoes 0033 a 0036 e 0038)
+
+- **Migracoes adicionais:**
+  - `0033_whatsapp_moderation_ratelimit.sql`: status de contato (`allowed`, `blocked`, `banned`) e punicao anti-spam automatica de **15 minutos** para 10+ mensagens em 1 minuto.
+  - `0034_whatsapp_profile_image.sql`: imagem de perfil gerenciavel em Configuracoes > WhatsApp e por comando no Chat/WhatsApp (Meta Resumable Upload API).
+  - `0035_whatsapp_group_links.sql`: gerenciamento de links de convite de grupos (`chat.whatsapp.com`).
+  - `0036_whatsapp_number_oauth_profile.sql`: vinculo individual de conta Google OAuth e perfil de chamados por numero de telefone.
+  - `0038_agent_memory.sql`: memoria persistente estruturada (`esp32.agent_memory`) compartilhada entre Chat Web e WhatsApp, isolada por `owner_email`.
+- **Mensagens interativas:** listas paginadas (`List Messages`, ate 10 itens/pagina) e botoes (`Reply Buttons`) para consulta de chamados com historico completo.
+- **UIUE compartilhado:** interpreta linguagem natural, sinonimos, erros ortograficos e tarefas compostas usando o mesmo motor `_shared/intent_engine.ts` do Chat Web.
+- **Barra lateral:** 1 clique no contato expande/colapsa as sessoes; 2 cliques carrega o relatorio especifico do numero ou da sessao.

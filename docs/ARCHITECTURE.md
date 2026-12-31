@@ -34,3 +34,22 @@ Estacao HTTPS :443                    device-config -> config + catalogo  NVIDIA
 - `supabase/functions/` - `device-auth`, `device-config`, `model-catalog`, `model-sync`, `ai-router` e `_shared/`.
 - `supabase/migrations/0001_init.sql` - schema, tabelas, triggers, RLS e seed de provedores.
 - `referencias/kimi-k3-in-c/` - referencia do agente Kimi (componente de backend, nao compilado no microcontrolador).
+
+
+## Evolucao Arquitetural (v0.8.124 - v0.8.127)
+
+- **Firmware ESP32-S3 (`0.8.124+`)**: PSRAM 2 MB habilitada (`2.097.152 bytes`), interface web gzip em `firmware/src/agent_html.h`, primeiro login Google OAuth definindo o Administrador, visitante restrito ao Chat e rodape com foto/login OAuth.
+- **Camada Compartilhada Chat Web + WhatsApp (`supabase/functions/_shared/`)**:
+  - `intent_engine.ts` (UIUE): interpretacao semantica, tarefas compostas, confianca e *Intent Recovery*.
+  - `web_search.ts`: busca web gratuita sem API key (SearXNG opcional + DuckDuckGo HTML com protecao SSRF).
+  - `memory.ts` (`0038_agent_memory.sql`): memoria persistente estruturada isolada por `owner_email` com filtro anti-segredos.
+  - `personal_vault.ts`: credenciais pessoais cifradas (AES-256-GCM) em `CanalQb_AI/config/personal_credentials.json`.
+  - `maps.ts` + `maps/index.ts` (`0037_maps_usage.sql`): proxy Google Maps Platform (Places New + Routes API) com cache e cota.
+  - `mcp.ts`: MCP remoto HTTPS (Streamable HTTP/SSE), catalogo de 35.000+ MCPs e NotebookLM (`x-goog-user-project: canalqb-drive`).
+  - `portal_session_cache.ts` (`0032_portal_sessions_routes.sql`): cache cifrado de sessoes (JWT/SSO/OAuth/OIDC/JSESSIONID), rotas salvas, desafio OTP/reCAPTCHA no edge e log de erros.
+  - `voice/`: Inteligencia Vocal contextual com 18 personalidades (incluindo Evandro e Pastor) e autenticacao `P28` em `tts/index.ts`.
+- **Modulos Locais Reutilizaveis (Python)**:
+  - `core/`: UIUE modular (`capability_registry`, `intent_engine`, `task_planner`, `execution_engine`, `learning`, `memory`, `diagnostics`).
+  - `bluetooth/`: 12 submodulos (BLE GATT, Classic SPP, 5 niveis de permissao, configuracao 11 etapas + rollback, gateway REST/MQTT/SNMP).
+  - `central_equipamentos/`: SPA + FastAPI + SQLite + SNMP v1/v2c/v3 + MIB/OID + Modbus + USB/Serial/Wi-Fi/LAN.
+  - `tools/snmp_wifi_ble/`: coletor assincrono `pysnmp 7` + fallback nativo, gateway BLE `bleak` e servicos `systemd`.

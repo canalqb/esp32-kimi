@@ -1,0 +1,13 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.127",
+  "tag": "v0.8.127",
+  "release_date": "2026-12-30",
+  "type": "documentation_sync",
+  "fw_version": "0.8.124",
+  "files": [
+    "docs/ARCHITECTURE.md",
+    "docs/API.md",
+    "docs/WHATSAPP.md"
+  ]
+}

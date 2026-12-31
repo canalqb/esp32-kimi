@@ -2,6 +2,10 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.127] — 2026-12-30 (Atualização completa de docs/API.md, ARCHITECTURE.md e WHATSAPP.md — P40)
+### Alterado
+- `docs/ARCHITECTURE.md`, `docs/API.md` e `docs/WHATSAPP.md` atualizados com todas as entregas de `v0.8.124`–`v0.8.126` (UIUE, Bluetooth 12 módulos, SNMP Wi-Fi/BLE, Maps `/maps`, NotebookLM, Colibri Web Search, Memória `M06`, Cofre Pessoal `M07`, WhatsApp `0033`–`0036` e auth `tts`).
+
 ## [0.8.126] — 2026-12-30 (Memória Persistente Estruturada M06 e Cofre Pessoal Cifrado no Drive M07)
 ### Adicionado
 - **M06 (Memória Persistente Estruturada):** `supabase/migrations/0038_agent_memory.sql`, `supabase/functions/_shared/memory.ts` (isolado por `owner_email`, filtro anti-segredos, integrado ao `whatsapp-webhook`) e `core/memory/memory_store.py` (SQLite + testes em `core/tests/test_memory_store.py`).

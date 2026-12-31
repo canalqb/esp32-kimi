@@ -1,0 +1,2 @@
+ac5370bf3bea4c3b0b93693e865e0a7fffb40862aeed1f6c55a0f330ccc02a8b  manifest.json
+dd7b08dbff27ab9df3925da15c181c5d5079c1db3b2e5509f8021565a9fefc9c  RELEASE_NOTES.md

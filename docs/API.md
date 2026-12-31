@@ -162,3 +162,15 @@ Acoes de biblioteca em `CanalQb_AI/biblioteca/` (autenticadas com o token do dis
 | `delete_library` | Remove um arquivo da biblioteca (`file_id`). |
 
 Sessoes: `append` (novo titulo), `rename` e `project_import_base44` garantem o prefixo `YYYY-MM-DD HH:MM - ` no titulo (fuso `America/Sao_Paulo` no backend; o prefixo enviado pelo painel e preservado). `normSessionTitle` ignora o prefixo e o nome do arquivo no Drive (`sessionFilename`) nao inclui a data. `list_all`/`listSessions` mescla a pasta `CanalQb_AI/sessoes/` atual com a busca na conta inteira (`trashed = false and name contains '.jsonl'`), deduplica por nome em minusculas (preferindo `updated_at` mais novo / pasta atual), aplica `SESSION_NAME_RE` a arquivos fora da pasta e retorna ate 60 sessoes ordenadas por data decrescente.
+
+
+### Novos Endpoints e Acoes (v0.8.124 - v0.8.127)
+
+| Endpoint / Modulo | Metodo / Acoes | Descricao |
+|---|---|---|
+| `POST /maps` (`supabase/functions/maps/index.ts`) | `status`, `query`, `search_places`, `nearby`, `geocode`, `directions` | Proxy Google Maps Platform (Places New + Routes API) autenticado por dispositivo, com cache, cota em `esp32.maps_usage` (`0037`) e redacao de segredos. |
+| `POST /tts` (`supabase/functions/tts/index.ts`) | `text`, `chunks`, `voice`, `format`, `voice_config` | Sintese vocal HD com 18 personalidades; valida `Authorization` / `x-device-token` quando enviado ou obrigatorio com `TTS_REQUIRE_AUTH=1` (`P28`). |
+| `POST /portal-credentials` | `route_save`, `route_list`, `route_delete`, `challenge_submit`, `logs` | Persistencia de sessao cifrada (`0032`), rotas memorizadas, resolucao de OTP/captcha no edge e log de erros de portais. |
+| `POST /whatsapp-config` | `delete_session`, `delete_chat`, `send_positive_reminder`, `authorize_contact`, `edit_contact`, `set_contact_status`, `update_profile_image`, `group_link_add/remove` | Moderacao completa, lembrete positivo por DDD/hora, foto de perfil, links de grupos e vinculo OAuth individual por numero (`0033`–`0036`). |
+| `POST /drive-sessions` | `project_tree`, `project_read_file`, `project_write_file` | Arvore recursiva e editor split-view (`#projIde`) sincronizado com pastas/subpastas no Google Drive. |
+| `/api/bluetooth/*` (`bluetooth/gateway/rest_api.py`, montado em `central_equipamentos`) | `GET /audit`, `POST /discover`, `GET /devices`, `POST /devices/{id}/services`, `POST /devices/{id}/read`, `GET/POST /devices/{id}/configuration`, `POST /devices/{id}/configuration/rollback`, `GET /diagnostics` | Gateway REST completo do modulo Bluetooth (BLE GATT + Classic SPP) com controle de permissoes em 5 niveis e fluxo de configuracao em 11 etapas. |
