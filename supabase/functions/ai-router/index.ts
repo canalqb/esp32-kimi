@@ -44,12 +44,29 @@ async function loadUserTicketsContextForAi(deviceId: string, clientId: string, u
   let ownerEmail = '';
   let drv: any = null;
   try {
-    const cid = cleanClientId(clientId || 'default');
+    let cid = cleanClientId(clientId || '');
     if (cid) {
       const auth = await getDriveAuth(deviceId, cid);
-      if (auth.ok && auth.conn) {
+      if (auth && auth.conn) {
         drv = auth;
         ownerEmail = String(auth.conn.account_email || '').trim().toLowerCase();
+      }
+    }
+    if (!drv) {
+      const { data: latestConn } = await db
+        .from('drive_connections')
+        .select('client_id, account_email')
+        .eq('device_id', deviceId)
+        .neq('access_token', '')
+        .order('updated_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (latestConn?.client_id) {
+        const auth2 = await getDriveAuth(deviceId, String(latestConn.client_id));
+        if (auth2 && auth2.conn) {
+          drv = auth2;
+          ownerEmail = String(auth2.conn.account_email || '').trim().toLowerCase();
+        }
       }
     }
   } catch (_) {}
@@ -92,8 +109,9 @@ async function loadUserTicketsContextForAi(deviceId: string, clientId: string, u
 
   // 2. Chamados salvos no Google Drive (CanalQb_AI/chamados/*.json)
   try {
-    if (drv && drv.conn?.folder_id) {
-      const chFolder = await ensureSubfolder(drv, String(drv.conn.folder_id), 'chamados');
+    const rootFolderId = String(drv?.conn?.root_folder_id || drv?.conn?.folder_id || '').trim();
+    if (drv && rootFolderId) {
+      const chFolder = await ensureSubfolder(drv, rootFolderId, 'chamados');
       if (chFolder) {
         const qStr = encodeURIComponent(`'${chFolder}' in parents and trashed=false and mimeType!='application/vnd.google-apps.folder'`);
         const lr = await driveFetch(drv, `https://www.googleapis.com/drive/v3/files?q=${qStr}&fields=files(id,name,modifiedTime)&orderBy=modifiedTime desc&pageSize=12`);
@@ -756,12 +774,12 @@ Deno.serve(async (req) => {
       let dir = buildUiueSystemDirective(uiue, 'chat');
       const h2 = composeTaskHarnessDirective(uiue);
       if (h2) dir += '\n\n' + h2;
-      if (body.client_id && (uiue.primary_capability?.category === 'portals_auth' || uiue.primary_capability?.category === 'tickets_support' || /\b(?:portal|portais|chamado|chamados|incidente|incidentes|serie|zebra|xerox|lexmark|resumo\s+diario|claramail|email|nextcloud|techub)\b/i.test(lastTxt) || /\b(?:99|7020|4620|XX|XZ)[A-Za-z0-9]{6,14}\b/i.test(lastTxt))) {
-        const brief = await loadDailyPortalBriefing(deviceId, 8);
+      if (uiue.primary_capability?.category === 'portals_auth' || uiue.primary_capability?.category === 'tickets_support' || /\b(?:portal|portais|chamado|chamados|incidente|incidentes|serie|zebra|xerox|lexmark|resumo\s+diario|claramail|email|nextcloud|techub)\b/i.test(lastTxt) || /\b(?:99|7020|4620|XX|XZ)[A-Za-z0-9]{6,14}\b/i.test(lastTxt)) {
+        const brief = await loadDailyPortalBriefing(device.id, 8);
         if (brief.prompt_context) dir += '\n\n' + brief.prompt_context;
       }
-      if (body.client_id && (uiue.primary_capability?.category === 'tickets_support' || /\b(?:chamado|chamados|incidente|incidentes|protocolo|zebra|xerox|lexmark|impressora)\b/i.test(lastTxt) || /\b(?:99|7020|4620|XX|XZ)[A-Za-z0-9]{6,14}\b/i.test(lastTxt))) {
-        const tkCtx = await loadUserTicketsContextForAi(deviceId, String(body.client_id || ''), lastTxt);
+      if (uiue.primary_capability?.category === 'tickets_support' || /\b(?:chamado|chamados|incidente|incidentes|protocolo|zebra|xerox|lexmark|impressora)\b/i.test(lastTxt) || /\b(?:99|7020|4620|XX|XZ)[A-Za-z0-9]{6,14}\b/i.test(lastTxt)) {
+        const tkCtx = await loadUserTicketsContextForAi(device.id, String(body.client_id || ''), lastTxt);
         if (tkCtx) dir += '\n\n' + tkCtx;
       }
       if (uiue.primary_capability?.capability_id === 'web_research' && uiue.confidence >= 70 && !body.long_task) {
