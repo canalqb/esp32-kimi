@@ -1,15 +1,15 @@
 // _shared/portal_daily_intel.ts — Inteligencia diaria de acesso aos portais corporativos.
 // Coleta informacoes 1x por dia (America/Sao_Paulo) de todos os portais ativos do dispositivo:
-// - Techub/Tecnoset: atualiza series monitoradas (365d, TRSERVICE/6888 + TECNOSET) e fila recente de chamados;
+// - Portal de Chamados (API REST): atualiza series monitoradas (365d) e fila recente de chamados;
 // - Nextcloud/WebDAV: detecta arquivos/pastas atualizados na raiz e nas rotas aprendidas;
-// - Portais web/Webmail (ClaraMail e genericos): reutiliza sessao cifrada (portal_sessions), percorre
+// - Portais web e Webmail corporativo: reutiliza sessao cifrada (portal_sessions), percorre
 //   rotas aprendidas (portal_routes), extrai resumo limpo, compara SHA-256 com o dia anterior e registra diffs.
 // Protegido por backoff em falhas consecutivas (nunca trava conta por erro de senha) e Evidence Boundary.
 
 import { db } from './util.ts';
 import {
   decryptPortalPassword,
-  isTechubPortal,
+  isSupportRestPortal,
   nextcloudDavList,
   portalBrowse,
   type PortalConfig,
@@ -22,7 +22,7 @@ import {
   checkDueSerialsOncePerDay,
   localDateYmd,
   syncMonitorFromTicket,
-  techubFollowSearch,
+  supportPortalFollowSearch,
 } from './ticket_monitor.ts';
 
 export interface DailyPortalRunItem {
@@ -46,9 +46,9 @@ async function sha256Short(text: string): Promise<string> {
   return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
 }
 
-function isTechubRow(row: any): boolean {
+function isSupportPortalRow(row: any): boolean {
   const blob = `${row?.slug || ''} ${row?.name || ''} ${row?.base_url || ''} ${row?.kind || ''}`.toLowerCase();
-  return /techub|tecnoset|trservice/.test(blob);
+  return String(row?.kind || '').toLowerCase() === 'support_portal' || /#\/(?:user\/login|app\/requests)/i.test(String(row?.url || ''));
 }
 
 function portalFromDbRow(row: any): PortalConfig {
@@ -230,10 +230,10 @@ export async function runDailyPortalIntelligence(
 
     const portalCfg = portalFromDbRow(row);
     try {
-      // ESTRATEGIA 1: Portal TecHub / Tecnoset (Chamados + Series monitoradas + Fila 365 dias)
-      if (isTechubRow(row) || isTechubPortal(portalCfg)) {
+      // ESTRATEGIA 1: Portal de Chamados (API REST) (Chamados + Series monitoradas + Fila 365 dias)
+      if (isSupportPortalRow(row) || isSupportRestPortal(portalCfg)) {
         const dueRes = await checkDueSerialsOncePerDay(deviceId, userKey, portalCfg, password, { force });
-        const queueRes = await techubFollowSearch(portalCfg, password, '', 365);
+        const queueRes = await supportPortalFollowSearch(portalCfg, password, '', 365);
         const tickets = Array.isArray(queueRes.tickets) ? queueRes.tickets : [];
         let syncedChanges = Number(dueRes?.changes || 0);
         for (const tk of tickets.slice(0, 15)) {
@@ -255,10 +255,10 @@ export async function runDailyPortalIntelligence(
         const prev = await loadPreviousHash(deviceId, pid, '#/app/requests/follow', today);
         const changed = (!!prev.hash && prev.hash !== hash) || syncedChanges > 0;
         const ok = !!queueRes.ok || !!dueRes?.ok;
-        const err = ok ? '' : String(queueRes.error || dueRes?.error || 'Falha ao consultar Techub');
+        const err = ok ? '' : String(queueRes.error || dueRes?.error || 'Falha ao consultar portal de chamados');
         const summary = ok
           ? `${tickets.length} chamado(s) localizado(s) nos ultimos 365d; ${dueRes?.checked || 0} serie(s) vigiada(s) verificada(s); ${syncedChanges} atualizacao(oes).`
-          : `Erro ao consultar Techub: ${err}`;
+          : `Erro ao consultar portal de chamados: ${err}`;
         const diffSummary = changed
           ? `Detectadas ${syncedChanges} alteracao(oes) em chamados/series no dia ${today}.`
           : 'Sem mudancas em relacao a ultima verificacao.';
@@ -278,7 +278,7 @@ export async function runDailyPortalIntelligence(
 
         if (changed) changedPortals++;
         results.push({
-          portal_id: pid, portal_slug: slug, portal_name: name, kind: 'techub',
+          portal_id: pid, portal_slug: slug, portal_name: name, kind: 'support_portal',
           skipped: false, ok, changed, status: ok ? 'ok' : 'error',
           summary, diff_summary: diffSummary, items_count: tickets.length, error: err, duration_ms: dur,
         });
@@ -327,7 +327,7 @@ export async function runDailyPortalIntelligence(
         continue;
       }
 
-      // ESTRATEGIA 3: Portais Web / Webmail (ClaraMail, genericos) usando sessao em cache + rotas aprendidas
+      // ESTRATEGIA 3: Portais Web / Webmail corporativo usando sessao em cache + rotas aprendidas
       const routesRes = await listPortalRoutes(deviceId, pid);
       const learned = Array.isArray(routesRes?.routes) ? routesRes.routes : [];
       const pathsToCheck = learned.length

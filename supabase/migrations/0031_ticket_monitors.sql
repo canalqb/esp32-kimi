@@ -1,5 +1,5 @@
 -- 0031_ticket_monitors.sql
--- Monitoramento diario por numero de serie e conversas persistentes de chamados (Techub/Tecnoset).
+-- Monitoramento diario por numero de serie e conversas persistentes de chamados (portais de suporte).
 -- Regra de negocio: chamados encerrados NUNCA sao removidos automaticamente;
 -- apenas por solicitacao explicita do usuario.
 
@@ -11,7 +11,7 @@ create table if not exists esp32.ticket_monitors (
   serial text not null default '',
   incident_number text not null default '',
   portal_ticket_id text not null default '',
-  portal_slug text not null default 'techub',
+  portal_slug text not null default 'support_portal',
   model_location text not null default '',
   problem text not null default '',
   solution text not null default '',
@@ -61,7 +61,7 @@ create table if not exists esp32.ticket_serial_watches (
   device_id text not null,
   user_key text not null default 'default',
   serial text not null,
-  portal_slug text not null default 'techub',
+  portal_slug text not null default 'support_portal',
   active boolean not null default true,
   last_checked_at timestamptz,
   last_checked_date text not null default '',

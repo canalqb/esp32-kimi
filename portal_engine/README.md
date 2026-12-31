@@ -63,8 +63,8 @@ Com o servico rodando, a tela **Configuracoes > Portais** mostra o cartao
 - `/motor drive` — sincroniza o conhecimento com o Google Drive;
 - `/motor aprender <portal>` — aprende/atualiza um portal;
 - `/motor <portal> <pedido>` — executa um pedido no portal;
-- frases naturais como `aprender portal techub`, `sincronizar motor`,
-  `sincronizar drive` e `motor do portal techub: ler o conteudo`.
+- frases naturais como `aprender portal support_portal`, `sincronizar motor`,
+  `sincronizar drive` e `motor do portal support_portal: ler o conteudo`.
 
 ## Testes
 

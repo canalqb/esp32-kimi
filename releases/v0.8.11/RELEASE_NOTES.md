@@ -10,7 +10,7 @@
 
 Nova categoria **Configuracoes > Portais / Credenciais** (`#cs-portais`) para o
 administrador cadastrar nome, link, login, senha, tipo, TLS autoassinado e status
-de portais externos (ex.: Almaq/TECHUB). A senha e cifrada em AES-GCM no banco
+de portais externos (ex.: Portal Corporativo). A senha e cifrada em AES-GCM no banco
 (`esp32.portal_credentials`, migracao `0010_portal_credentials.sql`) com o segredo
 `PORTAL_CREDENTIALS_KEY` e nunca e exibida, salva em `localStorage`/prefs/Drive/
 firmware/HTML/logs ou retornada pela API.
@@ -57,14 +57,14 @@ python -m esptool --chip esp32s3 --port COM3 --baud 460800 --no-stub write-flash
   funcao nao e publicada.
 - Knowledge Agent local (`http://127.0.0.1:8772/status`): HTTP 200, `ok=true`.
 - Testes: 13/13 testes Node OK; `test_portal_shared.mjs` 27/27 (Node 24) e
-  `test_portal_deno.ts` (Deno 2.9.9) OK contra o portal real Almaq/TECHUB.
+  `test_portal_deno.ts` (Deno 2.9.9) OK contra o portal real Portal Corporativo.
 
 ## Pendencias
 
 - Aplicar a migracao `0010_portal_credentials.sql` no Supabase (aguardando autorizacao).
 - Definir o segredo `PORTAL_CREDENTIALS_KEY` (32 bytes base64, fora do Git).
 - Publicar a Edge Function `portal-credentials` (`--no-verify-jwt`).
-- Cadastrar o portal Almaq/TECHUB pela UI admin (senha nunca vai para o Git).
+- Cadastrar o portal Portal Corporativo pela UI admin (senha nunca vai para o Git).
 - Publicar as correcoes de seguranca locais descritas em `docs/SECURITY.md`
   (`model-sync`, `device-keys`, `ai-router`, `drive-oauth-start/callback`,
   `device-auth`, `drive-sessions`) e definir `USER_KEYS_KEY` e `DEVICE_ENROLL_CODE`.

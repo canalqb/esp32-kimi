@@ -774,7 +774,7 @@ Deno.serve(async (req) => {
       let dir = buildUiueSystemDirective(uiue, 'chat');
       const h2 = composeTaskHarnessDirective(uiue);
       if (h2) dir += '\n\n' + h2;
-      if (uiue.primary_capability?.category === 'portals_auth' || uiue.primary_capability?.category === 'tickets_support' || /\b(?:portal|portais|chamado|chamados|incidente|incidentes|serie|zebra|xerox|lexmark|resumo\s+diario|claramail|email|nextcloud|techub)\b/i.test(lastTxt) || /\b(?:99|7020|4620|XX|XZ)[A-Za-z0-9]{6,14}\b/i.test(lastTxt)) {
+      if (uiue.primary_capability?.category === 'portals_auth' || uiue.primary_capability?.category === 'tickets_support' || /\b(?:portal|portais|chamado|chamados|incidente|incidentes|serie|zebra|xerox|lexmark|resumo\s+diario|webmail|email|nextcloud)\b/i.test(lastTxt) || /\b(?:99|7020|4620|XX|XZ)[A-Za-z0-9]{6,14}\b/i.test(lastTxt)) {
         const brief = await loadDailyPortalBriefing(device.id, 8);
         if (brief.prompt_context) dir += '\n\n' + brief.prompt_context;
       }

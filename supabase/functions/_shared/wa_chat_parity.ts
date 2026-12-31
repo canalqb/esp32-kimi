@@ -1,6 +1,6 @@
 // Paridade de funcoes do Chat Web para o WhatsApp (100% nuvem/Supabase):
 // - Servidores MCP: listar, ver ferramentas e executar ferramentas (/mcp, /<servidor> <ferramenta> {json})
-// - Portais autenticados: listar, acessar, testar e listar arquivos (Nextcloud/Techub/generico)
+// - Portais autenticados: listar, acessar, testar e listar arquivos (Nextcloud/Portal de Chamados/generico)
 // - Biblioteca do Google Drive: listar e filtrar arquivos (/biblioteca [termo])
 // - Projetos do Google Drive: listar projetos (/projetos)
 // - Modelos de IA: listar modelos operacionais e modelo ativo (/modelos)

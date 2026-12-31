@@ -127,7 +127,7 @@ DEFAULT_CAPABILITIES: list[Capability] = [
         capability_id="consult_portals",
         name="Consulta de Portais Corporativos",
         category="internet_research",
-        description="Consulta, verifica e extrai dados de portais cadastrados (TecHub, ClaraMail, Nextcloud).",
+        description="Consulta, verifica e extrai dados de portais cadastrados (Portal de Chamados, Webmail Corporativo, Nextcloud).",
         intents=["consult_portal", "list_portals", "extract_portal_data"],
         synonyms=[
             "verifique as informacoes nos portais", "consultar portais", "consulte esse portal",

@@ -6,7 +6,7 @@
 
 ## Resumo
 
-Modulo de Acompanhamento Automatico de Chamados: sidebar direita persistente, consulta Techub por incidente/serie, linha do tempo do modal e controle diario 1x/dia
+Modulo de Acompanhamento Automatico de Chamados: sidebar direita persistente, consulta Portal de Chamados por incidente/serie, linha do tempo do modal e controle diario 1x/dia
 
 ## Arquivos
 

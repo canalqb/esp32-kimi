@@ -6,7 +6,7 @@
 
 ## Resumo
 
-**Estado:** **gravado no ESP32 via COM3 e verificado ao vivo** em 21-22/12/2026 (`https://esp32.canalqb.com.br/` e `192.168.0.15`, `/api/status` `fw=0.8.13`, `state=connected`, `backend=ready`). Edge Functions `drive-sessions` (v11) e `portal-credentials` (v5, com `@reclaimprotocol/tls` para TLS autoassinado) publicadas no Supabase, migracao `0010` aplicada, `PORTAL_CREDENTIALS_KEY` configurado e portal `Almaq / TECHUB` validado ao vivo (`list`, `test`, `list_files`, `fetch`).
+**Estado:** **gravado no ESP32 via COM3 e verificado ao vivo** em 21-22/12/2026 (`https://esp32.canalqb.com.br/` e `192.168.0.15`, `/api/status` `fw=0.8.13`, `state=connected`, `backend=ready`). Edge Functions `drive-sessions` (v11) e `portal-credentials` (v5, com `@reclaimprotocol/tls` para TLS autoassinado) publicadas no Supabase, migracao `0010` aplicada, `PORTAL_CREDENTIALS_KEY` configurado e portal `Portal Corporativo` validado ao vivo (`list`, `test`, `list_files`, `fetch`).
 
 ### Mudancas
 
@@ -43,7 +43,7 @@
 - `GET https://esp32.canalqb.com.br/api/status`: `fw=0.8.13`, `state=connected`, `backend=ready`, `ip=192.168.0.15`, 25 modelos.
 - `GET https://esp32.canalqb.com.br/api/drive`: `connected=true`, `fw=0.8.13`.
 - `POST https://esp32.canalqb.com.br/api/sessions` (`list_tickets`): HTTP 200 `{"ok":true,"tickets":[]}` (`drive-sessions` v11).
-- `POST https://esp32.canalqb.com.br/api/portals` (`portal-credentials` v5): `list` HTTP 200 (`Almaq / TECHUB`), `test` HTTP 200 (`authenticated=true`, `kind=nextcloud`, `dav_ok=true`), `list_files` HTTP 200 (`status=207`, `Tecnicos/`), `fetch` HTTP 200 (`Arquivos - TECHUB`, 42.934 B).
+- `POST https://esp32.canalqb.com.br/api/portals` (`portal-credentials` v5): `list` HTTP 200 (`Portal Corporativo`), `test` HTTP 200 (`authenticated=true`, `kind=nextcloud`, `dav_ok=true`), `list_files` HTTP 200 (`status=207`, `Tecnicos/`), `fetch` HTTP 200 (`Arquivos - PORTAL_CHAMADOS`, 42.934 B).
 - Funcao temporaria `tls-probe` removida do Supabase e do repositorio.
 - Observacao: chamadas HTTPS consecutivas muito rapidas pelo proxy do ESP32 podem derrubar o heap livre para ~54 KB e causar `"sem resposta do servidor"` na 4a requisicao imediata (monitorado em `docs/PLANO.md` E01).
 

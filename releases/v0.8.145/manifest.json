@@ -1,0 +1,35 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.145",
+  "tag": "v0.8.145",
+  "release_date": "2026-12-31",
+  "type": "privacy_sanitization_and_generic_support_portal",
+  "fw_version": "0.8.145",
+  "edge_functions_deployed": [
+    "portal-credentials",
+    "ai-router",
+    "whatsapp-webhook",
+    "whatsapp-config"
+  ],
+  "files": [
+    "supabase/functions/_shared/portal.ts",
+    "supabase/functions/_shared/ticket_monitor.ts",
+    "supabase/functions/_shared/portal_daily_intel.ts",
+    "supabase/functions/_shared/portal_persistent.ts",
+    "supabase/functions/_shared/intent_engine.ts",
+    "supabase/functions/_shared/ticket_analytics.ts",
+    "supabase/functions/_shared/wa_chat_parity.ts",
+    "supabase/functions/_shared/whatsapp_groups.ts",
+    "supabase/functions/ai-router/index.ts",
+    "supabase/functions/portal-credentials/index.ts",
+    "supabase/functions/whatsapp-webhook/index.ts",
+    "supabase/migrations/0031_ticket_monitors.sql",
+    "firmware/web/agent.html",
+    "firmware/src/agent_html.h",
+    "firmware/platformio.ini",
+    "releases/v0.8.145/firmware.bin",
+    "releases/v0.8.145/bootloader.bin",
+    "releases/v0.8.145/partitions.bin",
+    "CHANGELOG.md"
+  ]
+}

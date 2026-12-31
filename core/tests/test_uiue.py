@@ -37,7 +37,7 @@ class TestUniversalIntentEngine(unittest.TestCase):
             # 5. Portais
             ("Verifique as informacoes nos portais", "consult_portals"),
             ("Consulte esse portal", "consult_portals"),
-            ("Extraia dados do portal TecHub", "consult_portals"),
+            ("Extraia dados do portal de chamados", "consult_portals"),
             # 6. MCP
             ("Conecte-se ao MCP disponivel", "use_mcp"),
             ("Abra o MCP", "use_mcp"),
@@ -45,7 +45,7 @@ class TestUniversalIntentEngine(unittest.TestCase):
             # 7. Chamados
             ("Veja se existem chamados novos", "manage_tickets"),
             ("Liste os chamados de hoje", "manage_tickets"),
-            ("Atualize o chamado 99N253402347", "manage_tickets"),
+            ("Atualize o chamado 99X000000001", "manage_tickets"),
             # 8. Equipamentos
             ("Descubra quais equipamentos estao na rede", "audit_equipment"),
             ("Audite a rede local", "audit_equipment"),

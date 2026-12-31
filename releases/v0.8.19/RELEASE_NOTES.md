@@ -25,7 +25,7 @@ Limpeza de UI no `agent.html` (remove rodape `#meta`, botao **+ Nova conversa** 
 ### Verificacao ao vivo
 - `/api/status`: `fw=0.8.19`, `heap=116.648 B` (final pos-testes `114.896 B`), `home_restricted=true` para visitante, `backend=ready`.
 - HTML servido (gzip): ausentes `id="meta"`, `class="new"`, `netStopBtn`, `netAgentBtn`, `netHomeScanBtn`, `netLayerCBtn`, `Rede atual (dispositivo):`; presentes `goChat()`, `runFullNetworkCheck()`, `id="netConsentBtn"`, `Verificar rede`; `#pNetConsent` com 1 botao no `.btnrow` e sem `x Fechar`.
-- SSE `text/event-stream` com 8 deltas + `done.ok=true` (621 chars); JSON nao-stream OK; 4/4 requisicoes rapidas alternadas OK; `/api/drive` check OK (`connected=true`); `/api/knowledge` OK (proxy e busca no manual Techub retornando `procedures`).
+- SSE `text/event-stream` com 8 deltas + `done.ok=true` (621 chars); JSON nao-stream OK; 4/4 requisicoes rapidas alternadas OK; `/api/drive` check OK (`connected=true`); `/api/knowledge` OK (proxy e busca no manual Portal de Chamados retornando `procedures`).
 - Build PlatformIO: RAM **29,8%** (97.776 B), Flash **79,5%** (1.563.020 B); `build_web.py` ASCII puro + JS validado; testes unitarios `ALL UNIT TESTS PASSED!`.
 
 ## Arquivos

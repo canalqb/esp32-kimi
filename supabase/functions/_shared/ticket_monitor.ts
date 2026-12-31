@@ -1,4 +1,5 @@
-// Modulo de acompanhamento automatico de chamados (Techub/Tecnoset)
+// Modulo de acompanhamento automatico de chamados em portais de suporte (API REST)
+// Configuracao de URL e credenciais vem exclusivamente do cadastro privado do usuario (banco/Drive).
 // - Consulta por Numero do Incidente ou Numero de Serie (inclui abertos e encerrados)
 // - Leitura da linha do tempo (/ticket/message/{ticketId}) sem inventar informacoes
 // - Controle diario 1x/dia por numero de serie (America/Sao_Paulo)
@@ -7,7 +8,7 @@
 
 import { db } from './util.ts';
 import { driveFetch, ensureSubfolder } from './drive.ts';
-import { type PortalConfig, techubApi, techubArray, techubLogin } from './portal.ts';
+import { type PortalConfig, supportPortalApi, supportPortalArray, supportPortalLogin } from './portal.ts';
 
 export interface NormalizedPortalTicket {
   portal_ticket_id: string;
@@ -130,7 +131,7 @@ export function normalizePortalTicket(raw: any): NormalizedPortalTicket | null {
 }
 
 export function normalizeTimelineEntries(data: any): TimelineEntry[] {
-  const arr = techubArray(data);
+  const arr = supportPortalArray(data);
   const out: TimelineEntry[] = [];
   for (let i = 0; i < arr.length; i++) {
     const m = arr[i];
@@ -164,7 +165,7 @@ export function buildStructuredSummary(t: NormalizedPortalTicket, timeline: Time
   return lines.join('\n');
 }
 
-export async function techubFollowSearch(
+export async function supportPortalFollowSearch(
   portal: PortalConfig,
   password: string,
   query: string,
@@ -176,31 +177,17 @@ export async function techubFollowSearch(
   const safeDays = Math.max(1, Math.min(365, Number(days) || 365));
   const from = addDaysYmd(to, -safeDays);
 
-  const login = await techubLogin(portal, password, groupCompanyId);
+  const login = await supportPortalLogin(portal, password, groupCompanyId);
   if (!login.ok) {
-    return { ok: false, error: login.error || 'Falha de autenticacao no portal Techub', tickets: [], checked_projects: 0, from, to };
+    return { ok: false, error: login.error || 'Falha de autenticacao no portal de chamados', tickets: [], checked_projects: 0, from, to };
   }
 
-  // Prioriza empresa conforme regra da serie (Zebra 99/XX/XZ -> TRSERVICE id 18; Lexmark/Xerox -> TECNOSET id 1)
-  const qUp = cleanStr(query, 80).toUpperCase();
-  const isZebraSerial = /^(?:99[A-Z0-9]{10}|X[XZ][A-Z0-9]{12})$/.test(qUp);
-  const isLexXeroxSerial = /^(?:(?:7020|4620)[A-Z0-9]{9}|Y[A-Z0-9]{8})$/.test(qUp);
-  const preferredCompanyId = groupCompanyId
-    ? Number(groupCompanyId)
-    : (isZebraSerial ? 18 : (isLexXeroxSerial ? 1 : 0));
-
+  // Descobre empresas e projetos dinamicamente da conta autenticada no portal (sem IDs fixos no codigo)
   const companiesToCheck: Array<{ id: number; loginRes?: any }> = [];
   if (groupCompanyId) {
     companiesToCheck.push({ id: Number(login.group_company_id), loginRes: login });
   } else {
-    if (preferredCompanyId > 0) {
-      companiesToCheck.push(
-        Number(login.group_company_id) === preferredCompanyId
-          ? { id: preferredCompanyId, loginRes: login }
-          : { id: preferredCompanyId },
-      );
-    }
-    if (!companiesToCheck.some((c) => c.id === Number(login.group_company_id))) {
+    if (Number(login.group_company_id || 0) > 0) {
       companiesToCheck.push({ id: Number(login.group_company_id), loginRes: login });
     }
     const others = Array.isArray(login.group_companies) ? login.group_companies : [];
@@ -210,25 +197,18 @@ export async function techubFollowSearch(
         companiesToCheck.push({ id: gid });
       }
     }
-    for (const fallbackId of [18, 1]) {
-      if (!companiesToCheck.some((c) => c.id === fallbackId)) {
-        companiesToCheck.push({ id: fallbackId });
-      }
-    }
   }
 
   const byKey = new Map<string, NormalizedPortalTicket>();
   let checked = 0;
 
-  for (const comp of companiesToCheck.slice(0, 4)) {
-    const curLogin = comp.loginRes || await techubLogin(portal, password, comp.id);
+  for (const comp of companiesToCheck.slice(0, 6)) {
+    const curLogin = comp.loginRes || await supportPortalLogin(portal, password, comp.id);
     if (!curLogin.ok) continue;
     const token = curLogin.token;
     const gcId = curLogin.group_company_id;
     const projects = Array.isArray(curLogin.projects) ? curLogin.projects : [];
     const projIds: number[] = [];
-    // Regra fixa Zebra (leitura/chamados.txt): projeto 6888 (011389002 - MERCADO LIVRE - GARANTIA) sempre primeiro
-    if (isZebraSerial && !projIds.includes(6888)) projIds.push(6888);
     for (const p of projects) {
       const pid = Number(p?.id ?? p?.projectId ?? 0);
       if (pid > 0 && !projIds.includes(pid)) projIds.push(pid);
@@ -243,9 +223,9 @@ export async function techubFollowSearch(
       ];
       let matchedInProject = 0;
       for (const pth of paths) {
-        const res = await techubApi(portal, token, 'GET', pth);
+        const res = await supportPortalApi(portal, token, 'GET', pth);
         if (!res.ok) continue;
-        const items = techubArray(res.data);
+        const items = supportPortalArray(res.data);
         for (const item of items) {
           const nt = normalizePortalTicket(item);
           if (!nt) continue;
@@ -262,7 +242,6 @@ export async function techubFollowSearch(
             matchedInProject++;
           }
         }
-        // Quando ha filtro (qNorm), so interrompe se realmente encontrou o chamado buscado.
         if (qNorm ? matchedInProject > 0 : items.length > 0) break;
       }
       if (qNorm && byKey.size > 0) break;
@@ -273,7 +252,7 @@ export async function techubFollowSearch(
   return { ok: true, tickets: Array.from(byKey.values()), checked_projects: checked, from, to };
 }
 
-export async function techubFetchTimeline(
+export async function supportPortalFetchTimeline(
   portal: PortalConfig,
   password: string,
   portalTicketId: string,
@@ -281,9 +260,9 @@ export async function techubFetchTimeline(
 ): Promise<{ ok: boolean; entries: TimelineEntry[]; error?: string }> {
   const id = cleanStr(portalTicketId, 64);
   if (!id || !/^\d+$/.test(id)) return { ok: true, entries: [] };
-  const login = await techubLogin(portal, password, groupCompanyId);
+  const login = await supportPortalLogin(portal, password, groupCompanyId);
   if (!login.ok) return { ok: false, entries: [], error: login.error || 'Falha de login' };
-  const res = await techubApi(portal, login.token, 'GET', `/ticket/message/${id}`);
+  const res = await supportPortalApi(portal, login.token, 'GET', `/ticket/message/${id}`);
   if (!res.ok) return { ok: false, entries: [], error: res.error || `HTTP ${res.status}` };
   return { ok: true, entries: normalizeTimelineEntries(res.data) };
 }
@@ -354,7 +333,7 @@ export async function syncMonitorFromTicket(
         serial: ticket.serial,
         incident_number: ticket.incident_number,
         portal_ticket_id: ticket.portal_ticket_id,
-        portal_slug: portalSlug || 'techub',
+        portal_slug: portalSlug || 'support_portal',
         model_location: ticket.model_location,
         problem: ticket.problem,
         solution: ticket.solution,
@@ -483,7 +462,7 @@ export async function ensureSerialWatch(
   deviceId: string,
   userKey: string,
   serial: string,
-  portalSlug = 'techub',
+  portalSlug = 'support_portal',
 ): Promise<void> {
   const ser = cleanStr(serial, 80).toUpperCase();
   if (!ser) return;
@@ -494,7 +473,7 @@ export async function ensureSerialWatch(
         device_id: deviceId,
         user_key: userKey,
         serial: ser,
-        portal_slug: portalSlug || 'techub',
+        portal_slug: portalSlug || 'support_portal',
         active: true,
         updated_at: new Date().toISOString(),
       },
@@ -608,7 +587,7 @@ export async function searchAndTrackTickets(
   const today = localDateYmd();
   const nowIso = new Date().toISOString();
 
-  const search = await techubFollowSearch(portal, password, q, opts.days || 365, opts.groupCompanyId);
+  const search = await supportPortalFollowSearch(portal, password, q, opts.days || 365, opts.groupCompanyId);
   if (!search.ok) {
     // Registra erro sem marcar como concluido hoje
     const looksSerial = !/^\d{6}-\d{4,}$/.test(q);
@@ -629,14 +608,14 @@ export async function searchAndTrackTickets(
   for (const t of search.tickets.slice(0, 10)) {
     let timeline: TimelineEntry[] = [];
     if (t.portal_ticket_id) {
-      const tl = await techubFetchTimeline(portal, password, t.portal_ticket_id, opts.groupCompanyId);
+      const tl = await supportPortalFetchTimeline(portal, password, t.portal_ticket_id, opts.groupCompanyId);
       if (tl.ok) timeline = tl.entries;
     }
-    const res = await syncMonitorFromTicket(deviceId, userKey, portal.slug || 'techub', t, timeline);
+    const res = await syncMonitorFromTicket(deviceId, userKey, portal.slug || 'support_portal', t, timeline);
     synced.push(res.monitor);
     totalChanges += res.changes;
     if (t.serial) {
-      await ensureSerialWatch(deviceId, userKey, t.serial, portal.slug || 'techub');
+      await ensureSerialWatch(deviceId, userKey, t.serial, portal.slug || 'support_portal');
       await db
         .from('ticket_serial_watches')
         .update({
@@ -675,7 +654,7 @@ export async function searchAndTrackTickets(
           monitor_key: mk,
           serial: ser,
           incident_number: inc,
-          portal_slug: portal.slug || 'techub',
+          portal_slug: portal.slug || 'support_portal',
           status: 'Monitorando',
           summary_text: `Acompanhamento ativo para ${ser ? 'serie ' + ser : 'incidente ' + inc}. Nenhum registro encontrado nos ultimos ${opts.days || 30} dias; proxima verificacao automatica no dia seguinte.`,
           last_checked_at: nowIso,
@@ -703,7 +682,7 @@ export async function searchAndTrackTickets(
       synced.push(existing);
     }
     if (ser) {
-      await ensureSerialWatch(deviceId, userKey, ser, portal.slug || 'techub');
+      await ensureSerialWatch(deviceId, userKey, ser, portal.slug || 'support_portal');
       await db
         .from('ticket_serial_watches')
         .update({
@@ -920,7 +899,7 @@ export function parseWhatsAppTicketCommand(text: string): WaTicketCommand | null
   // 1) Listar chamados (comando direto ou linguagem natural)
   if (
     /^(?:\/chamados|listar\s+chamados|meus\s+chamados|ver\s+chamados|chamados\s+acompanhados|chamados\s+abertos)\s*$/i.test(fold) ||
-    /^(?:quero\s+saber|me\s+(?:fale|diga|mostre|conte|informe)|fale|diga|mostre|mostrar|consultar|ver|quais(?:\s+sao)?|como\s+estao|status|resumo)\s+(?:sobre\s+|dos\s+|de\s+)?(?:os\s+)?meus\s+chamados(?:\s+(?:ativos|abertos|em\s+aberto|atuais|no\s+portal|da\s+techub|techub))?\s*\??$/i.test(fold)
+    /^(?:quero\s+saber|me\s+(?:fale|diga|mostre|conte|informe)|fale|diga|mostre|mostrar|consultar|ver|quais(?:\s+sao)?|como\s+estao|status|resumo)\s+(?:sobre\s+|dos\s+|de\s+)?(?:os\s+)?meus\s+chamados(?:\s+(?:ativos|abertos|em\s+aberto|atuais|no\s+portal))?\s*\??$/i.test(fold)
   ) {
     return { action: 'list', query: '', raw };
   }
@@ -939,7 +918,7 @@ export function parseWhatsAppTicketCommand(text: string): WaTicketCommand | null
   if (stM) {
     return { action: 'status', query: stM[1].trim(), raw };
   }
-  // Perguntas naturais: "fale sobre o chamado para techub 99N253402347", "como esta o chamado 99N253402347?", "resumo do chamado 261228-000107"
+  // Perguntas naturais: "fale sobre o chamado para portal 99X000000001", "como esta o chamado 99X000000001?", "resumo do chamado 261228-000107"
   if (/\b(?:chamado|incidente|ticket)\b/.test(fold) && !/\b(?:abrir|novo|atualizar|editar|alimentar|encerrar|fechar|finalizar|concluir|inserir)\b/.test(fold)) {
     const cleanedQ = raw.replace(/\bBR[A-Z]{2}\d{2,4}\b/ig, ' ');
     const codeM = cleanedQ.match(/\b(\d{6}-\d{4,}|[A-Z0-9]{2,}[0-9][A-Z0-9._-]{3,30})\b/i);
@@ -1097,7 +1076,7 @@ export async function openTicketFromWhatsApp(
   if (!serial && !inc) {
     return {
       ok: false,
-      reply: 'Para abrir o chamado, informe pelo menos o n\u00famero de s\u00e9rie da impressora.\nEx.: `abrir chamado zebra serie 99N253402347 brsp38 pe\u00e7a danificada`',
+      reply: 'Para abrir o chamado, informe pelo menos o n\u00famero de s\u00e9rie da impressora.\nEx.: `abrir chamado zebra serie 99X000000001 unidade01 pe\u00e7a danificada`',
     };
   }
   const serInfo = serial ? classifyPrinterSerial(serial) : null;
@@ -1149,7 +1128,7 @@ export async function openTicketFromWhatsApp(
         monitor_key: mk,
         serial,
         incident_number: inc,
-        portal_slug: 'techub',
+        portal_slug: 'support_portal',
         model_location: modelLoc,
         problem,
         requester,
@@ -1191,7 +1170,7 @@ export async function openTicketFromWhatsApp(
     content: `S\u00e9rie ${serial || '-'}${cmd.unit ? ' (' + cmd.unit + ')' : ''} — ${problem}`,
     event_at: nowIso,
   });
-  if (serial) await ensureSerialWatch(deviceId, userKey, serial, 'techub');
+  if (serial) await ensureSerialWatch(deviceId, userKey, serial, 'support_portal');
 
   const reply = [
     `*Chamado registrado e monitoramento di\u00e1rio ativado!*`,

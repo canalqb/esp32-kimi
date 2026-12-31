@@ -1523,22 +1523,22 @@ export async function portalStream(portal: PortalConfig, password: string, path 
   const started = Date.now();
   const DRM_CODECS = ['h264', 'vp9', 'av1', 'hevc', 'hdr', 'aac', 'eac3', 'xhe-aac'];
   const DRM_CODEC_NOTE = 'Negociacao automatica de codecs no player oficial (H.264/VP9/AV1/HEVC + AAC/E-AC-3/xHE-AAC).';
-  if (isTechubPortal(portal)) {
+  if (isSupportRestPortal(portal)) {
     return {
       ok: true,
-      kind: 'techub',
+      kind: 'support_portal',
       mode: 'portal_browser',
       drm: false,
       open_url: portal.url,
       final_url: portal.url,
-      title: 'Portal Techub',
+      title: portal.name || 'Portal de Chamados',
       direct_url: '',
       hls_url: '',
       dash_url: '',
       embed_url: '',
       candidates: [],
       elements: [],
-      note: 'Portal Techub usa login/API; abra no Player/Portal na borda ou informe uma URL direta de video.',
+      note: 'Portal de chamados usa login/API; abra no Player/Portal na borda ou informe uma URL direta de video.',
       elapsed_ms: Date.now() - started,
     };
   }
@@ -1671,32 +1671,43 @@ export async function portalStream(portal: PortalConfig, password: string, path 
 }
 
 // ---------------------------------------------------------------------------
-// Techub (portal.techub.com.br) - login via API REST e navegacao autenticada
+// Portal de Chamados (API REST SPA) - login e navegacao autenticada via URL
+// privada cadastrada pelo usuario no banco/Google Drive (sem URLs fixas).
 // ---------------------------------------------------------------------------
-const TECHUB_API_V1 = 'https://api.portal.techub.com.br/api/v1';
-const TECHUB_BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const SUPPORT_PORTAL_BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
-export function isTechubPortal(portal: PortalConfig): boolean {
+function resolveSupportRestApi(portal: PortalConfig): { origin: string; apiOrigin: string; apiV1: string; host: string; apiHost: string } | null {
   try {
-    const h = new URL(portal.url).hostname.toLowerCase();
-    return h === 'portal.techub.com.br' || h.endsWith('.portal.techub.com.br');
+    const u = new URL(portal.url);
+    const host = u.hostname.toLowerCase();
+    if (!host) return null;
+    const apiHost = host.startsWith('api.') ? host : `api.${host}`;
+    const apiOrigin = `${u.protocol}//${apiHost}`;
+    return { origin: u.origin, apiOrigin, apiV1: `${apiOrigin}/api/v1`, host, apiHost };
   } catch (_) {
-    return false;
+    return null;
   }
 }
 
-function techubHeaders(token?: string): Record<string, string> {
+export function isSupportRestPortal(portal: PortalConfig): boolean {
+  const k = String((portal as any)?.kind || '').trim().toLowerCase();
+  if (k === 'support_portal' || k === 'tickets') return true;
+  const rawUrl = String(portal?.url || '');
+  return /#\/(?:user\/login|app\/requests)/i.test(rawUrl);
+}
+
+function supportPortalHeaders(origin: string, token?: string): Record<string, string> {
   const h: Record<string, string> = {
-    'User-Agent': TECHUB_BROWSER_UA,
+    'User-Agent': SUPPORT_PORTAL_BROWSER_UA,
     'Accept': 'application/json, text/plain, */*',
-    'Origin': 'https://portal.techub.com.br',
-    'Referer': 'https://portal.techub.com.br/',
+    'Origin': origin,
+    'Referer': `${origin}/`,
   };
   if (token) h['Authorization'] = 'Bearer ' + token;
   return h;
 }
 
-export async function techubApi(
+export async function supportPortalApi(
   portal: PortalConfig,
   token: string,
   method: string,
@@ -1704,20 +1715,22 @@ export async function techubApi(
   body?: any,
   opts: { maxBytes?: number; timeoutMs?: number } = {},
 ) {
+  const ep = resolveSupportRestApi(portal);
+  if (!ep) return { ok: false, status: 0, error: 'URL do portal invalida' };
   const p = String(path || '').trim();
   const url = /^https?:\/\//i.test(p)
     ? p
-    : (p.startsWith('/api/') ? 'https://api.portal.techub.com.br' + p : TECHUB_API_V1 + (p.startsWith('/') ? p : '/' + p));
+    : (p.startsWith('/api/') ? ep.apiOrigin + p : ep.apiV1 + (p.startsWith('/') ? p : '/' + p));
   try {
     const u = new URL(url);
     const h = u.hostname.toLowerCase();
-    if (!(h === 'api.portal.techub.com.br' || h === 'portal.techub.com.br')) {
-      return { ok: false, status: 0, error: 'Host nao permitido para o portal Techub' };
+    if (!(h === ep.apiHost || h === ep.host)) {
+      return { ok: false, status: 0, error: 'Host nao permitido para este portal' };
     }
   } catch (_) {
     return { ok: false, status: 0, error: 'URL invalida' };
   }
-  const headers = techubHeaders(token);
+  const headers = supportPortalHeaders(ep.origin, token);
   if (body !== undefined && body !== null) headers['Content-Type'] = 'application/json';
   const r = await portalRequest(portal, '', {
     url,
@@ -1728,7 +1741,7 @@ export async function techubApi(
     maxBytes: opts.maxBytes || 512 * 1024,
     timeoutMs: opts.timeoutMs || 20000,
   });
-  if (!r.status) return { ok: false, status: 0, error: r.error || 'Sem resposta da API Techub', tls_error: r.tls_error };
+  if (!r.status) return { ok: false, status: 0, error: r.error || 'Sem resposta da API do portal', tls_error: r.tls_error };
   let data: any = null;
   try {
     data = r.body ? JSON.parse(r.body) : null;
@@ -1741,14 +1754,14 @@ export async function techubApi(
       (r.status === 401
         ? 'Credenciais invalidas (HTTP 401)'
         : r.status === 403
-          ? 'Acesso negado no portal Techub (HTTP 403)'
-          : `API Techub respondeu HTTP ${r.status}`);
+          ? 'Acesso negado no portal (HTTP 403)'
+          : `API do portal respondeu HTTP ${r.status}`);
     return { ok: false, status: r.status, error: msg, data, auth_error: r.status === 401 || r.status === 403 };
   }
   return { ok: true, status: r.status, data, raw: r.body, headers: r.headers };
 }
 
-function techubClaims(user: any): Record<string, string> {
+function supportPortalClaims(user: any): Record<string, string> {
   const out: Record<string, string> = {};
   const claims = Array.isArray(user?.claims) ? user.claims : [];
   for (const c of claims) {
@@ -1758,13 +1771,13 @@ function techubClaims(user: any): Record<string, string> {
   return out;
 }
 
-function techubClaim(user: any, type: string): string {
+function supportPortalClaim(user: any, type: string): string {
   const claims = Array.isArray(user?.claims) ? user.claims : [];
   const c = claims.find((x: any) => String(x?.type || '').toLowerCase() === type.toLowerCase());
   return c && c.value !== undefined && c.value !== null ? String(c.value) : '';
 }
 
-export function techubArray(data: any): any[] {
+export function supportPortalArray(data: any): any[] {
   if (Array.isArray(data)) return data;
   if (data && Array.isArray(data.items)) return data.items;
   if (data && Array.isArray(data.data)) return data.data;
@@ -1773,31 +1786,31 @@ export function techubArray(data: any): any[] {
   return [];
 }
 
-export async function techubLogin(portal: PortalConfig, password: string, groupCompanyId?: number | string) {
+export async function supportPortalLogin(portal: PortalConfig, password: string, groupCompanyId?: number | string) {
   const started = Date.now();
   const email = String(portal.username || '').trim();
   if (!email || !password) {
-    return { ok: false, status: 0, error: 'Informe login e senha do portal Techub', elapsed_ms: Date.now() - started };
+    return { ok: false, status: 0, error: 'Informe login e senha do portal de chamados', elapsed_ms: Date.now() - started };
   }
-  const r = await techubApi(portal, '', 'POST', '/auth/login', { email, senha: password, rememberMe: true });
+  const r = await supportPortalApi(portal, '', 'POST', '/auth/login', { email, senha: password, rememberMe: true });
   if (!r.ok) {
-    return { ok: false, status: r.status || 0, error: r.error || 'Falha no login do portal Techub', tls_error: r.tls_error, elapsed_ms: Date.now() - started };
+    return { ok: false, status: r.status || 0, error: r.error || 'Falha no login do portal', tls_error: r.tls_error, elapsed_ms: Date.now() - started };
   }
   const d = r.data || {};
   let token = String(d.access_token || d.accessToken || d.token || '');
   if (!token) {
-    return { ok: false, status: r.status, error: 'Login Techub nao retornou token de acesso', elapsed_ms: Date.now() - started };
+    return { ok: false, status: r.status, error: 'Login do portal nao retornou token de acesso', elapsed_ms: Date.now() - started };
   }
   let user = d.user || {};
-  let claims = techubClaims(user);
-  const rawGroupId = techubClaim(user, 'GroupCompanyId');
+  let claims = supportPortalClaims(user);
+  const rawGroupId = supportPortalClaim(user, 'GroupCompanyId');
   const groupIdNum = rawGroupId && /^\d+$/.test(rawGroupId) ? Number(rawGroupId) : null;
-  let multiple = techubClaim(user, 'MultipleGroupCompany') === '1';
-  let fullAccess = techubClaim(user, 'FullAccess') === '1';
+  let multiple = supportPortalClaim(user, 'MultipleGroupCompany') === '1';
+  let fullAccess = supportPortalClaim(user, 'FullAccess') === '1';
 
   let groupCompanies: any[] = [];
-  const gc = await techubApi(portal, token, 'GET', '/group-company/my');
-  if (gc.ok) groupCompanies = techubArray(gc.data);
+  const gc = await supportPortalApi(portal, token, 'GET', '/group-company/my');
+  if (gc.ok) groupCompanies = supportPortalArray(gc.data);
 
   const requested = groupCompanyId !== undefined && groupCompanyId !== null && String(groupCompanyId).trim() !== ''
     ? Number(groupCompanyId)
@@ -1809,28 +1822,28 @@ export async function techubLogin(portal: PortalConfig, password: string, groupC
   }
   let groupSwitchError = '';
   if (selectedId && String(selectedId) !== String(groupIdNum || '')) {
-    const sw = await techubApi(portal, token, 'POST', '/auth/group-company', { changeToGroupCompanyId: selectedId });
+    const sw = await supportPortalApi(portal, token, 'POST', '/auth/group-company', { changeToGroupCompanyId: selectedId });
     if (sw.ok && sw.data) {
       const sd = sw.data || {};
       const nextToken = String(sd.access_token || sd.accessToken || sd.token || '');
       if (nextToken) token = nextToken;
       if (sd.user) user = sd.user;
-      claims = techubClaims(user);
-      multiple = techubClaim(user, 'MultipleGroupCompany') === '1';
-      fullAccess = techubClaim(user, 'FullAccess') === '1';
+      claims = supportPortalClaims(user);
+      multiple = supportPortalClaim(user, 'MultipleGroupCompany') === '1';
+      fullAccess = supportPortalClaim(user, 'FullAccess') === '1';
     } else {
       groupSwitchError = sw.error || 'Falha ao selecionar a empresa do grupo';
     }
   }
   let projects: any[] = [];
   if (selectedId) {
-    const pr = await techubApi(portal, token, 'GET', `/project/${selectedId}`);
-    if (pr.ok) projects = techubArray(pr.data);
+    const pr = await supportPortalApi(portal, token, 'GET', `/project/${selectedId}`);
+    if (pr.ok) projects = supportPortalArray(pr.data);
   }
   let roles: any[] = [];
   if (selectedId) {
-    const ro = await techubApi(portal, token, 'GET', `/admin/role/myAllowed?groupCompanyId=${selectedId}`);
-    if (ro.ok) roles = techubArray(ro.data);
+    const ro = await supportPortalApi(portal, token, 'GET', `/admin/role/myAllowed?groupCompanyId=${selectedId}`);
+    if (ro.ok) roles = supportPortalArray(ro.data);
   }
   return {
     ok: true,
@@ -1850,7 +1863,7 @@ export async function techubLogin(portal: PortalConfig, password: string, groupC
   };
 }
 
-function sanitizeTechubUser(user: any) {
+function sanitizeSupportPortalUser(user: any) {
   if (!user) return null;
   return {
     id: user.id ?? user.userId ?? null,
@@ -1862,7 +1875,7 @@ function sanitizeTechubUser(user: any) {
   };
 }
 
-function sanitizeTechubGroupCompany(g: any) {
+function sanitizeSupportPortalGroupCompany(g: any) {
   if (!g) return null;
   return {
     id: g.id ?? null,
@@ -1872,7 +1885,7 @@ function sanitizeTechubGroupCompany(g: any) {
   };
 }
 
-function sanitizeTechubProject(p: any) {
+function sanitizeSupportPortalProject(p: any) {
   if (!p) return null;
   return {
     id: p.id ?? null,
@@ -1881,7 +1894,7 @@ function sanitizeTechubProject(p: any) {
   };
 }
 
-function sanitizeTechubClient(c: any) {
+function sanitizeSupportPortalClient(c: any) {
   if (!c) return null;
   return {
     id: c.id ?? null,
@@ -1890,7 +1903,7 @@ function sanitizeTechubClient(c: any) {
   };
 }
 
-function techubPolicies(login: any): string[] {
+function supportPortalPolicies(login: any): string[] {
   const out = new Set<string>();
   const skip = new Set([
     'sub', 'email', 'jti', 'iat', 'exp', 'nbf', 'aud', 'iss',
@@ -1926,7 +1939,7 @@ function techubPolicies(login: any): string[] {
   return Array.from(out);
 }
 
-const TECHUB_MENU = [
+const SUPPORT_PORTAL_MENU = [
   { name: 'Dashboard', path: '/app/dashboard', policy: 'ViewBillingDashboard', description: 'Painel inicial do portal' },
   { name: 'Contrato', path: '/app/contract', policy: 'ViewContractDetail', description: 'Contratos do projeto' },
   { name: 'Faturamento', path: '/app/billings', policy: 'ViewBillings', description: 'Faturas e faturamento' },
@@ -1943,7 +1956,7 @@ const TECHUB_MENU = [
   { name: 'Gestao', path: '/app/management', policy: 'ViewUserRoles', description: 'Perfis e permissoes' },
 ];
 
-const TECHUB_API_ENDPOINTS = [
+const SUPPORT_PORTAL_API_ENDPOINTS = [
   { method: 'GET', path: '/group-company/my', description: 'Empresas do grupo do usuario' },
   { method: 'GET', path: '/project/{groupCompanyId}', description: 'Projetos da empresa (v1)' },
   { method: 'GET', path: '/api/v2/project/{groupCompanyId}', description: 'Todos os projetos da empresa (v2)' },
@@ -1976,7 +1989,7 @@ const TECHUB_API_ENDPOINTS = [
   { method: 'GET', path: '/request-billing/supplies-shipment?projectId={projectId}', description: 'Suprimentos para faturamento' },
 ];
 
-const TECHUB_ALLOW = [
+const SUPPORT_PORTAL_ALLOW = [
   /^\/group-company\/my$/,
   /^\/project\/\d+$/,
   /^\/admin\/role\/myAllowed(\?.*)?$/,
@@ -2005,53 +2018,53 @@ const TECHUB_ALLOW = [
   /^\/billing\/(?:summary|validation|detailed|ClientBusinessUnit|BillingByCostPageTotal|additional\/services|additional\/discount|others|dollars|approval-cycles)\/[\d/\-?=&a-zA-Z]*$/,
 ];
 
-function techubPathAllowed(method: string, relPath: string): boolean {
+function supportPortalPathAllowed(method: string, relPath: string): boolean {
   if (method !== 'GET') return false;
-  return TECHUB_ALLOW.some((re) => re.test(relPath));
+  return SUPPORT_PORTAL_ALLOW.some((re) => re.test(relPath));
 }
 
-async function techubBrowse(portal: PortalConfig, password: string, path = '', groupCompanyId?: number | string) {
+async function supportPortalBrowse(portal: PortalConfig, password: string, path = '', groupCompanyId?: number | string) {
   const started = Date.now();
-  const login = await techubLogin(portal, password, groupCompanyId);
+  const login = await supportPortalLogin(portal, password, groupCompanyId);
   if (!login.ok) return login;
   const token = login.token;
   const gcId = login.group_company_id;
   let clients: any[] = [];
   if (gcId) {
-    const cl = await techubApi(portal, token, 'GET', `/client?groupCompanyId=${gcId}`);
-    if (cl.ok) clients = techubArray(cl.data);
+    const cl = await supportPortalApi(portal, token, 'GET', `/client?groupCompanyId=${gcId}`);
+    if (cl.ok) clients = supportPortalArray(cl.data);
   }
-  const policies = techubPolicies(login);
-  const functions = TECHUB_MENU
+  const policies = supportPortalPolicies(login);
+  const functions = SUPPORT_PORTAL_MENU
     .filter((f) => !policies.length || login.full_access || policies.includes(f.policy))
-    .map((f) => ({ ...f, url: 'https://portal.techub.com.br/#' + f.path }));
+    .map((f) => ({ ...f, url: (resolveSupportRestApi(portal)?.origin || '') + '/#' + f.path }));
   const gcName = login.group_companies
-    .map((g: any) => sanitizeTechubGroupCompany(g))
+    .map((g: any) => sanitizeSupportPortalGroupCompany(g))
     .find((g: any) => Number(g?.id) === Number(gcId))?.fantasyName || '';
   return {
     ok: true,
-    kind: 'techub',
+    kind: 'support_portal',
     authenticated: true,
     status: login.status,
     final_url: portal.url,
-    title: 'Portal Techub',
-    user: sanitizeTechubUser(login.user),
+    title: 'Portal de Chamados',
+    user: sanitizeSupportPortalUser(login.user),
     group_company_id: gcId,
     group_company_name: gcName,
     group_switch_error: login.group_switch_error || '',
     has_multiple_group_companies: login.has_multiple_group_companies,
     full_access: login.full_access,
-    group_companies: login.group_companies.map(sanitizeTechubGroupCompany).filter(Boolean),
-    projects: login.projects.map(sanitizeTechubProject).filter(Boolean),
-    clients: clients.slice(0, 40).map(sanitizeTechubClient).filter(Boolean),
+    group_companies: login.group_companies.map(sanitizeSupportPortalGroupCompany).filter(Boolean),
+    projects: login.projects.map(sanitizeSupportPortalProject).filter(Boolean),
+    clients: clients.slice(0, 40).map(sanitizeSupportPortalClient).filter(Boolean),
     clients_total: clients.length,
     roles: login.roles.slice(0, 50),
     policies,
     functions,
-    api_endpoints: TECHUB_API_ENDPOINTS,
+    api_endpoints: SUPPORT_PORTAL_API_ENDPOINTS,
     links: functions.map((f) => ({ text: f.name, href: f.url })),
     snippet:
-      'Login realizado no portal Techub.' +
+      'Login realizado no portal de chamados.' +
       (gcName ? ` Empresa: ${gcName}.` : '') +
       ` Projetos: ${login.projects.length}. Funcoes disponiveis: ${functions.length}.` +
       (path ? ` Caminho solicitado: ${path}.` : ''),
@@ -2059,20 +2072,20 @@ async function techubBrowse(portal: PortalConfig, password: string, path = '', g
   };
 }
 
-export async function techubSearchClients(
+export async function supportPortalSearchClients(
   portal: PortalConfig,
   password: string,
   query = '',
   groupCompanyId?: number | string,
 ) {
   const started = Date.now();
-  const login = await techubLogin(portal, password, groupCompanyId);
+  const login = await supportPortalLogin(portal, password, groupCompanyId);
   if (!login.ok) return login;
   const gcId = login.group_company_id;
   if (!gcId) return { ok: false, status: 0, error: 'Empresa do grupo nao identificada' };
-  const r = await techubApi(portal, login.token, 'GET', `/client?groupCompanyId=${gcId}`);
+  const r = await supportPortalApi(portal, login.token, 'GET', `/client?groupCompanyId=${gcId}`);
   if (!r.ok) return { ok: false, status: r.status || 0, error: r.error, elapsed_ms: Date.now() - started };
-  const all = techubArray(r.data);
+  const all = supportPortalArray(r.data);
   const norm = (s: any) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   const q = String(query || '').trim();
   const nq = norm(q);
@@ -2084,11 +2097,11 @@ export async function techubSearchClients(
     if (name.includes(nq)) return true;
     if (qDigits && cnpj.includes(qDigits)) return true;
     return String(c.id ?? '') === q;
-  }).slice(0, 25).map(sanitizeTechubClient).filter(Boolean);
+  }).slice(0, 25).map(sanitizeSupportPortalClient).filter(Boolean);
   return {
     ok: true,
     status: r.status,
-    kind: 'techub',
+    kind: 'support_portal',
     group_company_id: gcId,
     query: q,
     clients: matches,
@@ -2097,22 +2110,23 @@ export async function techubSearchClients(
   };
 }
 
-export async function techubExec(
+export async function supportPortalExec(
   portal: PortalConfig,
   password: string,
   opts: { method?: string; path?: string; query?: any; body?: any; groupCompanyId?: number | string } = {},
 ) {
   const started = Date.now();
-  const login = await techubLogin(portal, password, opts.groupCompanyId);
+  const login = await supportPortalLogin(portal, password, opts.groupCompanyId);
   if (!login.ok) return login;
   const method = String(opts.method || 'GET').toUpperCase();
   let path = String(opts.path || '').trim();
-  if (!path) return { ok: false, status: 0, error: 'Informe o caminho/funcao do portal Techub' };
+  if (!path) return { ok: false, status: 0, error: 'Informe o caminho/funcao do portal de chamados' };
   if (/^https?:\/\//i.test(path)) {
     try {
       const u = new URL(path);
-      if (u.hostname.toLowerCase() !== 'api.portal.techub.com.br') {
-        return { ok: false, status: 0, error: 'Host nao permitido para o portal Techub' };
+      const epCheck = resolveSupportRestApi(portal);
+      if (!epCheck || (u.hostname.toLowerCase() !== epCheck.apiHost && u.hostname.toLowerCase() !== epCheck.host)) {
+        return { ok: false, status: 0, error: 'Host nao permitido para o portal de chamados' };
       }
       path = u.pathname + u.search;
     } catch (_) {
@@ -2131,10 +2145,10 @@ export async function techubExec(
     if (q) path += (path.includes('?') ? '&' : '?') + q;
   }
   const rel = path.replace(/^\/api\/v[12]/, '');
-  if (!techubPathAllowed(method, rel)) {
-    return { ok: false, status: 0, error: 'Funcao nao permitida no portal Techub: ' + method + ' ' + rel };
+  if (!supportPortalPathAllowed(method, rel)) {
+    return { ok: false, status: 0, error: 'Funcao nao permitida no portal de chamados: ' + method + ' ' + rel };
   }
-  const r = await techubApi(portal, login.token, method, path, opts.body);
+  const r = await supportPortalApi(portal, login.token, method, path, opts.body);
   if (!r.ok) return { ok: false, status: r.status || 0, error: r.error, data: r.data, elapsed_ms: Date.now() - started };
   let data = r.data;
   let truncated = false;
@@ -2147,23 +2161,23 @@ export async function techubExec(
 
 export async function portalLogin(portal: PortalConfig, password: string, groupCompanyId?: number | string) {
   const started = Date.now();
-  if (isTechubPortal(portal)) {
-    const r = await techubLogin(portal, password, groupCompanyId);
+  if (isSupportRestPortal(portal)) {
+    const r = await supportPortalLogin(portal, password, groupCompanyId);
     if (!r.ok) return r;
     return {
       ok: true,
       status: r.status,
-      kind: 'techub',
+      kind: 'support_portal',
       authenticated: true,
       login_page: false,
       final_url: portal.url,
-      title: 'Portal Techub',
-      user: sanitizeTechubUser(r.user),
+      title: 'Portal de Chamados',
+      user: sanitizeSupportPortalUser(r.user),
       group_company_id: r.group_company_id,
       has_multiple_group_companies: r.has_multiple_group_companies,
       full_access: r.full_access,
-      group_companies: r.group_companies.map(sanitizeTechubGroupCompany).filter(Boolean),
-      projects: r.projects.map(sanitizeTechubProject).filter(Boolean),
+      group_companies: r.group_companies.map(sanitizeSupportPortalGroupCompany).filter(Boolean),
+      projects: r.projects.map(sanitizeSupportPortalProject).filter(Boolean),
       roles_count: r.roles.length,
       elapsed_ms: r.elapsed_ms || Date.now() - started,
     };
@@ -2208,7 +2222,7 @@ export async function portalLogin(portal: PortalConfig, password: string, groupC
 
 export async function portalBrowse(portal: PortalConfig, password: string, path = '', groupCompanyId?: number | string) {
   const started = Date.now();
-  if (isTechubPortal(portal)) return await techubBrowse(portal, password, path, groupCompanyId);
+  if (isSupportRestPortal(portal)) return await supportPortalBrowse(portal, password, path, groupCompanyId);
   const ocs = await nextcloudOcsUser(portal, password);
   if (ocs.ok) {
     const username = ocs.user?.id || portal.username || '';
@@ -2255,7 +2269,7 @@ export async function portalExec(
   password: string,
   opts: { method?: string; path?: string; query?: any; body?: any; groupCompanyId?: number | string } = {},
 ) {
-  if (isTechubPortal(portal)) return await techubExec(portal, password, opts);
+  if (isSupportRestPortal(portal)) return await supportPortalExec(portal, password, opts);
   return await genericPortalBrowse(portal, password, String(opts.path || ''));
 }
 
@@ -2288,28 +2302,28 @@ async function portalRequestOptionalBasicAuth(
 
 export async function portalTest(portal: PortalConfig, password: string) {
   const started = Date.now();
-  if (isTechubPortal(portal)) {
-    const r = await techubLogin(portal, password);
+  if (isSupportRestPortal(portal)) {
+    const r = await supportPortalLogin(portal, password);
     if (!r.ok) {
       return {
         ok: false,
         status: r.status || 0,
-        error: r.error || 'Falha no login do portal Techub',
+        error: r.error || 'Falha no login do portal de chamados',
         tls_error: r.tls_error,
         elapsed_ms: r.elapsed_ms || Date.now() - started,
       };
     }
-    const policies = techubPolicies(r);
-    const functions = TECHUB_MENU.filter((f) => !policies.length || r.full_access || policies.includes(f.policy));
+    const policies = supportPortalPolicies(r);
+    const functions = SUPPORT_PORTAL_MENU.filter((f) => !policies.length || r.full_access || policies.includes(f.policy));
     return {
       ok: true,
       status: r.status,
       final_url: portal.url,
-      title: 'Portal Techub',
+      title: 'Portal de Chamados',
       login_page: false,
       authenticated: true,
-      kind: 'techub',
-      user: sanitizeTechubUser(r.user),
+      kind: 'support_portal',
+      user: sanitizeSupportPortalUser(r.user),
       group_companies_count: r.group_companies.length,
       projects_count: r.projects.length,
       functions_count: functions.length,
@@ -2371,18 +2385,18 @@ export async function portalTest(portal: PortalConfig, password: string) {
 }
 
 export async function portalFetch(portal: PortalConfig, password: string, path = '') {
-  if (isTechubPortal(portal)) {
-    const rawTechub = String(path || '').trim();
-    if (/^\/api\//i.test(rawTechub) || /^https?:\/\/api\.portal\.techub\.com\.br\//i.test(rawTechub)) {
-      const r = await techubExec(portal, password, { method: 'GET', path: rawTechub });
-      if (!r.ok) return { ok: false, status: r.status || 0, error: r.error || 'Falha na API Techub', kind: 'techub' };
+  if (isSupportRestPortal(portal)) {
+    const rawPortalPath = String(path || '').trim();
+    if (/^\/api\//i.test(rawPortalPath) || /^https?:\/\//i.test(rawPortalPath)) {
+      const r = await supportPortalExec(portal, password, { method: 'GET', path: rawPortalPath });
+      if (!r.ok) return { ok: false, status: r.status || 0, error: r.error || 'Falha na API do portal', kind: 'support_portal' };
       const text = JSON.stringify(r.data ?? null);
       return {
         ok: true,
         status: r.status,
-        kind: 'techub',
+        kind: 'support_portal',
         final_url: portal.url,
-        title: 'Portal Techub - ' + (r.path || rawTechub),
+        title: 'Portal de Chamados - ' + (r.path || rawPortalPath),
         login_page: false,
         authenticated: true,
         content_type: 'application/json',
@@ -2392,7 +2406,7 @@ export async function portalFetch(portal: PortalConfig, password: string, path =
         snippet: text.slice(0, 2000),
       };
     }
-    const b = await techubBrowse(portal, password, rawTechub);
+    const b = await supportPortalBrowse(portal, password, rawPortalPath);
     if (!b.ok) return b;
     const text = JSON.stringify({
       user: b.user,

@@ -6,7 +6,7 @@
 
 ## Resumo
 
-0.8.43: login e navegacao autenticada nos portais cadastrados com funcoes no chat (Techub API + Nextcloud)
+0.8.43: login e navegacao autenticada nos portais cadastrados com funcoes no chat (Portal de Chamados API + Nextcloud)
 
 ## Arquivos
 

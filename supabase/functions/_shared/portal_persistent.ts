@@ -129,7 +129,7 @@ function matchPortalInText(text: string, portals: PersistentPortalRow[]): Persis
       const base = host.split('.')[0];
       if (base && base.length >= 4 && low.includes(base)) score += 70;
     } catch (_) { /* ignora URL invalida */ }
-    if (p.kind === 'techub' && /\btechub\b/.test(low)) score += 80;
+    if (p.kind === 'support_portal' && /\b(?:chamado|chamados|suporte|portal)\b/.test(low)) score += 80;
     if (score > bestScore) {
       bestScore = score;
       best = p;
@@ -184,15 +184,15 @@ export function detectAutoPortalQuery(text: string, portals: PersistentPortalRow
   }
 
   const named = matchPortalInText(raw, portals);
-  const corpDataRe = /\b(?:portal|portais|sistema\s+corporativo|techub|tecnoset|trservice|clientes?|contratos?|faturas?|faturamento|boletos?|suprimentos?|toner|cartucho|consumiveis?|despesas?|reembolsos?|projetos?|arquivos?|pastas?|chamados?|tickets?|protocolos?|incidentes?|unidades?|cnpj)\b/;
+  const corpDataRe = /\b(?:portal|portais|sistema\s+corporativo|clientes?|contratos?|faturas?|faturamento|boletos?|suprimentos?|toner|cartucho|consumiveis?|despesas?|reembolsos?|projetos?|arquivos?|pastas?|chamados?|tickets?|protocolos?|incidentes?|unidades?|cnpj)\b/;
   if (named) {
     const pathM = raw.match(/(?:^|\s)(\/[A-Za-z0-9_\-./%]+)/);
     return { portal: named, path: pathM ? pathM[1] : '' };
   }
   if (corpDataRe.test(f)) {
-    // Prefere portal Techub se existir, senao o primeiro ativo
-    const techub = portals.find((p) => p.kind === 'techub' || /portal\.techub\.com\.br/i.test(p.url));
-    return { portal: techub || portals[0], path: '' };
+    // Prefere portal de chamados se existir, senao o primeiro ativo
+    const sup = portals.find((p) => p.kind === 'support_portal' || /#\/(?:user\/login|app\/requests)/i.test(p.url));
+    return { portal: sup || portals[0], path: '' };
   }
   return null;
 }
@@ -306,7 +306,7 @@ export async function fetchPortalLiveContext(
     lines.push(`- Login: ${portal.username || '(nao informado)'} - senha protegida no servidor (nunca exibida)`);
     lines.push(`- Status: autenticado (HTTP ${res.status || 200})`);
 
-    if (res.kind === 'techub') {
+    if (res.kind === 'support_portal') {
       const u = res.user || {};
       lines.push(`- Usuario autenticado: ${u.name || u.email || 'usuario'}${u.email ? ` <${u.email}>` : ''}`);
       lines.push(`- Empresa do grupo: ${res.group_company_name || '-'} (id ${res.group_company_id || '-'})`);

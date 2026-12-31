@@ -253,7 +253,7 @@ function parseGeo(locRaw: string, rawObj?: Record<string, any>): { location: str
   let country = cleanStr(obj.pais || obj.country || '', 60);
   const full = [locRaw, obj.local, obj.endereco, obj.departamento, unit, city, state].filter(Boolean).join(' ');
 
-  // Detecta codigo de unidade tipo BRSP38 -> Brasil / Sao Paulo
+  // Detecta codigo de unidade tipo UNIDADE01 -> Brasil / Sao Paulo
   const brUnit = full.match(/\bBR([A-Z]{2})\d{1,4}\b/i);
   if (brUnit) {
     if (!country) country = 'Brasil';

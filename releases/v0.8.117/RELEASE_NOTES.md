@@ -6,7 +6,7 @@
 
 ## Resumo
 
-Anexo de imagens do problema em chamados (Chat Web na sidebar #tmEdge e WhatsApp), salvos no Google Drive e prontos para o botao Escolha do portal Techub
+Anexo de imagens do problema em chamados (Chat Web na sidebar #tmEdge e WhatsApp), salvos no Google Drive e prontos para o botao Escolha do portal de chamados
 
 ## Arquivos
 

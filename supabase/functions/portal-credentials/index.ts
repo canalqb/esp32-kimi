@@ -11,7 +11,7 @@ import {
   portalLogin,
   portalStream,
   portalTest,
-  techubSearchClients,
+  supportPortalSearchClients,
   type PortalConfig,
   validatePortalUrl,
 } from '../_shared/portal.ts';
@@ -250,7 +250,7 @@ Deno.serve(async (req) => {
       if (rawPass.length > 500) return json({ ok: false, error: 'Senha muito longa' }, 400);
       const allowSelfSigned = body.allow_self_signed === true;
       const kindRaw = String(body.kind || 'auto').trim().toLowerCase();
-      const kind = ['auto', 'nextcloud', 'generic', 'techub', 'webmail'].includes(kindRaw) ? kindRaw : 'auto';
+      const kind = ['auto', 'support_portal', 'nextcloud', 'generic', 'webmail'].includes(kindRaw) ? kindRaw : 'auto';
       const isActive = body.is_active !== false;
       const id = String(body.id || '').trim();
 
@@ -660,7 +660,7 @@ Deno.serve(async (req) => {
       return json({ ...result, portal: sanitizePortal(row) });
     }
 
-    if (action === 'techub_clients' || action === 'search_clients') {
+    if (action === 'support_portal_clients' || action === 'search_clients') {
       const row = await findPortalRow(deviceId, body);
       if (!row) return json({ ok: false, error: 'Portal nao encontrado' }, 404);
       const blocked = inactivePortalError(row);
@@ -675,7 +675,7 @@ Deno.serve(async (req) => {
           500,
         );
       }
-      const result = await techubSearchClients(
+      const result = await supportPortalSearchClients(
         portalFromRow(row),
         password,
         String(body.q || body.query || ''),
@@ -780,7 +780,7 @@ Deno.serve(async (req) => {
     if (action === 'monitor_watch_serial') {
       const ser = String(body.serial || '').trim();
       if (!ser) return json({ ok: false, error: 'serial obrigatorio' }, 400);
-      await ensureSerialWatch(deviceId, userKey, ser, String(body.portal_slug || 'techub'));
+      await ensureSerialWatch(deviceId, userKey, ser, String(body.portal_slug || 'support_portal'));
       const res = await listMonitors(deviceId, userKey);
       return json(res);
     }
@@ -798,12 +798,12 @@ Deno.serve(async (req) => {
           .order('name');
         const rows = allRows || [];
         row =
-          rows.find((r: any) => /portal\.techub\.com\.br/i.test(String(r.url || ''))) ||
-          rows.find((r: any) => String(r.kind || '').toLowerCase() === 'techub') ||
-          rows.find((r: any) => /techub/i.test(String(r.slug || r.name || ''))) ||
+          rows.find((r: any) => String(r.kind || '').toLowerCase() === 'support_portal') ||
+          rows.find((r: any) => /#\/(?:user\/login|app\/requests)/i.test(String(r.url || ''))) ||
+          rows.find((r: any) => /chamado|suporte|ticket/i.test(String(r.slug || r.name || ''))) ||
           null;
       }
-      if (!row) return json({ ok: false, error: 'Portal Techub nao cadastrado em Configuracoes > Portais' }, 404);
+      if (!row) return json({ ok: false, error: 'Portal de chamados nao cadastrado em Configuracoes > Portais' }, 404);
       const blocked = inactivePortalError(row);
       if (blocked) return blocked;
       if (!hasKey) return json({ ok: false, error: 'PORTAL_CREDENTIALS_KEY nao configurado no servidor' }, 500);

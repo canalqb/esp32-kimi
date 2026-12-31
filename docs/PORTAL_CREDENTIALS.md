@@ -6,10 +6,10 @@ compartilhada para todos os dispositivos/usuarios autenticados do ESP32.
 
 Portais suportados:
 
-- **Almaq / TECHUB** (Nextcloud com certificado TLS autoassinado, autenticacao
+- **Portal Corporativo** (Nextcloud com certificado TLS autoassinado, autenticacao
   Basic + OCS + WebDAV).
-- **Portal Antigo Techub - Uso ele sempre** (`portal.techub.com.br`), SPA React
-  com API REST em `https://api.portal.techub.com.br/api/v1` e `/api/v2`
+- **Portal Corporativo - Uso ele sempre** (`portal.exemplo.local`), SPA React
+  com API REST em `https://portal.exemplo.local/` e `/api/v2`
   (login `POST /auth/login`, troca de empresa do grupo `POST /auth/group-company`,
   projetos, clientes, chamados, mensagens, suprimentos, despesas etc.).
 - Portais genericos com formulario HTML de login (sessao por cookie mantida
@@ -20,7 +20,7 @@ Portais suportados:
 | Arquivo | Funcao |
 | --- | --- |
 | `supabase/migrations/0010_portal_credentials.sql` | Tabelas `esp32.portal_credentials` e `esp32.portal_access_logs`, trigger de `updated_at`, RLS e grants apenas para `service_role` |
-| `supabase/functions/_shared/portal.ts` | AES-GCM (Web Crypto), validacao de URL/SSRF, HTTP(S) com `node:https`/`node:http`, TLS autoassinado opt-in, OCS/WebDAV do Nextcloud, login generico por formulario/cookie, adaptador Techub (login, troca de empresa, navegacao e allowlist de leitura) |
+| `supabase/functions/_shared/portal.ts` | AES-GCM (Web Crypto), validacao de URL/SSRF, HTTP(S) com `node:https`/`node:http`, TLS autoassinado opt-in, OCS/WebDAV do Nextcloud, login generico por formulario/cookie, adaptador Portal de Chamados (login, troca de empresa, navegacao e allowlist de leitura) |
 | `supabase/functions/portal-credentials/index.ts` | Edge Function autenticada por dispositivo (`authDevice`) com acoes `list`, `get`, `save`, `delete`, `test`, `list_files`/`dav_list`, `fetch`, `login`, `browse`/`navigate` e `exec`/`api` |
 | `firmware/src/main.cpp` | Proxy HTTPS `POST /api/portals` (autentica o dispositivo e encaminha para `portal-credentials`) |
 | `firmware/web/agent.html` | Secao **Configuracoes > Portais / Credenciais** (`#cs-portais`), botao **Entrar / Navegar**, comandos do chat e contexto automatico no prompt |
@@ -38,7 +38,7 @@ Portais suportados:
 | `username` | Login do portal |
 | `password_ciphertext` / `password_iv` | Senha cifrada em AES-GCM (base64) e IV aleatorio de 12 bytes |
 | `password_hint` | Apenas mascara (`********`); a senha nunca e devolvida pela API |
-| `kind` | `auto`, `nextcloud`, `generic` ou `techub` |
+| `kind` | `auto`, `nextcloud`, `generic` ou `support_portal` |
 | `allow_self_signed` | Permite certificado TLS autoassinado apenas para este portal |
 | `is_active` / `shared` | Acesso externo do portal: ativo/desativado e compartilhado com todos os usuarios autenticados. Quando desativado, o portal fica oculto para usuarios comuns e o servidor bloqueia login, navegacao, testes, listagem e consultas |
 | `created_by` | E-mail do administrador que cadastrou (uso interno; nao exposto na API) |
@@ -57,7 +57,7 @@ Nenhuma senha, token ou cookie e registrado.
 - A senha **nunca** e retornada por `list`/`get`/`save`/`test`/`fetch`/`login`/
   `browse`/`exec`, nunca vai para `localStorage`, `prefs`, `config_geral.json`,
   Google Drive, firmware, HTML ou logs.
-- Tokens de acesso (Techub), cookies de sessao (portais genericos) e o token
+- Tokens de acesso (Portal de Chamados), cookies de sessao (portais genericos) e o token
   temporario do Nextcloud ficam **somente em memoria no servidor** durante a
   requisicao e nunca sao devolvidos ao navegador/ESP32.
 - **Somente o administrador** cadastra, edita ou exclui portais. O backend
@@ -73,8 +73,8 @@ Nenhuma senha, token ou cookie e registrado.
   removida; no login generico so e permitido redirecionar no mesmo host/porta.
 - Certificado TLS autoassinado e **opt-in por portal** (`allow_self_signed`).
   Por padrao a validacao TLS permanece ativa.
-- No portal Techub, o adaptador so acessa `api.portal.techub.com.br` /
-  `portal.techub.com.br` e aplica uma **allowlist somente leitura (GET)** com
+- No portal de chamados, o adaptador so acessa `api.portal.exemplo.local` /
+  `portal.exemplo.local` e aplica uma **allowlist somente leitura (GET)** com
   endpoints de empresas, projetos, clientes, contratos, chamados, mensagens,
   pecas, anexos, suprimentos, despesas, produtos e faturas. POST/PUT/DELETE nao
   sao permitidos pelo agente.
@@ -93,14 +93,14 @@ O firmware autentica o dispositivo e encaminha o JSON para a Edge Function
 | `save` | Admin | Cria/atualiza portal; criptografa a senha; senha vazia em edicao mantem a atual; `clear_password: true` remove a senha |
 | `delete` | Admin | Exclui o portal e a senha cifrada |
 | `set_active` / `toggle` | Admin | Ativa ou desativa o acesso externo do portal (`id` + `is_active: true/false`), sem alterar a senha; retorna o portal sanitizado |
-| `test` | Todos | Descriptografa no servidor e testa o portal: Techub faz login real na API e retorna usuario/empresas/projetos/funcoes; Nextcloud testa OCS + WebDAV; generico testa pagina |
+| `test` | Todos | Descriptografa no servidor e testa o portal: Portal de Chamados faz login real na API e retorna usuario/empresas/projetos/funcoes; Nextcloud testa OCS + WebDAV; generico testa pagina |
 | `list_files` / `dav_list` | Todos | Lista pastas/arquivos via WebDAV do Nextcloud (`path` opcional) |
-| `fetch` | Todos | Busca pagina do mesmo host ou, no Techub, navega/resume o portal autenticado (retorna `login_page` e `authenticated`) |
+| `fetch` | Todos | Busca pagina do mesmo host ou, no Portal de Chamados, navega/resume o portal autenticado (retorna `login_page` e `authenticated`) |
 | `login` | Todos | Faz login no servidor e retorna usuario autenticado, empresas, projetos e contagem de funcoes (sem token/senha) |
-| `browse` / `navigate` | Todos | Faz login, navega e retorna o contexto autenticado: no Techub devolve usuario, empresa do grupo, empresas disponiveis, projetos, clientes, permissoes/politicas, funcoes/menu, catalogo de consultas/API e links; no Nextcloud devolve usuario, pasta e itens; em portal generico devolve titulo, trecho, `mode` (`portal_browser`/`spa`/`drm`), `open_url`, contagem/amostra de `elements` (button, link, input, select, heading, form, tab, checkbox, textarea, label), links e formularios |
+| `browse` / `navigate` | Todos | Faz login, navega e retorna o contexto autenticado: no Portal de Chamados devolve usuario, empresa do grupo, empresas disponiveis, projetos, clientes, permissoes/politicas, funcoes/menu, catalogo de consultas/API e links; no Nextcloud devolve usuario, pasta e itens; em portal generico devolve titulo, trecho, `mode` (`portal_browser`/`spa`/`drm`), `open_url`, contagem/amostra de `elements` (button, link, input, select, heading, form, tab, checkbox, textarea, label), links e formularios |
 | `stream` / `video` | Todos | Resolve video/stream de um portal para o Edge Player (`url` opcional): extrai `<video>`, `<source>`, HLS `.m3u8`, DASH `.mpd`, YouTube/Vimeo/Drive ou detecta DRM/SPA (Netflix) e retorna `mode: portal_browser`, `drm: true`, `open_url` e `codecs`/`codec_hints`/`codec_note` (H.264/VP9/AV1/HEVC+HDR e AAC/E-AC-3/xHE-AAC; sem bypass) |
-| `exec` / `api` | Todos | Executa uma consulta de leitura permitida (allowlist) no portal autenticado; no Techub aceita `method` (somente GET), `path`, `query` e `group_company_id` opcional |
-| `techub_clients` / `search_clients` | Todos | Pesquisa clientes do Techub autenticado por nome, CNPJ ou id (`q`, `group_company_id` opcional) e devolve ate 25 clientes sanitizados + total; usado pelo fluxo guiado para nao baixar a lista inteira |
+| `exec` / `api` | Todos | Executa uma consulta de leitura permitida (allowlist) no portal autenticado; no Portal de Chamados aceita `method` (somente GET), `path`, `query` e `group_company_id` opcional |
+| `search_clients` / `search_clients` | Todos | Pesquisa clientes do Portal de Chamados autenticado por nome, CNPJ ou id (`q`, `group_company_id` opcional) e devolve ate 25 clientes sanitizados + total; usado pelo fluxo guiado para nao baixar a lista inteira |
 
 Exemplo de corpo:
 
@@ -117,7 +117,7 @@ Exemplo de corpo:
 - Menu lateral do agente: botao **Portais / Credenciais** (`data-s="portais"`).
 - Formulario visivel apenas para o administrador: nome, link, login, senha
   (`type="password"`, `autocomplete="new-password"`), tipo (`auto`,
-  `nextcloud`, `generic`, `techub`), **Permitir certificado TLS autoassinado** e
+  `nextcloud`, `generic`, `support_portal`), **Permitir certificado TLS autoassinado** e
   **Acesso externo ativado**.
 - Lista visivel para todos: **Entrar / Navegar** (login e navegacao pelo
   servidor, com funcoes/dados no chat), **Abrir portal** (abre o link no
@@ -140,7 +140,7 @@ Exemplo de corpo:
 - `/portal` - lista os portais cadastrados (sem senha)
 - `acessar <nome>` / `entrar <nome>` / `conectar <nome>` - faz login e navega
   pelo servidor, mostrando usuario, empresa, projetos, permissoes e funcoes
-- `abrir chamado <nome>` / `quero abrir um chamado no <nome>` / `abrir chamado para serie 123456` - faz login no servidor (`browse`), seleciona a empresa do grupo conforme a marca citada (`TECNOSET` para Lexmark/Xerox, `TRSERVICE` para Zebra), extrai a serie e pergunta **"Para quem voce quer abrir o chamado?"** (cliente por nome/CNPJ/id ou projeto). Quando o cliente e identificado, abre `https://portal.techub.com.br/#/app/requests` (**Chamados > Solicitar**) em nova aba e mostra o resumo. Sem portal citado, usa o portal Techub cadastrado por padrao. Digite `cancelar` para sair.
+- `abrir chamado <nome>` / `quero abrir um chamado no <nome>` / `abrir chamado para serie 123456` - faz login no servidor (`browse`), seleciona a empresa do grupo conforme a marca citada (`Empresa A` para Lexmark/Xerox, `Empresa B` para Zebra), extrai a serie e pergunta **"Para quem voce quer abrir o chamado?"** (cliente por nome/CNPJ/id ou projeto). Quando o cliente e identificado, abre `https://portal.exemplo.local/` (**Chamados > Solicitar**) em nova aba e mostra o resumo. Sem portal citado, usa o portal de chamados cadastrado por padrao. Digite `cancelar` para sair.
 - `abrir <nome>` / `abrir portal <nome>` - abre o link no navegador
 - `navegar <nome> [caminho]` - faz login e navega para o caminho informado
 - `funcoes <nome>` / `permissoes <nome>` - mostra as funcoes/menu e permissoes
@@ -148,7 +148,7 @@ Exemplo de corpo:
 - `login <nome>` - valida o login no servidor e mostra usuario/empresas
 - `testar <nome>` / `status <nome>` - valida o portal no servidor
 - `listar arquivos <nome> [caminho]` / `o que tem no <nome>` - lista pastas e
-  arquivos via WebDAV (Nextcloud) ou mostra funcoes/projetos (Techub)
+  arquivos via WebDAV (Nextcloud) ou mostra funcoes/projetos (Portal de Chamados)
 - `/portal acessar <nome>`, `/portal navegar <nome> <caminho>`,
   `/portal funcoes <nome>`, `/portal login <nome>`
 - `/portal api <nome> GET <caminho>` - executa uma consulta de leitura da
@@ -157,19 +157,19 @@ Exemplo de corpo:
 ### Uso automatico nas consultas do chat
 
 - Ao mencionar um portal cadastrado (nome, apelido, host ou termos como
-  `tecnoset`/`trservice`/`zebra`/`lexmark`/`xerox` para o portal Techub), o chat
+  `portal_corporativo`/`empresa_b`/`zebra`/`lexmark`/`xerox` para o portal de chamados), o chat
   chama `browse` no servidor usando as credenciais protegidas e anexa ao prompt:
   usuario autenticado, empresa do grupo, empresas disponiveis, projetos,
   clientes, permissoes/politicas, funcoes/menu, catalogo de consultas/API e
   dados retornados. A senha nunca e exibida nem pedida no chat.
 - Mensagens de acompanhamento (ex.: "quais chamados abertos?") reaproveitam o
   ultimo portal citado (`portalLastRef`).
-- Para o Techub, o sistema detecta a intencao e executa consultas de leitura
+- Para o Portal de Chamados, o sistema detecta a intencao e executa consultas de leitura
   automaticamente: chamados da fila do projeto (`/ticket/my/queue`), mensagens
   de um chamado (`/ticket/message/{id}`), pecas/anexos, clientes do projeto
   (`/client/byProject`), suprimentos, contratos, despesas e faturamento quando
-  houver numero de fatura. Se a mensagem citar `TRSERVICE`/`zebra` usa a empresa
-  do grupo TRSERVICE; se citar `TECNOSET`/`lexmark`/`xerox` usa TECNOSET; caso
+  houver numero de fatura. Se a mensagem citar `Empresa B`/`zebra` usa a empresa
+  do grupo Empresa B; se citar `Empresa A`/`lexmark`/`xerox` usa Empresa A; caso
   contrario usa a primeira empresa retornada.
 - Para o Nextcloud, `browse` devolve usuario, pasta atual, itens e funcoes
   disponiveis; para portais genericos devolve titulo, trecho, links e
@@ -178,21 +178,21 @@ Exemplo de corpo:
   automaticamente; o administrador precisa clicar em **Ativar acesso externo**
   em Configuracoes > Portais / Credenciais para liberar novamente.
 
-## Portal Almaq / TECHUB
+## Portal Portal Corporativo
 
-- Tipo: Nextcloud (marca TECHUB), autenticacao Basic, OCS
+- Tipo: Nextcloud (marca PORTAL_CHAMADOS), autenticacao Basic, OCS
   (`/ocs/v2.php/cloud/user?format=json`) e WebDAV
   (`/remote.php/dav/files/<usuario>/`).
 - Certificado autoassinado: marcar **Permitir certificado TLS autoassinado** no
   cadastro do portal.
-- Cadastro (somente admin): nome `Almaq / TECHUB`, link informado pelo usuario,
+- Cadastro (somente admin): nome `Portal Corporativo`, link informado pelo usuario,
   login informado pelo usuario, senha informada pelo usuario (nao versionar),
   tipo `auto` ou `nextcloud`, TLS autoassinado marcado.
 
-## Portal Antigo Techub (`portal.techub.com.br`)
+## Portal Corporativo (`portal.exemplo.local`)
 
-- Deteccao automatica pelo host `portal.techub.com.br` (ou `kind: "techub"`).
-- Login: `POST https://api.portal.techub.com.br/api/v1/auth/login` com
+- Deteccao automatica pelo host `portal.exemplo.local` (ou `kind: "support_portal"`).
+- Login: `POST https://portal.exemplo.local/` com
   `{email, senha, rememberMe:true}`. O token Bearer fica somente em memoria.
 - Quando o usuario tem mais de uma empresa do grupo, o adaptador chama
   `POST /auth/group-company` com `{changeToGroupCompanyId}` para obter o token
@@ -227,7 +227,7 @@ Exemplo de corpo:
 A migracao `0010_portal_credentials.sql`, o segredo `PORTAL_CREDENTIALS_KEY` e
 a Edge Function `portal-credentials` (`--no-verify-jwt`, autenticacao por
 `authDevice`) ja estao publicados no projeto `ouwaaeiqemiguqdmwnib`. Os portais
-**Almaq / TECHUB** e **Portal Antigo Techub - Uso ele sempre** estao cadastrados
+**Portal Corporativo** e **Portal Corporativo - Uso ele sempre** estao cadastrados
 e ativos.
 
 Para uma nova instalacao:
@@ -283,7 +283,7 @@ Os portais cadastrados em **Portais e Credenciais** sao sincronizados com o Port
   `abrir chamado para serie 123456`) faz login real no servidor, pergunta para
   quem o chamado sera aberto (cliente/projeto), abre a pagina **Chamados >
   Solicitar** (`#/app/requests`) em nova aba e mostra o resumo; a conclusao do
-  chamado e feita na tela do Techub.
+  chamado e feita na tela do Portal de Chamados.
 - O botao **Abrir portal** apenas abre o link no navegador; o login automatico
   e feito pelo servidor nas acoes `login`/`browse`/`exec` e no contexto do chat.
   Quando o acesso externo do portal esta desativado, essas acoes retornam
@@ -294,7 +294,7 @@ Os portais cadastrados em **Portais e Credenciais** sao sincronizados com o Port
 - O certificado autoassinado precisa ser habilitado manualmente por portal.
 - A senha nao pode ser exibida/recuperada pela UI; o admin pode definir uma
   nova senha a qualquer momento (a anterior e substituida).
-- Alguns endpoints do Techub podem responder HTTP 403 quando a politica do
+- Alguns endpoints do Portal de Chamados podem responder HTTP 403 quando a politica do
   usuario nao permite o recurso (ex.: contratos/faturamento); nesse caso o
   agente informa a restricao e lista as funcoes realmente liberadas.
 - Portais que nao usam HTTP Basic Auth (ex.: Netflix) podem responder HTTP 500
@@ -311,8 +311,8 @@ Os portais cadastrados em **Portais e Credenciais** sao sincronizados com o Port
   certificado TLS autoassinado** e que a URL usa `https://`.
 - **HTTP 401 no teste**: conferir login e senha cadastrados (a senha nao e
   exibida; edite e informe novamente se necessario).
-- **HTTP 403 no Techub**: o usuario autenticou, mas a politica/empresa do grupo
-  nao permite aquele recurso; troque a empresa (`TRSERVICE`/`TECNOSET`) ou use
+- **HTTP 403 no Portal de Chamados**: o usuario autenticou, mas a politica/empresa do grupo
+  nao permite aquele recurso; troque a empresa (`Empresa B`/`Empresa A`) ou use
   uma funcao liberada.
 - **`PORTAL_CREDENTIALS_KEY nao configurado`**: definir o segredo no Supabase.
 - **Falha ao descriptografar**: o segredo foi alterado depois do cadastro;

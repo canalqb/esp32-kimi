@@ -6,7 +6,7 @@
 
 ## Resumo
 
-Abertura de chamado guiada no Techub: login real, pergunta para quem, busca de clientes e navegacao para Chamados > Solicitar (#/app/requests)
+Abertura de chamado guiada no Portal de Chamados: login real, pergunta para quem, busca de clientes e navegacao para Chamados > Solicitar (#/app/requests)
 
 ## Arquivos
 

@@ -6,7 +6,7 @@ Data: 2026-12-31
 
 ### 1. Chamados 100% Funcionais no Chat Web e `ai-router`
 - Removido o bloqueio `!curSharedProjId` em `agent.html` que impedia consultas de chamados quando um projeto compartilhado (`Capivara Digital`) estava aberto.
-- Expandido `ticketStatusQueryIntent()` para reconhecer linguagem natural como *"fale sobre os chamados abertos"*, *"fale sobre o chamado 99n253402347"*, *"quais chamados estão abertos"*, *"mostre/liste/resuma os chamados"*, abrindo o chamado diretamente no Edge do prompt com consulta ao portal em 365 dias.
+- Expandido `ticketStatusQueryIntent()` para reconhecer linguagem natural como *"fale sobre os chamados abertos"*, *"fale sobre o chamado 99X000000001"*, *"quais chamados estão abertos"*, *"mostre/liste/resuma os chamados"*, abrindo o chamado diretamente no Edge do prompt com consulta ao portal em 365 dias.
 - Adicionado `loadUserTicketsContextForAi()` em `supabase/functions/ai-router/index.ts`, carregando automaticamente os chamados reais de `esp32.ticket_monitors` + `ticket_monitor_events` e `CanalQb_AI/chamados/*.json` do Google Drive sempre que a pergunta mencionar chamados/séries.
 
 ### 2. Edge de Projetos MCP (Leitura, Sugestão, Edição, Aplicar e Sincronização)

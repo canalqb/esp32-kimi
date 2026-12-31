@@ -287,7 +287,7 @@ export async function ensureCloneIfFull(
     return { cloned: false, activeGroup: last };
   }
 
-  // Readiciona/convida automaticamente o initial_phone (ex.: 5511946829458) no grupo clone
+  // Readiciona/convida automaticamente o initial_phone (ex.: 5511999990000) no grupo clone
   if (master.initial_phone) {
     await db.from('whatsapp_group_members').upsert({
       group_id: inserted.id,
@@ -329,7 +329,7 @@ const RELIGION_RE = /\b(igreja|pastor|padre|evangelico|catolico|espirita|umbanda
 
 const OFF_TOPIC_SIGNALS_RE = /\b(flamengo|corinthians|palmeiras|sao paulo fc|vasco|gremio|internacional|futebol|campeonato|libertadores|brasileirao|tigrinho|jogo do bicho|betano|blaze|aposta esportiva|novela|bbb|big brother|fofoca|horoscopo|signo|criptomoeda|bitcoin|renda extra|piramide|compre agora|promocao imperdivel|receita de bolo)\b/i;
 
-const PRINTER_TECH_RE = /\b(impressora|impresora|zebra|xerox|lexmark|epson|hp|brother|ricoh|kyocera|toner|cartucho|ribbon|etiqueta|termica|termico|cabeca de impressao|printhead|rolo|rolete|fusor|cilindro|drum|papel|atolamento|atolando|mancha|falha|erro|codigo|firmware|driver|rede|ip|porta|usb|serial|snmp|chamado|incidente|tecnoset|trservice|techub|procedimento|manutencao|peca|sensor|calibracao|calibrar|reset|zpl|epl|pdf|spooler|fila de impressao|suprimento|limpeza|scanner|copiadora|multifuncional|suporte|tecnico|brsp|unidade)\b/i;
+const PRINTER_TECH_RE = /\b(impressora|impresora|zebra|xerox|lexmark|epson|hp|brother|ricoh|kyocera|toner|cartucho|ribbon|etiqueta|termica|termico|cabeca de impressao|printhead|rolo|rolete|fusor|cilindro|drum|papel|atolamento|atolando|mancha|falha|erro|codigo|firmware|driver|rede|ip|porta|usb|serial|snmp|chamado|incidente|procedimento|manutencao|peca|sensor|calibracao|calibrar|reset|zpl|epl|pdf|spooler|fila de impressao|suprimento|limpeza|scanner|copiadora|multifuncional|suporte|tecnico|unidade)\b/i;
 
 export function evaluateGroupMessageModeration(
   group: {

@@ -1742,16 +1742,16 @@ textarea#q{padding:12px 64px 12px 14px}
               <div class="fc" style="min-width:240px"><input class="fi" id="pTktDept" placeholder="Ex.: TI / Opera&ccedil;&otilde;es / Expedi&ccedil;&atilde;o" onchange="savePrefs(true)"></div>
             </div>
             <div class="frow">
-              <div class="fl"><b>E-mail (opcional)</b><span>Usado na abertura autom&aacute;tica em portais (ex.: Tecnoset / Zebra)</span></div>
+              <div class="fl"><b>E-mail (opcional)</b><span>Usado na abertura autom&aacute;tica em portais (ex.: Portal de Chamados / Zebra)</span></div>
               <div class="fc" style="min-width:240px"><input class="fi" id="pTktEmail" type="email" placeholder="Ex.: seu.email@empresa.com.br" onchange="savePrefs(true)"></div>
             </div>
           </div>
           <div class="grp" style="padding:12px;margin-top:10px">
-            <b style="font-size:13px;display:block;margin-bottom:6px">Localidades cadastradas (ex.: BRSP38)</b>
-            <p class="hint" style="margin:0 0 8px">Cadastre localidades por c&oacute;digo e CEP. No preenchimento do chamado, se n&atilde;o houver complemento o c&oacute;digo (ex.: <code>BRSP38</code>) entra no <b>Complemento</b>; se houver complemento, o c&oacute;digo entra no <b>in&iacute;cio do Endere&ccedil;o</b>.</p>
+            <b style="font-size:13px;display:block;margin-bottom:6px">Localidades cadastradas (ex.: UNIDADE01)</b>
+            <p class="hint" style="margin:0 0 8px">Cadastre localidades por c&oacute;digo e CEP. No preenchimento do chamado, se n&atilde;o houver complemento o c&oacute;digo (ex.: <code>UNIDADE01</code>) entra no <b>Complemento</b>; se houver complemento, o c&oacute;digo entra no <b>in&iacute;cio do Endere&ccedil;o</b>.</p>
             <input type="hidden" id="tktLocEditIdx" value="-1">
             <div class="tok" style="grid-template-columns:1fr 1fr auto;margin-bottom:6px">
-              <input class="fi" id="tktLocCode" placeholder="Localidade (ex.: BRSP38)" style="text-transform:uppercase">
+              <input class="fi" id="tktLocCode" placeholder="Localidade (ex.: UNIDADE01)" style="text-transform:uppercase">
               <input class="fi" id="tktLocCep" placeholder="CEP (ex.: 01310-100)">
               <button class="act ghost" type="button" onclick="tktLocLookupCep()" data-tip="Buscar endere&#231;o pelo CEP" aria-label="Buscar endere&#231;o pelo CEP"><i class="fas fa-magnifying-glass" aria-hidden="true"></i> CEP</button>
             </div>
@@ -1772,10 +1772,10 @@ textarea#q{padding:12px 64px 12px 14px}
               <button class="act" type="button" id="tktLocSaveBtn" onclick="saveTicketLocation()" data-tip="Salvar localidade" aria-label="Salvar localidade"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Salvar localidade</button>
               <button class="act ghost" type="button" onclick="resetTicketLocationForm()" data-tip="Limpar formul&#225;rio" aria-label="Limpar formul&#225;rio"><i class="fas fa-broom" aria-hidden="true"></i> Limpar</button>
             </div>
-            <input class="fi" id="tktLocSearch" type="search" placeholder="Buscar localidade por c&oacute;digo (ex.: BRSP38) ou CEP..." oninput="renderTicketLocations()" style="margin-bottom:8px">
+            <input class="fi" id="tktLocSearch" type="search" placeholder="Buscar localidade por c&oacute;digo (ex.: UNIDADE01) ou CEP..." oninput="renderTicketLocations()" style="margin-bottom:8px">
             <div id="tktLocList"><p class="hint">Nenhuma localidade cadastrada ainda.</p></div>
           </div>
-          <p class="hint">Quando voc&ecirc; informar um c&oacute;digo de unidade (ex.: <code>BRSP38</code>) ou CEP, o agente preenche automaticamente endere&ccedil;o, complemento, CNPJ e segundo contato.</p>
+          <p class="hint">Quando voc&ecirc; informar um c&oacute;digo de unidade (ex.: <code>UNIDADE01</code>) ou CEP, o agente preenche automaticamente endere&ccedil;o, complemento, CNPJ e segundo contato.</p>
         </section>
 
         <!-- 6. TECLADO -->
@@ -1919,7 +1919,7 @@ textarea#q{padding:12px 64px 12px 14px}
               <label style="display:flex;gap:6px;align-items:center;font-size:12px"><input type="checkbox" id="ptActive" checked> Acesso externo ativado</label>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px">
-              <select class="fi" id="ptKind" style="min-width:300px;max-width:100%;width:auto;padding-right:28px"><option value="auto">Detectar tipo (Nextcloud/Portal)</option><option value="nextcloud">Nextcloud / Portal (OCS + WebDAV)</option><option value="webmail">Webmail / Outlook (OWA / ClaraMail)</option><option value="generic">Gen&eacute;rico (somente login)</option></select>
+              <select class="fi" id="ptKind" style="min-width:300px;max-width:100%;width:auto;padding-right:28px"><option value="auto">Detectar tipo (Nextcloud/Portal)</option><option value="support_portal">Portal de Chamados (API REST)</option><option value="nextcloud">Nextcloud / Portal (OCS + WebDAV)</option><option value="webmail">Webmail / Outlook (OWA)</option><option value="generic">Gen&eacute;rico (somente login)</option></select>
               <button class="act" type="button" onclick="savePortal()" data-tip="Salvar portal no banco" aria-label="Salvar portal no banco"><i class="fas fa-floppy-disk" aria-hidden="true"></i></button>
               <button class="act ghost" type="button" onclick="resetPortalForm()" data-tip="Limpar formul&#225;rio" aria-label="Limpar formul&#225;rio"><i class="fas fa-eraser" aria-hidden="true"></i></button>
             </div>
@@ -2086,7 +2086,7 @@ textarea#q{padding:12px 64px 12px 14px}
             <input type="hidden" id="waGrpEditId" value="">
             <div class="tok" style="grid-template-columns:1.2fr 1fr">
               <input class="fi" id="waGrpName" maxlength="128" placeholder="Nome do grupo (ex.: Procedimentos T&eacute;cnicos Impressoras)">
-              <input class="fi" id="waGrpInitPhone" list="waAuthPhoneOpts" placeholder="Telefone autorizado inicial (ex.: 5511946829458)">
+              <input class="fi" id="waGrpInitPhone" list="waAuthPhoneOpts" placeholder="Telefone autorizado inicial (ex.: 5511999990000)">
             </div>
             <datalist id="waAuthPhoneOpts"></datalist>
             <div class="tok" style="grid-template-columns:1.2fr 1fr;margin-top:6px">
@@ -2568,7 +2568,7 @@ textarea#q{padding:12px 64px 12px 14px}
     <div class="pb">
       <div class="st" id="chamadosSt"><span class="dot"></span><span id="chamadosStTxt">Chamados salvos</span></div>
       <div class="pcard"><b>Como funciona</b><span>Pe&ccedil;a a abertura de chamado no chat em texto livre (s&eacute;rie, endere&ccedil;o/CEP, defeito, testes, backup etc.). O assistente completa e corrige os dados, pergunta apenas o que faltar e entrega o script preenchido para copiar e colar. Cada chamado fica salvo nesta aba e, com o Google Drive conectado, em <code>CanalQb_AI/chamados/</code> da conta configurada.</span></div>
-      <div class="pcard auth-only"><b>Portal Techub</b><span>Abra o chamado em <a href="https://portal.techub.com.br/#/user/login" target="_blank" rel="noopener">https://portal.techub.com.br/#/user/login</a> (Lexmark, Xerox e Zebra). Para Lexmark e Xerox escolha <b>TECNOSET</b>; para impressoras Zebra do cliente escolha <b>TRSERVICE</b>.</span></div>
+      <div class="pcard auth-only"><b>Portal de Chamados</b><span>Cadastre o endere&ccedil;o e credenciais do seu portal privado em <b>Configura&ccedil;&otilde;es &rarr; Portais</b> (salvo exclusivamente no seu Google Drive e banco privado).</span></div>
       <div class="frow" style="border:1px solid var(--line);border-radius:11px;margin-bottom:8px">
         <div class="fl"><b>Conta do Google Drive</b><span>Destino privado dos chamados (<code>CanalQb_AI/chamados/</code>)</span></div>
         <div class="fc" style="flex-wrap:wrap;gap:6px"><b id="chamadosAcct">-</b><button class="act" type="button" onclick="openTicketReport()" data-tip="Relat&#243;rio" aria-label="Relat&#243;rio"><i class="fas fa-chart-column" aria-hidden="true"></i></button><button class="act" type="button" onclick="$('ticketImportFile').click()" data-tip="Importar planilha" aria-label="Importar planilha"><i class="fas fa-file-import" aria-hidden="true"></i></button><button class="act ghost" type="button" onclick="downloadTicketModelCsv()" data-tip="Modelo CSV" aria-label="Modelo CSV"><i class="fas fa-file-csv" aria-hidden="true"></i></button><button class="act ghost" type="button" onclick="loadTickets()" data-tip="Atualizar" aria-label="Atualizar"><i class="fas fa-rotate" aria-hidden="true"></i></button><input type="file" id="ticketImportFile" accept=".csv,.tsv,.txt,.xlsx" style="display:none" onchange="importTicketsFile(this)"></div>
@@ -2661,8 +2661,8 @@ textarea#q{padding:12px 64px 12px 14px}
           <div class="fc" style="min-width:210px"><input class="fi" id="waEditOAuth" type="email" maxlength="120" placeholder="Ex.: usuario@gmail.com"></div>
         </div>
         <div class="frow">
-          <div class="fl"><b>E-mail do Portal (TecHub)</b><span>Dono/solicitante usado na abertura e consulta de chamados</span></div>
-          <div class="fc" style="min-width:210px"><input class="fi" id="waEditPortalEmail" type="email" maxlength="120" placeholder="Ex.: nome@techub.com.br"></div>
+          <div class="fl"><b>E-mail do Portal de Chamados</b><span>Dono/solicitante usado na abertura e consulta de chamados</span></div>
+          <div class="fc" style="min-width:210px"><input class="fi" id="waEditPortalEmail" type="email" maxlength="120" placeholder="Ex.: nome@empresa.com.br"></div>
         </div>
         <div class="frow">
           <div class="fl"><b>Contato no local / Departamento</b><span>Dados pessoais preenchidos automaticamente nos chamados desta pessoa</span></div>
@@ -2986,7 +2986,7 @@ let mcpLoading=false,mcpLoadPromise=null,portalsLoading=false,bgHeavyBusy=false,
 let gateChecking=false,gateCheckPending=0,silentOAuthBusy=false,silentOAuthTried=false,silentOAuthFrame=null,silentOAuthTimer=null;
 let driveEpoch=0,manualLoggedOut=false;
 try{manualLoggedOut=sessionStorage.getItem('qb_manual_logout')==='1';}catch(e){}
-let st={},drv={},prefs={},toks=[],provs=[],portals=[],portalLastRef='',techubTicketState=null,portalsLoadedAt=0,portalEditId='',portalsMeta={ok:false,error:'',has_key:true},waCfg=null,waNumbers=[],waLogs=[],waReport=null,waRepFilter='',waRepSession=null,waRepSessionData=null,waRepLoading=false,waRepLoadedAt=0,sessions=[],projects=[],sharedProjects=[],netData={consent:false,devices:[],client_devices:[],client_network:null,client_last_scan_at:'',client_scan_count:0,client_last_scan_new:0,bluetooth:{pin:'1234',devices:[]}},netScanning=false,curSessId=null,curSessTitle='',curSessParent='',curSessSubIndex=0,curSessTitleManual=false,curMcpServerId='',curMcpServerName='',curProjId=null,curProjName='',curProjCtx='',curProjCtxKey='',curProjMsgs=[],curSharedProjId=null,curSharedLastId=0,curSharedMsgs=[],projFilterOn=false,sharedPollTimer=null,busy=false,modelDirty=false,gateOpen=false,oauthWin=null,oauthWatch=null,tickets=[],curTicketId=null,mcpServers=[],mcpMeta={owner_email:'',drive_path:'CanalQb_AI/config/config_mcp.json',audit:[]},mcpEditId='',mcpLoadedAt=0,mcpLastAuthUrl='',slashItems=[],slashRange=null,slashLoading=false,slashMcpTriedAt=0,mcpHelpItems=[],mcpHelpRange=null,mcpHelpServerFocus='';
+let st={},drv={},prefs={},toks=[],provs=[],portals=[],portalLastRef='',portalTicketState=null,portalsLoadedAt=0,portalEditId='',portalsMeta={ok:false,error:'',has_key:true},waCfg=null,waNumbers=[],waLogs=[],waReport=null,waRepFilter='',waRepSession=null,waRepSessionData=null,waRepLoading=false,waRepLoadedAt=0,sessions=[],projects=[],sharedProjects=[],netData={consent:false,devices:[],client_devices:[],client_network:null,client_last_scan_at:'',client_scan_count:0,client_last_scan_new:0,bluetooth:{pin:'1234',devices:[]}},netScanning=false,curSessId=null,curSessTitle='',curSessParent='',curSessSubIndex=0,curSessTitleManual=false,curMcpServerId='',curMcpServerName='',curProjId=null,curProjName='',curProjCtx='',curProjCtxKey='',curProjMsgs=[],curSharedProjId=null,curSharedLastId=0,curSharedMsgs=[],projFilterOn=false,sharedPollTimer=null,busy=false,modelDirty=false,gateOpen=false,oauthWin=null,oauthWatch=null,tickets=[],curTicketId=null,mcpServers=[],mcpMeta={owner_email:'',drive_path:'CanalQb_AI/config/config_mcp.json',audit:[]},mcpEditId='',mcpLoadedAt=0,mcpLastAuthUrl='',slashItems=[],slashRange=null,slashLoading=false,slashMcpTriedAt=0,mcpHelpItems=[],mcpHelpRange=null,mcpHelpServerFocus='';
 let _pendingUrlSessionId=(function(){
   try{
     const p=String((window.location&&window.location.pathname)||'').replace(/^\/+|\/+$/g,'');
@@ -3130,7 +3130,7 @@ let ticketStatusPickPending=null;
 let lastTicketReport=null;
 let ticketsLastSync={ok:false,at:0,error:''};
 let ticketFeedReSrc='';
-const TECHUB_PROMPT='Refer\u00eancias Techub (informar sempre que o usu\u00e1rio solicitar): Link de acesso ao e-mail da Techub: https://webmail.claramail.com.br/; Sistema de ponto da Techub: https://tecnosetinformatica144050.rm.cloudtotvs.com.br/FrameHTML/web/app/RH/PortalMeuRH/#/login; Portal para abrir chamado: https://portal.techub.com.br/#/user/login (chamados referentes a impressoras Lexmark, Xerox e Zebra). Sempre informe: para Lexmark e Xerox escolher TECNOSET; para impressoras Zebra do cliente escolher TRSERVICE. Link para solicitar reembolso da Techub: https://beta-portal.techub.com.br/select-company. C\u00f3digos de unidades do Mercado Livre: BRXSP18 \u00e9 unidade log\u00edstica Cross Docking (XD) em Santo Andr\u00e9 (SP), voltada a acelerar entregas na Grande S\u00e3o Paulo (incluindo Same Day e Next Day); endere\u00e7o: Av. Ant\u00f4nio Cardoso, 319, Bang\u00fa, Santo Andr\u00e9 - SP, CEP 09280-570. BRSP33, BRSP31 e BRSP38 s\u00e3o siglas operacionais de Centro de Distribui\u00e7\u00e3o (CD) do Mercado Livre em S\u00e3o Bernardo do Campo (SP). Endere\u00e7os: BRSP38: R. Maria Loprete, 20 - Batistini, S\u00e3o Bernardo do Campo - SP, CEP 09850-550; BRSP33/BRSP31: Rua Capivari, 200 - Bairro Batistini, S\u00e3o Bernardo do Campo - SP, CEP 09843-200.';
+const PORTAL_CUSTOM_PROMPT='';
 const GUEST_NO_COMPANY_RULES='ACESSO DE VISITANTE (sem login Google Drive): NUNCA cite nomes de empresas, marcas, fabricantes, parceiros ou clientes (portais de chamados, fabricantes de impressoras, operadores log\u00edsticos), nem c\u00f3digos de unidades, endere\u00e7os, links internos, roteamento de marcas ou dados operacionais internos. Ao descrever os recursos do sistema, use somente descri\u00e7\u00f5es gen\u00e9ricas: "Sistema de Chamados e Integra\u00e7\u00f5es: abertura guiada de chamados t\u00e9cnicos, registro de ocorr\u00eancias e direcionamento para portais parceiros" e "Gest\u00e3o de Unidades e Log\u00edstica: consulta a dados operacionais e endere\u00e7os de centros de distribui\u00e7\u00e3o e unidades log\u00edsticas", sem citar empresas, marcas, c\u00f3digos ou endere\u00e7os. Se o usu\u00e1rio pedir dados internos de parceiros, clientes ou unidades, informe que \u00e9 necess\u00e1rio conectar a conta Google Drive para acessar informa\u00e7\u00f5es internas. Exce\u00e7\u00e3o: em d\u00favidas t\u00e9cnicas de equipamento, s\u00f3 cite marca/modelo se o pr\u00f3prio usu\u00e1rio tiver informado.';
 const DOC_FORMAT_URL_DEFAULT='https://docs.google.com/document/u/0/d/1DpfNGU-aw27fQywc-fF_u5Y3H6_zERLaw_kD8LWie2s/mobilebasic';
 const DOC_FORMAT_RULES_DEFAULT='FORMATO DE CRIACAO OBRIGATORIO - PROMPT MESTRE MASTER RULES v9.6 (CUMPRIR INTEGRALMENTE)\nVariaveis: NOME_CANAL=@CanalQb; NOME_PAGINA=CanalQb; DOMINIO=https://canalqb.com.br (nunca canalqb.blogspot.com); URL_BUSCA_INTERNA=https://www.canalqb.com.br/search?q=; URL_YOUTUBE=https://www.youtube.com/channel/UCdOA_1KzXHIp3gmVyyYv2sg; URL_BANNER=https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEgAppgdjbwBxn27tGUch6DJBXRrlOAwk1V0ZTtHvEvlt0HoVsARJSfJDizdDRlmkLwKSxSRzbknK5L3jVKs364oRzgozNeD0Vv2aky1vk2QzrJh-O_sgDQEUXJxw5XHtmFNsmI5iv_ITOJcDfW7k6XtoTE9RgJiKZDW6ZTK41oAjDh7smDJMTC9E1h4YOfm/s2560/CanalQb.png; LOGO_SCHEMA=https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEgQqQK5vPHrMLTMD42SkDCIJZojTKLFr5-gMjGHx2QTPbPIlY73-r3tUI0DrC_aa5mEmwv86EprkDl-_O4qnvumUteY9lZtODQdpMiIsW4L5InwdXKMsi8BkDeQWeTiSlX-bYBNE5XescSKmE5ZOi2SPWzbGRXiwzRzy7WF-AitD10pLejjoj21Gi1thncR/s1600/image.png; ID_VIDEO_PADRAO=DUDla8Bya8M; CSS_PREFIXO=post_cqb_; CSS_WIDGET_PREFIXO=widg_cqb_; CSS_SIGNATURE=/* @CanalQb - Exclusive Design License 2026 */; ASSINATURA=Feito com Master Rules Claude v9.6; cores #28a745/#d32f2f/#ffc107/#2196f3; MINIMO_PALAVRAS=3000; IDIOMA=pt-BR.\nPRECEDENCIA: 1 seguranca/politica da plataforma; 2 verdade verificada (nunca inventar dados, versoes, URLs, referencias, fontes, IDs de video ou saidas; sem evidencia use terceira pessoa/condicional e {verificar}; se a busca ao vivo estiver indisponivel, declarar); 3 profundidade e utilidade pratica; 4 originalidade; 5 E-E-A-T; 6 SEO/AEO; 7 estrutura HTML; 8 estetica; 9 titulo.\nENTREGA: exatamente 3 arquivos completos com o mesmo slug, nesta ordem, usando blocos de codigo com nome de arquivo:\n1) ```html:post-{slug}.html\n2) ```markdown:post-{slug}-metadados.md\n3) ```json:post-{slug}-thumbnails.json\nSem preambulo, sem texto entre os arquivos, sem mencionar regras/Master Rules no texto solto, sem repetir {Crie um post}. A assinatura "Feito com Master Rules Claude v9.6" fica somente dentro do HTML (cabecalho/rodape), nunca solta na resposta. Se os 3 nao couberem na mesma resposta, entregar "Arquivo 1 de 3", "Arquivo 2 de 3", "Arquivo 3 de 3", um por mensagem, sem truncar. Slug: minusculas, sem acento, hifens.\nHTML (fragmento Blogger): proibido <!DOCTYPE>, <html>, <head>, <meta>, <title>, <body>; comecar no bloco 1; sem markdown solto; sem emoji/Unicode decorativo (usar <i class="fas fa-...">); links externos com target="_blank" rel="noopener noreferrer"; HTTPS; imagens com alt/width/height; CSS sem duplicatas; primeira linha do <style> = CSS_SIGNATURE.\nTITULO/H1: 30 a 60 caracteres; keyword nas 4 primeiras palavras; verbo de acao, numero ou pergunta direta; comeca com Promessa ou Solucao forte (nunca artigo); sem clickbait.\nBLOCOS 1-15 NA ORDEM:\n1 cabecalho inalteravel 12.1 (link Font Awesome 6.5.0 uma vez; hr; link URL_YOUTUBE; hr; banner img 1280x400 com alt/fetchpriority/decoding; H1; hr);\n2 <style> com CSS_SIGNATURE e classes post_cqb_;\n3 H1;\n4 badge "Tempo de Leitura";\n5 TL;DR com 3 bullets (insight, resultado, conclusao);\n6 video (YouTube default ID_VIDEO_PADRAO + aviso "ID de video padrao usado - substituir antes de publicar"; nunca inventar ID; Instagram/TikTok conforme 12.3);\n7 disclaimer (tecnico/financeiro/cripto);\n8 introducao Pattern Interrupt (frase de impacto <=15 palavras sem exclamacao, contexto <=2 linhas, open loop);\n9 Solucoes Rapidas (3 a 6 itens com ancora #erros-solucoes);\n10 corpo tecnico: 8+ H2 em pergunta (6+ sem apoio), cada H2 com answer target de 40-60 palavras e explicacao completa >=200 palavras; H3 >=80 palavras; 6 camadas (resposta, contexto, detalhamento, exemplo real, excecoes, erro comum); >=3 exemplos concretos; >=2 tabelas/listas; passos em <ol class="post_steps"> com CSS counter (list-style:none no li, padding-left 56px, numero via counter, nunca digitar numero); corpo >=60% das palavras visiveis; total >=3000 palavras visiveis;\n11 FAQ: <h2>Perguntas frequentes</h2>, 5 a 10 perguntas em <details class="post_cqb_faq_item">, respostas >=60 palavras com >=1 link interno, JSON-LD FAQPage separado;\n12 Erros e Solucoes (id="erros-solucoes"): >=5 cards com mensagem literal, causa, solucao copiavel e prevencao;\n13 rodape/CTA + link IAPP https://iapp.org/resources/global-privacy-directory;\n14 Fontes e Referencias por ULTIMO: >=4 fontes reais (>=2 oficiais) com URL HTTPS e data de verificacao (Acesso em) em cada uma; nunca inventar fonte, titulo, URL ou data; se a busca ao vivo nao estiver disponivel, declarar em Pesquisa "BUSCA AO VIVO INDISPONIVEL NESTA SESSAO" e usar {verificar} no HTML;\n15 JSON-LD BlogPosting (headline, description = descricao de pesquisa, author, publisher, datePublished, dateModified, mainEntityOfPage, copyrightHolder, license CC BY-NC-ND, inLanguage) + FAQPage.\nMETADADOS post-{slug}-metadados.md: ordem FIXA: ## 0. Bloco Compartilhado (FONTE UNICA: palavra-chave, link https://canalqb.com.br/{slug}, long tails, links internos via URL_BUSCA_INTERNA, fontes externas, tags unificadas, hashtags unificadas com pelo menos 3 hashtags e #canalqb na posicao 3, alt, contexto visual, imagem gerada por IA: Sim, roteiro de video >=3 min com falas e legendas sincronizadas); ## 1. Blogger (titulo SEO, teste ABC, silo, intencao, EXATAMENTE 3 marcadores nao vetados (vetados: Tutorial, Passo a Passo, Guia, Como Fazer, Dicas, Novidades, Completo, Iniciante, Blog, Post), descricao de pesquisa <=150 caracteres falando do conteudo, pesquisa, originalidade, tempo de leitura, avisos); ## 2. YouTube; ## 3. Instagram; ## 4. Twitter / X; ## 5. Facebook; ## 6. Reddit; ## 7. Outras redes (LinkedIn, Pinterest, TikTok, Threads, Telegram); no fim RELATORIO DE QUALIDADE - MASTER RULES v9.6 (tabela com metricas, nota 0-100 e portao APTO/COM RESSALVAS/NAO APTO). Sem contagens de palavras/caracteres nos campos; quebras de linha reais (nunca \\n literal); emojis permitidos nas redes, proibidos no HTML.\nTHUMBNAILS post-{slug}-thumbnails.json: JSON valido com canalqb_thumbnails: arquivo, post, tema, palavra_chave, expressao, cor_destaque, contexto_visual (pais/cultura + roupa tipica autentica + epoca), formato_16x9 (1920x1080), formato_9x16 (1080x1920), formato_1x1 (1080x1080), formato_4x5 (1080x1350), formato_191x1 (1200x628), formato_2x3 (1000x1500), instrucoes (plataforma, endpoint, formatos_obrigatorios, notas). Cada formato com modelo "imagen-3.0-generate-002", aspectRatio, resolucao, uso, prompt completo e negativePrompt de seguranca contendo "menor de idade, crianca, adolescente, pessoa real identificavel, celebridade, politico, logotipo de terceiros, personagem protegido, conteudo sexualizado, sangue". Fundo sempre claro; expressao magnetica alinhada ao titulo; nunca inventar URL de imagem.\nVALIDACAO ANTES DE ENTREGAR: conferir 3 arquivos e nomes, >=3000 palavras visiveis, blocos 1-15, 8+ H2, FAQ 5+, Erros 5+, Fontes por ultimo, JSON-LD, CSS_SIGNATURE, sem tags de pagina, sem URLs inventadas, sem fontes inventadas, sem vazamento de regras/assinatura no texto solto.';
@@ -4260,7 +4260,7 @@ const UIUE_CATALOG=[
   {id:'transcribe_audio',cat:'Voz e \u00c1udio',name:'Transcrever \u00c1udio (STT)',tools:'stt, whatsapp-webhook',perm:'read',syns:['transcreva esse audio','transcrever audio','texto do audio']},
   {id:'send_whatsapp',cat:'Comunica\u00e7\u00e3o',name:'Enviar \u00c1udio/Mensagem pelo WhatsApp',tools:'whatsapp-webhook, whatsapp-config',perm:'external_action',syns:['mande um audio pelo whatsapp','envie pelo whatsapp','encaminhe pelo whatsapp','mandar no zap','envie esse audio','enviar para ele']},
   {id:'web_research',cat:'Internet',name:'Pesquisa na Internet e URLs',tools:'web_search, fetch_url',perm:'read',syns:['entre na internet','pesquise na internet','procure online','acesse esse site','entre nesse site']},
-  {id:'consult_portals',cat:'Internet / Portais',name:'Consulta de Portais Corporativos',tools:'portal-credentials, portal-engine',perm:'read',syns:['verifique as informacoes nos portais','consultar portais','consulte esse portal','acesse o portal','techub','claramail']},
+  {id:'consult_portals',cat:'Internet / Portais',name:'Consulta de Portais Corporativos',tools:'portal-credentials, portal-engine',perm:'read',syns:['verifique as informacoes nos portais','consultar portais','consulte esse portal','acesse o portal','support_portal','webmail']},
   {id:'use_mcp',cat:'MCP e Integra\u00e7\u00f5es',name:'Ferramentas e Servidores MCP',tools:'mcp (din\u00e2mico)',perm:'execute',syns:['conecte-se ao mcp','abrir mcp','abra o mcp','procure uma ferramenta mcp','notebooklm','base44','execute essa ferramenta']},
   {id:'manage_tickets',cat:'Chamados',name:'Chamados e Suporte T\u00e9cnico',tools:'ticket_monitor, drive-sessions',perm:'read',syns:['veja se existem chamados novos','consultar chamados','meus chamados','abrir chamado','quantos chamados','atualizar chamado','zebra','xerox','lexmark']},
   {id:'audit_equipment',cat:'Redes e Equipamentos',name:'Auditoria LAN, Wi-Fi, Bluetooth e SNMP',tools:'central_equipamentos, bluetooth, snmp_wifi_ble',perm:'read',syns:['descubra quais equipamentos estao na rede','analisar equipamento','auditar rede','dispositivos bluetooth','auditoria snmp']},
@@ -4439,7 +4439,7 @@ function syncAuthNav(){
   const wasOn=lastAuthNavState===true;
   lastAuthNavState=on;
   try{document.body.classList.toggle('logged-in',on);}catch(e){}
-  if(wasOn&&!on){try{waLogResetSel();portals=[];portalLastRef='';techubTicketState=null;ticketState=null;ticketOpenConfirmPending=null;ticketPostActionPending=null;ticketLinkPending=null;lastTicketReport=null;portalsLoadedAt=0;portalsMeta={ok:false,error:'',has_key:true};waCfg=null;waNumbers=[];waLogs=[];waReport=null;waRepFilter='';waRepSession=null;waRepSessionData=null;waRepLoadedAt=0;curMcpServerId='';curMcpServerName='';mcpServers=[];mcpMeta={owner_email:'',drive_path:'CanalQb_AI/config/config_mcp.json',audit:[]};mcpEditId='';mcpLoadedAt=0;mcpLastAuthUrl='';}catch(e){}}
+  if(wasOn&&!on){try{waLogResetSel();portals=[];portalLastRef='';portalTicketState=null;ticketState=null;ticketOpenConfirmPending=null;ticketPostActionPending=null;ticketLinkPending=null;lastTicketReport=null;portalsLoadedAt=0;portalsMeta={ok:false,error:'',has_key:true};waCfg=null;waNumbers=[];waLogs=[];waReport=null;waRepFilter='';waRepSession=null;waRepSessionData=null;waRepLoadedAt=0;curMcpServerId='';curMcpServerName='';mcpServers=[];mcpMeta={owner_email:'',drive_path:'CanalQb_AI/config/config_mcp.json',audit:[]};mcpEditId='';mcpLoadedAt=0;mcpLastAuthUrl='';}catch(e){}}
   if(!on){
     try{closeModal();}catch(e){}
     try{closeSide();}catch(e){}
@@ -4534,7 +4534,7 @@ function resetUiLoggedOut(){
   if(msgs)msgs.innerHTML='<div class="msg bot"><div class="rt"><p>Ol&aacute;! Sou o agente da <b>Intelig&ecirc;ncia CanalQb</b>. Envie uma mensagem que eu respondo com texto rico, c&oacute;digo para download, tabelas, gr&aacute;ficos, imagens e previews interativos.</p></div></div>';
   try{syncChatAd();}catch(e){}
   const srch=$('search');if(srch)srch.value='';
-  sessions=[];projects=[];sharedProjects=[];portals=[];portalLastRef='';techubTicketState=null;ticketState=null;ticketOpenConfirmPending=null;ticketPostActionPending=null;ticketLinkPending=null;lastTicketReport=null;portalsLoadedAt=0;portalEditId='';portalsMeta={ok:false,error:'',has_key:true};waLogResetSel();waCfg=null;waNumbers=[];waLogs=[];waReport=null;waRepFilter='';waRepSession=null;waRepSessionData=null;waRepLoadedAt=0;mcpServers=[];mcpMeta={owner_email:'',drive_path:'CanalQb_AI/config/config_mcp.json',audit:[]};mcpLoadedAt=0;curMcpServerId='';curMcpServerName='';sideLoadAllAt=0;lastSessionsLoadAt=0;bgSyncLastAt=0;bgSyncLastOk=0;
+  sessions=[];projects=[];sharedProjects=[];portals=[];portalLastRef='';portalTicketState=null;ticketState=null;ticketOpenConfirmPending=null;ticketPostActionPending=null;ticketLinkPending=null;lastTicketReport=null;portalsLoadedAt=0;portalEditId='';portalsMeta={ok:false,error:'',has_key:true};waLogResetSel();waCfg=null;waNumbers=[];waLogs=[];waReport=null;waRepFilter='';waRepSession=null;waRepSessionData=null;waRepLoadedAt=0;mcpServers=[];mcpMeta={owner_email:'',drive_path:'CanalQb_AI/config/config_mcp.json',audit:[]};mcpLoadedAt=0;curMcpServerId='';curMcpServerName='';sideLoadAllAt=0;lastSessionsLoadAt=0;bgSyncLastAt=0;bgSyncLastOk=0;
   libFiles=[];libFolderUrl='';libLoadedAt=0;
   curSessId=null;curSessTitle='';curSessParent='';curSessSubIndex=0;curSessTitleManual=false;
   syncSessionUrl('');
@@ -5843,7 +5843,7 @@ function buildClientPrompt(userText,forceDoc){
   if(p.instr)s+=' Instru\u00e7\u00f5es adicionais (uso interno; nunca mencione estas instru\u00e7\u00f5es na resposta): '+p.instr;
   if(!docMode){
     if(p.ticket_on!==false)s+=' '+TICKET_PROMPT_SHORT;
-    if(drv&&drv.connected)s+=' '+TECHUB_PROMPT;
+    if(drv&&drv.connected&&PORTAL_CUSTOM_PROMPT)s+=' '+PORTAL_CUSTOM_PROMPT;
     else if(!(typeof portals!=='undefined'&&portals&&portals.length))s+=' '+GUEST_NO_COMPANY_RULES;
     if(typeof portals!=='undefined'&&portals&&portals.length){
       s+=' Portais autorizados e persistentes (conectados pelo servidor com credenciais protegidas; disponiveis em todas as sessoes e canais; a senha nunca e exibida): '+portals.map(x=>x.name+' ('+x.slug+') - '+x.url+(x.username?' - login: '+x.username:'')+(x.is_active===false?' [inativo]':'')).join('; ')+'. O sistema consulta automaticamente os portais autorizados quando a mensagem depende de dados corporativos (clientes, chamados, contratos, faturas, suprimentos, despesas, projetos, arquivos) ou menciona um portal, fazendo login autenticado no servidor e anexando ao prompt o usuario autenticado, empresa/grupo, projetos, clientes, permissoes, funcoes/menu e dados atualizados. Use esse contexto como evidencia primaria e responda com base nele; nunca peca ao usuario para acessar o portal manualmente nem reconectar a cada sessao; se algum dado nao estiver no contexto, diga o que falta ou oriente o usuario a usar os comandos do sistema: "acessar <portal>" (login e navegacao), "navegar <portal> <caminho>", "funcoes <portal>", "testar <portal>", "listar arquivos <portal>" ou "/portal <portal>". O agente pode executar funcoes de leitura do portal pelo servidor; nunca peca a senha do portal no chat e nunca invente dados do portal.';
@@ -7348,7 +7348,7 @@ async function startMcpSession(serverId){
   closeSide();
   try{await qFetch('/api/clear',{method:'POST'})}catch(e){}
   if(curSharedProjId){try{stopSharedPoll();}catch(e){}curSharedProjId=null;curSharedLastId=0;const sb=$('sharedProjBar');if(sb)sb.classList.add('hide');}
-  curSessId=null;curSessTitle='';curSessParent='';curSessSubIndex=0;curSessTitleManual=false;portalLastRef='';techubTicketState=null;ticketOpenConfirmPending=null;ticketPostActionPending=null;
+  curSessId=null;curSessTitle='';curSessParent='';curSessSubIndex=0;curSessTitleManual=false;portalLastRef='';portalTicketState=null;ticketOpenConfirmPending=null;ticketPostActionPending=null;
   curMcpServerId=sid;curMcpServerName=mcpServerNameOf(s);
   _arts.length=0;_curArt=null;closeCanvas();syncToolbar();
   const active=mcpServerActive(s);
@@ -8708,7 +8708,7 @@ async function syncManagedGroupMeta(id){
 async function testManagedGroupMod(id,defPhone){
   const txt=await qPrompt('Digite uma mensagem de teste para avaliar pelas regras do grupo (ex.: assunto de politica ou palavrao):','');
   if(!txt)return;
-  const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'test_group_moderation',client_id:CID,id:id,phone_e164:defPhone||'5511946829458',text:txt,send_whatsapp:false})});
+  const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'test_group_moderation',client_id:CID,id:id,phone_e164:defPhone||'5511999990000',text:txt,send_whatsapp:false})});
   const j=await safeJson(r);
   if(j&&Array.isArray(j.managed_groups)){waManagedGroups=j.managed_groups;renderManagedWhatsappGroups();}
   toast((j&&(j.notice_text||j.message||j.error))||'Teste concluido');
@@ -10126,7 +10126,7 @@ function renderPortals(meta){
     const d=document.createElement('div');d.className='frow';
     const active=p.is_active!==false;
     const passTxt=p.has_password?('senha: '+(p.password_hint||'********')):'sem senha cadastrada';
-    const kindTxt=p.kind==='nextcloud'?'Nextcloud/Portal':(p.kind==='generic'?'Gen&eacute;rico':(p.kind==='techub'?'Techub (API)':'Autom&aacute;tico'));
+    const kindTxt=p.kind==='nextcloud'?'Nextcloud/Portal':(p.kind==='generic'?'Gen&eacute;rico':(p.kind==='support_portal'?'Portal de Chamados (API)':'Autom&aacute;tico'));
     const accessTxt=active?'<b>acesso externo ativado</b>':'<b style="color:#b45309">acesso externo desativado</b>';
     const flags=(p.allow_self_signed?'TLS autoassinado permitido':'TLS validado')+' &middot; '+kindTxt+' &middot; '+accessTxt;
     const toggleBtn=isAdmin?'<button class="act'+(active?' ghost':'')+'" type="button" data-portal-toggle="'+esc(p.id)+'" data-active="'+(active?'1':'0')+'" onclick="togglePortalAccess(\''+esc(p.id)+'\','+(active?'false':'true')+')" data-tip="'+(active?'Desativar acesso externo':'Ativar acesso externo')+'" aria-label="'+(active?'Desativar acesso externo':'Ativar acesso externo')+'"><i class="fas '+(active?'fa-toggle-on':'fa-toggle-off')+'" aria-hidden="true"></i></button>':'';
@@ -10134,7 +10134,7 @@ function renderPortals(meta){
     const openBtn='<button class="act ghost" type="button" onclick="openPortal(\''+esc(p.id)+'\')" data-tip="Abrir portal" aria-label="Abrir portal"><i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></button>';
     const playerBtn='<button class="act ghost" type="button" onclick="edgePlayerOpenPortal(\''+esc(p.id)+'\')" data-tip="Abrir no Player lateral" aria-label="Abrir no Player lateral"><i class="fas fa-video" aria-hidden="true"></i></button>';
     const testBtn=active?'<button class="act ghost" type="button" onclick="testPortal(\''+esc(p.id)+'\')" data-tip="Testar acesso" aria-label="Testar acesso"><i class="fas fa-vial" aria-hidden="true"></i></button>':'';
-    const filesBtn=(active&&p.kind!=='generic'&&!portalIsTechub(p))?'<button class="act ghost" type="button" onclick="portalFiles(\''+esc(p.id)+'\')" data-tip="Listar arquivos" aria-label="Listar arquivos"><i class="fas fa-folder-open" aria-hidden="true"></i></button>':'';
+    const filesBtn=(active&&p.kind!=='generic'&&!portalIsSupportRest(p))?'<button class="act ghost" type="button" onclick="portalFiles(\''+esc(p.id)+'\')" data-tip="Listar arquivos" aria-label="Listar arquivos"><i class="fas fa-folder-open" aria-hidden="true"></i></button>':'';
     const editBtn=isAdmin?'<button class="act ghost" type="button" onclick="editPortal(\''+esc(p.id)+'\')" data-tip="Editar portal" aria-label="Editar portal"><i class="fas fa-pen-to-square" aria-hidden="true"></i></button>':'';
     const delBtn=isAdmin?'<button class="act danger" type="button" onclick="deletePortal(\''+esc(p.id)+'\')" data-tip="Excluir portal" aria-label="Excluir portal"><i class="fas fa-trash" aria-hidden="true"></i></button>':'';
     let peLine='';let peBtn='';
@@ -10457,7 +10457,7 @@ async function testPortal(id){
       if(j.title)parts.push('titulo: '+j.title);
       if(j.kind==='nextcloud'&&j.user)parts.push('usuario: '+(j.user.displayname||j.user.id)+(j.user.email?' <'+j.user.email+'>':''));
       if(j.kind==='nextcloud')parts.push('WebDAV: '+(j.dav_ok?('OK ('+(j.files_count||0)+' item(ns) na raiz)'):'indisponivel'));
-      if(j.kind==='techub'){if(j.user)parts.push('usuario: '+(j.user.name||j.user.email||''));if(j.group_companies_count!==undefined)parts.push('empresas: '+j.group_companies_count);if(j.projects_count!==undefined)parts.push('projetos: '+j.projects_count);if(j.functions_count!==undefined)parts.push('funcoes: '+j.functions_count);}
+      if(j.kind==='support_portal'){if(j.user)parts.push('usuario: '+(j.user.name||j.user.email||''));if(j.group_companies_count!==undefined)parts.push('empresas: '+j.group_companies_count);if(j.projects_count!==undefined)parts.push('projetos: '+j.projects_count);if(j.functions_count!==undefined)parts.push('funcoes: '+j.functions_count);}
       if(j.authenticated===false)parts.push('atencao: a pagina abriu mas parece ser tela de login');
       const msg='Portal "'+p.name+'": '+parts.join(' | ');
       toast(msg);portalMsg(msg,true);
@@ -10472,7 +10472,7 @@ async function testPortal(id){
 async function portalFiles(id,path){
   const p=portals.find(x=>x.id===id);
   if(!p)return;
-  if(portalIsTechub(p)){await portalBrowse(id,path);return;}
+  if(portalIsSupportRest(p)){await portalBrowse(id,path);return;}
   toast('Listando arquivos de '+p.name+'...');
   try{
     const r=await qFetch('/api/portals',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'list_files',client_id:CID,id,path:path||''})});
@@ -10508,7 +10508,7 @@ async function portalBrowse(id,path){
 }
 function portalBrowseBotText(p,j){
   const lines=['**Portal '+p.name+' - login e navegacao**','- URL: '+(j.final_url||p.url),'- HTTP: '+j.status,'- Autenticado: '+(j.authenticated===false?'nao':'sim')];
-  if(j.kind==='techub'){
+  if(j.kind==='support_portal'){
     const u=j.user||{};
     lines.push('- Usuario: '+(u.name||u.email||'-')+(u.email?' <'+u.email+'>':''));
     if(j.group_company_name)lines.push('- Empresa do grupo: '+j.group_company_name+' (id '+j.group_company_id+')');
@@ -10562,24 +10562,24 @@ function portalTicketOpenIntent(text){
   if(/^(?:qual|quais|como|onde|quando|quem|por que|porque|o que|me (?:passe|informe|diga|envie)|link|portal)\b/.test(fold))return null;
   const mentioned=portalMatchInText(raw);
   if(mentioned.length)return {portal:mentioned[0]};
-  if(/\b(?:techub|portal antigo|portal de chamados|portal\.techub)\b/.test(fold))return {target:/portal antigo/.test(fold)?'portal antigo techub':'techub'};
+  if(/\b(?:portal de chamados|portal de suporte)\b/.test(fold))return {target:/portal antigo/.test(fold)?'portal antigo support_portal':'support_portal'};
   if(/\bportal\b/.test(fold))return {target:raw};
   if(typeof portals!=='undefined'&&Array.isArray(portals)){
-    const tech=portals.find(p=>portalIsTechub(p)&&p.is_active!==false);
-    if(tech)return {portal:tech,defaultTechub:true};
+    const tech=portals.find(p=>portalIsSupportRest(p)&&p.is_active!==false);
+    if(tech)return {portal:tech,defaultSupportPortal:true};
   }
   return null;
 }
-function techubTicketBaseUrl(portalUrl){
-  const base=String(portalUrl||'https://portal.techub.com.br').replace(/#.*$/,'').replace(/\/+$/,'');
-  return (base||'https://portal.techub.com.br')+'/#/app/requests';
+function supportTicketBaseUrl(portalUrl){
+  const base=String(portalUrl||'').replace(/#.*$/,'').replace(/\/+$/,'');
+  return (base||'')+'/#/app/requests';
 }
-function techubTicketProjectsText(st){
+function supportTicketProjectsText(st){
   const ps=(st&&Array.isArray(st.projects))?st.projects:[];
   if(!ps.length)return '';
   return ps.map(pr=>'- '+(pr.description||pr.name||'Projeto')+' (id '+pr.id+')').join('\n');
 }
-function techubTicketClientsText(st,limit){
+function supportTicketClientsText(st,limit){
   const cs=(st&&Array.isArray(st.clients))?st.clients:[];
   const n=Math.max(1,limit||15);
   if(!cs.length)return '';
@@ -10588,19 +10588,19 @@ function techubTicketClientsText(st,limit){
     return '- '+name+(c.cnpj?' \u2014 CNPJ '+c.cnpj:'')+(c.id!==undefined&&c.id!==null&&c.id!==''?' (id '+c.id+')':'');
   }).join('\n');
 }
-function techubTicketAskText(st,extra){
+function supportTicketAskText(st,extra){
   const lines=[];
   if(extra)lines.push(extra);
-  lines.push('**Techub \u2014 abertura de chamado**');
+  lines.push('**Portal de Chamados \u2014 abertura de chamado**');
   if(st.userName||st.userEmail)lines.push('- Conectado como: '+(st.userName||'-')+(st.userEmail?' <'+st.userEmail+'>':''));
   if(st.groupCompanyName)lines.push('- Empresa do grupo: '+st.groupCompanyName+(st.groupCompanyId?' (id '+st.groupCompanyId+')':''));
   if(st.serial)lines.push('- S\u00e9rie informada: '+st.serial);
   lines.push('');
   lines.push('**Para quem voc\u00ea quer abrir o chamado?**');
   lines.push('Responda com o nome ou CNPJ do cliente (ou o nome do projeto). Digite "cancelar" para sair.');
-  const pr=techubTicketProjectsText(st);
+  const pr=supportTicketProjectsText(st);
   if(pr){lines.push('');lines.push('**Projetos dispon\u00edveis:**');lines.push(pr);}
-  const cl=techubTicketClientsText(st,15);
+  const cl=supportTicketClientsText(st,15);
   if(cl){lines.push('');lines.push('**Clientes'+(st.clientsTotal?' ('+st.clientsTotal+' no total, amostra)':'')+':**');lines.push(cl);}
   return lines.join('\n');
 }
@@ -10610,11 +10610,11 @@ async function runPortalTicketOpen(text,intent){
   let p=(intent&&intent.portal)||null;
   if(!p){
     const tgt=cleanPortalTarget((intent&&intent.target)||'');
-    p=resolvePortalByTarget(tgt)||resolvePortalByTarget('techub')||resolvePortalByTarget('portal antigo techub');
+    p=resolvePortalByTarget(tgt)||portals.find(x=>portalIsSupportRest(x)&&x.is_active!==false);
     if(!p){const m=portalMatchInText(text);if(m.length)p=m[0];}
   }
   if(!p&&typeof portals!=='undefined'&&Array.isArray(portals)){
-    p=portals.find(x=>portalIsTechub(x)&&x.is_active!==false)||null;
+    p=portals.find(x=>portalIsSupportRest(x)&&x.is_active!==false)||null;
   }
   if(!p){
     const avail=portals.map(x=>x.name+' ('+x.slug+')').join(', ')||'nenhum';
@@ -10627,8 +10627,8 @@ async function runPortalTicketOpen(text,intent){
   let j=null;
   try{
     j=await portalApiPost({action:'browse',client_id:CID,id:p.id},2);
-    if(j&&j.ok&&portalIsTechub(p)&&Array.isArray(j.group_companies)&&j.group_companies.length>1){
-      const gid=portalTechubGroupId(p,text,j);
+    if(j&&j.ok&&portalIsSupportRest(p)&&Array.isArray(j.group_companies)&&j.group_companies.length>1){
+      const gid=portalSupportGroupId(p,text,j);
       if(gid&&Number(gid)!==Number(j.group_company_id)){
         const j2=await portalApiPost({action:'browse',client_id:CID,id:p.id,group_company_id:gid},2);
         if(j2&&j2.ok)j=j2;
@@ -10637,13 +10637,13 @@ async function runPortalTicketOpen(text,intent){
   }catch(e){j={ok:false,error:'Falha ao consultar /api/portals: '+e};}
   finally{if(ty&&ty.remove)ty.remove();}
   if(j&&j.ok){
-    if(portalIsTechub(p)){
+    if(portalIsSupportRest(p)){
       const u=j.user||{};
       const serial=ticketSerialFromText(text)||'';
-      techubTicketState={
+      portalTicketState={
         portalId:p.id||'',
-        portalName:p.name||'Techub',
-        portalUrl:p.url||'https://portal.techub.com.br/#/user/login',
+        portalName:p.name||'Portal de Chamados',
+        portalUrl:p.url||'',
         userName:u.name||'',
         userEmail:u.email||'',
         groupCompanyId:j.group_company_id||null,
@@ -10659,7 +10659,7 @@ async function runPortalTicketOpen(text,intent){
         step:'client',
         createdAt:Date.now()
       };
-      add('bot',techubTicketAskText(techubTicketState));
+      add('bot',supportTicketAskText(portalTicketState));
       toast('Login realizado no portal '+p.name);
       return true;
     }
@@ -10675,9 +10675,9 @@ async function runPortalTicketOpen(text,intent){
   toast('Falha no portal '+p.name+': '+msg);
   return false;
 }
-function techubKey(s){return ticketNorm(s||'').replace(/[^a-z0-9]+/g,' ').trim();}
-function techubDigits(s){return String(s||'').replace(/\D/g,'');}
-function techubClientLabel(c){
+function supportPortalKey(s){return ticketNorm(s||'').replace(/[^a-z0-9]+/g,' ').trim();}
+function supportPortalDigits(s){return String(s||'').replace(/\D/g,'');}
+function supportPortalClientLabel(c){
   if(!c)return '';
   const name=c.name||c.fantasyName||c.clientName||c.companyName||'Cliente';
   const parts=[name];
@@ -10685,15 +10685,15 @@ function techubClientLabel(c){
   if(c.id!==undefined&&c.id!==null&&c.id!=='')parts.push('id '+c.id);
   return parts.join(' \u2014 ');
 }
-function techubProjectLabel(pr){
+function supportPortalProjectLabel(pr){
   if(!pr)return '';
   const name=pr.description||pr.name||'Projeto';
   return name+(pr.id!==undefined&&pr.id!==null&&pr.id!==''?' (id '+pr.id+')':'');
 }
-function techubScoreOption(q,qKey,qD,opt){
+function supportPortalScoreOption(q,qKey,qD,opt){
   const name=opt.name||opt.description||opt.fantasyName||opt.clientName||opt.companyName||'';
-  const nKey=techubKey(name);
-  const cnpjD=techubDigits(opt.cnpj||opt.cnpjCpf||'');
+  const nKey=supportPortalKey(name);
+  const cnpjD=supportPortalDigits(opt.cnpj||opt.cnpjCpf||'');
   let score=0;
   if(!qKey&&!qD)return 0;
   if(qD&&qD.length>=4&&cnpjD){
@@ -10715,30 +10715,30 @@ function techubScoreOption(q,qKey,qD,opt){
   if(q&&(String(opt.id||'')===q||String(opt.id||'')===qD))score+=320;
   return score;
 }
-function techubIsExact(q,qKey,qD,opt){
+function supportPortalIsExact(q,qKey,qD,opt){
   const name=opt.name||opt.description||opt.fantasyName||opt.clientName||opt.companyName||'';
-  const nKey=techubKey(name);
-  const cnpjD=techubDigits(opt.cnpj||opt.cnpjCpf||'');
+  const nKey=supportPortalKey(name);
+  const cnpjD=supportPortalDigits(opt.cnpj||opt.cnpjCpf||'');
   if(qKey&&nKey&&qKey===nKey)return true;
   if(qD&&qD.length>=4&&cnpjD&&cnpjD===qD)return true;
   if(q&&(String(opt.id||'')===q||String(opt.id||'')===qD))return true;
   return false;
 }
-function techubFindMatches(state,text){
+function supportPortalFindMatches(state,text){
   const q=String(text||'').trim();
-  const qKey=techubKey(q);
-  const qD=techubDigits(q);
-  const clients=(state.clients||[]).map(c=>({type:'client',item:c,score:techubScoreOption(q,qKey,qD,c),exact:techubIsExact(q,qKey,qD,c)})).filter(x=>x.score>=60);
-  const projects=(state.projects||[]).map(pr=>({type:'project',item:pr,score:techubScoreOption(q,qKey,qD,pr),exact:techubIsExact(q,qKey,qD,pr)})).filter(x=>x.score>=60);
+  const qKey=supportPortalKey(q);
+  const qD=supportPortalDigits(q);
+  const clients=(state.clients||[]).map(c=>({type:'client',item:c,score:supportPortalScoreOption(q,qKey,qD,c),exact:supportPortalIsExact(q,qKey,qD,c)})).filter(x=>x.score>=60);
+  const projects=(state.projects||[]).map(pr=>({type:'project',item:pr,score:supportPortalScoreOption(q,qKey,qD,pr),exact:supportPortalIsExact(q,qKey,qD,pr)})).filter(x=>x.score>=60);
   clients.sort((a,b)=>b.score-a.score);
   projects.sort((a,b)=>b.score-a.score);
   return {clients:clients,projects:projects};
 }
-async function techubTicketFinish(st,raw){
+async function supportTicketFinish(st,raw){
   const client=st.selectedClient||null;
   const project=st.selectedProject||null;
   if(!client){add('bot','Informe o cliente (nome ou CNPJ) para quem voc\u00ea quer abrir o chamado.');return true;}
-  const url=techubTicketBaseUrl(st.portalUrl);
+  const url=supportTicketBaseUrl(st.portalUrl);
   let opened=false;
   try{
     const w=window.open(url,'_blank');
@@ -10746,42 +10746,42 @@ async function techubTicketFinish(st,raw){
     opened=!!w;
   }catch(e){}
   const lines=[];
-  lines.push('**Techub \u2014 chamado pronto para abrir**');
+  lines.push('**Portal de Chamados \u2014 chamado pronto para abrir**');
   if(st.userName||st.userEmail)lines.push('- Usu\u00e1rio: '+(st.userName||'-')+(st.userEmail?' <'+st.userEmail+'>':''));
   if(st.groupCompanyName)lines.push('- Empresa do grupo: '+st.groupCompanyName+(st.groupCompanyId?' (id '+st.groupCompanyId+')':''));
-  lines.push('- Cliente: '+techubClientLabel(client));
-  if(project)lines.push('- Projeto: '+techubProjectLabel(project));
+  lines.push('- Cliente: '+supportPortalClientLabel(client));
+  if(project)lines.push('- Projeto: '+supportPortalProjectLabel(project));
   else if(Array.isArray(st.projects)&&st.projects.length)lines.push('- Projeto: selecione na tela ('+st.projects.map(pr=>pr.description||pr.name).join('; ')+')');
   if(st.serial)lines.push('- S\u00e9rie: '+st.serial);
   lines.push('- P\u00e1gina aberta: **Chamados \u2192 Solicitar**');
   lines.push('- Link: '+url);
   lines.push('- Portal aberto: '+(opened?'sim (nova aba)':'n\u00e3o (popup bloqueado \u2014 use o link acima)'));
   lines.push('');
-  lines.push('O login no Techub foi validado no servidor. Se o navegador pedir login, entre com a conta do portal. Na tela, confira cliente/projeto e clique em Solicitar para concluir a abertura.');
+  lines.push('O login no portal foi validado no servidor. Se o navegador pedir login, entre com a conta do portal. Na tela, confira cliente/projeto e clique em Solicitar para concluir a abertura.');
   add('bot',lines.join('\n'));
-  toast('Chamados do Techub abertos');
-  techubTicketState=null;
+  toast('Portal de chamados aberto');
+  portalTicketState=null;
   portalLastRef=st.portalId||portalLastRef;
   return true;
 }
-async function techubTicketAnswer(text){
+async function supportTicketAnswer(text){
   if(!isLoggedIn()){authRequired('Conecte o Google Drive para usar chamados');return false;}
-  const st=techubTicketState;
+  const st=portalTicketState;
   if(!st)return false;
   const raw=String(text||'').trim();
   const low=ticketNorm(raw);
   if(!raw)return true;
   if(/^(?:cancelar|sair|parar|cancel|esquece|esquecer|deixa pra la|nao quero mais)\b/.test(low)){
-    techubTicketState=null;
+    portalTicketState=null;
     add('bot','Abertura de chamado cancelada.');
     return true;
   }
   if(ticketCommand(raw)||/^(?:quero|preciso|vou|pode|gostaria)\s+abrir\s+(?:um\s+)?chamado\b/.test(low)){
-    techubTicketState=null;
+    portalTicketState=null;
     return await runPortalTicketOpen(raw,null);
   }
   if(/^(?:listar|lista|opcoes|opcao|projetos|clientes|ajuda|mostrar)\b/.test(low)){
-    add('bot',techubTicketAskText(st));
+    add('bot',supportTicketAskText(st));
     return true;
   }
   if(/^\d{1,2}$/.test(low)){
@@ -10792,33 +10792,33 @@ async function techubTicketAnswer(text){
       st.selectedClient=cc[idx];
       st.choiceClients=[];
       st.choiceProjects=[];
-      return await techubTicketFinish(st,raw);
+      return await supportTicketFinish(st,raw);
     }
     if(idx>=0&&idx<cp.length){
       st.selectedProject=cp[idx];
       st.choiceProjects=[];
       st.choiceClients=[];
-      add('bot','Projeto selecionado: **'+techubProjectLabel(st.selectedProject)+'**.\nAgora informe o **cliente** (nome ou CNPJ) para quem voc\u00ea quer abrir o chamado.');
+      add('bot','Projeto selecionado: **'+supportPortalProjectLabel(st.selectedProject)+'**.\nAgora informe o **cliente** (nome ou CNPJ) para quem voc\u00ea quer abrir o chamado.');
       return true;
     }
   }
-  let m=techubFindMatches(st,raw);
+  let m=supportPortalFindMatches(st,raw);
   if(!m.clients.length&&!m.projects.length&&st.clientsTotal>(st.clients||[]).length){
-    const ty=add('bot typing','pesquisando clientes no Techub...');
+    const ty=add('bot typing','pesquisando clientes no portal...');
     let sr=null;
-    try{sr=await portalApiPost({action:'techub_clients',client_id:CID,id:st.portalId,q:raw,group_company_id:st.groupCompanyId},2);}catch(e){sr=null;}
+    try{sr=await portalApiPost({action:'search_clients',client_id:CID,id:st.portalId,q:raw,group_company_id:st.groupCompanyId},2);}catch(e){sr=null;}
     finally{if(ty&&ty.remove)ty.remove();}
     if(sr&&sr.ok&&Array.isArray(sr.clients)&&sr.clients.length){
       const seen={};
       const merged=[];
       (st.clients||[]).concat(sr.clients).forEach(c=>{
-        const k=String(c.id!==undefined&&c.id!==null?c.id:techubKey(c.name));
+        const k=String(c.id!==undefined&&c.id!==null?c.id:supportPortalKey(c.name));
         if(!k||seen[k])return;
         seen[k]=1;merged.push(c);
       });
       st.clients=merged;
       if(sr.total)st.clientsTotal=Number(sr.total)||st.clientsTotal;
-      m=techubFindMatches(st,raw);
+      m=supportPortalFindMatches(st,raw);
     }
   }
   const topC=m.clients[0]||null;
@@ -10832,41 +10832,41 @@ async function techubTicketAnswer(text){
     if(!exactC&&closeC.length>1){
       st.choiceClients=closeC.slice(0,8).map(x=>x.item);
       st.choiceProjects=[];
-      const opts=st.choiceClients.map((c,i)=>(i+1)+'. '+techubClientLabel(c)).join('\n');
+      const opts=st.choiceClients.map((c,i)=>(i+1)+'. '+supportPortalClientLabel(c)).join('\n');
       add('bot','Encontrei mais de um cliente para "'+raw+'". Qual deles?\n'+opts+'\n\nResponda com o nome/CNPJ mais completo ou o n\u00famero da op\u00e7\u00e3o. Digite "cancelar" para sair.');
       return true;
     }
     st.selectedClient=topC.item;
     if(topP&&(exactP||topP.score>=150))st.selectedProject=topP.item;
-    return await techubTicketFinish(st,raw);
+    return await supportTicketFinish(st,raw);
   }
   if(topP&&(exactP||topP.score>=60)){
     if(!exactP&&closeP.length>1&&!topC){
       st.choiceProjects=closeP.slice(0,8).map(x=>x.item);
       st.choiceClients=[];
-      const opts=st.choiceProjects.map((pr,i)=>(i+1)+'. '+techubProjectLabel(pr)).join('\n');
+      const opts=st.choiceProjects.map((pr,i)=>(i+1)+'. '+supportPortalProjectLabel(pr)).join('\n');
       add('bot','Encontrei mais de um projeto para "'+raw+'". Qual deles?\n'+opts+'\n\nResponda com o nome do projeto. Digite "cancelar" para sair.');
       return true;
     }
     st.selectedProject=topP.item;
     if(topC&&(exactC||closeC.length===1))st.selectedClient=topC.item;
   }
-  if(st.selectedClient)return await techubTicketFinish(st,raw);
+  if(st.selectedClient)return await supportTicketFinish(st,raw);
   if(st.selectedProject){
-    add('bot','Projeto selecionado: **'+techubProjectLabel(st.selectedProject)+'**.\nAgora informe o **cliente** (nome ou CNPJ) para quem voc\u00ea quer abrir o chamado.');
+    add('bot','Projeto selecionado: **'+supportPortalProjectLabel(st.selectedProject)+'**.\nAgora informe o **cliente** (nome ou CNPJ) para quem voc\u00ea quer abrir o chamado.');
     return true;
   }
   if(topC&&closeC.length>1){
     st.choiceClients=closeC.slice(0,8).map(x=>x.item);
     st.choiceProjects=[];
-    const opts=st.choiceClients.map((c,i)=>(i+1)+'. '+techubClientLabel(c)).join('\n');
+    const opts=st.choiceClients.map((c,i)=>(i+1)+'. '+supportPortalClientLabel(c)).join('\n');
     add('bot','Encontrei mais de um cliente para "'+raw+'". Qual deles?\n'+opts+'\n\nResponda com o nome/CNPJ mais completo ou o n\u00famero da op\u00e7\u00e3o. Digite "cancelar" para sair.');
     return true;
   }
   const lines=['N\u00e3o encontrei cliente ou projeto para "'+raw+'".'];
-  const pr=techubTicketProjectsText(st);
+  const pr=supportTicketProjectsText(st);
   if(pr){lines.push('');lines.push('**Projetos:**');lines.push(pr);}
-  const cl=techubTicketClientsText(st,15);
+  const cl=supportTicketClientsText(st,15);
   if(cl){lines.push('');lines.push('**Clientes (amostra):**');lines.push(cl);}
   lines.push('');lines.push('Tente informar outro nome/CNPJ ou digite "cancelar" para sair.');
   add('bot',lines.join('\n'));
@@ -11166,9 +11166,8 @@ function normalizePtBrForSpeech(input){
     [/\bESP32-S3\b/gi,'\u00c9sse P\u00ea trinta e dois \u00c9sse tr\u00eas'],
     [/\bESP32\b/gi,'\u00c9sse P\u00ea trinta e dois'],
     [/\bWi-?Fi\b/gi,'uai-fai'],
-    [/\bTechub\b/gi,'T\u00e9qui R\u00e2bi'],
-    [/\bTECNOSET\b/gi,'T\u00e9cno S\u00e9ti'],
-    [/\bTRSERVICE\b/gi,'T\u00ea \u00c9rre S\u00e9rvice'],
+    [/\bEMPRESA_A\b/gi,'T\u00e9cno S\u00e9ti'],
+    [/\bEMPRESA_B\b/gi,'T\u00ea \u00c9rre S\u00e9rvice'],
     [/\bGLPI\b/g,'g\u00ea \u00e9le p\u00ea i'],
     [/\bWPA3\b/gi,'d\u00e1blio p\u00ea \u00e1 tr\u00eas'],
     [/\bWPA2\b/gi,'d\u00e1blio p\u00ea \u00e1 dois'],
@@ -17051,7 +17050,7 @@ async function saveTurnToSession(userMsg,botMsg,model,title){
 async function newChat(){
   closeSide();
   try{await qFetch('/api/clear',{method:'POST'})}catch(e){}
-  curSessId=null;curSessTitle='';curSessParent='';curSessSubIndex=0;curSessTitleManual=false;curMcpServerId='';curMcpServerName='';portalLastRef='';techubTicketState=null;ticketOpenConfirmPending=null;ticketPostActionPending=null;
+  curSessId=null;curSessTitle='';curSessParent='';curSessSubIndex=0;curSessTitleManual=false;curMcpServerId='';curMcpServerName='';portalLastRef='';portalTicketState=null;ticketOpenConfirmPending=null;ticketPostActionPending=null;
   syncSessionUrl('');
   _arts.length=0;_curArt=null;closeCanvas();syncToolbar();
   $('msgs').innerHTML='<div class="msg bot">Nova conversa. A primeira mensagem cria automaticamente uma sess\u00e3o no seu Google Drive com o assunto para voc\u00ea retomar depois.</div>';
@@ -18454,7 +18453,7 @@ function saveTicketLocation(){
   const cnpj=String(($('tktLocCnpj')&&$('tktLocCnpj').value)||'').trim();
   const c2n=String(($('tktLocC2Nome')&&$('tktLocC2Nome').value)||'').trim();
   const c2t=String(($('tktLocC2Tel')&&$('tktLocC2Tel').value)||'').trim();
-  if(!code){toast('Informe o c\u00f3digo da localidade (ex.: BRSP38)');if($('tktLocCode'))$('tktLocCode').focus();return;}
+  if(!code){toast('Informe o c\u00f3digo da localidade (ex.: UNIDADE01)');if($('tktLocCode'))$('tktLocCode').focus();return;}
   if(!cepD&&!endereco){toast('Informe ao menos o CEP ou o Endere\u00e7o');return;}
   const list=ticketLocationsList().slice();
   const idx=parseInt(($('tktLocEditIdx')&&$('tktLocEditIdx').value)||'-1',10);
@@ -18672,8 +18671,8 @@ async function ticketPostActionAnswer(text){
     ticketPostActionPending=null;
     const isZebra=pend.brand==='Zebra';
     const hint=isZebra
-      ?'Use o script acima no portal **Tecnoset / TRSERVICE** (campo **Detalhes Adicionais**).'
-      :'Use o script acima no **Portal Techub**: https://portal.techub.com.br/#/user/login';
+      ?'Use o script acima no portal **Fornecedor / EMPRESA_B** (campo **Detalhes Adicionais**).'
+      :'Use o script acima no **Portal de Chamados**: ';
     add('bot','Perfeito, abertura marcada como **manual**. '+hint);
     return true;
   }
@@ -18685,7 +18684,7 @@ async function ticketPostActionAnswer(text){
     const isZebra=brand==='Zebra';
     if(isZebra){
       const tecMap=[
-        '**Abertura autom\u00e1tica \u2014 Zebra (Tecnoset)**',
+        '**Abertura autom\u00e1tica \u2014 Zebra (Fornecedor)**',
         '- Tipo (`RequestType`): **Hardware**',
         '- S\u00e9rie / Modelo (`model`): **'+esc(pend.serial||d.serie||'-')+'**',
         '- Unidade / Endere\u00e7o: **'+esc((pend.unit?pend.unit+' \u2014 ':'')+(d.endereco||'-'))+'**',
@@ -18694,7 +18693,7 @@ async function ticketPostActionAnswer(text){
       ].join('\n');
       add('bot',tecMap);
     }
-    const intent=portalTicketOpenIntent('abrir chamado '+(isZebra?'tecnoset':'techub'))||{target:isZebra?'tecnoset':'techub'};
+    const intent=portalTicketOpenIntent('abrir chamado '+(isZebra?'fornecedor_a':'support_portal'))||{target:isZebra?'fornecedor_a':'support_portal'};
     const ok=await runPortalTicketOpen('abrir chamado '+(pend.serial?('serie '+pend.serial):''),intent);
     if(!ok){
       add('bot','N\u00e3o encontrei um portal ativo autenticado para abertura autom\u00e1tica agora. Voc\u00ea pode copiar o script gerado acima e abrir manualmente (ou cadastrar/ativar o portal em **Configura\u00e7\u00f5es > Portais**).');
@@ -19170,7 +19169,7 @@ function renderTickets(){
   const list=$('chamadosList');
   if(list){
     if(!tickets.length){
-      list.innerHTML='<p class="hint">Nenhum chamado salvo ainda. Pe&ccedil;a no chat, por exemplo: &quot;abrir chamado s&eacute;rie ABC123, CEP 09111-780 n&uacute;mero 249, defeito atolamento de papel&quot;.</p>';
+      list.innerHTML='<p class="hint">Nenhum chamado salvo ainda. Pe&ccedil;a no chat, por exemplo: &quot;abrir chamado s&eacute;rie ABC123, CEP 01001-000 n&uacute;mero 249, defeito atolamento de papel&quot;.</p>';
     }else{
       let h='<div class="twrap" style="margin:0"><table class="trep-tbl"><thead><tr>'
         +'<th>Nome</th><th>Data de abertura</th><th>N\u00famero do Incidente</th><th>Problema</th><th>Solu\u00e7\u00e3o</th><th>Protocolo</th><th>S\u00e9rie</th><th>Local</th><th>Data de solu\u00e7\u00e3o</th><th></th>'
@@ -19774,7 +19773,7 @@ function ticketStatusQueryIntent(text){
   if(/\b(?:abrir|abra|abre|criar|crie|novo|nova|abertura|solicitar\s+novo|iniciar\s+(?:um\s+)?novo)\s+(?:um\s+|o\s+)?chamado\b/.test(fold))return false;
   if(/\b(?:relatorio|exportar|baixar|csv|planilha|ranking|estatisticas|tempo\s+medio|indicadores|quantos|quantidade|total\s+de)\b/.test(fold))return false;
   const hasDefectWords=/\b(?:abrir|novo|criar|defeito|quebrou|quebrado|parou|nao\s+liga|nao\s+imprime|atolamento|atolando|erro\s+de|falha\s+na|sem\s+energia|trocar\s+peca|cabeca\s+de\s+impressao)\b/.test(fold);
-  // "chamado 99n253402347", "serie 99n253402347", "incidente 123456" ou apenas a serie da impressora sem pedido de abertura
+  // "chamado 99X000000001", "serie 99X000000001", "incidente 123456" ou apenas a serie da impressora sem pedido de abertura
   const lookupQ=ticketExtractLookupQuery(raw);
   if(lookupQ&&!hasDefectWords)return true;
   if(/^\s*chamados?\s*(?:abertos?|ativos?|salvos?|pendentes?)?\s*$/i.test(fold))return true;
@@ -20615,10 +20614,10 @@ const createdAt=new Date().toISOString();
 ticketState={data:data,brand:detInfo.brand||'',unit:detInfo.unit||'',title:ticketTitle(data,createdAt),startedAt:Date.now(),ticketId:'tk_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7),createdAt:createdAt,ticketNumber:ticketNumber,kb:null,kbKey:'',awaitConfirm:false};
 const acct=esc(drv.account||'conectada');
 const dest=drv.connected?'na aba **Chamados** e no Google Drive da conta **'+acct+'** (`CanalQb_AI/chamados/`)':'na aba **Chamados** (Google Drive desconectado; salvamento local neste navegador)';
-const techubInfo=(drv&&drv.connected)?'\n\n**Portal Techub:** https://portal.techub.com.br/#/user/login\n- Lexmark e Xerox: escolha **TECNOSET**.\n- Zebra do cliente: escolha **TRSERVICE**.':'';
+const supportPortalInfo=(drv&&drv.connected)?'\n\n**Portal de Chamados:** \n- Lexmark e Xerox: escolha **EMPRESA_A**.\n- Zebra do cliente: escolha **EMPRESA_B**.':'';
 const miss=ticketMissing(data);
 const filled=TICKET_FIELDS.length-miss.length;
-const intro='Vou abrir o chamado e salvar '+dest+'. '+(miss.length?('Identifiquei '+filled+' de '+TICKET_FIELDS.length+' campos. Vou perguntar todas as informa\u00e7\u00f5es que faltam de uma vez.'):'Todos os dados foram fornecidos.')+techubInfo;
+const intro='Vou abrir o chamado e salvar '+dest+'. '+(miss.length?('Identifiquei '+filled+' de '+TICKET_FIELDS.length+' campos. Vou perguntar todas as informa\u00e7\u00f5es que faltam de uma vez.'):'Todos os dados foram fornecidos.')+supportPortalInfo;
 const sc=await checkTicketSerial(data.serie);
 if(sc){
 add('bot',intro);
@@ -20716,7 +20715,7 @@ if(ticketNumberCommand(raw))return false;
 if(/\?\s*$/.test(raw))return false;
 const fold=ticketFold(raw);
 if(/^(qual|quais|como|onde|quando|quem|por que|porque|o que|me (?:passe|informe|diga|envie)|preciso (?:do|de|saber)|quero (?:saber|o|a)|link|portal)\b/.test(fold))return false;
-const quick=techubQuickReply(raw);
+const quick=supportPortalQuickReply(raw);
 const h=ticketHeuristicParse(raw);
 const keys=Object.keys(h);
 if(!keys.length)return false;
@@ -21128,7 +21127,7 @@ function portalMatchInText(text){
       const pair=nw[i]+' '+nw[i+1];
       if(pair.length>=8&&((!stop[nw[i]]&&!stop[nw[i+1]])||pair==='portal antigo')&&lowKey.includes(pair)){score+=70;break;}
     }
-    if(/\b(?:tecnoset|trservice)\b/.test(low)&&(host.includes('portal.techub')||nameN.includes('antigo')))score+=60;
+    if(/\b(?:fornecedor_a|fornecedor_b)\b/.test(low)&&(host.includes('portal.exemplo.local')||nameN.includes('antigo')))score+=60;
     if(score>0)scored.push({p,score});
   }
   scored.sort((a,b)=>b.score-a.score);
@@ -21147,25 +21146,25 @@ function resolvePortalByTarget(target){
     const m=portalMatchInText(t);
     if(m.length)return m[0];
   }
-  if(/^(?:almaq|nextcloud|webdav)$/.test(t))return {slug:t,name:t};
+  if(/^(?:fornecedor|nextcloud|webdav)$/.test(t))return {slug:t,name:t};
   return null;
 }
 function portalMentionedForContext(text){
   const low=ticketNorm(text||'');
   let targets=portalMatchInText(text);
   if(targets.length)return targets;
-  const portalish=/\b(?:portal|portais|chamado|chamados|tecnoset|trservice|lexmark|xerox|zebra|login|senha|arquivos?|pastas?|conteudo|testar|teste|status|conectado|autenticado|abra|abrir|acesse|acessar|consulte|consultar|procure|pesquise|fale sobre)\b/.test(low);
+  const portalish=/\b(?:portal|portais|chamado|chamados|fornecedor_a|fornecedor_b|lexmark|xerox|zebra|login|senha|arquivos?|pastas?|conteudo|testar|teste|status|conectado|autenticado|abra|abrir|acesse|acessar|consulte|consultar|procure|pesquise|fale sobre)\b/.test(low);
   if(portalLastRef&&portalish&&typeof portals!=='undefined'&&Array.isArray(portals)){
     const last=portals.find(p=>p.id===portalLastRef&&p.is_active!==false);
     if(last)return [last];
   }
   if(/\b(?:portal|portais)\b/.test(low)&&typeof portals!=='undefined'&&Array.isArray(portals)&&portals.length===1&&portals[0].is_active!==false)return [portals[0]];
-  const corpData=/\b(?:portal|portais|sistema corporativo|techub|tecnoset|trservice|clientes?|contratos?|faturas?|faturamento|boletos?|suprimentos?|toner|cartucho|consumiveis?|despesas?|reembolsos?|projetos?|arquivos?|pastas?|chamados?|tickets?|protocolos?|incidentes?|unidades?|cnpj)\b/.test(low);
+  const corpData=/\b(?:portal|portais|sistema corporativo|support_portal|fornecedor_a|fornecedor_b|clientes?|contratos?|faturas?|faturamento|boletos?|suprimentos?|toner|cartucho|consumiveis?|despesas?|reembolsos?|projetos?|arquivos?|pastas?|chamados?|tickets?|protocolos?|incidentes?|unidades?|cnpj)\b/.test(low);
   if(corpData&&typeof portals!=='undefined'&&Array.isArray(portals)){
     const active=portals.filter(p=>p&&p.is_active!==false);
     if(active.length){
-      const techub=active.find(p=>portalIsTechub(p));
-      return [techub||active[0]];
+      const support_portal=active.find(p=>portalIsSupportRest(p));
+      return [support_portal||active[0]];
     }
   }
   return [];
@@ -21190,13 +21189,8 @@ async function portalApiPost(body,tries){
   }
   return last||{ok:false,error:'falha ao consultar portais'};
 }
-function portalIsTechub(p){
-  if(!p)return false;
-  if(String(p.kind||'').toLowerCase()==='techub')return true;
-  const h=portalHost(p.url||'');
-  return h==='portal.techub.com.br'||/\.portal\.techub\.com\.br$/.test(h);
-}
-function portalTechubGroupId(p,text,j){
+function portalIsSupportRest(p){if(!p)return false;const k=String(p.kind||'').toLowerCase();if(k==='support_portal'||k==='tickets')return true;return /#\/(?:user\/login|app\/requests)/i.test(String(p.url||''));}
+function portalSupportGroupId(p,text,j){
   const low=ticketNorm(text||'');
   const gs=(j&&Array.isArray(j.group_companies))?j.group_companies:[];
   if(!gs.length)return null;
@@ -21204,11 +21198,11 @@ function portalTechubGroupId(p,text,j){
     const n=ticketNorm(g.fantasyName||g.companyName||'');
     if(n&&n.length>=4&&low.includes(n))return g.id;
   }
-  if(/\bzebra\b/.test(low)){const g=gs.find(x=>/trservice/i.test(String(x.fantasyName||x.companyName||'')));if(g)return g.id;}
-  if(/\b(?:lexmark|xerox)\b/.test(low)){const g=gs.find(x=>/tecnoset/i.test(String(x.fantasyName||x.companyName||'')));if(g)return g.id;}
+  if(/\bzebra\b/.test(low)){const g=gs.find(x=>/fornecedor_b/i.test(String(x.fantasyName||x.companyName||'')));if(g)return g.id;}
+  if(/\b(?:lexmark|xerox)\b/.test(low)){const g=gs.find(x=>/fornecedor_a/i.test(String(x.fantasyName||x.companyName||'')));if(g)return g.id;}
   return null;
 }
-function portalTechubProjectId(p,text,j){
+function portalSupportProjectId(p,text,j){
   const low=ticketNorm(text||'');
   const ps=(j&&Array.isArray(j.projects))?j.projects:[];
   if(!ps.length)return null;
@@ -21227,7 +21221,7 @@ function portalProjName(projects,id){
   const p=(projects||[]).find(x=>Number(x.id)===Number(id));
   return p?(p.description||String(id)):String(id);
 }
-function portalTechubDates(text){
+function portalSupportDates(text){
   const now=new Date();
   const fmt=d=>d.toISOString().slice(0,10);
   const low=ticketNorm(text||'');
@@ -21262,14 +21256,14 @@ function portalBriefData(data,maxLen){
   const out=typeof data==='string'?data:JSON.stringify(data);
   return clip(out,lim);
 }
-async function portalTechubExecSummary(p,j,text,lines,sums){
+async function portalSupportExecSummary(p,j,text,lines,sums){
   const gc=j.group_company_id;
   if(!gc)return;
   const raw=String(text||'');
   const low=ticketNorm(raw);
   const projects=Array.isArray(j.projects)?j.projects:[];
-  const projId=portalTechubProjectId(p,text,j)||(projects.length?projects[0].id:null);
-  const dates=portalTechubDates(text);
+  const projId=portalSupportProjectId(p,text,j)||(projects.length?projects[0].id:null);
+  const dates=portalSupportDates(text);
   const runExec=async(label,path,query)=>{
     try{
       const r=await portalApiPost({action:'exec',client_id:CID,id:p.id,method:'GET',path,query:query||undefined,group_company_id:gc},2);
@@ -21347,8 +21341,8 @@ async function portalContextForPrompt(text){
     let j=null;
     try{
       j=await portalApiPost({action:'browse',client_id:CID,id:p.id,path:reqPath||''},2);
-      if(j&&j.ok&&portalIsTechub(p)&&Array.isArray(j.group_companies)&&j.group_companies.length>1){
-        const gid=portalTechubGroupId(p,text,j);
+      if(j&&j.ok&&portalIsSupportRest(p)&&Array.isArray(j.group_companies)&&j.group_companies.length>1){
+        const gid=portalSupportGroupId(p,text,j);
         if(gid&&Number(gid)!==Number(j.group_company_id)){
           const j2=await portalApiPost({action:'browse',client_id:CID,id:p.id,group_company_id:gid},2);
           if(j2&&j2.ok)j=j2;
@@ -21369,7 +21363,7 @@ async function portalContextForPrompt(text){
         lines.push('- Caminhos ja registrados (reutilizar sem repetir processo): '+j.saved_routes.slice(0,10).map(r=>r.label+' -> '+r.path).join('; '));
       }
       try{ptOpenEdge(p,j,reqPath||'/')}catch(e){}
-      if(j.kind==='techub'){
+      if(j.kind==='support_portal'){
         const u=j.user||{};
         lines.push('- Login: OK (HTTP '+j.status+') - autenticado como '+(u.name||u.email||'usuario')+(u.email?' <'+u.email+'>':'')+(u.id?' (id '+u.id+')':''));
         lines.push('- Empresa do grupo: '+(j.group_company_name||'-')+' (id '+(j.group_company_id||'-')+')'+(j.has_multiple_group_companies?' | multiempresa: sim':'')+(j.full_access?' | acesso total: sim':''));
@@ -21385,7 +21379,7 @@ async function portalContextForPrompt(text){
           lines.push('- Consultas/API disponiveis ('+j.api_endpoints.length+'):');
           j.api_endpoints.slice(0,30).forEach(e=>lines.push('  - '+e.method+' '+e.path+' - '+e.description));
         }
-        await portalTechubExecSummary(p,j,text,lines,sums);
+        await portalSupportExecSummary(p,j,text,lines,sums);
       }else if(j.kind==='nextcloud'){
         if(j.user)lines.push('- Login: OK (HTTP '+j.status+') - usuario '+(j.user.displayname||j.user.id)+(j.user.email?' <'+j.user.email+'>':''));
         lines.push('- Pasta atual: '+(j.path||'/'));
@@ -21461,7 +21455,7 @@ async function setPortalAccess(id,active){
     if(j&&j.ok){
       if(!active){
         if(portalLastRef===id)portalLastRef='';
-        if(techubTicketState&&techubTicketState.portalId===id)techubTicketState=null;
+        if(portalTicketState&&portalTicketState.portalId===id)portalTicketState=null;
       }
       await loadPortals(true);
       if(active&&portalEngine.online){try{await peSync(true)}catch(e){}}
@@ -21483,14 +21477,14 @@ async function testAllPortals(){
     if(p.is_active===false){out.push('- '+p.name+': DESATIVADO (acesso externo desativado)');continue;}
     try{
       const j=await portalApiPost({action:'test',client_id:CID,id:p.id},2);
-      out.push('- '+p.name+': '+(j&&j.ok?('OK (HTTP '+j.status+')'+(j.kind==='techub'?' - autenticado ('+(j.functions_count||0)+' funcoes)':'')+(j.authenticated===false?' - tela de login':'')):('FALHA - '+((j&&j.error)||'erro'))));
+      out.push('- '+p.name+': '+(j&&j.ok?('OK (HTTP '+j.status+')'+(j.kind==='support_portal'?' - autenticado ('+(j.functions_count||0)+' funcoes)':'')+(j.authenticated===false?' - tela de login':'')):('FALHA - '+((j&&j.error)||'erro'))));
     }catch(e){out.push('- '+p.name+': FALHA - '+e);}
   }
   add('bot','**Teste dos portais cadastrados**\n'+out.join('\n'));
   await loadPortals(true);
 }
 function portalRefInText(low){
-if(/\b(?:portal|portais|almaq|nextcloud|webdav)\b/.test(low))return true;
+if(/\b(?:portal|portais|fornecedor|nextcloud|webdav)\b/.test(low))return true;
 if(typeof portals!=='undefined'&&Array.isArray(portals)){
 for(const p of portals){
 const n=ticketNorm(p.name||'');const s=String(p.slug||'').toLowerCase();
@@ -21747,11 +21741,11 @@ if(/^(?:abrir|abra|abre|open)\b/.test(fold)&&!/\b(?:procure|pesquise|como|fale|e
 return null;
 }
 if(/\bchamados?\b/.test(fold))return null;
-if(/(?:portal\.techub\.com\.br|webmail|claramail|reembolso|portalmeurh|cloudtotvs|beta-portal|sistema de ponto|ponto eletronico|marcacao de ponto)/.test(fold))return null;
+if(/(?:portal\.exemplo|webmail|reembolso|sistema de ponto|ponto eletronico|marcacao de ponto)/.test(fold))return null;
 const hasRef=portalRefInText(fold);
 if(!hasRef)return null;
 const bare=fold.replace(/^(?:portal|portais)\s+/,'').trim();
-if(/^(?:almaq|nextcloud|webdav)$/.test(bare))return {action:'browse',target:bare};
+if(/^(?:fornecedor|nextcloud|webdav)$/.test(bare))return {action:'browse',target:bare};
 if(typeof portals!=='undefined'&&Array.isArray(portals)){
 const found=portals.find(p=>ticketNorm(p.name||'')===fold||String(p.slug||'').toLowerCase()===fold||ticketNorm(p.name||'')===bare||String(p.slug||'').toLowerCase()===bare);
 if(found)return {action:'browse',target:found.slug||found.name};
@@ -21835,7 +21829,7 @@ try{j=await portalApiPost({action:'login',client_id:CID,id:p.id},2);}catch(e){j=
 finally{if(ty&&ty.remove)ty.remove();}
 if(j&&j.ok){
 const lines=['**Login no portal '+p.name+'**','- Autenticado: sim (HTTP '+j.status+')'];
-if(j.kind==='techub'){
+if(j.kind==='support_portal'){
 const u=j.user||{};
 lines.push('- Usuario: '+(u.name||u.email||'-')+(u.email?' <'+u.email+'>':''));
 if(Array.isArray(j.group_companies))lines.push('- Empresas ('+j.group_companies.length+'): '+j.group_companies.map(g=>g.fantasyName+' (id '+g.id+')').join('; '));
@@ -21879,7 +21873,7 @@ const lines=['**Teste do portal '+p.name+'**','- Acesso: OK (HTTP '+j.status+')'
 if(j.title)lines.push('- Titulo: '+j.title);
 if(j.kind==='nextcloud'&&j.user)lines.push('- Usuario: '+(j.user.displayname||j.user.id)+(j.user.email?' <'+j.user.email+'>':''));
 if(j.kind==='nextcloud')lines.push('- WebDAV: '+(j.dav_ok?('OK ('+(j.files_count||0)+' item(ns) na raiz)'):'indisponivel'));
-if(j.kind==='techub'){if(j.user)lines.push('- Usuario: '+(j.user.name||j.user.email||'-'));if(j.group_companies_count!==undefined)lines.push('- Empresas: '+j.group_companies_count);if(j.projects_count!==undefined)lines.push('- Projetos: '+j.projects_count);if(j.functions_count!==undefined)lines.push('- Funcoes: '+j.functions_count);}
+if(j.kind==='support_portal'){if(j.user)lines.push('- Usuario: '+(j.user.name||j.user.email||'-'));if(j.group_companies_count!==undefined)lines.push('- Empresas: '+j.group_companies_count);if(j.projects_count!==undefined)lines.push('- Projetos: '+j.projects_count);if(j.functions_count!==undefined)lines.push('- Funcoes: '+j.functions_count);}
 if(j.authenticated===false)lines.push('- Atencao: a pagina abriu mas parece ser tela de login.');
 lines.push('- Senha: protegida no banco (nao exibida).');
 add('bot',lines.join('\n'));
@@ -21889,7 +21883,7 @@ add('bot','**Teste do portal '+p.name+'**\n- Falha: '+((j&&j.error)||'erro desco
 return;
 }
 if(cmd.action==='list_files'){
-if(portalIsTechub(p)){await portalBrowse(p.id,cmd.path||'');return;}
+if(portalIsSupportRest(p)){await portalBrowse(p.id,cmd.path||'');return;}
 const ty=add('bot typing','listando arquivos de '+p.name+'...');
 let j=null;
 try{
@@ -21907,7 +21901,7 @@ add('bot','**Arquivos do portal '+p.name+'**\n- Falha: '+((j&&j.error)||'erro de
 return;
 }
 if(cmd.action==='fetch'){
-if(portalIsTechub(p)){await portalBrowse(p.id,cmd.path||'');return;}
+if(portalIsSupportRest(p)){await portalBrowse(p.id,cmd.path||'');return;}
 const ty=add('bot typing','consultando pagina do portal '+p.name+'...');
 let j=null;
 try{
@@ -21926,48 +21920,7 @@ add('bot','**Pagina do portal '+p.name+'**\n- Falha: '+((j&&j.error)||'erro desc
 }
 }
 }
-function techubQuickReply(text){
-if(!(drv&&drv.connected))return null;
-const raw=String(text||'').trim();
-const low=ticketNorm(raw);
-if(!low)return null;
-if(portalMatchInText(raw).length)return null;
-if(/\b(?:chamado|chamados|ticket|tickets)\b/.test(low)&&/\b(?:abrir|abra|abre|novo|nova|abertura|preciso|quero|vou|pode|gostaria|solicitar|solicito)\b/.test(low)&&/\b(?:portal|techub|tecnoset|trservice|lexmark|xerox|zebra)\b/.test(low))return null;
-if(portalLastRef&&/\b(?:portal|portais|chamado|chamados|tecnoset|trservice|abra|abrir|acesse|acessar|consulte|consultar|procure|pesquise|fale sobre|login|senha)\b/.test(low))return null;
-const hasTechub=/\btechub\b/.test(low);
-if(/(webmail|claramail|e\s*-?\s*mail|correio)/.test(low)&&(hasTechub||/webmail|claramail/.test(low))){
-return 'Link de acesso ao e-mail da Techub: https://webmail.claramail.com.br/';
-}
-if(/(sistema de ponto|ponto eletronico|marcacao de ponto|ponto)/.test(low)&&(hasTechub||/sistema de ponto|portalmeurh|cloudtotvs/.test(low))){
-return 'Sistema de ponto da Techub: https://tecnosetinformatica144050.rm.cloudtotvs.com.br/FrameHTML/web/app/RH/PortalMeuRH/#/login';
-}
-if(/reembolso/.test(low)&&(hasTechub||/solicitar reembolso|pedir reembolso|link.*reembolso/.test(low))){
-return 'Link para solicitar reembolso da Techub: https://beta-portal.techub.com.br/select-company';
-}
-if((/(link|portal|endereco|site|url)/.test(low)&&/chamado/.test(low))||/portal.*techub/.test(low)||/(preciso|quero|vou|como|onde|abrir).*chamado/.test(low)||/chamado.*(techub|impressora|lexmark|xerox|zebra)/.test(low)){
-return 'Portal de chamados da Techub: https://portal.techub.com.br/#/user/login\n- Impressoras atendidas: Lexmark, Xerox e Zebra.\n- Para Lexmark e Xerox, escolha **TECNOSET**.\n- Para impressoras Zebra do cliente, escolha **TRSERVICE**.';
-}
-if(/chamado/.test(low)&&/(lexmark|xerox|zebra|tecnoset|trservice)/.test(low)){
-return 'Portal de chamados da Techub: https://portal.techub.com.br/#/user/login\n- Para Lexmark e Xerox, escolha **TECNOSET**.\n- Para impressoras Zebra do cliente, escolha **TRSERVICE**.';
-}
-if(/(lexmark|xerox|zebra).*(tecnoset|trservice)|(tecnoset|trservice).*(lexmark|xerox|zebra)/.test(low)){
-return 'Para chamados de impressora na Techub: https://portal.techub.com.br/#/user/login\n- Lexmark e Xerox: escolha **TECNOSET**.\n- Impressoras Zebra do cliente: escolha **TRSERVICE**.';
-}
-const up=raw.toUpperCase();
-const codes=[];
-if(/\bBRXSP18\b/.test(up))codes.push('BRXSP18');
-if(/\bBRSP33\b/.test(up))codes.push('BRSP33');
-if(/\bBRSP31\b/.test(up))codes.push('BRSP31');
-if(/\bBRSP38\b/.test(up))codes.push('BRSP38');
-if(codes.length){
-const lines=[];
-if(codes.includes('BRXSP18'))lines.push('**BRXSP18** \u2014 unidade log\u00edstica Cross Docking (XD) do Mercado Livre em Santo Andr\u00e9 (SP), voltada a acelerar entregas na Grande S\u00e3o Paulo (incluindo Same Day e Next Day).\nEndere\u00e7o: Av. Ant\u00f4nio Cardoso, 319, Bang\u00fa, Santo Andr\u00e9 - SP, CEP 09280-570.');
-if(codes.includes('BRSP33')||codes.includes('BRSP31'))lines.push('**BRSP33 / BRSP31** \u2014 Centro de Distribui\u00e7\u00e3o (CD) do Mercado Livre em S\u00e3o Bernardo do Campo (SP).\nEndere\u00e7o: Rua Capivari, 200 \u2013 Bairro Batistini, S\u00e3o Bernardo do Campo - SP, CEP 09843-200.');
-if(codes.includes('BRSP38'))lines.push('**BRSP38** \u2014 Centro de Distribui\u00e7\u00e3o (CD) do Mercado Livre em S\u00e3o Bernardo do Campo (SP).\nEndere\u00e7o: R. Maria Loprete, 20 - Batistini, S\u00e3o Bernardo do Campo - SP, CEP 09850-550.');
-return lines.join('\n\n');
-}
-return null;
-}
+function supportPortalQuickReply(){return null;}
 const KB_DEFAULT_URL='http://192.168.0.2:8772';
 let kbState={ok:null,at:0,error:''};
 function kbUrl(){
@@ -22329,7 +22282,7 @@ if(typeof prefs!=='undefined'&&prefs&&prefs.prevalidate===false)return false;
 return true;
 }
 function _isContentCreationOnly(fold){
-return /\b(crie\s+um\s+post|criar\s+um\s+post|crie\s+um\s+widget|criar\s+um\s+widget|escreva\s+um\s+artigo|redija\s+um\s+post|prompt\s*9\.?6|master\s*rules)\b/.test(fold)&&!/\b(manual|manuais|lexmark|zebra|xerox|techub|canalqb|part\s*number)\b/.test(fold);
+return /\b(crie\s+um\s+post|criar\s+um\s+post|crie\s+um\s+widget|criar\s+um\s+widget|escreva\s+um\s+artigo|redija\s+um\s+post|prompt\s*9\.?6|master\s*rules)\b/.test(fold)&&!/\b(manual|manuais|lexmark|zebra|xerox|support_portal|canalqb|part\s*number)\b/.test(fold);
 }
 function looksTechnicalQuery(text){
 const raw=String(text||'').trim();
@@ -22337,7 +22290,7 @@ if(!raw||raw.length<3||isSmallTalk(raw))return false;
 const f=foldSearchText(raw);
 if(_isContentCreationOnly(f))return false;
 if(extractErrorCodes(raw).length>0)return true;
-return /\b(manual|manuais|procedimento|procedimentos|part\s*number|partnumber|peca|pecas|fusor|toner|fotocondutor|cilindro|unidade\s+de\s+imagem|atolamento|bandeja|rolete|rolo|adf|scanner|duplex|cabeca\s+de\s+impressao|ribbon|etiqueta|termica|calibrar|calibracao|impressora|impressoras|multifuncional|lexmark|zebra|xerox|kyocera|brother|hp|epson|ms\d{3}|mx\d{3}|mb\d{4}|m\d{4}|b\d{4}|c\d{4}|cs\d{3}|cx\d{3}|zt\d{3}|zd\d{3}|gk420|GC420|techub|tecnoset|trservice|chamado|chamados|incidente|glpi|claramail|reembolso|firmware|codigo\s+de\s+erro|erro\s+\d|defeito|manutencao)\b/i.test(f);
+return /\b(manual|manuais|procedimento|procedimentos|part\s*number|partnumber|peca|pecas|fusor|toner|fotocondutor|cilindro|unidade\s+de\s+imagem|atolamento|bandeja|rolete|rolo|adf|scanner|duplex|cabeca\s+de\s+impressao|ribbon|etiqueta|termica|calibrar|calibracao|impressora|impressoras|multifuncional|lexmark|zebra|xerox|kyocera|brother|hp|epson|ms\d{3}|mx\d{3}|mb\d{4}|m\d{4}|b\d{4}|c\d{4}|cs\d{3}|cx\d{3}|zt\d{3}|zd\d{3}|gk420|GC420|support_portal|fornecedor_a|fornecedor_b|chamado|chamados|incidente|glpi|webmail|reembolso|firmware|codigo\s+de\s+erro|erro\s+\d|defeito|manutencao)\b/i.test(f);
 }
 function looksCanalQbResearch(text){
 const raw=String(text||'').trim();
@@ -24160,7 +24113,7 @@ if(base44ImportIntent(text)){
   importBase44Project({request_text:text,app_name:base44AppNameFromText(text)});
   return;
 }
-const tState=!!techubTicketState;
+const tState=!!portalTicketState;
 const tOpenConf=!!ticketOpenConfirmPending;
 const tPostAct=!!ticketPostActionPending;
 const tStatPick=!!ticketStatusPickPending;
@@ -24210,16 +24163,16 @@ const tPrinter=(!ticketState&&!tOpenConf&&!tPostAct&&!tNum&&!tFeed&&!ticketLinkP
 const tPrinterOffer=!!(tPrinter&&tPrinter.brand&&tPrinter.serial);
 const tLooks=(!ticketState&&!tOpenConf&&!tPostAct&&!tNum&&!tFeed&&!ticketLinkPending&&!pTkt&&!tCmd&&!tRep&&!kCmd&&!eCmd&&!pCmd&&!curSharedProjId&&!(pMention.length&&pInfo))?ticketLooksLikeRequest(text):false;
 const tTime=(!ticketState&&!tOpenConf&&!tPostAct&&!tNum&&!tFeed&&!ticketLinkPending&&!pTkt&&!tCmd&&!tLooks&&!tPrinterOffer&&!tRep&&!kCmd&&!eCmd&&!pCmd&&!curSharedProjId)?userTimeQuickReply(text):null;
-const tQuick=(!ticketState&&!tOpenConf&&!tPostAct&&!tNum&&!tFeed&&!ticketLinkPending&&!pTkt&&!tCmd&&!tLooks&&!tPrinterOffer&&!tTime&&!tRep&&!kCmd&&!eCmd&&!pCmd&&!pMention.length&&!curSharedProjId)?techubQuickReply(text):null;
+const tQuick=(!ticketState&&!tOpenConf&&!tPostAct&&!tNum&&!tFeed&&!ticketLinkPending&&!pTkt&&!tCmd&&!tLooks&&!tPrinterOffer&&!tTime&&!tRep&&!kCmd&&!eCmd&&!pCmd&&!pMention.length&&!curSharedProjId)?supportPortalQuickReply(text):null;
 const tMonCmd=(!ticketState&&!tOpenConf&&!tPostAct&&!curSharedProjId)?tmCommand(text):null;
-const guestBlockedFlow=!!(tMonCmd||tOpenConf||tPostAct||pTkt||techubTicketState||ticketState||tNum||tFeed||ticketLinkPending||tCmd||tLooks||tPrinterOffer||tRep||eCmd||pCmd);
+const guestBlockedFlow=!!(tMonCmd||tOpenConf||tPostAct||pTkt||portalTicketState||ticketState||tNum||tFeed||ticketLinkPending||tCmd||tLooks||tPrinterOffer||tRep||eCmd||pCmd);
 if(guestBlockedFlow&&!isLoggedIn()){
 q.value='';q.style.height='auto';add('user',text);
 add('bot','Conecte o Google Drive para usar chamados, portais, relat\u00f3rios e acompanhamento.');
 q.focus();
 return;
 }
-if(tMonCmd||tOpenConf||tPostAct||pTkt||techubTicketState||ticketState||tNum||tFeed||ticketLinkPending||tCmd||tLooks||tPrinterOffer||tTime||tQuick||tRep||kCmd||eCmd||pCmd){
+if(tMonCmd||tOpenConf||tPostAct||pTkt||portalTicketState||ticketState||tNum||tFeed||ticketLinkPending||tCmd||tLooks||tPrinterOffer||tTime||tQuick||tRep||kCmd||eCmd||pCmd){
 q.value='';q.style.height='auto';add('user',text);
 busy=true;$('btn').disabled=true;
 try{
@@ -24228,7 +24181,7 @@ else if(tRep){ticketState=null;ticketOpenConfirmPending=null;ticketPostActionPen
 else if(tFeed){ticketState=null;ticketOpenConfirmPending=null;ticketPostActionPending=null;ticketLinkPending=null;await applyTicketFeed(text);}
 else if(tOpenConf)await ticketOpenConfirmAnswer(text);
 else if(tPostAct)await ticketPostActionAnswer(text);
-else if(techubTicketState)await techubTicketAnswer(text);
+else if(portalTicketState)await supportTicketAnswer(text);
 else if(ticketState)await ticketAnswer(text);
 else if(tNum)await linkTicketNumber(text);
 else if(ticketLinkPending)await ticketLinkAnswer(text);
@@ -25119,7 +25072,7 @@ async function tmSearchTrack(queryOpt,daysOpt){
   const days=Number(daysOpt||($('tmDays')?$('tmDays').value:30)||30);
   if(!q){toast('Informe o n\u00ba de s\u00e9rie ou n\u00ba do incidente');return null;}
   if(qIn&&queryOpt!==undefined)qIn.value=q;
-  const st=$('tmStatusTxt');if(st)st.textContent='Consultando portal Techub para '+q+'...';
+  const st=$('tmStatusTxt');if(st)st.textContent='Consultando portal de chamados para '+q+'...';
   try{
     const j=await tmApi({action:'monitor_search',query:q,days:days},35000);
     if(!j||!j.ok){

@@ -67,7 +67,7 @@ class AutoServiceTests(unittest.TestCase):
             "password": TEST_PW,
             "password_ok": True,
             "decrypt_error": "",
-            "kind": "techub",
+            "kind": "support_portal",
             "allow_self_signed": False,
             "is_active": True,
             "updated_at": "2026-12-24T12:00:00+00:00",
