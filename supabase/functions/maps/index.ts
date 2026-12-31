@@ -1,7 +1,6 @@
 // Edge Function /maps — Proxy seguro do Google Maps Platform para ESP32, Chat Web e WhatsApp.
 
-import { corsHeaders, json, readJson } from '../_shared/util.ts';
-import { authDevice } from '../_shared/supabase.ts';
+import { authDevice, cors, json } from '../_shared/util.ts';
 import {
   checkAndRecordMapsQuota,
   computeRoute,
@@ -13,13 +12,14 @@ import {
 } from '../_shared/maps.ts';
 
 Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return json({ ok: false, error: 'Use POST' }, 405);
 
   const auth = await authDevice(req);
-  if (!auth.ok || !auth.device) return json({ ok: false, error: auth.error || 'Nao autorizado' }, 401);
+  if ('error' in auth || !auth.device) return json({ ok: false, error: ('error' in auth && auth.error) || 'Nao autorizado' }, 401);
 
-  const body = await readJson(req);
+  let body: any = {};
+  try { body = await req.json(); } catch (_) {}
   const action = String(body?.action || 'query').trim().toLowerCase();
   const clientId = String(body?.client_id || '').trim();
 

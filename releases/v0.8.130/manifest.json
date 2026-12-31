@@ -1,0 +1,38 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.130",
+  "tag": "v0.8.130",
+  "release_date": "2026-12-30",
+  "type": "supabase_production_deploy",
+  "fw_version": "0.8.124",
+  "migrations_applied": [
+    "0032_portal_sessions_routes.sql",
+    "0033_whatsapp_moderation_ratelimit.sql",
+    "0034_whatsapp_profile_image.sql",
+    "0035_whatsapp_group_links.sql",
+    "0036_whatsapp_number_oauth_profile.sql",
+    "0037_maps_usage.sql",
+    "0038_agent_memory.sql"
+  ],
+  "edge_functions_deployed": [
+    "whatsapp-config",
+    "whatsapp-webhook",
+    "drive-sessions",
+    "drive-oauth-start",
+    "portal-credentials",
+    "voice-config",
+    "image-engine",
+    "mcp",
+    "ai-router",
+    "maps",
+    "tts"
+  ],
+  "files": [
+    "supabase/functions/_shared/memory.ts",
+    "supabase/functions/_shared/maps.ts",
+    "supabase/functions/maps/index.ts",
+    "supabase/functions/tts/index.ts",
+    "referencias/CONSOLIDADO_PROJETO.md",
+    "CHANGELOG.md"
+  ]
+}

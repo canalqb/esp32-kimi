@@ -2,7 +2,7 @@
 // Isolada por owner_email, bloqueia armazenamento de segredos/senhas/tokens e
 // permite espelhamento opcional em CanalQb_AI/config/memory.json no Google Drive.
 
-import { sbRest } from './supabase.ts';
+import { db } from './util.ts';
 
 export type MemoryCategory = 'preference' | 'fact' | 'project' | 'equipment' | 'procedure';
 
@@ -27,10 +27,13 @@ export async function loadUserMemories(ownerEmail: string, limit = 15): Promise<
   const email = String(ownerEmail || '').trim().toLowerCase();
   if (!email) return [];
   try {
-    const rows = await sbRest(
-      `agent_memory?owner_email=eq.${encodeURIComponent(email)}&order=updated_at.desc&limit=${Math.min(50, Math.max(1, limit))}`,
-    );
-    return Array.isArray(rows) ? rows : [];
+    const { data } = await db
+      .from('agent_memory')
+      .select('*')
+      .eq('owner_email', email)
+      .order('updated_at', { ascending: false })
+      .limit(Math.min(50, Math.max(1, limit)));
+    return Array.isArray(data) ? (data as MemoryItem[]) : [];
   } catch (_) {
     return [];
   }
@@ -48,10 +51,8 @@ export async function saveUserMemory(
     return { ok: false, error: 'Conteudo sensivel (senha/token) bloqueado na memoria persistente.' };
   }
   try {
-    await sbRest('agent_memory?on_conflict=owner_email,category,mem_key', {
-      method: 'POST',
-      headers: { Prefer: 'resolution=merge-duplicates' },
-      body: JSON.stringify({
+    const { error } = await db.from('agent_memory').upsert(
+      {
         device_id: deviceId || null,
         owner_email: email,
         category: item.category || 'fact',
@@ -60,8 +61,10 @@ export async function saveUserMemory(
         source_channel: item.source_channel || 'chat',
         confidence: Math.min(100, Math.max(1, Number(item.confidence || 90))),
         updated_at: new Date().toISOString(),
-      }),
-    });
+      },
+      { onConflict: 'owner_email,category,mem_key' },
+    );
+    if (error) return { ok: false, error: error.message };
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
@@ -72,10 +75,7 @@ export async function deleteUserMemory(ownerEmail: string, memKey: string): Prom
   const email = String(ownerEmail || '').trim().toLowerCase();
   if (!email || !memKey) return false;
   try {
-    await sbRest(
-      `agent_memory?owner_email=eq.${encodeURIComponent(email)}&mem_key=eq.${encodeURIComponent(memKey)}`,
-      { method: 'DELETE' },
-    );
+    await db.from('agent_memory').delete().eq('owner_email', email).eq('mem_key', memKey);
     return true;
   } catch (_) {
     return false;

@@ -2,6 +2,13 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.130] — 2026-12-30 (Deploy completo em produção Supabase: 7 migrações `0032`–`0038` + 11 Edge Functions + correção de imports `util.ts`)
+### Publicado em Produção (`ouwaaeiqemiguqdmwnib`)
+- **7 migrações SQL aplicadas (`HTTP 201 OK`):** `0032_portal_sessions_routes.sql`, `0033_whatsapp_moderation_ratelimit.sql`, `0034_whatsapp_profile_image.sql`, `0035_whatsapp_group_links.sql`, `0036_whatsapp_number_oauth_profile.sql`, `0037_maps_usage.sql` e `0038_agent_memory.sql`.
+- **11 Edge Functions publicadas:** `whatsapp-config` (habilitando `join_group_link`, foto de perfil, moderação/anti-spam e vínculo OAuth por número), `whatsapp-webhook`, `drive-sessions`, `drive-oauth-start`, `portal-credentials`, `voice-config`, `image-engine`, `mcp`, `ai-router`, `maps` e `tts`.
+### Corrigido
+- Corrigidos os imports de `db` e `authDevice` para `../_shared/util.ts` em `supabase/functions/_shared/memory.ts`, `supabase/functions/_shared/maps.ts`, `supabase/functions/maps/index.ts` e `supabase/functions/tts/index.ts` (eliminando erro de bundler `_shared/supabase.ts` ausente).
+
 ## [0.8.129] — 2026-12-30 (Absorção Harness²: 8 componentes editáveis, Propose-Probe-Compose e Improvement Library)
 ### Adicionado
 - **Harness² (`google-research/harness2`):** implementados `core/harness/` (`HarnessSpec`, `RecursiveHarnessEngine` em modos `parallel`/`sequential`, `ImprovementLibrary` + `EXPERIENCE.md`), micro-harness dinâmico na nuvem (`supabase/functions/_shared/harness2.ts`) integrado ao `ai-router` (Chat Web) e `whatsapp-webhook` (WhatsApp), testes em `core/tests/test_harness2.py` e documentação em `docs/HARNESS2_ABSORCAO.md`.

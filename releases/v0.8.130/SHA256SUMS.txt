@@ -1,0 +1,6 @@
+﻿253d7498b3186c8cbdf26658ecc4499e1b48ad728e77584f80acb733b321b218  supabase/functions/_shared/memory.ts
+800c7171e1693f9e298404cda6217cc5d8734e2496354a549e5e979c794d2791  supabase/functions/_shared/maps.ts
+075d5630936c0d5ec4d2683b76847f9eca2f5216d8817d96f1a12882bafdff23  supabase/functions/maps/index.ts
+852d6291b69487c4d1e9a4298c6d0620dd4eb88afa891590395d6af819c6dc80  supabase/functions/tts/index.ts
+2cc0f37809731292aecaa3314fa29132859df1c03a0d3bd3229f28f257fd6ec2  releases/v0.8.130/RELEASE_NOTES.md
+5f37add793d7d59b82a02ae74860b66d191b6707ab022aac951d5924d9d60c1d  releases/v0.8.130/manifest.json

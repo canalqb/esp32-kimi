@@ -1,7 +1,7 @@
 // Integracao Google Maps Platform (Places API New + Routes API) para Chat Web, ESP32 e WhatsApp.
 // A chave GOOGLE_MAPS_API_KEY nunca sai do servidor e todas as mensagens passam por redactMapsSecrets().
 
-import { sbRest } from './supabase.ts';
+import { db } from './util.ts';
 
 const PLACES_BASE = 'https://places.googleapis.com/v1';
 const ROUTES_BASE = 'https://routes.googleapis.com/directions/v2:computeRoutes';
@@ -63,9 +63,11 @@ export async function checkAndRecordMapsQuota(
     const now = Date.now();
     const hourAgo = new Date(now - 3600_000).toISOString();
     const dayAgo = new Date(now - 86400_000).toISOString();
-    const dayRows = await sbRest(
-      `maps_usage?device_id=eq.${encodeURIComponent(deviceId)}&created_at=gte.${encodeURIComponent(dayAgo)}&select=created_at`,
-    );
+    const { data: dayRows } = await db
+      .from('maps_usage')
+      .select('created_at')
+      .eq('device_id', deviceId)
+      .gte('created_at', dayAgo);
     const list = Array.isArray(dayRows) ? dayRows : [];
     const hourCount = list.filter((r: any) => String(r.created_at || '') >= hourAgo).length;
     if (hourCount >= DEFAULT_HOURLY_LIMIT) {
@@ -74,16 +76,13 @@ export async function checkAndRecordMapsQuota(
     if (list.length >= DEFAULT_DAILY_LIMIT) {
       return { allowed: false, reason: `Limite diario de consultas Google Maps atingido (${DEFAULT_DAILY_LIMIT}/dia).` };
     }
-    await sbRest('maps_usage', {
-      method: 'POST',
-      body: JSON.stringify({
-        device_id: deviceId,
-        client_id: (clientId || '').slice(0, 64),
-        action: action.slice(0, 40),
-        query_preview: redactMapsSecrets(queryPreview).slice(0, 160),
-        status: 'ok',
-        api_calls: 1,
-      }),
+    await db.from('maps_usage').insert({
+      device_id: deviceId,
+      client_id: (clientId || '').slice(0, 64),
+      action: action.slice(0, 40),
+      query_preview: redactMapsSecrets(queryPreview).slice(0, 160),
+      status: 'ok',
+      api_calls: 1,
     });
   } catch (_) {
     // Se a tabela ainda nao existir antes da migration, nao derruba o servico

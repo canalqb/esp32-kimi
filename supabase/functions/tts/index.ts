@@ -7,8 +7,7 @@
 // Por padrao preserva a identidade vocal atual (Gemini TTS + voz escolhida) e
 // aplica direcao emocional/interpretacao por frase. Provedores configurados pelo
 // usuario (Configuracoes > Inteligencia Vocal) sao usados quando habilitados.
-import { cors, db, json, sha256Hex } from '../_shared/util.ts';
-import { authDevice } from '../_shared/supabase.ts';
+import { authDevice, cors, db, json, sha256Hex } from '../_shared/util.ts';
 import { bytesToBase64 } from '../_shared/audio.ts';
 import { compactState } from '../_shared/voice/emotional_engine.ts';
 import {
@@ -121,7 +120,7 @@ async function handleRequest(req: Request): Promise<Response> {
   const hasAuthHeader = !!(req.headers.get('authorization') || req.headers.get('x-device-token'));
   if (requireAuth || hasAuthHeader) {
     const auth = await authDevice(req);
-    if (!auth.ok) return json({ ok: false, error: auth.error || 'nao autorizado' }, 401);
+    if ('error' in auth || !auth.device) return json({ ok: false, error: ('error' in auth && auth.error) || 'nao autorizado' }, 401);
   }
 
   const t0 = Date.now();
