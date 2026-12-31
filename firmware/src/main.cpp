@@ -2590,6 +2590,38 @@ esp_err_t httpsWhatsappPostHandler(httpd_req_t* req) {
   return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
 }
 
+// Integracao Meta Graph API: Facebook Pages + Instagram Business (Edge Function meta-social).
+esp_err_t httpsMetaSocialPostHandler(httpd_req_t* req) {
+  int total = req->content_len;
+  if (total <= 0 || total > 1048576) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido ou maior que 1 MB\"}");
+  }
+  if (!deviceToken.length() && !deviceAuth(false)) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"dispositivo nao autenticado no servidor\"}");
+  }
+  if (total >= (int)sizeof(sbProxyBuf)) {
+    size_t preLen = 512;
+    size_t got = 0;
+    while (got < preLen) {
+      int ret = httpd_req_recv(req, sbProxyBuf + got, preLen - got);
+      if (ret == HTTPD_SOCK_ERR_TIMEOUT) continue;
+      if (ret <= 0) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"falha ao ler corpo\"}");
+      got += (size_t)ret;
+    }
+    sbProxyBuf[got] = 0;
+    HttpdBodyStream body(req, sbProxyBuf, got, (size_t)total);
+    return sbPostStreamToHttpd(req, "/meta-social", body, 65000, 1);
+  }
+  if (!readHttpsBody(req, sbProxyBuf, sizeof(sbProxyBuf))) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido\"}");
+  }
+  String out; int code = 0;
+  bool ok = sbRequest("POST", "/meta-social", String(sbProxyBuf), out, code, 65000, 2);
+  if (ok && code == 401 && deviceAuth(true)) ok = sbRequest("POST", "/meta-social", String(sbProxyBuf), out, code, 65000, 2);
+  if (!ok) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
+  return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
+}
+
 // MCP (Model Context Protocol): gerenciamento e execucao de ferramentas remotas.
 // Configuracao e segredos ficam cifrados no Google Drive do usuario (Edge Function mcp).
 esp_err_t httpsMcpPostHandler(httpd_req_t* req) {
@@ -4027,6 +4059,8 @@ void startStationWeb() {
     httpd_register_uri_handler(httpsServer, &streampost);
     httpd_uri_t wapost = {}; wapost.uri = "/api/whatsapp"; wapost.method = HTTP_POST; wapost.handler = httpsWhatsappPostHandler;
     httpd_register_uri_handler(httpsServer, &wapost);
+    httpd_uri_t socpost = {}; socpost.uri = "/api/meta-social"; socpost.method = HTTP_POST; socpost.handler = httpsMetaSocialPostHandler;
+    httpd_register_uri_handler(httpsServer, &socpost);
     httpd_uri_t mcppost = {}; mcppost.uri = "/api/mcp"; mcppost.method = HTTP_POST; mcppost.handler = httpsMcpPostHandler;
     httpd_register_uri_handler(httpsServer, &mcppost);
     httpd_uri_t imgpost = {}; imgpost.uri = "/api/images"; imgpost.method = HTTP_POST; imgpost.handler = httpsImagesPostHandler;

@@ -2,6 +2,17 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.136] — 2026-12-31 (Consulta inteligente de chamados no Chat Web com botões internos + Integração Facebook & Instagram Meta Graph API com monitoramento/resposta automática de comentários)
+### Adicionado
+- **Consulta inteligente de status de chamados no Chat Web (`firmware/web/agent.html` → `firmware/src/agent_html.h`):**
+  - Ao perguntar sobre status, andamento ou atualização de chamado, o chat não pergunta mais se deseja abrir um novo chamado: identifica todas as sessões de chamados salvas (Drive + `ticket_monitors`) e exibe **botões clicáveis internos** para escolher o chamado específico (aceitando também número ou série digitados).
+  - Ao clicar no chamado ou informar série/incidente/protocolo/unidade, entra na sessão do chamado, mostra imediatamente todos os dados em tela (status, série + modelo, incidente, protocolo, problema, testes/solução, local, data) e **consulta o portal corporativo em segundo plano** (`monitor_search`), exibindo as atualizações em tempo real no próprio card do chat.
+- **Integração Meta Graph API — Facebook Pages & Instagram Business (`0040_meta_social_fb_ig.sql` aplicada `HTTP 201`, `_shared/meta_social.ts`, Edge Functions `meta-social` e `meta-social-webhook` em produção `HTTP 200`, proxy `/api/meta-social` em `firmware/src/main.cpp` e aba Configurações → Facebook & Instagram em `agent.html`):**
+  - Reaproveita opcionalmente o Access Token Meta já cadastrado no WhatsApp ou usa token dedicado cifrado (AES-256-GCM).
+  - Descoberta automática de Páginas do Facebook e contas Instagram Business (`/me/accounts`).
+  - Publicação real em Páginas do Facebook (`/{page_id}/feed` ou `/photos`) e Instagram Business (`/{ig_id}/media` + `/media_publish`), via aba Configurações ou comandos naturais no Chat (*"publicar no facebook ..."*, *"poste no instagram ..."*).
+  - Monitoramento de comentários de cada postagem do Facebook e Instagram (via webhook em tempo real `meta-social-webhook` e varredura `sync_comments`) + resposta automática ou manual com IA protegida por *Evidence Boundary* (Harness²).
+
 ## [0.8.135] — 2026-12-30 (Botão "Criar grupo oficial na Meta" em Configurações → WhatsApp + ação `create_group` em produção)
 ### Adicionado
 - **Criação de grupos oficiais pela Meta WhatsApp Cloud Groups API (`supabase/functions/_shared/whatsapp.ts` → `createWhatsAppOfficialGroup`, `supabase/functions/whatsapp-config/index.ts` → `action: 'create_group'`, publicado em produção):** cria grupos oficiais via `POST /{phone_number_id}/groups` (`subject`, `description`, `join_approval_mode`), consulta automaticamente `GET /{group_id}/invite_link` e salva o grupo + link oficial em `esp32.whatsapp_group_links` com status `created`.

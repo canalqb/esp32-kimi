@@ -2104,6 +2104,100 @@ textarea#q{padding:12px 64px 12px 14px}
           </div>
         </section>
 
+        <!-- 9D. REDES SOCIAIS META (FACEBOOK PAGES + INSTAGRAM BUSINESS) -->
+        <section class="csec" id="cs-social">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+            <h2 style="margin:0">Facebook &amp; Instagram (Meta Graph API)</h2>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button class="act" type="button" onclick="syncMetaSocialComments(false)" data-tip="Verificar e responder coment&#225;rios agora" aria-label="Verificar coment&#225;rios"><i class="fas fa-comments" aria-hidden="true"></i> Monitorar coment&aacute;rios</button>
+              <button class="act ghost" type="button" onclick="loadMetaSocial()" data-tip="Atualizar" aria-label="Atualizar"><i class="fas fa-rotate" aria-hidden="true"></i></button>
+            </div>
+          </div>
+          <p class="lead">Publique automaticamente em <b>P&aacute;ginas do Facebook</b> e <b>Instagram Business</b>, monitore coment&aacute;rios em cada postagem (via webhook ou varredura) e permita que a IA responda cada coment&aacute;rio automaticamente.</p>
+          <div class="st" id="socSt"><span class="dot"></span>Carregando configura&ccedil;&atilde;o Meta Social...</div>
+          <div class="grp" style="padding:12px">
+            <div class="frow">
+              <div class="fl"><b>Ativar integra&ccedil;&atilde;o Facebook &amp; Instagram</b><span>Permite publicar e monitorar/responder coment&aacute;rios.</span></div>
+              <div class="fc"><label class="sw"><input type="checkbox" id="socEnabled"> Ativo</label></div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Reaproveitar token Meta do WhatsApp</b><span>Usa o mesmo Access Token j&aacute; salvo no WhatsApp quando nenhum token dedicado for informado.</span></div>
+              <div class="fc"><label class="sw"><input type="checkbox" id="socReuseWa" checked> Reaproveitar</label></div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Access Token Meta dedicado (opcional)</b><span>Opcional se o token do WhatsApp j&aacute; tiver permiss&otilde;es <code>pages_*</code> e <code>instagram_*</code>.</span></div>
+              <div class="fc" style="min-width:250px"><input class="fi secret" id="socToken" type="text" autocomplete="off" placeholder="EAAG... (deixe vazio para manter/reaproveitar)"></div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>App Secret Meta (opcional)</b><span>Valida assinatura HMAC-SHA256 dos webhooks em tempo real.</span></div>
+              <div class="fc" style="min-width:250px"><input class="fi secret" id="socAppSecret" type="text" autocomplete="off" placeholder="App Secret do app Meta"></div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Descobrir P&aacute;ginas e Instagram</b><span>Consulta <code>/me/accounts</code> na Meta e preenche automaticamente Page ID e Instagram Business ID.</span></div>
+              <div class="fc"><button class="act" type="button" id="socDiscBtn" onclick="discoverMetaSocialPages()" data-tip="Descobrir P&#225;ginas e Instagram" aria-label="Descobrir P&#225;ginas"><i class="fas fa-magnifying-glass" aria-hidden="true"></i> Descobrir</button></div>
+            </div>
+            <div id="socDiscList" style="margin:6px 0"></div>
+            <div class="frow">
+              <div class="fl"><b>Facebook Page ID / Nome</b><span>ID da P&aacute;gina do Facebook conectada.</span></div>
+              <div class="fc" style="gap:6px;flex-wrap:wrap"><input class="fi" id="socFbId" style="max-width:170px" placeholder="Page ID"><input class="fi" id="socFbName" style="max-width:180px" placeholder="Nome da P&aacute;gina"></div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Instagram Business ID / @usu&aacute;rio</b><span>ID da conta Instagram Business vinculada &agrave; P&aacute;gina.</span></div>
+              <div class="fc" style="gap:6px;flex-wrap:wrap"><input class="fi" id="socIgId" style="max-width:170px" placeholder="IG Account ID"><input class="fi" id="socIgUser" style="max-width:180px" placeholder="@usuario"></div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Responder coment&aacute;rios automaticamente com IA</b><span>Sempre que surgir um novo coment&aacute;rio em qualquer post do Facebook ou Instagram, a IA gera e posta a resposta.</span></div>
+              <div class="fc"><label class="sw"><input type="checkbox" id="socAutoReply" checked> Autom&aacute;tico</label></div>
+            </div>
+            <div class="frow col">
+              <div class="fl"><b>Instru&ccedil;&otilde;es de tom para respostas de coment&aacute;rios</b><span>Define como a IA deve responder seguidores no Facebook e Instagram.</span></div>
+              <div class="fc"><textarea class="fi" id="socReplyPrompt" placeholder="Responda de forma cordial, objetiva e util em portugues do Brasil..."></textarea></div>
+            </div>
+            <div class="btnrow" style="margin-top:10px">
+              <button class="act" type="button" onclick="saveMetaSocial(false)" data-tip="Salvar configura&#231;&#227;o" aria-label="Salvar"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Salvar</button>
+            </div>
+            <p class="hint" id="socMsg" style="margin-top:6px"></p>
+          </div>
+          <div class="grp" style="padding:12px">
+            <b style="font-size:13px;display:block;margin-bottom:6px">Webhook em tempo real (Meta Developers &rarr; Webhooks &rarr; Page <code>feed</code> e Instagram <code>comments</code>)</b>
+            <div class="frow">
+              <div class="fl"><b>Callback URL</b><span>Cadastre esta URL no Meta Developers para receber coment&aacute;rios na hora.</span></div>
+              <div class="fc" style="gap:6px"><code id="socWhUrl">-</code><button class="act ghost" type="button" onclick="waCopyText($('socWhUrl').textContent,'Webhook URL')" data-tip="Copiar URL" aria-label="Copiar URL"><i class="fas fa-copy" aria-hidden="true"></i></button></div>
+            </div>
+            <div class="frow">
+              <div class="fl"><b>Verify Token</b><span>Token usado na verifica&ccedil;&atilde;o <code>GET</code> do webhook.</span></div>
+              <div class="fc" style="gap:6px"><code id="socVerifyTok">-</code><button class="act ghost" type="button" onclick="waCopyText($('socVerifyTok').textContent,'Verify Token')" data-tip="Copiar" aria-label="Copiar"><i class="fas fa-copy" aria-hidden="true"></i></button><button class="act ghost" type="button" onclick="saveMetaSocial(true)" data-tip="Gerar novo" aria-label="Gerar novo"><i class="fas fa-rotate" aria-hidden="true"></i></button></div>
+            </div>
+          </div>
+          <div class="grp" style="padding:12px">
+            <b style="font-size:13px;display:block;margin-bottom:8px">Publicar postagem agora (Facebook / Instagram)</b>
+            <div class="frow">
+              <div class="fl"><b>Rede de destino</b><span>Instagram exige URL p&uacute;blica HTTPS de imagem.</span></div>
+              <div class="fc"><select class="fi" id="socPubPlat" style="max-width:210px"><option value="facebook">Facebook (P&aacute;gina)</option><option value="instagram">Instagram Business</option><option value="both">Ambos (Facebook + Instagram)</option></select></div>
+            </div>
+            <div class="frow col">
+              <div class="fl"><b>Texto / Legenda</b></div>
+              <div class="fc"><textarea class="fi" id="socPubMsg" placeholder="Escreva o texto ou legenda da postagem..."></textarea></div>
+            </div>
+            <div class="tok" style="grid-template-columns:1fr 1fr auto;margin-top:8px">
+              <input class="fi" id="socPubImg" placeholder="URL HTTPS da imagem (obrigat&#243;ria p/ Instagram)">
+              <input class="fi" id="socPubLink" placeholder="Link opcional (Facebook)">
+              <button class="act" type="button" id="socPubBtn" onclick="publishMetaSocialNow()" data-tip="Publicar agora" aria-label="Publicar"><i class="fas fa-paper-plane" aria-hidden="true"></i> Publicar</button>
+            </div>
+            <p class="hint" id="socPubStatus" style="margin-top:6px"></p>
+          </div>
+          <div class="grp" style="padding:12px">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+              <b style="font-size:13px">Coment&aacute;rios monitorados nas postagens (Facebook &amp; Instagram)</b>
+              <div style="display:flex;gap:6px">
+                <button class="act ghost" type="button" onclick="syncMetaSocialComments(false)" data-tip="Apenas sincronizar coment&#225;rios" aria-label="Sincronizar"><i class="fas fa-rotate" aria-hidden="true"></i> Sincronizar</button>
+                <button class="act" type="button" onclick="syncMetaSocialComments(true)" data-tip="Sincronizar e responder pendentes com IA" aria-label="Responder pendentes"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> Responder pendentes com IA</button>
+              </div>
+            </div>
+            <div id="socCommentsList"><p class="hint">Nenhum coment&aacute;rio sincronizado ainda.</p></div>
+          </div>
+        </section>
+
         <!-- 10. CLOUDFLARE / ACESSO EXTERNO -->
         <section class="csec" id="cs-ext">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px">
@@ -2303,6 +2397,7 @@ textarea#q{padding:12px 64px 12px 14px}
         <button class="cmi" data-s="imagens" onclick="showSec('imagens')" data-tip="Imagens e Gera&#231;&#227;o" aria-label="Imagens e Gera&#231;&#227;o"><span><i class="fas fa-image" aria-hidden="true"></i> Imagens e Gera&#231;&#227;o</span></button>
         <button class="cmi" data-s="portais" onclick="showSec('portais')" data-tip="Portais / Credenciais" aria-label="Portais / Credenciais"><span><i class="fas fa-shield-halved" aria-hidden="true"></i> Portais / Credenciais</span></button>
         <button class="cmi" data-s="whatsapp" onclick="showSec('whatsapp')" data-tip="WhatsApp" aria-label="WhatsApp"><span><i class="fas fa-comment-dots" aria-hidden="true"></i> WhatsApp</span></button>
+        <button class="cmi" data-s="social" onclick="showSec('social')" data-tip="Facebook e Instagram" aria-label="Facebook e Instagram"><span><i class="fas fa-share-nodes" aria-hidden="true"></i> Facebook &amp; Instagram</span></button>
         <button class="cmi admin-only" data-s="ext" onclick="showSec('ext')" data-tip="Cloudflare / Acesso externo" aria-label="Cloudflare / Acesso externo"><span><i class="fas fa-cloud-arrow-up" aria-hidden="true"></i> Cloudflare / Externo</span></button>
         <button class="cmi" data-s="extensoes" onclick="showSec('extensoes')" data-tip="Modelos / Extens&#245;es" aria-label="Modelos / Extens&#245;es"><span><i class="fas fa-cubes" aria-hidden="true"></i> Modelos / Extens&#245;es</span></button>
         <button class="cmi" data-s="mcp" onclick="showSec('mcp')" data-tip="MCP" aria-label="MCP"><span><i class="fas fa-plug" aria-hidden="true"></i> MCP</span></button>
@@ -2950,6 +3045,7 @@ let ticketState=null;
 let ticketOpenConfirmPending=null;
 let ticketPostActionPending=null;
 let ticketLinkPending=null;
+let ticketStatusPickPending=null;
 let lastTicketReport=null;
 let ticketsLastSync={ok:false,at:0,error:''};
 let ticketFeedReSrc='';
@@ -4062,7 +4158,7 @@ async function goChat(){
 function showSec(id){
   if(!isLoggedIn()){authRequired();return false;}
   if(id==='ext'&&!drv.is_admin){toast('Acesso restrito ao administrador');id='geral';}
-  if((id==='portais'||id==='whatsapp'||id==='mcp'||id==='imagens'||id==='vocal')&&!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');id='drive';}
+  if((id==='portais'||id==='whatsapp'||id==='social'||id==='mcp'||id==='imagens'||id==='vocal')&&!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');id='drive';}
   document.querySelectorAll('.csec').forEach(s=>s.classList.toggle('on',s.id==='cs-'+id));
   document.querySelectorAll('.cmi').forEach(b=>b.classList.toggle('on',b.getAttribute('data-s')===id));
   $('cContent').scrollTop=0;
@@ -4072,6 +4168,7 @@ function showSec(id){
   if(id==='vocal')loadVoiceEngine();
   if(id==='portais')loadPortals();
   if(id==='whatsapp')loadWhatsapp();
+  if(id==='social')loadMetaSocial();
   if(id==='mcp'&&!mcpOAuthSkipLoad){loadMcp();if(typeof loadMcpCfgCatalog==='function')loadMcpCfgCatalog();}
   if(id==='intents'&&typeof renderIntentsSection==='function')renderIntentsSection();
   if(id==='extensoes'&&drv&&drv.connected)loadMcp(true);
@@ -8548,6 +8645,198 @@ async function uploadWhatsappProfileImage(){
     }
   }catch(e){waMsg('Falha ao atualizar imagem do WhatsApp',false);toast('Falha ao atualizar imagem');}
   finally{if(btn)btn.disabled=false;}
+}
+let socCfg=null,socComments=[],socPosts=[];
+function socSetMsg(txt,ok){const el=$('socMsg');if(!el)return;el.textContent=txt||'';el.style.color=ok===false?'#dc2626':'';}
+function renderMetaSocialUi(){
+  const c=socCfg||{};
+  const st=$('socSt');
+  if(st){
+    const parts=[];
+    if(c.fb_page_id)parts.push('Facebook: '+(c.fb_page_name||c.fb_page_id));
+    if(c.ig_account_id)parts.push('Instagram: '+(c.ig_username?('@'+c.ig_username):c.ig_account_id));
+    st.className='st '+(c.enabled&&parts.length?'ok':'');
+    st.innerHTML='<span class="dot"></span>'+(parts.length?((c.enabled?'Ativo':'Pausado')+' &middot; '+esc(parts.join(' | '))):'Configure o token Meta ou clique em Descobrir para vincular Facebook e Instagram.');
+  }
+  if($('socEnabled'))$('socEnabled').checked=!!c.enabled;
+  if($('socReuseWa'))$('socReuseWa').checked=(c.reuse_whatsapp_token!==false);
+  if($('socFbId'))$('socFbId').value=c.fb_page_id||'';
+  if($('socFbName'))$('socFbName').value=c.fb_page_name||'';
+  if($('socIgId'))$('socIgId').value=c.ig_account_id||'';
+  if($('socIgUser'))$('socIgUser').value=c.ig_username||'';
+  if($('socAutoReply'))$('socAutoReply').checked=(c.auto_reply_comments!==false);
+  if($('socReplyPrompt'))$('socReplyPrompt').value=c.reply_prompt||'';
+  if($('socWhUrl'))$('socWhUrl').textContent=c.webhook_url||'-';
+  if($('socVerifyTok'))$('socVerifyTok').textContent=c.verify_token||'(clique em Salvar para gerar)';
+  const box=$('socCommentsList');
+  if(box){
+    if(!socComments.length){
+      box.innerHTML='<p class="hint">Nenhum coment&aacute;rio sincronizado ainda.</p>';
+    }else{
+      box.innerHTML=socComments.map(function(cm){
+        const stLbl=cm.status==='replied'?'Respondido':(cm.status==='ignored'?'Ignorado':(cm.status==='error'?'Erro':'Pendente'));
+        const plat=cm.platform==='instagram'?'Instagram':'Facebook';
+        return '<div class="frow" style="border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:6px">'
+          +'<div class="fl"><b>['+plat+'] '+esc(cm.author_name||'Usu\u00e1rio')+' <span class="trep-badge">'+stLbl+'</span></b>'
+          +'<span>'+esc(cm.comment_text||'')+'</span>'
+          +(cm.reply_text?('<span style="color:#16a34a"><b>Resposta:</b> '+esc(cm.reply_text)+'</span>'):'')
+          +(cm.error?('<span style="color:#dc2626">'+esc(cm.error)+'</span>'):'')
+          +'</div>'
+          +'<div class="fc" style="gap:6px;flex-wrap:wrap">'
+          +(cm.status!=='replied'?('<button class="act" type="button" onclick="replyMetaSocialComment(\''+esc(cm.id)+'\')" data-tip="Responder com IA" aria-label="Responder com IA"><i class="fas fa-reply" aria-hidden="true"></i></button>'):'')
+          +(cm.status==='pending'?('<button class="act ghost" type="button" onclick="ignoreMetaSocialComment(\''+esc(cm.id)+'\')" data-tip="Ignorar" aria-label="Ignorar"><i class="fas fa-ban" aria-hidden="true"></i></button>'):'')
+          +'</div></div>';
+      }).join('');
+    }
+  }
+}
+async function loadMetaSocial(){
+  if(!(drv&&drv.connected))return;
+  try{
+    const r=await qFetch('/api/meta-social',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'get',client_id:CID})});
+    const j=await safeJson(r);
+    if(j&&j.ok){socCfg=j.config||{};socPosts=j.posts||[];socComments=j.comments||[];renderMetaSocialUi();}
+    else socSetMsg('Erro: '+((j&&j.error)||'falha ao carregar'),false);
+  }catch(e){socSetMsg('Falha ao conectar em /api/meta-social',false);}
+}
+async function saveMetaSocial(rotateVerify){
+  if(!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');return;}
+  socSetMsg('Salvando configura\u00e7\u00e3o...',true);
+  try{
+    const r=await qFetch('/api/meta-social',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      action:'save_config',client_id:CID,
+      enabled:!!($('socEnabled')&&$('socEnabled').checked),
+      reuse_whatsapp_token:!$('socReuseWa')||!!$('socReuseWa').checked,
+      access_token:($('socToken')?$('socToken').value:'').trim(),
+      app_secret:($('socAppSecret')?$('socAppSecret').value:'').trim(),
+      fb_page_id:($('socFbId')?$('socFbId').value:'').trim(),
+      fb_page_name:($('socFbName')?$('socFbName').value:'').trim(),
+      ig_account_id:($('socIgId')?$('socIgId').value:'').trim(),
+      ig_username:($('socIgUser')?$('socIgUser').value:'').trim(),
+      auto_reply_comments:!$('socAutoReply')||!!$('socAutoReply').checked,
+      reply_prompt:($('socReplyPrompt')?$('socReplyPrompt').value:'').trim(),
+      rotate_verify_token:!!rotateVerify
+    })});
+    const j=await safeJson(r);
+    if(j&&j.ok){
+      socCfg=j.config||{};socPosts=j.posts||[];socComments=j.comments||[];
+      if($('socToken'))$('socToken').value='';
+      if($('socAppSecret'))$('socAppSecret').value='';
+      renderMetaSocialUi();
+      socSetMsg(j.message||'Salvo!',true);toast('Facebook & Instagram salvo');
+    }else{socSetMsg('Erro: '+((j&&j.error)||'falha ao salvar'),false);}
+  }catch(e){socSetMsg('Falha ao salvar Meta Social',false);}
+}
+async function discoverMetaSocialPages(){
+  if(!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');return;}
+  const btn=$('socDiscBtn');if(btn)btn.disabled=true;
+  socSetMsg('Consultando P\u00e1ginas do Facebook e Instagram Business na Meta...',true);
+  try{
+    const r=await qFetch('/api/meta-social',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'discover_pages',client_id:CID,access_token:($('socToken')?$('socToken').value:'').trim()})});
+    const j=await safeJson(r);
+    if(j&&j.ok){
+      socCfg=j.config||socCfg;socPosts=j.posts||socPosts;socComments=j.comments||socComments;
+      renderMetaSocialUi();
+      const dl=$('socDiscList');
+      if(dl&&Array.isArray(j.pages)&&j.pages.length){
+        dl.innerHTML=j.pages.map(function(p){
+          return '<div class="hint" style="margin:4px 0"><b>'+esc(p.page_name)+'</b> (FB: <code>'+esc(p.page_id)+'</code>'+(p.ig_account_id?(' | IG: <code>'+esc(p.ig_account_id)+'</code> @'+esc(p.ig_username)):'')+')</div>';
+        }).join('');
+      }
+      socSetMsg(j.message||'Descoberta conclu\u00edda!',true);toast(j.message||'Descoberta conclu\u00edda');
+    }else{socSetMsg('Erro: '+((j&&j.error)||'falha na descoberta'),false);}
+  }catch(e){socSetMsg('Falha ao consultar Meta Graph API',false);}
+  finally{if(btn)btn.disabled=false;}
+}
+async function publishMetaSocialNow(){
+  if(!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');return;}
+  const btn=$('socPubBtn'),st=$('socPubStatus');
+  const plat=($('socPubPlat')?$('socPubPlat').value:'facebook');
+  const msg=($('socPubMsg')?$('socPubMsg').value:'').trim();
+  const img=($('socPubImg')?$('socPubImg').value:'').trim();
+  const lnk=($('socPubLink')?$('socPubLink').value:'').trim();
+  if(!msg&&!img&&!lnk){toast('Informe texto, imagem ou link para publicar');return;}
+  if(btn)btn.disabled=true;
+  if(st){st.textContent='Publicando na Meta...';st.style.color='';}
+  try{
+    const r=await qFetch('/api/meta-social',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'publish',client_id:CID,platform:plat,message:msg,image_url:img,link:lnk})});
+    const j=await safeJson(r);
+    if(j&&j.ok){
+      socPosts=j.posts||socPosts;
+      if($('socPubMsg'))$('socPubMsg').value='';
+      if(st){st.textContent=j.message||'Publicado!';st.style.color='';}
+      toast(j.message||'Publicado!');
+    }else{
+      const err=(j&&(j.error||j.message))||'falha ao publicar';
+      if(st){st.textContent='Erro: '+err;st.style.color='#dc2626';}
+      toast('Erro: '+err);
+    }
+  }catch(e){if(st){st.textContent='Falha ao publicar';st.style.color='#dc2626';}}
+  finally{if(btn)btn.disabled=false;}
+}
+async function syncMetaSocialComments(autoReply){
+  if(!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');return;}
+  socSetMsg(autoReply?'Verificando coment\u00e1rios e respondendo com IA...':'Sincronizando coment\u00e1rios...',true);
+  try{
+    const r=await qFetch('/api/meta-social',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'sync_comments',client_id:CID,auto_reply:!!autoReply})});
+    const j=await safeJson(r);
+    if(j&&j.ok){
+      socCfg=j.config||socCfg;socPosts=j.posts||socPosts;socComments=j.comments||socComments;
+      renderMetaSocialUi();
+      socSetMsg(j.message||'Sincronizado!',true);toast(j.message||'Sincronizado');
+    }else{socSetMsg('Erro: '+((j&&j.error)||'falha ao sincronizar'),false);}
+  }catch(e){socSetMsg('Falha ao sincronizar coment\u00e1rios',false);}
+}
+async function replyMetaSocialComment(id){
+  if(!id)return;
+  socSetMsg('Gerando e publicando resposta com IA...',true);
+  try{
+    const r=await qFetch('/api/meta-social',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'reply_comment',client_id:CID,id:id})});
+    const j=await safeJson(r);
+    if(j&&j.ok){socComments=j.comments||socComments;renderMetaSocialUi();socSetMsg(j.message||'Respondido!',true);toast('Resposta publicada!');}
+    else socSetMsg('Erro: '+((j&&j.error)||'falha ao responder'),false);
+  }catch(e){socSetMsg('Falha ao responder coment\u00e1rio',false);}
+}
+async function ignoreMetaSocialComment(id){
+  if(!id)return;
+  try{
+    const r=await qFetch('/api/meta-social',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'ignore_comment',client_id:CID,id:id})});
+    const j=await safeJson(r);
+    if(j&&j.ok){socComments=j.comments||socComments;renderMetaSocialUi();toast('Coment\u00e1rio ignorado');}
+  }catch(e){}
+}
+function metaSocialChatIntent(text){
+  const raw=String(text||'').trim();
+  const fold=ticketFold(raw);
+  if(!/\b(?:facebook|instagram|insta|fb|redes?\s+sociais)\b/.test(fold))return null;
+  if(/\b(?:comentario|comentarios)\b/.test(fold)&&/\b(?:ver|verificar|checar|monitorar|sincronizar|responder|responda|ler|novos?)\b/.test(fold)){
+    return {action:'sync_comments',auto_reply:/\b(?:responder|responda)\b/.test(fold)};
+  }
+  const pubM=raw.match(/\b(?:publicar|publique|postar|poste)\s+(?:no\s+|na\s+)?(facebook\s+e\s+instagram|instagram\s+e\s+facebook|facebook|instagram|insta)\b[\s:,-]*(.*)$/i);
+  if(pubM){
+    const target=pubM[1].toLowerCase();
+    const plat=(target.indexOf('facebook')>=0&&target.indexOf('insta')>=0)?'both':(target.indexOf('insta')>=0?'instagram':'facebook');
+    const rest=String(pubM[2]||'').trim();
+    const imgM=rest.match(/https?:\/\/\S+\.(?:png|jpe?g|webp|gif)(?:\?\S*)?/i);
+    return {action:'publish',platform:plat,message:rest.replace(imgM?imgM[0]:'','').trim(),image_url:imgM?imgM[0]:''};
+  }
+  return null;
+}
+async function runMetaSocialChatCommand(cmd){
+  if(!isLoggedIn()){authRequired('Conecte o Google Drive primeiro');return;}
+  if(cmd.action==='sync_comments'){
+    const b=add('bot','Monitorando coment\u00e1rios das postagens no Facebook e Instagram...');
+    const r=await qFetch('/api/meta-social',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'sync_comments',client_id:CID,auto_reply:cmd.auto_reply})});
+    const j=await safeJson(r);
+    b.innerHTML=renderRich(j&&j.ok?(j.message||'Varredura conclu\u00edda.'):('Erro ao monitorar coment\u00e1rios: '+((j&&j.error)||'falha'))).html;
+    return;
+  }
+  if(cmd.action==='publish'){
+    const b=add('bot','Publicando no **'+(cmd.platform==='both'?'Facebook e Instagram':(cmd.platform==='instagram'?'Instagram':'Facebook'))+'**...');
+    const r=await qFetch('/api/meta-social',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'publish',client_id:CID,platform:cmd.platform,message:cmd.message,image_url:cmd.image_url})});
+    const j=await safeJson(r);
+    b.innerHTML=renderRich(j&&j.ok?(j.message||'Publica\u00e7\u00e3o conclu\u00edda!'):('N\u00e3o foi poss\u00edvel publicar: '+((j&&j.error)||'verifique Configura\u00e7\u00f5es > Facebook & Instagram'))).html;
+  }
 }
 function waProfileImgIntent(txt){
   const t=String(txt||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
@@ -19054,6 +19343,283 @@ async function applyTicketSerialChoice(choice){
   await ticketContinue();
   return true;
 }
+function ticketStatusQueryIntent(text){
+  const raw=String(text||'').trim();
+  if(!raw)return false;
+  if(ticketCommand(raw)||ticketFeedCommand(raw))return false;
+  const fold=ticketFold(raw);
+  if(/\b(?:abrir|abra|abre|criar|crie|novo|nova|abertura|solicitar\s+novo|iniciar\s+(?:um\s+)?novo)\s+(?:um\s+|o\s+)?chamado\b/.test(fold))return false;
+  if(/\b(?:relatorio|exportar|baixar|csv|planilha|ranking|estatisticas|tempo\s+medio|indicadores|quantos|quantidade|total\s+de)\b/.test(fold))return false;
+  if(/\b(?:status|andamento|situacao|atualizacao|atualizacoes|novidade|novidades|historico|acompanhamento|acompanhar|como\s+(?:esta|ta|anda|ficou)|qual\s+(?:e\s+)?(?:o\s+)?status|detalhes|ver|consultar|consulta|checar|verificar|saber\s+(?:do|sobre))\b/.test(fold)&&/\b(?:chamados?|incidentes?|tickets?|protocolos?|atendimentos?)\b/.test(fold))return true;
+  if(/^(?:meu|meus|o|os)\s+chamados?\b/.test(fold))return true;
+  const all=ticketGatherAllSessions();
+  if(all.length&&ticketMatchFromText(raw,all).length>0){
+    if(!/\b(?:abrir|novo|criar|defeito|quebrou|parou|nao\s+liga|nao\s+imprime|atolamento)\b/.test(fold))return true;
+  }
+  return false;
+}
+function ticketGatherAllSessions(){
+  const out=[];
+  const seen=new Map();
+  const saved=mergeTicketLists(loadLocalTickets(),tickets||[]);
+  saved.forEach(function(t){
+    const d=t.data||{};
+    const ser=String(t.serial||d.serie||'').trim();
+    const inc=String(t.ticket_number||d.numero_incidente||'').trim();
+    const proto=String(t.protocolo||d.protocolo||'').trim();
+    const key=(ser?('s:'+ticketNorm(ser)):(inc?('i:'+inc):('id:'+String(t.id||''))));
+    const item={
+      id:String(t.id||''),
+      monitor_id:'',
+      title:String(t.title||('Chamado'+(ser?' - Serie '+ser:''))),
+      serial:ser,
+      incident_number:inc,
+      protocol:proto,
+      status:String(t.status||(t.data_solucao||d.data_solucao?'Resolvido':'Aberto')),
+      problem:String(t.problema||d.defeito||d.descricao||'').trim(),
+      solution:String(t.solucao||d.testes||'').trim(),
+      local:String(t.local||d.endereco||'').trim(),
+      opened_at:String(t.created_at||t.updated_at||''),
+      closed_at:String(t.data_solucao||d.data_solucao||''),
+      script:String(t.script||''),
+      events:[],
+      rawTicket:t,
+      rawMonitor:null
+    };
+    seen.set(key,item);
+    out.push(item);
+  });
+  ((tmState&&tmState.monitors)||[]).forEach(function(m){
+    const ser=String(m.serial||'').trim();
+    const inc=String(m.incident_number||'').trim();
+    const key=(ser?('s:'+ticketNorm(ser)):(inc?('i:'+inc):('m:'+String(m.id||''))));
+    const ex=seen.get(key);
+    if(ex){
+      ex.monitor_id=String(m.id||'');
+      ex.rawMonitor=m;
+      if(m.status)ex.status=String(m.status);
+      if(inc&&!ex.incident_number)ex.incident_number=inc;
+      if(m.problem&&!ex.problem)ex.problem=String(m.problem);
+      if(m.solution&&!ex.solution)ex.solution=String(m.solution);
+      if(m.model_location&&!ex.local)ex.local=String(m.model_location);
+      if(m.closed_at&&!ex.closed_at)ex.closed_at=String(m.closed_at);
+    }else{
+      const item={
+        id:'',
+        monitor_id:String(m.id||''),
+        title:'Chamado'+(ser?' - Serie '+ser:(inc?' #'+inc:'')),
+        serial:ser,
+        incident_number:inc,
+        protocol:'',
+        status:String(m.status||'Monitorando'),
+        problem:String(m.problem||'').trim(),
+        solution:String(m.solution||'').trim(),
+        local:String(m.model_location||'').trim(),
+        opened_at:String(m.opened_at||m.created_at||''),
+        closed_at:String(m.closed_at||''),
+        script:'',
+        events:[],
+        rawTicket:null,
+        rawMonitor:m
+      };
+      seen.set(key,item);
+      out.push(item);
+    }
+  });
+  return out.sort(function(a,b){return String(b.opened_at||'').localeCompare(String(a.opened_at||''));});
+}
+function ticketMatchFromText(raw,list){
+  const qRaw=String(raw||'').trim();
+  const fold=ticketFold(qRaw);
+  const up=qRaw.toUpperCase();
+  const hits=[];
+  (list||[]).forEach(function(item){
+    let score=0;
+    const ser=String(item.serial||'').trim().toUpperCase();
+    const inc=String(item.incident_number||'').trim();
+    const pro=String(item.protocol||'').trim().toUpperCase();
+    if(ser&&ser.length>=5&&up.indexOf(ser)>=0)score+=100;
+    if(inc&&inc.length>=3&&fold.indexOf(inc.toLowerCase())>=0)score+=90;
+    if(pro&&pro.length>=4&&up.indexOf(pro)>=0)score+=80;
+    const unitM=qRaw.match(/\b(BR[A-Z]{1,3}\d{1,3})\b/i);
+    if(unitM&&ticketFold(item.local+' '+item.title+' '+item.script).indexOf(unitM[1].toLowerCase())>=0)score+=40;
+    if(!score){
+      const tokens=fold.split(/[^a-z0-9]+/).filter(function(w){return w.length>=5&&!/^(status|chamado|chamados|como|esta|sobre|andamento|situacao|atualizacao|historico|consultar|verificar|minha|meus|impressora)$/.test(w);});
+      const hay=ticketFold(item.title+' '+item.problem+' '+item.local+' '+item.serial+' '+item.incident_number);
+      let mCnt=0;
+      tokens.forEach(function(w){if(hay.indexOf(w)>=0)mCnt++;});
+      if(mCnt>=1)score+=mCnt*15;
+    }
+    if(score>0)hits.push({item:item,score:score});
+  });
+  hits.sort(function(a,b){return b.score-a.score;});
+  if(!hits.length)return [];
+  const top=hits[0].score;
+  return hits.filter(function(h){return h.score>=top-10;}).map(function(h){return h.item;});
+}
+function ticketFormatOnScreenSummary(item){
+  const cls=item.serial?ticketClassifyPrinterSerial(item.serial):null;
+  const modelTxt=(cls&&cls.ok&&cls.model)?(' ('+cls.brand+' '+cls.model+')'):'';
+  const dtOpen=item.opened_at?(new Date(item.opened_at).toString()!=='Invalid Date'?new Date(item.opened_at).toLocaleString('pt-BR'):item.opened_at):'-';
+  const lines=[
+    '### '+item.title,
+    '- **Status atual (em tela):** '+(item.status||'Aberto'),
+    '- **Data de abertura:** '+dtOpen,
+    '- **S\u00e9rie:** '+(item.serial?(item.serial+modelTxt):'-'),
+    '- **N\u00famero do Incidente:** '+(item.incident_number||'-'),
+    '- **Protocolo:** '+(item.protocol||'-'),
+    '- **Problema:** '+(item.problem||'-'),
+    '- **Testes / Solu\u00e7\u00e3o:** '+(item.solution||'-'),
+    '- **Local / Endere\u00e7o:** '+(item.local||'-'),
+    '- **Data de solu\u00e7\u00e3o:** '+(item.closed_at||'-')
+  ];
+  return lines.join('\n');
+}
+async function openTicketSessionAndRefreshPortal(item){
+  if(!item)return;
+  ticketStatusPickPending=null;
+  if(item.id)curTicketId=item.id;
+  const bBtn=$('navChamados'),bBox=$('branchChamados');
+  if(bBox&&bBox.classList&&!bBox.classList.contains('open')){
+    bBox.classList.add('open');
+    if(bBtn&&bBtn.classList)bBtn.classList.add('exp');
+  }
+  renderTickets();
+  tmOpen();
+  if(item.monitor_id){tmOpenDetail(item.monitor_id);}
+
+  const bgId='tkBgUpd_'+Date.now()+'_'+Math.floor(Math.random()*9999);
+  const summaryMd=ticketFormatOnScreenSummary(item);
+  const bubble=add('bot',summaryMd);
+  const acts=document.createElement('div');
+  acts.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin-top:8px';
+  if(item.id){
+    const bOpen=document.createElement('button');
+    bOpen.type='button';bOpen.className='act ghost';
+    bOpen.innerHTML='<i class="fas fa-clipboard-list" aria-hidden="true"></i> Abrir na aba Chamados';
+    bOpen.onclick=function(){openChamados(item.id);};
+    acts.appendChild(bOpen);
+    const bCopy=document.createElement('button');
+    bCopy.type='button';bCopy.className='act ghost';
+    bCopy.innerHTML='<i class="fas fa-copy" aria-hidden="true"></i> Copiar script';
+    bCopy.onclick=function(){copyTicketScript(item.id);};
+    acts.appendChild(bCopy);
+  }
+  bubble.appendChild(acts);
+
+  const bgBox=document.createElement('div');
+  bgBox.id=bgId;
+  bgBox.style.cssText='margin-top:10px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);font-size:12px;background:var(--bg)';
+  const queryKey=item.incident_number||item.serial||'';
+  if(queryKey){
+    bgBox.innerHTML='<i class="fas fa-rotate fa-spin" aria-hidden="true"></i> <b>Portal em segundo plano:</b> consultando atualiza&ccedil;&otilde;es de <code>'+esc(queryKey)+'</code> no portal corporativo...';
+    bubble.appendChild(bgBox);
+    (async function(){
+      try{
+        const j=await tmApi({action:'monitor_search',query:queryKey,days:30},35000);
+        await tmLoadList(true);
+        const targetMon=(j&&Array.isArray(j.monitors)&&j.monitors[0])||null;
+        if(targetMon&&targetMon.id)await tmOpenDetail(targetMon.id);
+        const el=$(bgId);
+        if(!el)return;
+        if(j&&j.ok&&j.found&&targetMon){
+          const parts=[];
+          if(targetMon.status)parts.push('<b>Status no portal:</b> '+esc(targetMon.status));
+          if(targetMon.incident_number)parts.push('<b>Incidente:</b> '+esc(targetMon.incident_number));
+          if(targetMon.solution)parts.push('<b>Solu&ccedil;&atilde;o/Retorno:</b> '+esc(String(targetMon.solution).slice(0,240)));
+          if(targetMon.closed_at)parts.push('<b>Fechamento:</b> '+esc(targetMon.closed_at));
+          el.innerHTML='<i class="fas fa-circle-check" style="color:#16a34a" aria-hidden="true"></i> <b>Atualiza&ccedil;&atilde;o do portal ('+(j.changes||0)+' nova(s)):</b><br>'+(parts.length?parts.join(' &middot; '):'Chamado localizado no portal sem mudan&ccedil;as adicionais.');
+        }else if(j&&j.ok){
+          el.innerHTML='<i class="fas fa-clock" style="color:#2563eb" aria-hidden="true"></i> <b>Portal verificado em segundo plano:</b> nenhuma nova atualiza&ccedil;&atilde;o registrada no portal nos &uacute;ltimos 30 dias para <code>'+esc(queryKey)+'</code>. Monitoramento di&aacute;rio ativo.';
+        }else{
+          el.innerHTML='<i class="fas fa-triangle-exclamation" style="color:#d97706" aria-hidden="true"></i> <b>Portal em segundo plano:</b> '+esc((j&&j.error)||'n&atilde;o foi poss&iacute;vel consultar o portal agora.');
+        }
+      }catch(e){
+        const el=$(bgId);
+        if(el)el.innerHTML='<i class="fas fa-triangle-exclamation" style="color:#d97706" aria-hidden="true"></i> <b>Portal em segundo plano:</b> falha ao consultar atualiza&ccedil;&otilde;es agora.';
+      }
+    })();
+  }else{
+    bgBox.innerHTML='<i class="fas fa-circle-info" aria-hidden="true"></i> Este chamado ainda n&atilde;o possui s&eacute;rie ou n&uacute;mero de incidente para consulta autom&aacute;tica no portal.';
+    bubble.appendChild(bgBox);
+  }
+  await saveTurnToSession('Consultar chamado '+(item.serial||item.incident_number||item.title),summaryMd,'sistema');
+}
+async function selectTicketStatusOption(idx){
+  const pend=ticketStatusPickPending;
+  if(!pend||!Array.isArray(pend.list)||!pend.list[idx])return;
+  await openTicketSessionAndRefreshPortal(pend.list[idx]);
+}
+async function handleTicketStatusQuery(text){
+  if(!isLoggedIn()){authRequired('Conecte o Google Drive para consultar seus chamados');return;}
+  if(!tickets||!tickets.length){try{await loadTickets();}catch(_){}}
+  if(!tmState.monitors||!tmState.monitors.length){try{await tmLoadList(true);}catch(_){}}
+  const all=ticketGatherAllSessions();
+  if(!all.length){
+    add('bot','Voc\u00ea ainda n\u00e3o possui chamados salvos na sess\u00e3o de **Chamados**. Se quiser abrir um novo chamado, basta informar a s\u00e9rie e o defeito ou digitar `/chamado`.');
+    return;
+  }
+  const matched=ticketMatchFromText(text,all);
+  if(matched.length===1){
+    await openTicketSessionAndRefreshPortal(matched[0]);
+    return;
+  }
+  const showList=matched.length>1?matched:all.slice(0,10);
+  ticketStatusPickPending={list:showList,origText:text};
+  const intro=matched.length>1
+    ?('Encontrei **'+showList.length+' chamados** parecidos com sua busca. De qual deles voc\u00ea est\u00e1 falando? Clique em um bot\u00e3o abaixo ou digite o n\u00famero / s\u00e9rie:')
+    :('Encontrei **'+all.length+' chamado(s)** nas suas sess\u00f5es. Voc\u00ea est\u00e1 falando de qual chamado espec\u00edfico? Clique no bot\u00e3o abaixo ou informe a s\u00e9rie / incidente:');
+  const bubble=add('bot',intro);
+  const wrap=document.createElement('div');
+  wrap.style.cssText='display:flex;flex-direction:column;gap:6px;margin-top:8px';
+  showList.forEach(function(item,idx){
+    const btn=document.createElement('button');
+    btn.type='button';
+    btn.className='act ghost';
+    btn.style.cssText='justify-content:flex-start;text-align:left;padding:8px 10px;height:auto;white-space:normal;line-height:1.35';
+    const tag=(item.serial?('S&eacute;rie '+esc(item.serial)):(item.incident_number?('Incidente '+esc(item.incident_number)):esc(item.title)));
+    const prob=item.problem?(' &mdash; '+esc(item.problem.slice(0,75))):'';
+    btn.innerHTML='<i class="fas fa-clipboard-check" aria-hidden="true" style="margin-right:6px"></i><span><b>'+(idx+1)+'. '+tag+'</b> <span class="trep-badge">'+esc(item.status||'Aberto')+'</span>'+prob+'</span>';
+    btn.onclick=function(){selectTicketStatusOption(idx);};
+    wrap.appendChild(btn);
+  });
+  const btnNew=document.createElement('button');
+  btnNew.type='button';
+  btnNew.className='act ghost';
+  btnNew.style.cssText='justify-content:flex-start;opacity:.85;margin-top:2px';
+  btnNew.innerHTML='<i class="fas fa-plus" aria-hidden="true" style="margin-right:6px"></i> Nenhum desses &mdash; abrir um novo chamado';
+  btnNew.onclick=function(){ticketStatusPickPending=null;startTicket('/chamado',false);};
+  wrap.appendChild(btnNew);
+  bubble.appendChild(wrap);
+}
+async function handleTicketStatusPickAnswer(text){
+  const pend=ticketStatusPickPending;
+  if(!pend||!Array.isArray(pend.list))return false;
+  const raw=String(text||'').trim();
+  const fold=ticketFold(raw);
+  if(/^(?:cancelar|sair|nenhum|nao)$/.test(fold)){
+    ticketStatusPickPending=null;
+    add('bot','Certo, consulta de chamado cancelada.');
+    return true;
+  }
+  if(/\b(?:novo|abrir)\s+(?:um\s+)?chamado\b/.test(fold)){
+    ticketStatusPickPending=null;
+    await startTicket(raw,false);
+    return true;
+  }
+  const numM=raw.match(/^#?(\d{1,2})$/);
+  if(numM){
+    const i=parseInt(numM[1],10)-1;
+    if(pend.list[i]){await openTicketSessionAndRefreshPortal(pend.list[i]);return true;}
+  }
+  const matched=ticketMatchFromText(raw,pend.list);
+  if(matched.length>=1){
+    await openTicketSessionAndRefreshPortal(matched[0]);
+    return true;
+  }
+  ticketStatusPickPending=null;
+  return false;
+}
 function ticketReportRequest(text){
   const raw=String(text||'').trim();
   if(!raw)return false;
@@ -23127,6 +23693,31 @@ if(base44ImportIntent(text)){
 const tState=!!techubTicketState;
 const tOpenConf=!!ticketOpenConfirmPending;
 const tPostAct=!!ticketPostActionPending;
+const tStatPick=!!ticketStatusPickPending;
+const tStatQ=(!tState&&!tOpenConf&&!tPostAct&&!ticketState&&!ticketLinkPending&&!curSharedProjId&&!tStatPick)?ticketStatusQueryIntent(text):false;
+const socCmd=(!tState&&!tOpenConf&&!tPostAct&&!ticketState&&!ticketLinkPending&&!curSharedProjId&&!tStatPick&&!tStatQ)?metaSocialChatIntent(text):null;
+if(socCmd){
+  if(!isLoggedIn()){q.value='';q.style.height='auto';add('user',text);add('bot','Conecte o Google Drive para publicar e monitorar Facebook & Instagram.');q.focus();return;}
+  q.value='';q.style.height='auto';add('user',text);busy=true;$('btn').disabled=true;
+  try{await runMetaSocialChatCommand(socCmd);}catch(e){add('err','Falha em Facebook/Instagram: '+e);}
+  busy=false;$('btn').disabled=false;q.focus();loadStatus();
+  return;
+}
+if(tStatPick){
+  if(!isLoggedIn()){q.value='';q.style.height='auto';add('user',text);add('bot','Conecte o Google Drive para consultar seus chamados.');q.focus();return;}
+  q.value='';q.style.height='auto';add('user',text);busy=true;$('btn').disabled=true;
+  let consumed=false;
+  try{consumed=await handleTicketStatusPickAnswer(text);}catch(e){add('err','Falha ao selecionar chamado: '+e);consumed=true;}
+  busy=false;$('btn').disabled=false;q.focus();loadStatus();
+  if(consumed)return;
+}
+if(tStatQ){
+  if(!isLoggedIn()){q.value='';q.style.height='auto';add('user',text);add('bot','Conecte o Google Drive para consultar seus chamados.');q.focus();return;}
+  q.value='';q.style.height='auto';add('user',text);busy=true;$('btn').disabled=true;
+  try{await handleTicketStatusQuery(text);}catch(e){add('err','Falha ao consultar chamado: '+e);}
+  busy=false;$('btn').disabled=false;q.focus();loadStatus();
+  return;
+}
 const pTkt=(!tState&&!tOpenConf&&!tPostAct&&!ticketState&&!ticketLinkPending&&!curSharedProjId)?portalTicketOpenIntent(text):null;
 const tCmd=(tOpenConf||tPostAct)?false:ticketCommand(text);
 const tRep=(pTkt||tState||tOpenConf||tPostAct)?false:(tCmd?false:ticketReportRequest(text));

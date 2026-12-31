@@ -1,0 +1,26 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.136",
+  "tag": "v0.8.136",
+  "release_date": "2026-12-31",
+  "type": "smart_ticket_status_and_meta_social_fb_ig",
+  "fw_version": "0.8.136",
+  "migrations_applied": [
+    "0040_meta_social_fb_ig.sql"
+  ],
+  "edge_functions_deployed": [
+    "meta-social",
+    "meta-social-webhook"
+  ],
+  "files": [
+    "supabase/migrations/0040_meta_social_fb_ig.sql",
+    "supabase/functions/_shared/meta_social.ts",
+    "supabase/functions/meta-social/index.ts",
+    "supabase/functions/meta-social-webhook/index.ts",
+    "firmware/src/main.cpp",
+    "firmware/web/agent.html",
+    "firmware/src/agent_html.h",
+    "firmware/platformio.ini",
+    "CHANGELOG.md"
+  ]
+}
