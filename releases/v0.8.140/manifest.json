@@ -1,0 +1,30 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.140",
+  "tag": "v0.8.140",
+  "release_date": "2026-12-31",
+  "type": "portal_daily_intelligence_engine",
+  "fw_version": "0.8.140",
+  "migrations_applied": [
+    "0042_portal_daily_intelligence.sql"
+  ],
+  "edge_functions_deployed": [
+    "portal-credentials",
+    "ai-router",
+    "whatsapp-webhook"
+  ],
+  "files": [
+    "supabase/migrations/0042_portal_daily_intelligence.sql",
+    "supabase/functions/_shared/portal_daily_intel.ts",
+    "supabase/functions/portal-credentials/index.ts",
+    "supabase/functions/ai-router/index.ts",
+    "supabase/functions/whatsapp-webhook/index.ts",
+    "firmware/web/agent.html",
+    "firmware/src/agent_html.h",
+    "firmware/platformio.ini",
+    "releases/v0.8.140/firmware.bin",
+    "releases/v0.8.140/bootloader.bin",
+    "releases/v0.8.140/partitions.bin",
+    "CHANGELOG.md"
+  ]
+}

@@ -21,6 +21,7 @@ import { cors, db, json, log } from '../_shared/util.ts';
 import { buildUiueSystemDirective, interpretIntent } from '../_shared/intent_engine.ts';
 import { composeTaskHarnessDirective } from '../_shared/harness2.ts';
 import { formatMemoriesPrompt, loadUserMemories } from '../_shared/memory.ts';
+import { loadDailyPortalBriefing } from '../_shared/portal_daily_intel.ts';
 import {
   cleanClientId,
   ensureSubfolder,
@@ -2874,6 +2875,8 @@ Deno.serve(async (req) => {
             const mems = await loadUserMemories(ownerEmail, 10);
             const memTxt = formatMemoriesPrompt(mems);
             if (memTxt) sysBase += '\n\n' + memTxt;
+            const briefWa = await loadDailyPortalBriefing(cfg.device_id, 6);
+            if (briefWa.prompt_context) sysBase += '\n\n' + briefWa.prompt_context;
           }
         } catch (_) {}
 

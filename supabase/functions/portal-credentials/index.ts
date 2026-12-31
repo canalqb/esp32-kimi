@@ -32,6 +32,10 @@ import {
   loadAllTicketsForAnalytics,
 } from '../_shared/ticket_analytics.ts';
 import {
+  loadDailyPortalBriefing,
+  runDailyPortalIntelligence,
+} from '../_shared/portal_daily_intel.ts';
+import {
   clearPortalSession,
   deletePortalRoute,
   detectInteractiveChallenge,
@@ -826,6 +830,27 @@ Deno.serve(async (req) => {
       });
       await logAccess(deviceId, row.id, 'exec', !!res.ok, res.ok ? 200 : 502, String(res.error || ''), cid);
       return json(res);
+    }
+
+    if (action === 'daily_sync') {
+      const secret = portalSecret();
+      if (!secret) return json({ ok: false, error: 'PORTAL_CREDENTIALS_KEY nao configurada.' }, 500);
+      const res = await runDailyPortalIntelligence(deviceId, userKey, secret, {
+        force: body.force === true,
+        portalSlug: String(body.slug || body.portal_slug || '').trim(),
+      });
+      await log(deviceId, 'info', 'portal inteligencia diaria executada', {
+        today: res.today,
+        checked: res.checked,
+        skipped: res.skipped,
+        changed_portals: res.changed_portals,
+      });
+      return json(res);
+    }
+
+    if (action === 'daily_briefing') {
+      const brief = await loadDailyPortalBriefing(deviceId, Number(body.limit || 15));
+      return json({ ok: true, ...brief });
     }
 
     return json({ ok: false, error: 'acao invalida' }, 400);

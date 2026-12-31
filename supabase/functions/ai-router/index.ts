@@ -11,6 +11,7 @@ import { runImageIntent } from '../_shared/image_engine.ts';
 import { cleanHumanReply } from '../_shared/humanize.ts';
 import { buildUiueSystemDirective, interpretIntent } from '../_shared/intent_engine.ts';
 import { composeTaskHarnessDirective } from '../_shared/harness2.ts';
+import { loadDailyPortalBriefing } from '../_shared/portal_daily_intel.ts';
 import { formatWebSearchContext, searchWebKeyless } from '../_shared/web_search.ts';
 import {
   buildDocSystemPrompt,
@@ -651,6 +652,10 @@ Deno.serve(async (req) => {
       let dir = buildUiueSystemDirective(uiue, 'chat');
       const h2 = composeTaskHarnessDirective(uiue);
       if (h2) dir += '\n\n' + h2;
+      if (body.client_id && (uiue.primary_capability?.category === 'portals_auth' || uiue.primary_capability?.category === 'tickets_support' || /\b(?:portal|portais|chamado|chamados|resumo\s+diario|claramail|email|nextcloud|techub)\b/i.test(lastTxt))) {
+        const brief = await loadDailyPortalBriefing(deviceId, 8);
+        if (brief.prompt_context) dir += '\n\n' + brief.prompt_context;
+      }
       if (uiue.primary_capability?.capability_id === 'web_research' && uiue.confidence >= 70 && !body.long_task) {
         const ws = await searchWebKeyless(lastTxt, 5);
         const wsCtx = formatWebSearchContext(lastTxt, ws.results);

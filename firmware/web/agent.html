@@ -1936,6 +1936,17 @@ textarea#q{padding:12px 64px 12px 14px}
             </div>
             <div id="ptList"><p class="hint">Carregando portais...</p></div>
           </div>
+          <div class="grp" style="padding:12px" id="ptDailyBox">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+              <b style="font-size:13px"><i class="fas fa-brain" aria-hidden="true"></i> Intelig&ecirc;ncia Di&aacute;ria de Portais (1x/dia autom&aacute;tico)</b>
+              <span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                <button class="act" type="button" id="ptDailySyncBtn" onclick="runDailyPortalSync(true)" data-tip="Buscar atualiza&#231;&#245;es de todos os portais agora" aria-label="Sincronizar portais agora"><i class="fas fa-bolt" aria-hidden="true"></i> Sincronizar agora</button>
+                <button class="act ghost" type="button" onclick="loadPortalDailyBriefing()" data-tip="Recarregar resumo di&#225;rio" aria-label="Recarregar resumo"><i class="fas fa-rotate" aria-hidden="true"></i></button>
+              </span>
+            </div>
+            <p class="hint" style="margin:-2px 0 8px">Busca automaticamente 1x por dia informa&ccedil;&otilde;es de todos os portais ativos (chamados 365d, arquivos Nextcloud e rotas aprendidas), compara mudan&ccedil;as via SHA-256 e alimenta o Chat Web e o WhatsApp.</p>
+            <div id="ptDailyList" style="max-height:240px;overflow:auto;font-size:12px"><p class="hint">Carregando resumo di&aacute;rio dos portais...</p></div>
+          </div>
           <div class="grp" style="padding:12px" id="ptLogsBox">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">
               <b style="font-size:13px">Log de erros de portais</b>
@@ -9961,8 +9972,94 @@ async function loadPortals(silent){
     if(!silent)portalMsg('Falha ao consultar /api/portals',false);
   }finally{portalsLoading=false;}
   try{peCheck(false)}catch(e){}
+  try{if($('ptDailyList'))loadPortalDailyBriefing()}catch(e){}
   try{if($('ptLogsList'))loadPortalLogs()}catch(e){}
 }
+async function loadPortalDailyBriefing(){
+  const box=$('ptDailyList');if(!box||!isLoggedIn())return;
+  try{
+    const j=await portalApiPost({action:'daily_briefing',client_id:CID,limit:15},1);
+    if(!j||!j.ok){box.innerHTML='<p class="hint">Sem resumo di&aacute;rio carregado ainda.</p>';return;}
+    const list=Array.isArray(j.snapshots)?j.snapshots:[];
+    if(!list.length){
+      box.innerHTML='<p class="hint">Nenhuma coleta di&aacute;ria registrada ainda. Clique em <b>Sincronizar agora</b> ou aguarde o ciclo autom&aacute;tico di&aacute;rio.</p>';
+      return;
+    }
+    box.innerHTML=list.map(function(s){
+      const isOk=s.status==='ok';
+      const badge=isOk?(s.changed?'NOVIDADES':'OK'):('ALERTA: '+esc(s.status));
+      const bCol=isOk?(s.changed?'#2563eb':'#16a34a'):'#dc2626';
+      return '<div style="padding:6px 0;border-bottom:1px solid var(--line)">'
+        +'<div><b>'+esc(s.portal_name||s.portal_slug)+'</b> <code>'+esc(s.route_path||'/')+'</code> '
+        +'<span class="trep-badge" style="color:'+bCol+'">'+badge+'</span> '
+        +'<span class="hint" style="margin:0">'+esc(s.snapshot_date||'')+'</span></div>'
+        +'<div style="margin-top:2px">'+esc(isOk?(s.summary||'-'):(s.error||s.summary||'Falha'))+'</div>'
+        +(s.changed&&s.diff_summary?('<div style="color:#2563eb;margin-top:2px">'+esc(s.diff_summary)+'</div>'):'')
+        +'</div>';
+    }).join('');
+  }catch(e){box.innerHTML='<p class="hint">Falha ao consultar resumo di&aacute;rio.</p>';}
+}
+async function runDailyPortalSync(force,silent){
+  if(!isLoggedIn())return null;
+  const btn=$('ptDailySyncBtn');
+  if(btn&&!silent)btn.disabled=true;
+  if(!silent)toast('Coletando informa\u00e7\u00f5es di\u00e1rias de todos os portais ativos...');
+  try{
+    const j=await portalApiPost({action:'daily_sync',client_id:CID,force:!!force},1);
+    if(j&&j.ok){
+      if($('ptDailyList'))await loadPortalDailyBriefing();
+      if(!silent)toast('Coleta di\u00e1ria conclu\u00edda: '+(j.checked||0)+' verificado(s), '+(j.changed_portals||0)+' com novidades.');
+      return j;
+    }
+    if(!silent)toast('Erro na coleta di\u00e1ria: '+((j&&j.error)||'falha'));
+  }catch(e){if(!silent)toast('Falha ao executar coleta di\u00e1ria dos portais');}
+  finally{if(btn&&!silent)btn.disabled=false;}
+  return null;
+}
+function portalDailyChatIntent(text){
+  const fold=ticketFold(text);
+  if(!/\b(?:portal|portais)\b/.test(fold))return null;
+  if(/\b(?:atualizar|atualize|sincronizar|sincronize|buscar\s+novidades|varrer|verificar\s+todos)\b/.test(fold)){
+    return {action:'daily_sync'};
+  }
+  if(/\b(?:resumo\s+diario|inteligencia\s+diaria|novidades\s+dos?\s+portais|o\s+que\s+mudou\s+nos?\s+portais|relatorio\s+diario\s+dos?\s+portais)\b/.test(fold)){
+    return {action:'daily_briefing'};
+  }
+  return null;
+}
+async function runPortalDailyChatCommand(cmd){
+  if(!isLoggedIn()){authRequired('Conecte o Google Drive primeiro');return;}
+  if(cmd.action==='daily_sync'){
+    const b=add('bot','Executando **Intelig\u00eancia Di\u00e1ria de Portais** em todos os portais ativos...');
+    const j=await runDailyPortalSync(true,true);
+    if(j&&j.ok){
+      const lines=['### Coleta Di\u00e1ria de Portais ('+(j.today||'')+')',
+        '- **Verificados:** '+(j.checked||0)+' | **J\u00e1 atualizados hoje:** '+(j.skipped||0)+' | **Com novidades:** '+(j.changed_portals||0)];
+      (j.results||[]).forEach(function(r){
+        lines.push('- **'+r.portal_name+'** (`'+r.status+'`): '+(r.ok?r.summary:(r.error||'falha')));
+      });
+      b.innerHTML=renderRich(lines.join('\n')).html;
+    }else{
+      b.innerHTML=renderRich('N\u00e3o foi poss\u00edvel executar a coleta di\u00e1ria dos portais agora.').html;
+    }
+    return;
+  }
+  const b=add('bot','Consultando o **Resumo Di\u00e1rio dos Portais**...');
+  const j=await portalApiPost({action:'daily_briefing',client_id:CID,limit:12},1);
+  if(j&&j.ok&&Array.isArray(j.snapshots)&&j.snapshots.length){
+    const lines=['### Resumo Di\u00e1rio dos Portais ('+(j.today||'')+')'];
+    j.snapshots.forEach(function(s){
+      const tag=s.status!=='ok'?('ALERTA: '+s.status):(s.changed?'NOVIDADES':'OK');
+      lines.push('- **'+s.portal_name+'** (`'+s.snapshot_date+'` \u00b7 '+tag+'): '+(s.status==='ok'?s.summary:(s.error||s.summary)));
+    });
+    b.innerHTML=renderRich(lines.join('\n')).html;
+  }else{
+    b.innerHTML=renderRich('Ainda n\u00e3o h\u00e1 coleta di\u00e1ria registrada hoje. Diga `atualizar portais agora` para executar a primeira busca.').html;
+  }
+}
+// Coleta diaria automatica em segundo plano (1x/dia, respeitando data America/Sao_Paulo)
+setTimeout(function(){try{if(isLoggedIn()&&!busy)runDailyPortalSync(false,true);}catch(e){}},8000);
+setInterval(function(){try{if(isLoggedIn()&&!busy)runDailyPortalSync(false,true);}catch(e){}},6*60*60*1000);
 let ptEdgeState=null;
 async function loadPortalLogs(){
   const box=$('ptLogsList');if(!box||!isLoggedIn())return;
@@ -23810,6 +23907,14 @@ const tPostAct=!!ticketPostActionPending;
 const tStatPick=!!ticketStatusPickPending;
 const tStatQ=(!tState&&!tOpenConf&&!tPostAct&&!ticketState&&!ticketLinkPending&&!curSharedProjId&&!tStatPick)?ticketStatusQueryIntent(text):false;
 const socCmd=(!tState&&!tOpenConf&&!tPostAct&&!ticketState&&!ticketLinkPending&&!curSharedProjId&&!tStatPick&&!tStatQ)?metaSocialChatIntent(text):null;
+const ptDailyCmd=(!tState&&!tOpenConf&&!tPostAct&&!ticketState&&!ticketLinkPending&&!curSharedProjId&&!tStatPick&&!tStatQ&&!socCmd)?portalDailyChatIntent(text):null;
+if(ptDailyCmd){
+  if(!isLoggedIn()){q.value='';q.style.height='auto';add('user',text);add('bot','Conecte o Google Drive para consultar a intelig\u00eancia di\u00e1ria dos portais.');q.focus();return;}
+  q.value='';q.style.height='auto';add('user',text);busy=true;$('btn').disabled=true;
+  try{await runPortalDailyChatCommand(ptDailyCmd);}catch(e){add('err','Falha na intelig\u00eancia di\u00e1ria de portais: '+e);}
+  busy=false;$('btn').disabled=false;q.focus();loadStatus();
+  return;
+}
 if(socCmd){
   if(!isLoggedIn()){q.value='';q.style.height='auto';add('user',text);add('bot','Conecte o Google Drive para publicar e monitorar Facebook & Instagram.');q.focus();return;}
   q.value='';q.style.height='auto';add('user',text);busy=true;$('btn').disabled=true;

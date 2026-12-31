@@ -2,6 +2,14 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.140] — 2026-12-31 (Inteligência Diária de Acesso aos Portais: coleta automática 1x/dia, snapshots SHA-256 + diff e briefing automático no Chat Web e WhatsApp)
+### Adicionado
+- **Inteligência Diária de Portais (`0042_portal_daily_intelligence.sql` aplicada `HTTP 201`, `_shared/portal_daily_intel.ts`, `portal-credentials`, `ai-router` e `whatsapp-webhook` publicados `HTTP 200`):**
+  - Coleta automática 1x/dia (`America/Sao_Paulo`) de todos os portais ativos com estratégia inteligente por tipo: **TecHub/Tecnoset** (vigilância 365 dias + fila de chamados + prioridade `TRSERVICE 18`/projeto `6888`), **Nextcloud/WebDAV** (mudanças em arquivos/pastas) e **Portais Web / Webmail** (reutilização de sessão + rotas aprendidas + detecção de desafio OTP/CAPTCHA).
+  - Grava snapshots diários em `esp32.portal_daily_snapshots` com hash `SHA-256`, resumo limpo e `diff_summary` comparando com o dia anterior, além de backoff automático após 3 falhas consecutivas de login (evitando bloqueio de conta).
+  - Injeta automaticamente o briefing diário atualizado dos portais no contexto do **Chat Web (`ai-router`)** e do **WhatsApp (`whatsapp-webhook`)**.
+- **Interface & Firmware `0.8.140` (`agent.html` → `agent_html.h`):** novo card **Inteligência Diária de Portais** em **Configurações → Portais** com botão **Sincronizar agora**, disparo automático silencioso 1x/dia e comandos no Chat (*"resumo diário dos portais"*, *"atualizar portais agora"*).
+
 ## [0.8.139] — 2026-12-31 (Consulta direta `chamado <serie>` entrando na guia Chamados + período obrigatório 365 dias + prioridade TRSERVICE/6888 para Zebra)
 ### Corrigido
 - **Consulta direta por série/incidente no Chat Web (`firmware/web/agent.html` → `firmware/src/agent_html.h`):** comandos como `chamado 99n253402347`, `serie 99n253402347` ou a própria série válida da impressora agora entram automaticamente na guia **Chamados** (forçando recarga de `loadTickets()` + `tmLoadList(true)`), exibem todos os dados da tela e consultam o portal com período padrão de **365 dias (1 ano)** conforme `leitura/chamados.txt` (sem oferecer abrir um novo chamado por engano).
