@@ -2,6 +2,10 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.129] — 2026-12-30 (Absorção Harness²: 8 componentes editáveis, Propose-Probe-Compose e Improvement Library)
+### Adicionado
+- **Harness² (`google-research/harness2`):** implementados `core/harness/` (`HarnessSpec`, `RecursiveHarnessEngine` em modos `parallel`/`sequential`, `ImprovementLibrary` + `EXPERIENCE.md`), micro-harness dinâmico na nuvem (`supabase/functions/_shared/harness2.ts`) integrado ao `ai-router` (Chat Web) e `whatsapp-webhook` (WhatsApp), testes em `core/tests/test_harness2.py` e documentação em `docs/HARNESS2_ABSORCAO.md`.
+
 ## [0.8.128] — 2026-12-30 (Anexos v2 e Preview Manager — M13)
 ### Adicionado
 - **M13 (`firmware/web/agent.html` → `firmware/src/agent_html.h`):** `Ctrl+V` global de arquivos/imagens (mesmo fora do campo `#q`), drag-and-drop global prevenindo abertura da aba pelo navegador, atalho `Ctrl+U` no prompt, deduplicação de anexos repetidos e pré-visualização ao clicar no anexo pendente.

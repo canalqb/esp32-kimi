@@ -19,6 +19,7 @@
 
 import { cors, db, json, log } from '../_shared/util.ts';
 import { buildUiueSystemDirective, interpretIntent } from '../_shared/intent_engine.ts';
+import { composeTaskHarnessDirective } from '../_shared/harness2.ts';
 import { formatMemoriesPrompt, loadUserMemories } from '../_shared/memory.ts';
 import {
   cleanClientId,
@@ -2867,6 +2868,8 @@ Deno.serve(async (req) => {
             context: prevUserBody ? { last_topic: prevUserBody.slice(0, 120) } : undefined,
           });
           sysBase += '\n\n' + buildUiueSystemDirective(uiueWa, 'whatsapp');
+          const h2Wa = composeTaskHarnessDirective(uiueWa);
+          if (h2Wa) sysBase += '\n\n' + h2Wa;
           if (ownerEmail) {
             const mems = await loadUserMemories(ownerEmail, 10);
             const memTxt = formatMemoriesPrompt(mems);

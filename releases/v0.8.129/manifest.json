@@ -1,0 +1,15 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.129",
+  "tag": "v0.8.129",
+  "release_date": "2026-12-30",
+  "type": "harness2_recursive_optimization",
+  "fw_version": "0.8.124",
+  "files": [
+    "core/harness/components.py",
+    "core/harness/improvement_library.py",
+    "core/harness/recursive_engine.py",
+    "supabase/functions/_shared/harness2.ts",
+    "docs/HARNESS2_ABSORCAO.md"
+  ]
+}
