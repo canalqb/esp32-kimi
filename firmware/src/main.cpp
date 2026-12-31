@@ -2555,12 +2555,30 @@ esp_err_t httpsStreamPostHandler(httpd_req_t* req) {
 
 // Integracao WhatsApp Business Cloud API (Edge Function whatsapp-config).
 // Tokens da Meta ficam cifrados no Supabase; nunca na flash/NVS do ESP32.
+// Suporta payloads pequenos (<4 KB) em buffer e uploads de imagem (ate 1 MB) em streaming.
 esp_err_t httpsWhatsappPostHandler(httpd_req_t* req) {
-  if (!readHttpsBody(req, sbProxyBuf, sizeof(sbProxyBuf))) {
-    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido\"}");
+  int total = req->content_len;
+  if (total <= 0 || total > 1048576) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido ou imagem maior que 1 MB\"}");
   }
   if (!deviceToken.length() && !deviceAuth(false)) {
     return sendHttpsJson(req, "{\"ok\":false,\"error\":\"dispositivo nao autenticado no servidor\"}");
+  }
+  if (total >= (int)sizeof(sbProxyBuf)) {
+    size_t preLen = 512;
+    size_t got = 0;
+    while (got < preLen) {
+      int ret = httpd_req_recv(req, sbProxyBuf + got, preLen - got);
+      if (ret == HTTPD_SOCK_ERR_TIMEOUT) continue;
+      if (ret <= 0) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"falha ao ler imagem\"}");
+      got += (size_t)ret;
+    }
+    sbProxyBuf[got] = 0;
+    HttpdBodyStream body(req, sbProxyBuf, got, (size_t)total);
+    return sbPostStreamToHttpd(req, "/whatsapp-config", body, 65000, 1);
+  }
+  if (!readHttpsBody(req, sbProxyBuf, sizeof(sbProxyBuf))) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido\"}");
   }
   String out; int code = 0;
   bool ok = sbRequest("POST", "/whatsapp-config", String(sbProxyBuf), out, code);

@@ -2,6 +2,11 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.131] — 2026-12-30 (Firmware ESP32-S3: streaming até 1 MB em `/api/whatsapp` para upload de imagem de perfil)
+### Corrigido
+- **Upload de imagem de perfil do WhatsApp (`firmware/src/main.cpp` → `httpsWhatsappPostHandler`):** payloads maiores que 4 KB (como imagens JPEG/PNG em base64 enviadas pelo botão **Escolher arquivo → Aplicar imagem**) antes falhavam com `Erro: corpo invalido` por excederem `sbProxyBuf[4096]`. Agora payloads de até **1 MB** são enviados em streaming direto ao Supabase via `HttpdBodyStream` + `sbPostStreamToHttpd`, sem alocar a imagem inteira na RAM do ESP32.
+- Compilado `firmware.bin` `0.8.131` (RAM 33,8%, Flash 95,3%) e incluído em `releases/v0.8.131/`.
+
 ## [0.8.130] — 2026-12-30 (Deploy completo em produção Supabase: 7 migrações `0032`–`0038` + 11 Edge Functions + correção de imports `util.ts`)
 ### Publicado em Produção (`ouwaaeiqemiguqdmwnib`)
 - **7 migrações SQL aplicadas (`HTTP 201 OK`):** `0032_portal_sessions_routes.sql`, `0033_whatsapp_moderation_ratelimit.sql`, `0034_whatsapp_profile_image.sql`, `0035_whatsapp_group_links.sql`, `0036_whatsapp_number_oauth_profile.sql`, `0037_maps_usage.sql` e `0038_agent_memory.sql`.

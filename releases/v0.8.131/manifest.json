@@ -1,0 +1,16 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.131",
+  "tag": "v0.8.131",
+  "release_date": "2026-12-30",
+  "type": "firmware_whatsapp_image_streaming",
+  "fw_version": "0.8.131",
+  "files": [
+    "firmware/src/main.cpp",
+    "firmware/platformio.ini",
+    "releases/v0.8.131/firmware.bin",
+    "releases/v0.8.131/bootloader.bin",
+    "releases/v0.8.131/partitions.bin",
+    "CHANGELOG.md"
+  ]
+}
