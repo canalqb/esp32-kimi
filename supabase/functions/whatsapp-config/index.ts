@@ -1094,7 +1094,7 @@ Deno.serve(async (req) => {
             .eq('device_id', deviceId)
             .eq('owner_email', ownerEmail)
             .in('phone_e164', variants);
-          if (body.remove_number !== false) {
+          if (body.remove_number === true) {
             await db
               .from('whatsapp_allowed_numbers')
               .delete()
@@ -1105,14 +1105,14 @@ Deno.serve(async (req) => {
         }
       }
       const st = await loadState(deviceId, ownerEmail);
-      if (!isGroup && body.remove_number !== false && st.rawConfig) {
+      if (!isGroup && body.remove_number === true && st.rawConfig) {
         await persistUserWhatsappToDrive(drv, ownerEmail, st.rawConfig, st.allowed_numbers);
       }
       await log(deviceId, 'info', 'whatsapp grupo/conversa excluido', { owner: ownerEmail, key: rawKey || rawId, isGroup });
       return json({
         ok: true,
         owner_email: ownerEmail,
-        message: isGroup ? 'Grupo de conversa excluido.' : 'Conversas e contato excluidos.',
+        message: isGroup ? 'Grupo de conversa excluido.' : 'Conversas excluidas (numero autorizado preservado).',
         config: st.config,
         allowed_numbers: st.allowed_numbers,
         sessions: st.sessions,

@@ -1,0 +1,15 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.134",
+  "tag": "v0.8.134",
+  "release_date": "2026-12-30",
+  "type": "whatsapp_hotfix_webhook_and_delete",
+  "fw_version": "0.8.131",
+  "files": [
+    "supabase/functions/_shared/web_search.ts",
+    "supabase/functions/whatsapp-config/index.ts",
+    "firmware/web/agent.html",
+    "firmware/src/agent_html.h",
+    "CHANGELOG.md"
+  ]
+}

@@ -105,21 +105,29 @@ async function searchDuckDuckGoHtml(query: string, limit: number): Promise<WebSe
   return out;
 }
 
-export async function searchWebKeyless(query: string, limit = 5): Promise<{ engine: string; results: WebSearchResult[] }> {
+export const isPublicHttpUrl = isPublicSafeUrl;
+
+export async function searchWebKeyless(
+  query: string,
+  limitOrOpts: number | { maxResults?: number; timeoutMs?: number; region?: string } = 5,
+): Promise<{ ok: boolean; query: string; engine: string; results: WebSearchResult[]; error?: string }> {
   const q = String(query || '').trim().slice(0, 220);
-  if (!q) return { engine: 'none', results: [] };
+  if (!q) return { ok: false, query: '', engine: 'none', results: [], error: 'consulta vazia' };
+  const limit = typeof limitOrOpts === 'number'
+    ? Math.max(1, Math.min(10, limitOrOpts || 5))
+    : Math.max(1, Math.min(10, Number(limitOrOpts?.maxResults) || 6));
   const searx = (Deno.env.get('SEARX_URL') || '').trim();
   if (searx && isPublicSafeUrl(searx)) {
     try {
       const res = await searchSearx(q, limit, searx);
-      if (res.length) return { engine: 'searxng', results: res };
+      if (res.length) return { ok: true, query: q, engine: 'searxng', results: res };
     } catch (_) {}
   }
   try {
     const res = await searchDuckDuckGoHtml(q, limit);
-    return { engine: 'duckduckgo', results: res };
-  } catch (_) {
-    return { engine: 'error', results: [] };
+    return { ok: true, query: q, engine: 'duckduckgo', results: res };
+  } catch (e) {
+    return { ok: false, query: q, engine: 'error', results: [], error: e instanceof Error ? e.message : String(e) };
   }
 }
 
@@ -130,4 +138,19 @@ export function formatWebSearchContext(query: string, results: WebSearchResult[]
     lines.push(`${i + 1}. ${r.title}\n   URL: ${r.url}${r.snippet ? `\n   Resumo: ${r.snippet}` : ''}`);
   });
   return lines.join('\n');
+}
+
+export function detectWebOrPriceSearchIntent(text: string): { isPrice: boolean; query: string } | null {
+  const raw = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!raw || raw.length > 260) return null;
+  const fold = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const priceRe = /\b(?:pesquis(?:e|ar|a)\s+(?:o\s+)?pre[c]o|qual\s+(?:e\s+)?(?:o\s+)?pre[c]o|quanto\s+custa|pre[c]o\s+(?:de|do|da|desse|deste)|cotacao|comparar\s+pre[c]o)\b/;
+  if (priceRe.test(fold)) {
+    const cleaned = raw.replace(/^(?:por favor,?\s*)?(?:pesquis[ae]r?|ver|veja|consulte|consultar|buscar|busca|qual\s+[e\u00e9]|quanto\s+custa)\s+(?:o\s+)?(?:pre[\u00e7c]o\s+)?(?:de|do|da)?\s*/i, '').trim();
+    return { isPrice: true, query: cleaned ? `${cleaned} preco brasil` : raw };
+  }
+  const webRe = /^(?:pesquis(?:e|ar|a)|bus(?:que|car|ca))\s+(?:na\s+(?:web|internet|google)\s+)?(?:por\s+|sobre\s+)?(.{3,180})$/i;
+  const m = raw.match(webRe);
+  if (m) return { isPrice: false, query: m[1].trim() };
+  return null;
 }

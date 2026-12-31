@@ -2,6 +2,12 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.134] — 2026-12-30 (Hotfix WhatsApp: `whatsapp-webhook` HTTP 200 + `delete_chat` preserva números autorizados + atualização imediata da sidebar)
+### Corrigido
+- **`whatsapp-webhook` HTTP 503 (`BOOT_ERROR`) resolvido em produção (`supabase/functions/_shared/web_search.ts`):** restaurada a exportação `detectWebOrPriceSearchIntent` (e compatibilidade dual de `searchWebKeyless(query, limitOrOpts)` para `ai-router` e `whatsapp-webhook`). Verificado ao vivo: `whatsapp-webhook`, `whatsapp-config` e `ai-router` respondendo **HTTP 200**.
+- **Exclusão de conversas não remove mais números autorizados (`supabase/functions/whatsapp-config/index.ts`):** alterado `delete_chat` para só remover de `whatsapp_allowed_numbers` quando `remove_number === true` explicitamente (antes apagava o próprio número autorizado ao excluir a conversa na lixeira da sidebar). Restaurado `5511946829458` (`Rodrigo Carlos Moraes`) em produção.
+- **Remoção imediata na sidebar (`firmware/web/agent.html` → `firmware/src/agent_html.h`):** `deleteWhatsappChat` e `deleteWhatsappSession` agora atualizam `waReport.chat_report`, `waNumbers`, `waLogs` e redesenham a sidebar imediatamente antes de forçar `loadWhatsReport(true)`.
+
 ## [0.8.133] — 2026-12-30 (Harness² Fase 2: Evidence Boundary, Deliverable Shape, Ledger, Validator 3-Regras, Selection KEEP_BASE e Tool-Loop Middleware)
 ### Adicionado
 - **Harness² Fase 2 (`google-research/harness2`):**

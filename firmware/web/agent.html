@@ -9022,7 +9022,18 @@ async function deleteWhatsappSession(contactKey,sessionId){
     const j=await safeJson(r);
     if(j&&j.ok){
       if(waRepSession&&String(waRepSession.id)===String(sessionId)){waRepSession=null;waRepSessionData=null;}
+      if(Array.isArray(j.allowed_numbers))waNumbers=j.allowed_numbers;
+      if(Array.isArray(j.recent_messages))waLogs=j.recent_messages;
+      if(waReport&&Array.isArray(waReport.chat_report)){
+        waReport.chat_report.forEach(function(ct){
+          if(Array.isArray(ct.sessions))ct.sessions=ct.sessions.filter(function(sx){return String(sx.id)!==String(sessionId);});
+        });
+      }
+      saveLocalTree();
+      renderWhatsappBranch();
+      renderWhatsappReport();
       toast(j.message||'Conversa exclu\u00edda');
+      waRepLoading=false;
       await loadWhatsReport(true);
     }else{
       toast('Erro: '+((j&&j.error)||'falha ao excluir conversa'));
@@ -9038,16 +9049,25 @@ async function deleteWhatsappChat(contactKey){
   const isG=(c&&c.chat_type==='group')||String(contactKey).indexOf('group:')===0;
   const msg=isG
     ?('Excluir o grupo "'+lbl+'" e todas as suas conversas do WhatsApp?')
-    :('Excluir "'+lbl+'" e todas as suas conversas do WhatsApp?');
+    :('Excluir todas as conversas de "'+lbl+'" no WhatsApp? (O n\u00famero autorizado continua ativo em Configura\u00e7\u00f5es.)');
   if(!(await qConfirm(msg,'Excluir',true)))return;
   try{
-    const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete_chat',client_id:CID,key:String(contactKey),chat_type:isG?'group':'direct',chat_id:(c&&(c.chat_id||c.phone_e164))||String(contactKey).replace(/^(direct|group):/,'')})});
+    const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete_chat',client_id:CID,key:String(contactKey),chat_type:isG?'group':'direct',chat_id:(c&&(c.chat_id||c.phone_e164))||String(contactKey).replace(/^(direct|group):/,''),remove_number:false})});
     const j=await safeJson(r);
     if(j&&j.ok){
       if(waMatchContact(c||{key:contactKey,chat_type:isG?'group':'direct'},waRepFilter)){
         waRepFilter='';waRepSession=null;waRepSessionData=null;
       }
+      if(Array.isArray(j.allowed_numbers))waNumbers=j.allowed_numbers;
+      if(Array.isArray(j.recent_messages))waLogs=j.recent_messages;
+      if(waReport&&Array.isArray(waReport.chat_report)){
+        waReport.chat_report=waReport.chat_report.filter(function(ct){return !waMatchContact(ct,contactKey);});
+      }
+      saveLocalTree();
+      renderWhatsappBranch();
+      renderWhatsappReport();
       toast(j.message||'Exclu\u00eddo');
+      waRepLoading=false;
       await loadWhatsReport(true);
     }else{
       toast('Erro: '+((j&&j.error)||'falha ao excluir'));
