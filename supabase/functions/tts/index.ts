@@ -162,10 +162,14 @@ async function handleRequest(req: Request): Promise<Response> {
   const providerId = run.providerDef.id;
   const modelId = run.providerCfg.model || run.providerDef.defaultModel;
 
-  // v5: inclui direcao emocional (emocao/interpretacao/estilo/efeitos) e provedor/modelo.
+  const VALID_FESTIVE = new Set(['ano_novo', 'natal', 'estadual', 'junino', 'carnaval', 'pascoa', 'celebracao']);
+  const rawFestive = String(body.festive_theme || '').trim().toLowerCase();
+  const festiveTheme = VALID_FESTIVE.has(rawFestive) ? (rawFestive as any) : undefined;
+
+  // v5: inclui direcao emocional (emocao/interpretacao/estilo/efeitos), provedor/modelo e tema festivo.
   // v5 evita reutilizar audios antigos gerados com instrucoes lidas em voz alta.
   const cacheKey = await sha256Hex(
-    `v5|${format}|${run.voice}|${providerId}|${modelId}|${run.signature}|${run.analysis.cleanedText}`,
+    `v5|${format}|${run.voice}|${providerId}|${modelId}|${run.signature}|${festiveTheme || ''}|${run.analysis.cleanedText}`,
   );
 
   // 2) Cache: evita gastar cota com textos/direcoes repetidos.
@@ -210,6 +214,7 @@ async function handleRequest(req: Request): Promise<Response> {
       geminiKey: apiKey,
       geminiKeys,
       kbps: format === 'mp3' ? 64 : 24,
+      festiveTheme,
     });
   } catch (e) {
     return json(

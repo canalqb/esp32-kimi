@@ -2,6 +2,17 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.151] — 2026-12-31 (Identificação Automática de DDI e DDD + Feriados Estaduais das 27 UFs + Mensagens de Áudio Festivas no Tema de WhatsApp)
+### Adicionado e Melhorado
+- **Identificação automática de DDI, DDD, UF e fuso horário local (`supabase/functions/_shared/phone_region.ts`):**
+  - Mapeia automaticamente todos os **67 DDDs oficiais do Brasil (11–99)** para as **27 UFs** (estado, região, fuso horário local `UTC-3`/`UTC-4`/`UTC-5`) e os principais **DDIs internacionais** (`+351`, `+1`, `+54`, `+34`, `+39`, `+33`, `+44`, `+49`, `+81`, `+244`, `+258`, etc.).
+  - Calendário completo com **feriados nacionais + 45 feriados estaduais oficiais** cobrindo todas as 27 UFs brasileiras (ex.: SP 09/07 Revolução Constitucionalista, RJ 23/04 São Jorge, BA 02/07 Independência da Bahia + 24/06 São João, RS 20/09 Revolução Farroupilha, PE 06/03 Data Magna, CE 19/03 e 25/03, MG 21/04 e 15/08, ES Nossa Senhora da Penha, PR 19/12, SC 11/08 e 25/11, entre outros).
+- **Tema de Áudio Festivo para WhatsApp (`supabase/functions/_shared/voice/festive_audio.ts`, `voice_orchestrator.ts`, `tts/index.ts`, `holiday_audio.ts`):**
+  - Síntese de vinheta musical festiva de abertura e encerramento suave em PCM 24 kHz (motivos distintos para `ano_novo`, `natal`, `estadual`, `junino`, `carnaval`, `pascoa` e `celebracao`) mixada à voz masculina emocional antes da codificação OGG/Opus.
+  - Pesquisa automática de referências de mensagens de áudio festivas para WhatsApp (`searchFestiveWhatsappAudioInspiration`), processamento paralelo em lotes de 4 contatos no `pg_cron` (9 contatos processados em 35,8 s) e colunas regionais (`ddi`, `ddd`, `region_uf`, `region_label`, `holiday_scope`, `festive_theme`) via migração `0046_whatsapp_holiday_regional_ddi_ddd.sql`.
+- **Consciência regional permanente no WhatsApp (`supabase/functions/whatsapp-webhook/index.ts`, `whatsapp-config/index.ts`):**
+  - Identifica o DDI/DDD/UF do usuário em todas as conversas do WhatsApp, comemora automaticamente feriados estaduais/nacionais da região dele e entrega áudio festivo quando solicitado.
+
 ## [0.8.150] — 2026-12-31 (Mensagens de Áudio Individuais em Datas Comemorativas no WhatsApp com Voz Masculina Emocional + Agendamento `pg_cron`)
 ### Adicionado
 - **Motor automático de áudio comemorativo (`supabase/functions/_shared/holiday_audio.ts`, `supabase/functions/whatsapp-config/index.ts`, `supabase/migrations/0045_whatsapp_holiday_audio_cron.sql`):**

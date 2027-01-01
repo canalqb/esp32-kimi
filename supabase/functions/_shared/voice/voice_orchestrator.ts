@@ -50,6 +50,8 @@ import {
   resolveDelivery,
   type ResolvedDelivery,
 } from './voice_director.ts';
+import type { FestiveTheme } from '../phone_region.ts';
+import { wrapSpeechWithFestiveTheme } from './festive_audio.ts';
 import {
   applyGainDb,
   concatPcmWithPauses,
@@ -1091,7 +1093,7 @@ async function synthSegment(
 
 export async function synthesizePreparedVoiceRun(
   run: PreparedVoiceRun,
-  opts: { format: 'mp3' | 'ogg'; geminiKey: string; geminiKeys?: string[]; kbps?: number },
+  opts: { format: 'mp3' | 'ogg'; geminiKey: string; geminiKeys?: string[]; kbps?: number; festiveTheme?: FestiveTheme },
 ): Promise<VoiceRunResult> {
   const { config, analysis, voice } = run;
   const format = opts.format === 'ogg' ? 'ogg' : 'mp3';
@@ -1171,7 +1173,7 @@ export async function synthesizePreparedVoiceRun(
 
 async function synthesizeTtsSegments(
   run: PreparedVoiceRun,
-  opts: { format: 'mp3' | 'ogg'; geminiKey: string; geminiKeys?: string[]; kbps?: number },
+  opts: { format: 'mp3' | 'ogg'; geminiKey: string; geminiKeys?: string[]; kbps?: number; festiveTheme?: FestiveTheme },
   musicError: string,
 ): Promise<VoiceRunResult> {
   const { config, analysis, voice } = run;
@@ -1179,7 +1181,7 @@ async function synthesizeTtsSegments(
   const kbps = opts.kbps || (format === 'mp3' ? 64 : 24);
   const mime = format === 'ogg' ? 'audio/ogg' : 'audio/mpeg';
   const segments = analysis.segments;
-  const needPcm = segments.length > 1 || !config.enabled;
+  const needPcm = segments.length > 1 || !config.enabled || !!opts.festiveTheme;
   const results: SegmentSynthResult[] = new Array(segments.length);
   let nextIdx = 0;
   const worker = async () => {
@@ -1380,7 +1382,10 @@ async function synthesizeTtsSegments(
     };
   }
   // Normalizacao segura com soft-limiter (Fase 6 do plano TTS): uniformiza o volume sem clipar.
-  const finalPcm = normalizePcmSafe(merged.pcm, 0.88, 9);
+  const normPcm = normalizePcmSafe(merged.pcm, 0.88, 9);
+  const finalPcm = opts.festiveTheme
+    ? wrapSpeechWithFestiveTheme(normPcm, merged.rate || 24000, opts.festiveTheme)
+    : normPcm;
   let bytes: Uint8Array;
   try {
     bytes = format === 'ogg'

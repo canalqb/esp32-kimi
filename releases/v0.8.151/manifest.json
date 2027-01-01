@@ -1,0 +1,29 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.151",
+  "tag": "v0.8.151",
+  "release_date": "2026-12-31",
+  "type": "whatsapp_regional_ddi_ddd_festive_audio",
+  "fw_version": "0.8.149",
+  "migrations_applied": [
+    "0046_whatsapp_holiday_regional_ddi_ddd.sql"
+  ],
+  "edge_functions_deployed": [
+    "tts",
+    "whatsapp-config",
+    "whatsapp-webhook"
+  ],
+  "files": [
+    "supabase/migrations/0046_whatsapp_holiday_regional_ddi_ddd.sql",
+    "supabase/functions/_shared/phone_region.ts",
+    "supabase/functions/_shared/voice/festive_audio.ts",
+    "supabase/functions/_shared/voice/voice_orchestrator.ts",
+    "supabase/functions/_shared/holiday_audio.ts",
+    "supabase/functions/tts/index.ts",
+    "supabase/functions/whatsapp-config/index.ts",
+    "supabase/functions/whatsapp-webhook/index.ts",
+    "releases/v0.8.151/RELEASE_NOTES.md",
+    "releases/v0.8.151/manifest.json",
+    "CHANGELOG.md"
+  ]
+}

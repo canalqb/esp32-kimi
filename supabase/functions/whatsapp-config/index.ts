@@ -44,8 +44,11 @@ import {
 } from '../_shared/whatsapp_groups.ts';
 import {
   getBrtParts,
+  getLocalDatePartsForRegion,
+  listAllStateHolidaysForYear,
   listHolidaysForYear,
   resolveMaleVoice,
+  resolvePhoneRegion,
   runHolidayAudioBroadcast,
 } from '../_shared/holiday_audio.ts';
 
@@ -1914,6 +1917,7 @@ Deno.serve(async (req) => {
 
     if (action === 'holiday_audio_status') {
       const brt = getBrtParts();
+      const targetYear = Number(body.year || (brt.month === 12 ? brt.year + 1 : brt.year));
       const { data: cfgRow } = await db
         .from('whatsapp_config')
         .select('reply_voice, enabled')
@@ -1928,18 +1932,38 @@ Deno.serve(async (req) => {
         .eq('is_active', true);
       const { data: deliveries } = await db
         .from('whatsapp_holiday_deliveries')
-        .select('holiday_key, holiday_name, holiday_year, phone_e164, contact_name, voice_name, sent_mode, status, sent_at')
+        .select('holiday_key, holiday_name, holiday_scope, festive_theme, holiday_year, phone_e164, contact_name, ddi, ddd, region_uf, region_label, voice_name, sent_mode, status, sent_at')
         .eq('device_id', deviceId)
         .eq('owner_email', ownerEmail)
         .order('sent_at', { ascending: false })
         .limit(20);
+      const enrichedContacts = (contacts || []).map((c: any) => {
+        const reg = resolvePhoneRegion(c.phone_e164);
+        const clk = getLocalDatePartsForRegion(reg);
+        const regHols = listHolidaysForYear(targetYear, reg);
+        return {
+          ...c,
+          ddi: `+${reg.ddi}`,
+          ddd: reg.ddd,
+          country_code: reg.countryCode,
+          country_name: reg.countryName,
+          uf: reg.uf,
+          state_name: reg.stateName,
+          region_label: reg.regionLabel,
+          local_clock: clk.clockStr,
+          state_holidays: regHols.filter((h) => h.scope === 'state' || h.scope === 'regional'),
+          total_holidays_year: regHols.length,
+        };
+      });
       return json({
         ok: true,
         local_clock: brt.clockStr,
         voice_male: resolveMaleVoice(cfgRow?.reply_voice),
-        active_contacts: (contacts || []).length,
-        contacts: contacts || [],
+        active_contacts: enrichedContacts.length,
+        contacts: enrichedContacts,
+        upcoming_year: targetYear,
         upcoming_2027: listHolidaysForYear(2027),
+        state_holidays_catalog_count: listAllStateHolidaysForYear(targetYear).length,
         deliveries: deliveries || [],
       });
     }

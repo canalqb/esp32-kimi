@@ -1,6 +1,7 @@
-// holiday_audio.ts: motor automatico de mensagens de audio individuais em datas comemorativas
-// para todos os contatos ativos cadastrados no WhatsApp, usando a voz masculina configurada
-// com expressividade/emocao e energia positiva.
+// holiday_audio.ts: motor automatico de mensagens de audio festivas individuais no WhatsApp
+// com identificacao automatica de DDI e DDD de cada contato, fuso horario local, feriados
+// nacionais + estaduais das 27 UFs brasileiras (e principais DDIs internacionais), busca de
+// temas/mensagens festivas para WhatsApp e sintese com voz masculina emocional + vinheta festiva.
 
 import { db, log } from './util.ts';
 import { decryptUserSecret } from './secrets.ts';
@@ -14,16 +15,28 @@ import {
 import { splitSpeechChunks } from './audio.ts';
 import { loadVoiceConfig } from './voice/voice_orchestrator.ts';
 import { signVoiceTicket } from './voice/voice_ticket.ts';
+import { searchWebKeyless } from './web_search.ts';
+import {
+  findActiveHolidayForRegionNow,
+  findTodayHolidayForRegion,
+  getLocalDatePartsForRegion,
+  listAllStateHolidaysForYear,
+  listRegionalHolidaysForYear,
+  resolvePhoneRegion,
+  type FestiveTheme,
+  type PhoneRegionInfo,
+  type RegionalHolidaySpec,
+} from './phone_region.ts';
 
-export interface HolidaySpec {
-  key: string;
-  name: string;
-  month: number; // 1-12
-  day: number; // 1-31
-  targetHourBrt: number; // 0-23 (horario de Brasilia America/Sao_Paulo)
-  emotionTone: string;
-  themeHint: string;
-}
+export type HolidaySpec = RegionalHolidaySpec;
+export {
+  findActiveHolidayForRegionNow,
+  findTodayHolidayForRegion,
+  getLocalDatePartsForRegion,
+  listAllStateHolidaysForYear,
+  listRegionalHolidaysForYear,
+  resolvePhoneRegion,
+};
 
 const MALE_VOICES = new Set([
   'Puck',
@@ -43,127 +56,14 @@ const MALE_VOICES = new Set([
   'Sadachbia',
 ]);
 
-// Algoritmo de Meeus/Jones/Butcher para domingo de Pascoa
-function easterSunday(year: number): { month: number; day: number } {
-  const a = year % 19;
-  const b = Math.floor(year / 100);
-  const c = year % 100;
-  const d = Math.floor(b / 4);
-  const e = b % 4;
-  const f = Math.floor((b + 8) / 25);
-  const g = Math.floor((b - f + 1) / 3);
-  const h = (19 * a + b - d - g + 15) % 30;
-  const i = Math.floor(c / 4);
-  const k = c % 4;
-  const l = (32 + 2 * e + 2 * i - h - k) % 7;
-  const m = Math.floor((a + 11 * h + 22 * l) / 451);
-  const month = Math.floor((h + l - 7 * m + 114) / 31);
-  const day = ((h + l - 7 * m + 114) % 31) + 1;
-  return { month, day };
-}
+// Cache em memoria por execucao para evitar repetir busca web para o mesmo feriado/regiao
+const festiveInspirationCache = new Map<string, { snippets: string[]; query: string; hits: number }>();
 
-function nthWeekdayOfMonth(year: number, month: number, weekday: number, nth: number): number {
-  const firstDow = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
-  const offset = (weekday - firstDow + 7) % 7;
-  return 1 + offset + (nth - 1) * 7;
-}
-
-export function listHolidaysForYear(year: number): HolidaySpec[] {
-  const easter = easterSunday(year);
-  const mothersDay = nthWeekdayOfMonth(year, 5, 0, 2); // 2o domingo de maio
-  const fathersDay = nthWeekdayOfMonth(year, 8, 0, 2); // 2o domingo de agosto
-  return [
-    {
-      key: 'ano_novo',
-      name: `Ano Novo ${year}`,
-      month: 1,
-      day: 1,
-      targetHourBrt: 0,
-      emotionTone: 'alegre, emocionante, inspirador e vibrante de celebracao da virada',
-      themeHint: `Celebracao da virada para ${year}, renovacao, saude, realizacoes, prosperidade e gratidao`,
-    },
-    {
-      key: 'dia_da_mulher',
-      name: 'Dia Internacional da Mulher',
-      month: 3,
-      day: 8,
-      targetHourBrt: 9,
-      emotionTone: 'caloroso, admirado, respeitoso e positivo',
-      themeHint: 'Homenagem de respeito, admiracao, forca e reconhecimento no Dia da Mulher',
-    },
-    {
-      key: 'pascoa',
-      name: `Pascoa ${year}`,
-      month: easter.month,
-      day: easter.day,
-      targetHourBrt: 9,
-      emotionTone: 'sereno, acolhedor, esperancoso e afetuoso',
-      themeHint: 'Renovacao, paz, uniao familiar e novos comecos nesta Pascoa',
-    },
-    {
-      key: 'dia_do_trabalhador',
-      name: 'Dia do Trabalhador',
-      month: 5,
-      day: 1,
-      targetHourBrt: 9,
-      emotionTone: 'animado, grato e motivador',
-      themeHint: 'Reconhecimento pela dedicacao diaria, conquistas e merecido descanso',
-    },
-    {
-      key: 'dia_das_maes',
-      name: 'Dia das Maes',
-      month: 5,
-      day: mothersDay,
-      targetHourBrt: 9,
-      emotionTone: 'carinhoso, emocionado e cheio de ternura',
-      themeHint: 'Amor, gratidao e bencaos especiais para as maes e familias',
-    },
-    {
-      key: 'dia_dos_namorados',
-      name: 'Dia dos Namorados',
-      month: 6,
-      day: 12,
-      targetHourBrt: 9,
-      emotionTone: 'leve, afetuoso e alegre',
-      themeHint: 'Celebracao do amor, parceria, carinho e momentos especiais',
-    },
-    {
-      key: 'dia_dos_pais',
-      name: 'Dia dos Pais',
-      month: 8,
-      day: fathersDay,
-      targetHourBrt: 9,
-      emotionTone: 'caloroso, grato e emocionante',
-      themeHint: 'Homenagem de gratidao, exemplo, cuidado e orgulho no Dia dos Pais',
-    },
-    {
-      key: 'independencia',
-      name: 'Dia da Independencia',
-      month: 9,
-      day: 7,
-      targetHourBrt: 9,
-      emotionTone: 'positivo, esperancoso e entusiasmado',
-      themeHint: 'Feriado de paz, otimismo e boas energias para aproveitar o dia',
-    },
-    {
-      key: 'dia_das_criancas',
-      name: 'Dia das Criancas',
-      month: 10,
-      day: 12,
-      targetHourBrt: 9,
-      emotionTone: 'sorridente, leve e inspirador',
-      themeHint: 'Alegria, leveza, sonhos e paz para toda a familia',
-    },
-    {
-      key: 'natal',
-      name: `Natal ${year}`,
-      month: 12,
-      day: 25,
-      targetHourBrt: 0,
-      emotionTone: 'emocionado, acolhedor, luminoso e cheio de gratidao',
-      themeHint: 'Paz, luz, amor em familia, gratidao e esperança nesta noite especial de Natal',
-    },
-  ];
+export function listHolidaysForYear(year: number, phoneOrRegion?: string | PhoneRegionInfo): RegionalHolidaySpec[] {
+  const region = typeof phoneOrRegion === 'object' && phoneOrRegion
+    ? phoneOrRegion
+    : resolvePhoneRegion(phoneOrRegion || '55');
+  return listRegionalHolidaysForYear(region, year);
 }
 
 export function getBrtParts(now = new Date()): {
@@ -174,34 +74,15 @@ export function getBrtParts(now = new Date()): {
   minute: number;
   clockStr: string;
 } {
-  // America/Sao_Paulo (UTC-3 fixo)
-  const brt = new Date(now.getTime() - 3 * 3600 * 1000);
-  const year = brt.getUTCFullYear();
-  const month = brt.getUTCMonth() + 1;
-  const day = brt.getUTCDate();
-  const hour = brt.getUTCHours();
-  const minute = brt.getUTCMinutes();
-  const pad = (n: number) => String(n).padStart(2, '0');
+  const p = getLocalDatePartsForRegion({ tzOffsetHours: -3 }, now);
   return {
-    year,
-    month,
-    day,
-    hour,
-    minute,
-    clockStr: `${year}-${pad(month)}-${pad(day)} ${pad(hour)}:${pad(minute)} BRT`,
+    year: p.year,
+    month: p.month,
+    day: p.day,
+    hour: p.hour,
+    minute: p.minute,
+    clockStr: p.clockStr,
   };
-}
-
-export function findActiveHolidayNow(now = new Date()): { holiday: HolidaySpec; year: number; clockStr: string } | null {
-  const p = getBrtParts(now);
-  const list = listHolidaysForYear(p.year);
-  // Aceita a hora exata (targetHourBrt) ou ate +1h de tolerancia caso algum disparo atrasar,
-  // protegido pela tabela whatsapp_holiday_deliveries (UNIQUE por contato/data/ano).
-  const match = list.find(
-    (h) => h.month === p.month && h.day === p.day && (p.hour === h.targetHourBrt || p.hour === h.targetHourBrt + 1),
-  );
-  if (!match) return null;
-  return { holiday: match, year: p.year, clockStr: p.clockStr };
 }
 
 export function resolveMaleVoice(configuredVoice: unknown): string {
@@ -215,6 +96,41 @@ function firstNameOf(raw: string): string {
   if (!clean) return '';
   const tok = clean.split(/\s+/)[0] || '';
   return tok.replace(/[^A-Za-zÀ-ÿ'-]/g, '').slice(0, 32);
+}
+
+/**
+ * Pesquisa online mensagens e temas festivos de audio para WhatsApp naquela data/regiao
+ * (usando busca web sem chave, com timeout curto e cache por feriado/UF/ano).
+ */
+export async function searchFestiveWhatsappAudioInspiration(
+  holiday: RegionalHolidaySpec,
+  region: PhoneRegionInfo,
+  year: number,
+): Promise<{ snippets: string[]; query: string; hits: number }> {
+  const cacheKey = `${holiday.key}:${region.uf || region.countryCode}:${year}`;
+  const cached = festiveInspirationCache.get(cacheKey);
+  if (cached) return cached;
+
+  const regionTag = region.stateName ? `${region.stateName} ${region.uf}` : region.countryName;
+  const query = holiday.searchQuery || `mensagem de audio festiva whatsapp ${holiday.name} ${regionTag}`;
+  const snippets: string[] = [];
+  try {
+    const res = await searchWebKeyless(query, { maxResults: 5, timeoutMs: 5500 });
+    for (const r of res.results || []) {
+      const clean = `${r.title || ''} - ${r.snippet || ''}`
+        .replace(/https?:\/\/\S+/gi, '')
+        .replace(/[^\p{L}\p{N}\s,.;:!?'"()-]/gu, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 220);
+      if (clean.length >= 24) snippets.push(clean);
+      if (snippets.length >= 3) break;
+    }
+  } catch (_) {}
+
+  const out = { snippets, query, hits: snippets.length };
+  festiveInspirationCache.set(cacheKey, out);
+  return out;
 }
 
 async function resolveGeminiKeyForDevice(deviceId: string, clientId: string): Promise<string> {
@@ -242,48 +158,74 @@ async function resolveGeminiKeyForDevice(deviceId: string, clientId: string): Pr
   return Deno.env.get('GEMINI_API_KEY') || '';
 }
 
-function fallbackHolidayText(holiday: HolidaySpec, year: number, contactName: string, contactIndex: number): string {
+function fallbackHolidayText(
+  holiday: RegionalHolidaySpec,
+  region: PhoneRegionInfo,
+  year: number,
+  contactName: string,
+  contactIndex: number,
+): string {
   const fn = firstNameOf(contactName);
   const greet = fn ? `Ei ${fn}` : 'Olá, meu amigo';
+  const place = region.stateName ? `aí em ${region.stateName}` : (region.countryName ? `aí em ${region.countryName}` : 'por aí');
+
   if (holiday.key === 'ano_novo') {
     const variants = [
-      `${greet}! Chegou ${year}! Que alegria poder passar aqui bem na virada pra te desejar um Ano Novo extraordinário, cheio de saúde, paz no coração, sonhos realizados e conquistas incríveis. Que cada dia deste novo ciclo traga luz, boas surpresas e motivos de sobra pra sorrir. Um grande abraço e um feliz ${year}!`,
-      `${greet}, feliz ${year}! Que emoção celebrar mais uma virada com você! Desejo do fundo do coração que este novo ano abra portas maravilhosas na sua vida, com muita saúde, prosperidade, coragem para realizar seus projetos e momentos inesquecíveis ao lado de quem você ama. Aproveite muito essa noite especial!`,
-      `${greet}! Feliz Ano Novo! ${year} acabou de começar e eu quero deixar um abraço bem forte e cheio de energia boa pra você. Que seja um ano leve, abençoado, repleto de vitórias, aprendizado e felicidade verdadeira. Conte sempre comigo nessa nova jornada. Um lindo ${year} pra você!`,
+      `${greet}! Chegou ${year}! Que alegria poder mandar este áudio festivo bem na virada pra desejar a você, ${place}, um Ano Novo extraordinário, cheio de saúde, paz no coração, sonhos realizados e conquistas incríveis. Um grande abraço e um feliz ${year}!`,
+      `${greet}, feliz ${year}! Que emoção celebrar mais uma virada com você! Desejo do fundo do coração que este novo ano abra portas maravilhosas ${place}, com muita saúde, prosperidade, coragem e momentos inesquecíveis ao lado de quem você ama!`,
+      `${greet}! Feliz Ano Novo! ${year} acabou de começar e eu quis enviar um abraço bem forte e cheio de energia festiva pra você. Que seja um ano leve, abençoado, repleto de vitórias e felicidade verdadeira. Um lindo ${year}!`,
     ];
     return variants[contactIndex % variants.length];
   }
   if (holiday.key === 'natal') {
-    return `${greet}, feliz Natal! Que essa noite especial ilumine a sua casa com muita paz, amor, saúde e abraços verdadeiros. Que o espírito natalino renove suas forças e encha o seu coração de gratidão e esperança. Um grande abraço!`;
+    return `${greet}, feliz Natal! Que essa noite especial ilumine a sua casa ${place} com muita paz, amor, saúde e abraços verdadeiros. Que o espírito natalino renove suas forças e encha o seu coração de gratidão e esperança. Um grande abraço!`;
   }
-  return `${greet}! Passando especialmente para comemorar com você o ${holiday.name}. Desejo que o seu dia seja iluminado, cheio de boas energias, alegrias e momentos especiais ao lado de quem faz bem ao seu coração. Um forte abraço!`;
+  if (holiday.scope === 'state' && region.stateName) {
+    return `${greet}! Que alegria mandar este áudio festivo para comemorar com você o feriado estadual de ${region.stateName}: ${holiday.name}! Desejo que o seu dia ${place} seja iluminado, leve, cheio de orgulho, boas energias e momentos especiais ao lado de quem você ama. Aproveite muito esse feriado!`;
+  }
+  return `${greet}! Passando neste áudio festivo especialmente para comemorar com você o ${holiday.name}. Desejo que o seu dia ${place} seja iluminado, cheio de boas energias, alegrias e momentos especiais. Um forte abraço!`;
 }
 
 export async function generateIndividualHolidayMessage(opts: {
   deviceId: string;
   clientId: string;
-  holiday: HolidaySpec;
+  holiday: RegionalHolidaySpec;
+  region: PhoneRegionInfo;
   year: number;
   contactName: string;
   contactIndex: number;
+  festiveInspiration?: { snippets: string[]; query: string; hits: number };
 }): Promise<string> {
-  const fallback = fallbackHolidayText(opts.holiday, opts.year, opts.contactName, opts.contactIndex);
+  const fallback = fallbackHolidayText(opts.holiday, opts.region, opts.year, opts.contactName, opts.contactIndex);
   const apiKey = await resolveGeminiKeyForDevice(opts.deviceId, opts.clientId);
   if (!apiKey) return fallback;
 
   const fn = firstNameOf(opts.contactName);
+  const regionDesc = opts.region.stateName
+    ? `${opts.region.cityArea} — ${opts.region.stateName} (${opts.region.uf}), DDI +${opts.region.ddi}, DDD ${opts.region.ddd}`
+    : `${opts.region.countryName} (DDI +${opts.region.ddi}${opts.region.ddd ? `, área ${opts.region.ddd}` : ''})`;
+
+  const inspoBlock = opts.festiveInspiration?.snippets?.length
+    ? `\nReferencias reais de mensagens festivas de WhatsApp encontradas para inspirar o clima (adapte livremente, sem copiar nem citar links/sites):\n- ${opts.festiveInspiration.snippets.join('\n- ')}`
+    : '';
+
   const prompt = [
-    `Escreva UMA mensagem falada curta e emocionante em portugues do Brasil para ser lida em voz alta em um audio de WhatsApp.`,
-    `Data comemorativa: ${opts.holiday.name} (ano ${opts.year}).`,
-    `Tema: ${opts.holiday.themeHint}.`,
+    `Escreva UMA mensagem de audio festiva no estilo caloroso de WhatsApp em portugues do Brasil, para ser falada em voz masculina com emocao verdadeira.`,
+    `Data comemorativa: ${opts.holiday.name} (ano ${opts.year}, tipo: ${opts.holiday.scope === 'state' ? 'Feriado Estadual da regiao do contato' : opts.holiday.scope === 'regional' ? 'Feriado Regional/Nacional do pais do contato' : 'Feriado Nacional'}).`,
+    `Regiao identificada pelo DDI/DDD do usuario: ${regionDesc}.`,
+    `Tema festivo: ${opts.holiday.themeHint}.`,
     `Tom emocional: ${opts.holiday.emotionTone}.`,
     fn
       ? `Destinatario individual: chame a pessoa pelo nome "${fn}" de forma natural, calorosa e proxima.`
       : `Destinatario individual: comece com uma saudacao calorosa e pessoal.`,
-    `Variacao unica #${opts.contactIndex + 1}: crie uma mensagem original e exclusiva para esta pessoa, sem soar generica ou copiada.`,
+    opts.holiday.scope === 'state' && opts.region.stateName
+      ? `IMPORTANTE: celebre especificamente o feriado estadual de ${opts.region.stateName} com carinho, mencionando naturalmente a data e a energia boa dessa regiao.`
+      : `Se fizer sentido natural, inclua um toque acolhedor para quem esta em ${opts.region.stateName || opts.region.countryName}.`,
+    `Variacao unica #${opts.contactIndex + 1}: crie uma mensagem exclusiva para esta pessoa, alegre, festiva e positiva, como um audio especial de WhatsApp de um amigo proximo.${inspoBlock}`,
     `Regras obrigatorias para fala natural (TTS):`,
     `- Entre 45 e 75 palavras (cerca de 20 a 30 segundos de audio).`,
     `- Use pontuacao expressiva (virgulas, exclamacoes, pausas naturais) para dar emocao verdadeira na voz masculina.`,
+    `- NAO mencione "DDI", "DDD", "sistema", "robo", "IA" ou "audio gerado".`,
     `- NAO use emojis, NAO use asteriscos, NAO use markdown, NAO use hashtags, NAO inclua notas entre colchetes nem titulo.`,
     `- Retorne SOMENTE o texto pronto para falar.`,
   ].join('\n');
@@ -297,8 +239,8 @@ export async function generateIndividualHolidayMessage(opts: {
         body: JSON.stringify({
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
           generationConfig: {
-            temperature: 0.9,
-            maxOutputTokens: 260,
+            temperature: 0.92,
+            maxOutputTokens: 280,
             thinkingConfig: { thinkingBudget: 0 },
           },
         }),
@@ -324,6 +266,7 @@ export async function synthesizeEmotionalMaleHolidayAudio(opts: {
   clientId: string;
   text: string;
   voice: string;
+  festiveTheme?: FestiveTheme;
 }): Promise<{ ok: boolean; bytes?: Uint8Array; mime?: string; provider?: string; error?: string }> {
   const base = String(Deno.env.get('SUPABASE_URL') || '').replace(/\/+$/, '');
   if (!base) return { ok: false, error: 'SUPABASE_URL ausente' };
@@ -372,6 +315,7 @@ export async function synthesizeEmotionalMaleHolidayAudio(opts: {
         chunks,
         voice: maleVoice,
         format: 'ogg',
+        festive_theme: opts.festiveTheme || 'celebracao',
         voice_config: voiceCfgForRun,
         ...(voiceTicket ? { voice_ticket: voiceTicket } : {}),
       }),
@@ -397,6 +341,26 @@ export async function synthesizeEmotionalMaleHolidayAudio(opts: {
   }
 }
 
+function findForcedHolidayForContact(
+  forceKey: string,
+  region: PhoneRegionInfo,
+  year: number,
+): RegionalHolidaySpec | null {
+  const key = String(forceKey || '').trim().toLowerCase();
+  if (!key) return null;
+  const regList = listRegionalHolidaysForYear(region, year);
+  if (key === 'state_next' || key === 'estadual') {
+    const firstState = regList.find((h) => h.scope === 'state' || h.scope === 'regional');
+    if (firstState) return firstState;
+  }
+  const exact = regList.find((h) => h.key === key);
+  if (exact) return exact;
+  // Permite testar explicitamente qualquer feriado estadual do catalogo (ex.: sp_revolucao_1932)
+  const fromAll = listAllStateHolidaysForYear(year).find((h) => h.key === key);
+  if (fromAll) return fromAll;
+  return null;
+}
+
 export async function runHolidayAudioBroadcast(opts: {
   triggerSource: string;
   forceHolidayKey?: string;
@@ -406,40 +370,8 @@ export async function runHolidayAudioBroadcast(opts: {
   dryRun?: boolean;
 }) {
   const startedAt = new Date().toISOString();
-  const brt = getBrtParts();
-  let holiday: HolidaySpec | null = null;
-  let year = Number(opts.forceYear || brt.year);
-
-  if (opts.forceHolidayKey) {
-    holiday = listHolidaysForYear(year).find((h) => h.key === opts.forceHolidayKey) || null;
-  } else {
-    const active = findActiveHolidayNow();
-    if (active) {
-      holiday = active.holiday;
-      year = active.year;
-    }
-  }
-
-  if (!holiday) {
-    if (!opts.dryRun) {
-      try {
-        await db.from('whatsapp_holiday_cron_runs').insert({
-          started_at: startedAt,
-          finished_at: new Date().toISOString(),
-          trigger_source: opts.triggerSource,
-          local_clock: brt.clockStr,
-          matched_holiday: '',
-          summary: `Nenhuma data comemorativa no horario (${brt.clockStr}).`,
-        });
-      } catch (_) {}
-    }
-    return {
-      ok: true,
-      matched: false,
-      local_clock: brt.clockStr,
-      summary: `Nenhuma data comemorativa ativa agora (${brt.clockStr}).`,
-    };
-  }
+  const now = new Date();
+  const brt = getBrtParts(now);
 
   let cfgQuery = db
     .from('whatsapp_config')
@@ -449,9 +381,11 @@ export async function runHolidayAudioBroadcast(opts: {
   const { data: configs } = await cfgQuery;
 
   let contactsChecked = 0;
+  let contactsMatchedHoliday = 0;
   let sentAudio = 0;
   let sentTextFallback = 0;
   let skippedAlreadySent = 0;
+  const matchedHolidayKeys = new Set<string>();
   const errors: string[] = [];
   const previews: any[] = [];
 
@@ -479,11 +413,30 @@ export async function runHolidayAudioBroadcast(opts: {
     const { data: contacts } = await numQuery;
     const list = contacts || [];
 
-    for (let i = 0; i < list.length; i++) {
-      const c = list[i];
+    const processOneContact = async (c: any, idx: number) => {
       const phone = String(c.phone_e164 || '').replace(/\D+/g, '');
-      if (!phone || phone.length < 10) continue;
+      if (!phone || phone.length < 10) return;
       contactsChecked++;
+
+      // Identifica DDI + DDD + UF + fuso local de CADA contato individualmente
+      const region = resolvePhoneRegion(phone);
+      const localClock = getLocalDatePartsForRegion(region, now);
+      let holiday: RegionalHolidaySpec | null = null;
+      let year = Number(opts.forceYear || localClock.year);
+
+      if (opts.forceHolidayKey) {
+        holiday = findForcedHolidayForContact(opts.forceHolidayKey, region, year);
+      } else {
+        const active = findActiveHolidayForRegionNow(region, now);
+        if (active) {
+          holiday = active.holiday;
+          year = active.year;
+        }
+      }
+      if (!holiday) return;
+
+      contactsMatchedHoliday++;
+      matchedHolidayKeys.add(`${holiday.key}:${year}${region.uf ? `(${region.uf})` : `(+${region.ddi})`}`);
 
       // Idempotencia: nao envia duas vezes para o mesmo contato na mesma data/ano (exceto dryRun)
       if (!opts.dryRun) {
@@ -498,18 +451,21 @@ export async function runHolidayAudioBroadcast(opts: {
           .maybeSingle();
         if (already?.id) {
           skippedAlreadySent++;
-          continue;
+          return;
         }
       }
 
       const personName = String(c.contact_name || c.label || '').trim();
+      const inspiration = await searchFestiveWhatsappAudioInspiration(holiday, region, year);
       const messageText = await generateIndividualHolidayMessage({
         deviceId,
         clientId,
         holiday,
+        region,
         year,
         contactName: personName,
-        contactIndex: i,
+        contactIndex: idx,
+        festiveInspiration: inspiration,
       });
 
       const ttsRes = await synthesizeEmotionalMaleHolidayAudio({
@@ -517,12 +473,23 @@ export async function runHolidayAudioBroadcast(opts: {
         clientId,
         text: messageText,
         voice: maleVoice,
+        festiveTheme: holiday.festiveTheme,
       });
 
       if (opts.dryRun) {
         previews.push({
           phone,
           contact_name: personName,
+          ddi: `+${region.ddi}`,
+          ddd: region.ddd,
+          uf: region.uf,
+          region_label: region.regionLabel,
+          local_clock: localClock.clockStr,
+          holiday_key: holiday.key,
+          holiday_name: holiday.name,
+          holiday_scope: holiday.scope,
+          festive_theme: holiday.festiveTheme,
+          festive_search_hits: inspiration.hits,
           voice: maleVoice,
           message_text: messageText,
           audio_ok: ttsRes.ok,
@@ -531,7 +498,7 @@ export async function runHolidayAudioBroadcast(opts: {
           audio_provider: ttsRes.provider || '',
           audio_error: ttsRes.error || '',
         });
-        continue;
+        return;
       }
 
       let sentMode: 'audio' | 'text' = 'audio';
@@ -577,8 +544,14 @@ export async function runHolidayAudioBroadcast(opts: {
             owner_email: ownerEmail,
             phone_e164: phone,
             contact_name: personName,
+            ddi: region.ddi,
+            ddd: region.ddd,
+            region_uf: region.uf,
+            region_label: region.regionLabel,
             holiday_key: holiday.key,
             holiday_name: holiday.name,
+            holiday_scope: holiday.scope,
+            festive_theme: holiday.festiveTheme,
             holiday_year: year,
             voice_name: maleVoice,
             message_text: messageText,
@@ -600,10 +573,10 @@ export async function runHolidayAudioBroadcast(opts: {
             from_phone: phone,
             chat_type: 'direct',
             chat_id: phone,
-            body: `[Comemoracao automatica: ${holiday.name}]`,
+            body: `[Comemoracao automatica ${holiday.scope}: ${holiday.name} — ${region.regionLabel}]`,
             reply: messageText.slice(0, 1000),
             status: 'replied',
-            model: `holiday_audio/${maleVoice}`,
+            model: `holiday_audio/${maleVoice}/${holiday.festiveTheme}`,
             reply_mode: sentMode,
           });
         } catch (_) {}
@@ -612,16 +585,50 @@ export async function runHolidayAudioBroadcast(opts: {
       await log(deviceId, ok ? 'info' : 'warn', `whatsapp comemoracao ${holiday.name}`, {
         owner: ownerEmail,
         phone,
+        ddi: region.ddi,
+        ddd: region.ddd,
+        uf: region.uf,
+        scope: holiday.scope,
+        festive_theme: holiday.festiveTheme,
         voice: maleVoice,
         mode: sentMode,
         error: ok ? '' : sendErr.slice(0, 200),
       });
+    };
+
+    // Pre-aquece a pesquisa web de mensagens festivas por (feriado, regiao) uma unica vez
+    const prewarmed = new Set<string>();
+    for (const c of list) {
+      const ph = String(c.phone_e164 || '').replace(/\D+/g, '');
+      if (!ph || ph.length < 10) continue;
+      const reg = resolvePhoneRegion(ph);
+      const clk = getLocalDatePartsForRegion(reg, now);
+      const yr = Number(opts.forceYear || clk.year);
+      const hol = opts.forceHolidayKey
+        ? findForcedHolidayForContact(opts.forceHolidayKey, reg, yr)
+        : findActiveHolidayForRegionNow(reg, now)?.holiday || null;
+      if (!hol) continue;
+      const pk = `${hol.key}:${reg.uf || reg.countryCode}:${yr}`;
+      if (prewarmed.has(pk)) continue;
+      prewarmed.add(pk);
+      await searchFestiveWhatsappAudioInspiration(hol, reg, yr).catch(() => {});
+    }
+
+    // Processa em lotes paralelos de 4 contatos para concluir dentro da janela do pg_cron
+    const BATCH_SIZE = 4;
+    for (let start = 0; start < list.length; start += BATCH_SIZE) {
+      const batch = list.slice(start, start + BATCH_SIZE);
+      await Promise.all(batch.map((c: any, offset: number) => processOneContact(c, start + offset)));
     }
   }
 
-  const summary = opts.dryRun
-    ? `Dry-run ${holiday.name}: ${previews.length} contato(s) testado(s).`
-    : `${holiday.name}: ${sentAudio} audio(s), ${sentTextFallback} texto(s), ${skippedAlreadySent} ja enviado(s), ${errors.length} erro(s).`;
+  const matchedLabel = Array.from(matchedHolidayKeys).join(', ');
+  const matched = contactsMatchedHoliday > 0;
+  const summary = !matched
+    ? `Nenhuma data comemorativa nacional ou estadual no horario (${brt.clockStr}; ${contactsChecked} contato(s) verificado(s) por DDI/DDD).`
+    : opts.dryRun
+      ? `Dry-run [${matchedLabel}]: ${previews.length} contato(s) testado(s) com tema festivo de WhatsApp.`
+      : `[${matchedLabel}]: ${sentAudio} audio(s) festivo(s), ${sentTextFallback} texto(s), ${skippedAlreadySent} ja enviado(s), ${errors.length} erro(s).`;
 
   if (!opts.dryRun) {
     try {
@@ -630,7 +637,7 @@ export async function runHolidayAudioBroadcast(opts: {
         finished_at: new Date().toISOString(),
         trigger_source: opts.triggerSource,
         local_clock: brt.clockStr,
-        matched_holiday: `${holiday.key}:${year}`,
+        matched_holiday: matchedLabel.slice(0, 240),
         contacts_checked: contactsChecked,
         sent_audio: sentAudio,
         sent_text_fallback: sentTextFallback,
@@ -643,12 +650,11 @@ export async function runHolidayAudioBroadcast(opts: {
 
   return {
     ok: errors.length === 0,
-    matched: true,
-    holiday: holiday.name,
-    holiday_key: holiday.key,
-    year,
+    matched,
+    matched_holidays: Array.from(matchedHolidayKeys),
     local_clock: brt.clockStr,
     contacts_checked: contactsChecked,
+    contacts_matched_holiday: contactsMatchedHoliday,
     sent_audio: sentAudio,
     sent_text_fallback: sentTextFallback,
     skipped_already_sent: skippedAlreadySent,

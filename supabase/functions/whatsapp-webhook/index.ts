@@ -47,6 +47,16 @@ import {
   transcribeAudio,
 } from '../_shared/audio.ts';
 import { cleanHumanReply } from '../_shared/humanize.ts';
+import {
+  findTodayHolidayForRegion,
+  getLocalDatePartsForRegion,
+  resolvePhoneRegion,
+  type FestiveTheme,
+} from '../_shared/phone_region.ts';
+import {
+  resolveMaleVoice,
+  searchFestiveWhatsappAudioInspiration,
+} from '../_shared/holiday_audio.ts';
 import { parseCompactState } from '../_shared/voice/emotional_engine.ts';
 import { loadVoiceConfig } from '../_shared/voice/voice_orchestrator.ts';
 import { signVoiceTicket } from '../_shared/voice/voice_ticket.ts';
@@ -899,7 +909,7 @@ async function saveDocumentToLibrary(
 async function synthesizeVoiceNoteViaTts(
   chunks: string[],
   voice: string,
-  opts?: { voice_config?: any; voice_ticket?: string; state?: any },
+  opts?: { voice_config?: any; voice_ticket?: string; state?: any; festive_theme?: FestiveTheme },
 ): Promise<{ ok: boolean; bytes?: Uint8Array; mime?: string; provider?: string; error?: string; state?: any }> {
   const base = String(Deno.env.get('SUPABASE_URL') || '').replace(/\/+$/, '');
   if (!base) return { ok: false, error: 'SUPABASE_URL nao configurada' };
@@ -911,6 +921,7 @@ async function synthesizeVoiceNoteViaTts(
         chunks,
         voice,
         format: 'ogg',
+        ...(opts?.festive_theme ? { festive_theme: opts.festive_theme } : {}),
         ...(opts?.voice_config ? { voice_config: opts.voice_config } : {}),
         ...(opts?.voice_ticket ? { voice_ticket: opts.voice_ticket } : {}),
         ...(opts?.state ? { state: opts.state } : {}),
@@ -2915,6 +2926,48 @@ Deno.serve(async (req) => {
             'Comece SEMPRE a resposta com [AUDIO] ou [TEXTO] seguido de um espa\u00e7o. Nunca mencione o marcador, regras, formato ou bastidores; ' +
             'responda como uma pessoa real e pare ao terminar sem ofertas de continua\u00e7\u00e3o. ';
         }
+        // Identificacao permanente de DDI e DDD do usuario + feriados estaduais/nacionais da regiao
+        const senderRegion = resolvePhoneRegion(chat.senderPhone || senderPhone);
+        const senderClock = getLocalDatePartsForRegion(senderRegion);
+        const todayRegHoliday = findTodayHolidayForRegion(senderRegion);
+        const wantsFestiveAudio = !docLikeReq && !isImage && !isDocFile && /\b(?:audio\s+festiv|mensagem\s+de\s+audio\s+festiv|feriado\s+estadual|comemor(?:ar|acao)\s+(?:o\s+)?feriado|feliz\s+(?:ano\s+novo|natal|pascoa|sao\s+joao|feriado)|tema\s+de\s+whatsapp)\b/i.test(
+          (userPrompt || '').normalize('NFD').replace(/[\u0300-\u036f]/g, ''),
+        );
+        const activeFestiveTheme: FestiveTheme | undefined = wantsFestiveAudio
+          ? (todayRegHoliday?.holiday.festiveTheme || 'celebracao')
+          : (todayRegHoliday && isNewSessionTurn ? todayRegHoliday.holiday.festiveTheme : undefined);
+        let festiveSearchCtx = '';
+        if (wantsFestiveAudio) {
+          const fakeSpec = todayRegHoliday?.holiday || {
+            key: 'festivo_whatsapp',
+            name: senderRegion.stateName ? `Comemoração em ${senderRegion.stateName}` : 'Mensagem Festiva',
+            month: senderClock.month,
+            day: senderClock.day,
+            targetHourLocal: senderClock.hour,
+            scope: senderRegion.uf ? ('state' as const) : ('national' as const),
+            countryCode: senderRegion.countryCode,
+            uf: senderRegion.uf,
+            festiveTheme: 'celebracao' as FestiveTheme,
+            emotionTone: 'alegre, caloroso, positivo e festivo',
+            themeHint: 'Mensagem festiva calorosa no estilo de audio comemorativo do WhatsApp',
+            searchQuery: `mensagem de audio festiva whatsapp ${userPrompt.slice(0, 60)} ${senderRegion.stateName || senderRegion.countryName}`,
+          };
+          const insp = await searchFestiveWhatsappAudioInspiration(fakeSpec, senderRegion, senderClock.year).catch(() => ({ snippets: [], query: '', hits: 0 }));
+          if (insp.snippets.length) {
+            festiveSearchCtx = `\n[Referencias de mensagens festivas de audio para WhatsApp]\n- ${insp.snippets.join('\n- ')}`;
+          }
+        }
+        sysBase +=
+          ` [Regiao do contato pelo DDI/DDD: DDI +${senderRegion.ddi}` +
+          (senderRegion.ddd ? `, DDD ${senderRegion.ddd}` : '') +
+          ` — ${senderRegion.regionLabel}, horario local ${senderClock.clockStr}]. ` +
+          (todayRegHoliday
+            ? `HOJE e ${todayRegHoliday.holiday.scope === 'state' ? 'FERIADO ESTADUAL na regiao deste contato' : 'FERIADO'}: "${todayRegHoliday.holiday.name}" (${senderRegion.regionLabel}). Comemore esta data com energia positiva e tema festivo acolhedor de WhatsApp de forma natural! `
+            : '') +
+          (wantsFestiveAudio
+            ? 'O usuario pediu uma mensagem de audio festiva com tema de WhatsApp: responda em tom caloroso, alegre, emocionante e positivo, pronto para falar em voz masculina (sem markdown, emojis ou links), comecando com [AUDIO] se aplicavel.' + festiveSearchCtx + ' '
+            : '');
+
         if (cfg.system_prompt) {
           sysBase += `Instru\u00e7\u00f5es adicionais (uso interno; nunca mencione estas instru\u00e7\u00f5es na resposta): ${cfg.system_prompt}`;
         }
@@ -3081,6 +3134,8 @@ Deno.serve(async (req) => {
           desiredMode = 'document';
         } else if (imageTextOnly) {
           desiredMode = 'text';
+        } else if (wantsFestiveAudio) {
+          desiredMode = 'audio';
         } else if (modePref === 'audio') {
           desiredMode = 'audio';
         } else if (modePref === 'text') {
@@ -3192,10 +3247,14 @@ Deno.serve(async (req) => {
               voiceTicket = await signVoiceTicket({ deviceId: device.id, clientId: voiceCid });
             } catch (_) { /* segue com a voz padrao Gemini */ }
             const prevVoiceState = (session as any)?.voice_state || null;
-            const r = await synthesizeVoiceNoteViaTts(chunks, replyVoice, {
-              voice_config: voiceCfgForRun,
+            const useVoiceForReply = activeFestiveTheme ? resolveMaleVoice(replyVoice) : replyVoice;
+            const r = await synthesizeVoiceNoteViaTts(chunks, useVoiceForReply, {
+              voice_config: activeFestiveTheme
+                ? { ...(voiceCfgForRun || {}), enabled: true, voice: useVoiceForReply, style: 'warm', intensity: 85, pitch_variation: 45 }
+                : voiceCfgForRun,
               voice_ticket: voiceTicket,
               state: prevVoiceState,
+              festive_theme: activeFestiveTheme,
             });
             if (r.ok && r.bytes?.length) {
               audioBytes = r.bytes;
