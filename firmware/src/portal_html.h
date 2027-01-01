@@ -29,6 +29,12 @@ button.danger{background:#dc2626;border:1px solid #b91c1c}
 button:disabled{opacity:.55;cursor:not-allowed}
 input,select{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:#ffffff;color:var(--txt);font-size:14px;outline:none}
 input.secret{-webkit-text-security:disc;-moz-text-security:disc;text-security:disc}
+input.secret.reveal{-webkit-text-security:none!important;-moz-text-security:none!important;text-security:none!important}
+.sec-wrap{position:relative;display:flex;align-items:center;width:100%}
+.sec-wrap input{width:100%;padding-right:40px}
+.sec-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:28px;height:28px;padding:0;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--mut);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.sec-eye:hover,.sec-eye.on{color:var(--ac);background:rgba(37,99,235,.12);border-color:rgba(37,99,235,.28)}
+.sec-eye svg{width:16px;height:16px;display:block}
 input:focus,select:focus{border-color:var(--ac);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
 textarea{width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:#fbfcff;color:var(--txt);font-family:monospace;font-size:11px}
 label{display:block;font-size:12px;color:var(--mut);margin:10px 0 5px}
@@ -319,7 +325,31 @@ async function loadStatus(){
   }catch(e){}
 }
 refresh();loadStatus();scan();setInterval(loadStatus,5000);
-(function(){try{var ok=window.CSS&&CSS.supports&&(CSS.supports('-webkit-text-security','disc')||CSS.supports('text-security','disc'));if(!ok){document.querySelectorAll('input.secret').forEach(function(el){el.type='password'})}}catch(e){}})();
+(function(){
+  var cssSec=false;
+  try{cssSec=!!(window.CSS&&CSS.supports&&(CSS.supports('-webkit-text-security','disc')||CSS.supports('text-security','disc')));}catch(e){}
+  var EYE_ON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  var EYE_OFF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-3.17 4.35"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+  document.querySelectorAll('input.secret').forEach(function(el){
+    if(el.dataset.eye==='1')return;
+    el.dataset.eye='1';
+    var nat=(el.type==='password');
+    if(!cssSec&&!nat){el.type='password';nat=true;}
+    var w=document.createElement('span');w.className='sec-wrap';
+    el.parentNode.insertBefore(w,el);w.appendChild(el);
+    var b=document.createElement('button');b.type='button';b.className='sec-eye';b.title='Visualizar senha';b.setAttribute('aria-label','Visualizar senha');b.innerHTML=EYE_ON;
+    b.onclick=function(ev){
+      ev.preventDefault();
+      var on=el.classList.toggle('reveal');
+      b.classList.toggle('on',on);
+      if(nat||!cssSec)el.type=on?'text':'password';
+      b.innerHTML=on?EYE_OFF:EYE_ON;
+      b.title=on?'Ocultar senha':'Visualizar senha';
+      b.setAttribute('aria-label',b.title);
+    };
+    w.appendChild(b);
+  });
+})();
 </script>
 </body>
 </html>)HTML";

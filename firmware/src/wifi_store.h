@@ -35,7 +35,7 @@ struct SavedWifi {
 class WifiStore {
  public:
   static constexpr const char* NS = "wifi_cfg";
-  static constexpr int MAX_EXTRA = 6;
+  static constexpr int MAX_EXTRA = 15;
 
   bool load(WifiProfile& p) {
     Preferences prefs;
@@ -116,7 +116,7 @@ class WifiStore {
     int n = prefs.getInt("ex_n", 0);
     if (n > MAX_EXTRA) n = MAX_EXTRA;
     for (int i = 0; i < n && count < maxOut; i++) {
-      char ks[10], kp[10];
+      char ks[16], kp[16];
       snprintf(ks, sizeof(ks), "ex_s%d", i);
       snprintf(kp, sizeof(kp), "ex_p%d", i);
       String s = prefs.getString(ks, "");
@@ -159,7 +159,7 @@ class WifiStore {
     int kept = 0;
     bool found = false;
     for (int i = 0; i < n; i++) {
-      char ks[10], kp[10];
+      char ks[16], kp[16];
       snprintf(ks, sizeof(ks), "ex_s%d", i);
       snprintf(kp, sizeof(kp), "ex_p%d", i);
       String s = prefs.getString(ks, "");
@@ -183,7 +183,7 @@ class WifiStore {
     }
     prefs.putInt("ex_n", kept);
     for (int i = 0; i < kept; i++) {
-      char ks[10], kp[10];
+      char ks[16], kp[16];
       snprintf(ks, sizeof(ks), "ex_s%d", i);
       snprintf(kp, sizeof(kp), "ex_p%d", i);
       prefs.putString(ks, list[i].ssid);
@@ -229,7 +229,7 @@ class WifiStore {
     }
     prefs.putInt("ex_n", kept);
     for (int i = 0; i < kept; i++) {
-      char ks[10], kp[10];
+      char ks[16], kp[16];
       snprintf(ks, sizeof(ks), "ex_s%d", i);
       snprintf(kp, sizeof(kp), "ex_p%d", i);
       prefs.putString(ks, ex[i].ssid);
@@ -265,7 +265,7 @@ class WifiStore {
       if (exN > MAX_EXTRA) exN = MAX_EXTRA;
       prefs.putInt("ex_n", exN);
       for (int i = 0; i < exN; i++) {
-        char ks[10], kp[10];
+        char ks[16], kp[16];
         snprintf(ks, sizeof(ks), "ex_s%d", i);
         snprintf(kp, sizeof(kp), "ex_p%d", i);
         prefs.putString(ks, rem[i + 1].ssid);

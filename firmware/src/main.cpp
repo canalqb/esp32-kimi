@@ -113,6 +113,7 @@ static bool portalTouched = false;   // usuario ja interagiu com o portal
 static SavedWifi wifiTryList[WifiStore::MAX_EXTRA + 1];
 static int wifiTryCount = 0;
 static int wifiTryIdx = 0;
+static int wifiVisibleCount = 0;
 static uint32_t wifiTryAt = 0;
 static bool wifiSwitchPending = false;
 static String wifiSwitchTarget;
@@ -3390,10 +3391,15 @@ esp_err_t httpsWifiDiagHandler(httpd_req_t* req) {
 
 esp_err_t httpsWifiProfilesGetHandler(httpd_req_t* req) {
   String cid;
-  char q[192];
+  bool reveal = false;
+  bool doScan = false;
+  char q[256];
   if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK) {
     char c[96];
     if (httpd_query_key_value(q, "cid", c, sizeof(c)) == ESP_OK) cid = String(c);
+    char v[8];
+    if (httpd_query_key_value(q, "reveal", v, sizeof(v)) == ESP_OK && String(v) == "1") reveal = true;
+    if (httpd_query_key_value(q, "scan", v, sizeof(v)) == ESP_OK && String(v) == "1") doScan = true;
   }
   if (!adminOkCached(cid)) {
     return sendHttpsJson(req, "{\"ok\":false,\"error\":\"Acesso restrito ao administrador do dispositivo\"}");
@@ -3403,6 +3409,7 @@ esp_err_t httpsWifiProfilesGetHandler(httpd_req_t* req) {
   String curSsid = WiFi.status() == WL_CONNECTED ? WiFi.SSID() : "";
   JsonDocument doc;
   doc["ok"] = true;
+  doc["max_profiles"] = WifiStore::MAX_EXTRA + 1;
   doc["connected_ssid"] = curSsid;
   doc["ip"] = WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : "";
   doc["rssi"] = WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0;
@@ -3416,6 +3423,41 @@ esp_err_t httpsWifiProfilesGetHandler(httpd_req_t* req) {
     o["primary"] = all[i].primary;
     o["connected"] = (curSsid.length() > 0 && curSsid == all[i].ssid);
     o["has_pass"] = all[i].pass.length() > 0;
+    if (reveal) o["pass"] = all[i].pass;
+  }
+  if (doScan) {
+    JsonArray near = doc["nearby"].to<JsonArray>();
+    int found = WiFi.scanNetworks(false, false, false, 160);
+    if (found > 0) {
+      int idxs[32];
+      int cnt = found > 32 ? 32 : found;
+      for (int i = 0; i < cnt; i++) idxs[i] = i;
+      for (int i = 0; i < cnt - 1; i++) {
+        for (int j = i + 1; j < cnt; j++) {
+          if (WiFi.RSSI(idxs[j]) > WiFi.RSSI(idxs[i])) {
+            int t = idxs[i]; idxs[i] = idxs[j]; idxs[j] = t;
+          }
+        }
+      }
+      String seen[14];
+      int added = 0;
+      for (int k = 0; k < cnt && added < 14; k++) {
+        int i = idxs[k];
+        String ss = WiFi.SSID(i);
+        ss.trim();
+        if (!ss.length()) continue;
+        bool dup = false;
+        for (int m = 0; m < added; m++) { if (seen[m] == ss) { dup = true; break; } }
+        if (dup) continue;
+        seen[added++] = ss;
+        JsonObject o = near.add<JsonObject>();
+        o["ssid"] = ss;
+        o["rssi"] = WiFi.RSSI(i);
+        o["channel"] = WiFi.channel(i);
+        o["open"] = (WiFi.encryptionType(i) == WIFI_AUTH_OPEN);
+      }
+      WiFi.scanDelete();
+    }
   }
   String out;
   serializeJson(doc, out);
@@ -4454,9 +4496,17 @@ void startStation(const String& preferredSsid = "") {
             }
           }
         }
-        Serial.printf("[WIFI] Melhor rede salva no scan: '%s' (%d dBm)\n", wifiTryList[0].ssid.c_str(), bestRssi[0]);
+        int vis = 0;
+        for (int i = 0; i < wifiTryCount; i++) {
+          if (bestRssi[i] > -127) vis++;
+        }
+        wifiVisibleCount = vis;
+        Serial.printf("[WIFI] Scan local: %d/%d rede(s) salva(s) visivel(is); melhor: '%s' (%d dBm)\n",
+                      vis, wifiTryCount, wifiTryList[0].ssid.c_str(), bestRssi[0]);
       }
     }
+  } else {
+    wifiVisibleCount = wifiTryCount;
   }
   beginWifiCandidate(0);
 }
@@ -4599,10 +4649,11 @@ void loop() {
     }
   }
 
-  // Failover automatico entre redes salvas: 12s sem associar L2, ou 16s se ja associou L2 aguardando DHCP
+  // Failover automatico entre redes salvas: prioriza apenas as redes salvas visiveis na localidade atual
   uint32_t tryLimitMs = wifiStaL2Up ? 16000UL : 12000UL;
-  if (now != WL_CONNECTED && wifiTryCount > 1 && (int32_t)(millis() - wifiTryAt) >= (int32_t)tryLimitMs) {
-    int nextIdx = (wifiTryIdx + 1) % wifiTryCount;
+  int poolSize = (wifiVisibleCount > 0 && wifiVisibleCount <= wifiTryCount) ? wifiVisibleCount : wifiTryCount;
+  if (now != WL_CONNECTED && poolSize > 1 && (int32_t)(millis() - wifiTryAt) >= (int32_t)tryLimitMs) {
+    int nextIdx = (wifiTryIdx + 1) % poolSize;
     Serial.printf("[WIFI] Rede '%s' %s (reason=%u); tentando failover para '%s'...\n",
                   wifiTryList[wifiTryIdx].ssid.c_str(),
                   wifiStaL2Up ? "associou L2 mas nao recebeu IP via DHCP em 16s" : "indisponivel/sem handshake",

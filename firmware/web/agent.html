@@ -368,9 +368,19 @@ input.fi,textarea.fi{width:100%}
 input.fi.secret{-webkit-text-security:disc;-moz-text-security:disc;text-security:disc}
 input.fi.secret.reveal{-webkit-text-security:none!important;-moz-text-security:none!important;text-security:none!important}
 .sec-wrap{position:relative;display:flex;align-items:center;flex:1;min-width:0;width:100%}
-.sec-wrap input.fi{width:100%;padding-right:34px!important}
-.sec-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:transparent;color:var(--mut);cursor:pointer;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;padding:0;z-index:2}
-.sec-eye:hover{color:var(--ac);background:rgba(148,163,184,.14)}
+.sec-wrap input.fi{width:100%;padding-right:38px!important}
+.sec-eye{position:absolute;right:5px;top:50%;transform:translateY(-50%);border:1px solid transparent;background:transparent;color:var(--mut);cursor:pointer;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border-radius:7px;padding:0;z-index:3;transition:color .15s,background .15s,border-color .15s}
+.sec-eye i.fas{font-size:13.5px;line-height:1;pointer-events:none}
+.sec-eye:hover{color:var(--ac);background:rgba(148,163,184,.16);border-color:var(--line)}
+.sec-eye.on{color:var(--ac);background:rgba(37,99,235,.14);border-color:rgba(37,99,235,.35)}
+.wp-pass-pill{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);font-size:11.5px;color:var(--mut);margin-top:4px;max-width:100%}
+.wp-pass-pill code{font-family:monospace;font-size:11.5px;color:var(--txt);letter-spacing:.3px;word-break:break-all}
+.wp-pass-eye{border:0;background:transparent;color:var(--mut);cursor:pointer;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;padding:0}
+.wp-pass-eye i.fas{font-size:12.5px;line-height:1}
+.wp-pass-eye:hover,.wp-pass-eye.on{color:var(--ac);background:rgba(37,99,235,.14)}
+.wp-near{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.wp-chip{display:inline-flex;align-items:center;gap:5px;padding:5px 9px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font-size:11.5px;cursor:pointer;font-family:inherit}
+.wp-chip:hover{border-color:var(--ac);color:var(--ac)}
 .mcp-logo{width:28px;height:28px;border-radius:7px;object-fit:contain;background:#fff;padding:2px;border:1px solid var(--line);flex:none}
 .mcp-desc-2l{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.4;max-height:2.8em}
 textarea.fi{min-height:84px;resize:vertical}
@@ -2440,16 +2450,20 @@ textarea#q{padding:12px 64px 12px 14px}
             <div class="frow admin-only"><div class="fl"><b>Reconfigurar Wi-Fi</b><span>Apaga a rede salva e reabre o AP Intelig&ecirc;ncia CanalQb (somente administrador)</span></div><div class="fc"><button class="act danger" onclick="resetWifi()" data-tip="Reconfigurar Wi-Fi" aria-label="Reconfigurar Wi-Fi"><i class="fas fa-wifi" aria-hidden="true"></i></button></div></div>
           </div>
           <div class="grp admin-only" style="padding:12px">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
-              <b style="font-size:13.5px"><i class="fas fa-wifi" aria-hidden="true"></i> Redes Wi-Fi salvas no ESP32 (failover autom&aacute;tico)</b>
-              <button class="act ghost" type="button" style="padding:4px 8px;font-size:11px" onclick="loadWifiProfiles()" data-tip="Atualizar redes" aria-label="Atualizar redes"><i class="fas fa-rotate" aria-hidden="true"></i></button>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+              <b style="font-size:13.5px"><i class="fas fa-wifi" aria-hidden="true"></i> Redes Wi-Fi salvas no ESP32 <span class="pill" id="wpCount">0/16</span></b>
+              <div style="display:flex;gap:6px">
+                <button class="act ghost" type="button" style="padding:4px 9px;font-size:11px" onclick="loadWifiProfiles(true)" data-tip="Buscar redes 2.4 GHz por perto" aria-label="Buscar redes por perto"><i class="fas fa-tower-broadcast" aria-hidden="true"></i> Buscar pr&oacute;ximas</button>
+                <button class="act ghost" type="button" style="padding:4px 8px;font-size:11px" onclick="loadWifiProfiles(false)" data-tip="Atualizar redes salvas" aria-label="Atualizar redes"><i class="fas fa-rotate" aria-hidden="true"></i></button>
+              </div>
             </div>
-            <p class="hint" style="margin:0 0 8px">Salva v&aacute;rias redes 2.4 GHz na mem&oacute;ria NVS (com modo HT20 + WPA2). O ESP32 escolhe o melhor sinal e alterna sozinho se uma rede cair.</p>
+            <p class="hint" style="margin:0 0 8px">Armazene at&eacute; 16 redes 2.4 GHz na mem&oacute;ria NVS para levar o ESP32 entre localidades (casa, escrit&oacute;rio, filiais). Ao ligar ou mudar de local, ele escaneia e conecta automaticamente na rede salva de melhor sinal.</p>
             <div id="wifiProfList"><p class="hint">Clique em atualizar para listar redes salvas.</p></div>
+            <div id="wifiNearBox"></div>
             <div class="tok" style="grid-template-columns:1fr 1fr auto auto;margin-top:8px">
               <input class="fi" id="wpSsid" placeholder="Nome da rede (SSID 2.4 GHz)" autocomplete="off">
               <input class="fi secret" id="wpPass" type="text" placeholder="Senha Wi-Fi" autocomplete="off" spellcheck="false">
-              <button class="act ghost" type="button" onclick="saveWifiProfile(false)" data-tip="Salvar como backup" aria-label="Salvar backup"><i class="fas fa-floppy-disk" aria-hidden="true"></i></button>
+              <button class="act ghost" type="button" onclick="saveWifiProfile(false)" data-tip="Salvar na lista de localidades" aria-label="Salvar"><i class="fas fa-floppy-disk" aria-hidden="true"></i></button>
               <button class="act" type="button" onclick="saveWifiProfile(true)" data-tip="Salvar e conectar agora" aria-label="Conectar agora"><i class="fas fa-plug" aria-hidden="true"></i></button>
             </div>
             <p class="hint" id="wpMsg" style="margin:6px 0 0"></p>
@@ -7968,23 +7982,72 @@ async function toggleNotebookLmPlugin(on){
   }catch(e){toast('Falha ao atualizar plugin NotebookLM');renderNbPlugin();}
   finally{if(sw)sw.disabled=false;}
 }
-async function loadWifiProfiles(){
-  const box=$('wifiProfList');if(!box||!isAdminUser())return;
-  box.innerHTML='<p class="hint">Carregando redes salvas...</p>';
+let wpRevealCache=null;
+async function loadWifiProfiles(withScan){
+  const box=$('wifiProfList'),nearBox=$('wifiNearBox');if(!box||!isAdminUser())return;
+  if(withScan&&nearBox)nearBox.innerHTML='<p class="hint">Escaneando redes 2.4 GHz ao redor...</p>';
+  else box.innerHTML='<p class="hint">Carregando redes salvas...</p>';
   try{
-    const r=await fetch('/api/wifi/profiles?cid='+encodeURIComponent(getClientId()),{cache:'no-store'});
+    const url='/api/wifi/profiles?cid='+encodeURIComponent(getClientId())+(withScan?'&scan=1':'');
+    const r=await fetch(url,{cache:'no-store'});
     const j=await r.json();
     if(!(j&&j.ok)){box.innerHTML='<p class="hint">'+esc((j&&j.error)||'Erro ao listar redes')+'</p>';return;}
     const list=Array.isArray(j.profiles)?j.profiles:[];
-    if(!list.length){box.innerHTML='<p class="hint">Nenhuma rede salva.</p>';return;}
-    box.innerHTML=list.map(function(p){
-      const tags=(p.connected?' <span class="pill" style="color:#81c784">Conectado ('+esc(String(j.rssi||''))+' dBm \u00b7 Ch '+esc(String(j.channel||''))+')</span>':'')+(p.primary?' <span class="pill">Principal</span>':'');
-      return '<div class="frow" style="padding:5px 0"><div class="fl"><b>'+esc(p.ssid)+'</b>'+tags+'</div><div class="fc" style="gap:6px">'
-        +(p.connected?'':'<button class="act ghost" type="button" style="padding:4px 8px;font-size:11px" onclick="switchWifiProfile(\''+mcpJsArg(p.ssid)+'\')">Conectar</button>')
-        +(list.length>1?'<button class="act ghost danger" type="button" style="padding:4px 8px;font-size:11px" onclick="removeWifiProfile(\''+mcpJsArg(p.ssid)+'\')"><i class="fas fa-trash" aria-hidden="true"></i></button>':'')
-        +'</div></div>';
-    }).join('');
+    const maxP=Number(j.max_profiles||16);
+    if($('wpCount'))$('wpCount').textContent=list.length+'/'+maxP;
+    if(!list.length){box.innerHTML='<p class="hint">Nenhuma rede salva.</p>';}
+    else{
+      box.innerHTML=list.map(function(p,idx){
+        const tags=(p.connected?' <span class="pill" style="color:#81c784">Conectado ('+esc(String(j.rssi||''))+' dBm \u00b7 Ch '+esc(String(j.channel||''))+')</span>':'')+(p.primary?' <span class="pill">Principal</span>':'');
+        const pwHtml=p.has_pass?'<div class="wp-pass-pill"><code id="wpPw_'+idx+'">\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022</code><button class="wp-pass-eye" type="button" onclick="toggleWifiSavedPass('+idx+',\''+mcpJsArg(p.ssid)+'\',this)" data-tip="Visualizar senha" aria-label="Visualizar senha"><i class="fas fa-eye" aria-hidden="true"></i></button></div>':'<span class="hint" style="margin:2px 0 0">Rede aberta (sem senha)</span>';
+        return '<div class="frow" style="padding:6px 0"><div class="fl"><b>'+esc(p.ssid)+'</b>'+tags+pwHtml+'</div><div class="fc" style="gap:6px">'
+          +(p.connected?'':'<button class="act ghost" type="button" style="padding:4px 8px;font-size:11px" onclick="switchWifiProfile(\''+mcpJsArg(p.ssid)+'\')">Conectar</button>')
+          +(list.length>1?'<button class="act ghost danger" type="button" style="padding:4px 8px;font-size:11px" onclick="removeWifiProfile(\''+mcpJsArg(p.ssid)+'\')" data-tip="Remover" aria-label="Remover"><i class="fas fa-trash" aria-hidden="true"></i></button>':'')
+          +'</div></div>';
+      }).join('');
+    }
+    if(withScan&&nearBox){
+      const near=Array.isArray(j.nearby)?j.nearby:[];
+      if(!near.length){nearBox.innerHTML='<p class="hint">Nenhuma rede 2.4 GHz encontrada no scan.</p>';}
+      else{
+        nearBox.innerHTML='<p class="hint" style="margin:8px 0 4px">Redes 2.4 GHz encontradas agora (clique para preencher):</p><div class="wp-near">'
+          +near.map(function(n){
+            return '<button class="wp-chip" type="button" onclick="pickNearbyWifi(\''+mcpJsArg(n.ssid)+'\')"><i class="fas fa-wifi" aria-hidden="true"></i> '+esc(n.ssid)+' <span style="opacity:.7">('+esc(String(n.rssi||''))+' dBm \u00b7 Ch '+esc(String(n.channel||''))+')</span></button>';
+          }).join('')+'</div>';
+      }
+    }
+    wpRevealCache=null;
   }catch(e){box.innerHTML='<p class="hint">Falha ao consultar /api/wifi/profiles</p>';}
+}
+function pickNearbyWifi(ssid){
+  if($('wpSsid'))$('wpSsid').value=ssid||'';
+  if($('wpPass'))$('wpPass').focus();
+}
+async function toggleWifiSavedPass(idx,ssid,btn){
+  const el=$('wpPw_'+idx);if(!el||!btn)return;
+  const shown=btn.classList.contains('on');
+  if(shown){
+    el.textContent='\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022';
+    btn.classList.remove('on');
+    btn.innerHTML='<i class="fas fa-eye" aria-hidden="true"></i>';
+    btn.setAttribute('data-tip','Visualizar senha');btn.setAttribute('aria-label','Visualizar senha');
+    return;
+  }
+  try{
+    if(!wpRevealCache){
+      const r=await fetch('/api/wifi/profiles?cid='+encodeURIComponent(getClientId())+'&reveal=1',{cache:'no-store'});
+      const j=await r.json();
+      if(j&&j.ok&&Array.isArray(j.profiles)){
+        wpRevealCache={};
+        j.profiles.forEach(function(p){if(p&&p.ssid)wpRevealCache[p.ssid]=String(p.pass||'');});
+      }
+    }
+    const pw=(wpRevealCache&&Object.prototype.hasOwnProperty.call(wpRevealCache,ssid))?wpRevealCache[ssid]:'';
+    el.textContent=pw||'(vazia)';
+    btn.classList.add('on');
+    btn.innerHTML='<i class="fas fa-eye-slash" aria-hidden="true"></i>';
+    btn.setAttribute('data-tip','Ocultar senha');btn.setAttribute('aria-label','Ocultar senha');
+  }catch(e){toast('Falha ao revelar senha');}
 }
 async function saveWifiProfile(connectNow){
   const ssid=($('wpSsid')?$('wpSsid').value:'').trim(),pass=$('wpPass')?$('wpPass').value:'',msg=$('wpMsg');
@@ -25402,6 +25465,7 @@ if(!document.hidden){
     btn.onclick=function(ev){
       ev.preventDefault();ev.stopPropagation();
       var shown=el.classList.toggle('reveal');
+      btn.classList.toggle('on',shown);
       if(isNativePw||!cssSec){el.type=shown?'text':'password';}
       btn.innerHTML='<i class="fas '+(shown?'fa-eye-slash':'fa-eye')+'" aria-hidden="true"></i>';
       var tip=shown?'Ocultar senha':'Visualizar senha';

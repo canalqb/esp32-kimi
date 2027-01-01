@@ -2,6 +2,15 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.149] — 2026-12-31 (Mobilidade Multi-Wi-Fi até 16 Localidades na NVS + Revelar Senha com Ícone do Olho `fas fa-eye` e Scan de Redes Próximas)
+### Adicionado e Melhorado
+- **Mobilidade Multi-Wi-Fi na NVS (`firmware/src/wifi_store.h`, `firmware/src/main.cpp`):**
+  - Capacidade ampliada de 7 para **16 redes Wi-Fi salvas na NVS** (1 principal + até 15 adicionais), priorizando automaticamente apenas as redes salvas visíveis na localidade atual pelo melhor RSSI.
+  - `GET /api/wifi/profiles` ampliado com `?scan=1` (redes 2.4 GHz próximas ordenadas por RSSI) e `?reveal=1` (revelação sob demanda restrita ao administrador validado; omitida por padrão).
+- **Ícone do Olho (`fas fa-eye` / `fas fa-eye-slash`) com CSS dedicado (`firmware/web/agent.html`, `firmware/src/portal_html.h`):**
+  - Refinamento de CSS `.sec-wrap` / `.sec-eye` / `.sec-eye.on` / `.wp-pass-pill` / `.wp-pass-eye` em todos os campos de senha e na lista de redes Wi-Fi salvas (com botão **Buscar próximas** e chips clicáveis de SSID).
+  - Adicionado botão de revelar/ocultar senha com ícone de olho também no portal AP offline (`portal_html.h`).
+
 ## [0.8.148] — 2026-12-31 (Correção do Link Camuflado `/g/<slug>` de Grupos WhatsApp: Redirecionamento 302 Direto sem HTML Cru)
 ### Corrigido
 - **Link camuflado de grupos WhatsApp (`supabase/functions/wa-group-redirect/index.ts`, publicado em produção):**

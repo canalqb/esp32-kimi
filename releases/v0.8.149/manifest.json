@@ -1,0 +1,23 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.149",
+  "tag": "v0.8.149",
+  "release_date": "2026-12-31",
+  "type": "multi_wifi_16_locations_and_eye_password_reveal",
+  "fw_version": "0.8.149",
+  "edge_functions_deployed": [],
+  "files": [
+    "firmware/src/wifi_store.h",
+    "firmware/src/main.cpp",
+    "firmware/src/portal_html.h",
+    "firmware/web/agent.html",
+    "firmware/src/agent_html.h",
+    "firmware/platformio.ini",
+    "releases/v0.8.149/firmware.bin",
+    "releases/v0.8.149/bootloader.bin",
+    "releases/v0.8.149/partitions.bin",
+    "releases/v0.8.149/SHA256SUMS.txt",
+    "releases/v0.8.149/RELEASE_NOTES.md",
+    "CHANGELOG.md"
+  ]
+}
