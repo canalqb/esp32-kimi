@@ -42,6 +42,12 @@ import {
   mirrorMasterToClones,
   updateWhatsAppGroupMetaSettings,
 } from '../_shared/whatsapp_groups.ts';
+import {
+  getBrtParts,
+  listHolidaysForYear,
+  resolveMaleVoice,
+  runHolidayAudioBroadcast,
+} from '../_shared/holiday_audio.ts';
 
 const DRIVE_CONFIG_FILENAME = 'config_whatsapp.json';
 
@@ -660,6 +666,34 @@ function buildChatReport(cfg: any, nums: any[], sessions: any[], aggMsgs: any[])
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return json({ ok: false, error: 'use POST' }, 405);
+
+  // Disparo automatico do pg_cron (datas comemorativas em audio) autenticado por x-cron-token interno
+  const cronTok = String(req.headers.get('x-cron-token') || '').trim();
+  if (cronTok) {
+    let cbody: Record<string, any> = {};
+    try { cbody = await req.json(); } catch (_) { return json({ ok: false, error: 'JSON invalido' }, 400); }
+    const { data: tokRow } = await db
+      .from('system_cron_tokens')
+      .select('token')
+      .eq('name', 'wa_holiday_audio')
+      .maybeSingle();
+    if (!tokRow?.token || tokRow.token !== cronTok) {
+      return json({ ok: false, error: 'cron token invalido' }, 401);
+    }
+    const cact = String(cbody.action || 'cron_holiday_audio_check').trim();
+    if (cact === 'cron_holiday_audio_check') {
+      const res = await runHolidayAudioBroadcast({
+        triggerSource: String(cbody.trigger_source || 'pg_cron'),
+        forceHolidayKey: cbody.force_holiday_key ? String(cbody.force_holiday_key) : undefined,
+        forceYear: cbody.force_year ? Number(cbody.force_year) : undefined,
+        ownerEmailFilter: cbody.owner_email ? String(cbody.owner_email) : undefined,
+        phoneFilter: cbody.phone ? String(cbody.phone) : undefined,
+        dryRun: cbody.dry_run === true,
+      });
+      return json(res, 200);
+    }
+    return json({ ok: false, error: `acao cron desconhecida: ${cact}` }, 400);
+  }
 
   const auth = await authDevice(req);
   if ('error' in auth) return json({ ok: false, error: auth.error }, auth.status);
@@ -1876,6 +1910,50 @@ Deno.serve(async (req) => {
         message: 'Imagem de perfil do WhatsApp atualizada com sucesso!',
         config: st.config,
       });
+    }
+
+    if (action === 'holiday_audio_status') {
+      const brt = getBrtParts();
+      const { data: cfgRow } = await db
+        .from('whatsapp_config')
+        .select('reply_voice, enabled')
+        .eq('device_id', deviceId)
+        .eq('owner_email', ownerEmail)
+        .maybeSingle();
+      const { data: contacts } = await db
+        .from('whatsapp_allowed_numbers')
+        .select('phone_e164, label, contact_name, is_active')
+        .eq('device_id', deviceId)
+        .eq('owner_email', ownerEmail)
+        .eq('is_active', true);
+      const { data: deliveries } = await db
+        .from('whatsapp_holiday_deliveries')
+        .select('holiday_key, holiday_name, holiday_year, phone_e164, contact_name, voice_name, sent_mode, status, sent_at')
+        .eq('device_id', deviceId)
+        .eq('owner_email', ownerEmail)
+        .order('sent_at', { ascending: false })
+        .limit(20);
+      return json({
+        ok: true,
+        local_clock: brt.clockStr,
+        voice_male: resolveMaleVoice(cfgRow?.reply_voice),
+        active_contacts: (contacts || []).length,
+        contacts: contacts || [],
+        upcoming_2027: listHolidaysForYear(2027),
+        deliveries: deliveries || [],
+      });
+    }
+
+    if (action === 'test_holiday_audio') {
+      const res = await runHolidayAudioBroadcast({
+        triggerSource: 'manual_test',
+        forceHolidayKey: String(body.holiday_key || 'ano_novo'),
+        forceYear: Number(body.year || 2027),
+        ownerEmailFilter: ownerEmail,
+        phoneFilter: body.phone ? String(body.phone) : undefined,
+        dryRun: body.send_now !== true,
+      });
+      return json(res, res.ok ? 200 : 502);
     }
 
     if (action === 'send_positive_reminder') {

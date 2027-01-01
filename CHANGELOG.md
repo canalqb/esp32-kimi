@@ -2,6 +2,12 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.150] — 2026-12-31 (Mensagens de Áudio Individuais em Datas Comemorativas no WhatsApp com Voz Masculina Emocional + Agendamento `pg_cron`)
+### Adicionado
+- **Motor automático de áudio comemorativo (`supabase/functions/_shared/holiday_audio.ts`, `supabase/functions/whatsapp-config/index.ts`, `supabase/migrations/0045_whatsapp_holiday_audio_cron.sql`):**
+  - Dispara automaticamente via `pg_cron` (`whatsapp_holiday_audio_hourly`, `0 * * * *`) em **01/01 às 00:00 BRT (Ano Novo)**, **25/12 às 00:00 BRT (Natal)** e demais datas comemorativas do calendário brasileiro (fixas e móveis, como Páscoa, Dia das Mães e Dia dos Pais).
+  - Gera uma mensagem **única e individual** para cada contato ativo em `esp32.whatsapp_allowed_numbers`, sintetiza áudio nativo **OGG/Opus** com emoção usando a **voz masculina configurada** (`reply_voice`, padrão `Puck`) e garante entrega única por contato/data/ano (`esp32.whatsapp_holiday_deliveries`).
+
 ## [0.8.149] — 2026-12-31 (Mobilidade Multi-Wi-Fi até 16 Localidades na NVS + Revelar Senha com Ícone do Olho `fas fa-eye` e Scan de Redes Próximas)
 ### Adicionado e Melhorado
 - **Mobilidade Multi-Wi-Fi na NVS (`firmware/src/wifi_store.h`, `firmware/src/main.cpp`):**

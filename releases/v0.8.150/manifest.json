@@ -1,0 +1,22 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.150",
+  "tag": "v0.8.150",
+  "release_date": "2026-12-31",
+  "type": "whatsapp_holiday_emotional_audio_cron",
+  "fw_version": "0.8.149",
+  "migrations_applied": [
+    "0045_whatsapp_holiday_audio_cron.sql"
+  ],
+  "edge_functions_deployed": [
+    "whatsapp-config"
+  ],
+  "files": [
+    "supabase/migrations/0045_whatsapp_holiday_audio_cron.sql",
+    "supabase/functions/_shared/holiday_audio.ts",
+    "supabase/functions/whatsapp-config/index.ts",
+    "releases/v0.8.150/RELEASE_NOTES.md",
+    "releases/v0.8.150/manifest.json",
+    "CHANGELOG.md"
+  ]
+}
