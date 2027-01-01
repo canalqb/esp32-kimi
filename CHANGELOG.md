@@ -2,6 +2,12 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.148] — 2026-12-31 (Correção do Link Camuflado `/g/<slug>` de Grupos WhatsApp: Redirecionamento 302 Direto sem HTML Cru)
+### Corrigido
+- **Link camuflado de grupos WhatsApp (`supabase/functions/wa-group-redirect/index.ts`, publicado em produção):**
+  - Corrigida a exibição de HTML bruto (`<!doctype html>...`) causada pela reescrita de `text/html` → `text/plain` do Supabase Edge Functions quando o grupo ainda não possui link `chat.whatsapp.com` (erro Meta `#131215`).
+  - Agora `/g/<slug>` sempre redireciona via **`302 Found`**: direto para `https://chat.whatsapp.com/...` quando preenchido (com failover automático para clones) ou direto para `https://wa.me/<numero_business>?text=Quero%20entrar%20no%20grupo%20<NOME>`, abrindo o WhatsApp automaticamente.
+
 ## [0.8.147] — 2026-12-31 (Descrição Multimodal Real de Vídeos do Facebook, Instagram, TikTok & YouTube no Chat e WhatsApp + Padrões Multiagente 3-Camadas no Harness2)
 ### Adicionado e Corrigido
 - **Análise real de vídeos do Facebook, Instagram, TikTok, YouTube e `.mp4` (`supabase/functions/_shared/video_describe.ts`, `ai-router/index.ts`, `whatsapp-webhook/index.ts`):**

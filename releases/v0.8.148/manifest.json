@@ -1,0 +1,17 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.148",
+  "tag": "v0.8.148",
+  "release_date": "2026-12-31",
+  "type": "wa_group_redirect_302_fix",
+  "fw_version": "0.8.146",
+  "edge_functions_deployed": [
+    "wa-group-redirect"
+  ],
+  "files": [
+    "supabase/functions/wa-group-redirect/index.ts",
+    "releases/v0.8.148/RELEASE_NOTES.md",
+    "releases/v0.8.148/manifest.json",
+    "CHANGELOG.md"
+  ]
+}

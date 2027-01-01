@@ -105,5 +105,40 @@ Deno.serve(async (req) => {
     });
   }
 
+  // Supabase Edge Functions reescreve Content-Type: text/html para text/plain (sandbox CSP),
+  // entao redirecionamos diretamente via 302 para o WhatsApp (wa.me) quando ainda nao ha
+  // link chat.whatsapp.com configurado no grupo (ex.: erro Meta #131215).
+  const cleanBiz = String(displayPhone || '').replace(/\D+/g, '');
+  if (cleanBiz.length >= 10 && url.searchParams.get('preview') !== '1') {
+    const waText = `Quero entrar no grupo ${String(chosen.name || slug).trim()}`;
+    const waUrl = `https://wa.me/${cleanBiz}?text=${encodeURIComponent(waText)}`;
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: waUrl,
+        'Cache-Control': 'no-store',
+      },
+    });
+  }
+
+  if (url.searchParams.get('format') === 'json') {
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        slug,
+        name: chosen.name,
+        description: chosen.description || '',
+        rules_text: chosen.rules_text || '',
+        member_count: Number(chosen.member_count || 1),
+        max_members: Number(chosen.max_members || 1024),
+        clone_index: Number(chosen.clone_index || 1),
+        invite_url: invite || null,
+        whatsapp_phone: cleanBiz || null,
+        status: chosen.status || '',
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } },
+    );
+  }
+
   return renderLandingPage(chosen, displayPhone);
 });
