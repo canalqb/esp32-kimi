@@ -24,10 +24,7 @@ Deno.serve(async (req) => {
   const clientId = String(body?.client_id || '').trim();
 
   if (action === 'status') {
-    return json({ ok: true, configured: isMapsConfigured() });
-  }
-  if (!isMapsConfigured()) {
-    return json({ ok: false, error: 'GOOGLE_MAPS_API_KEY nao configurada nos secrets do Supabase.' }, 503);
+    return json({ ok: true, configured: isMapsConfigured(), fallback_available: true, provider: isMapsConfigured() ? 'google_maps' : 'openstreetmap_osrm' });
   }
 
   const queryPreview = String(body?.query || body?.origin || '').trim();

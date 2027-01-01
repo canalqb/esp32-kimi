@@ -1,0 +1,42 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.155",
+  "tag": "v0.8.155",
+  "release_date": "2026-12-31",
+  "type": "portal_daily_cron_and_maps_end_to_end",
+  "fw_version": "0.8.155",
+  "board": "esp32-s3-devkitc-1",
+  "migrations_applied": [
+    "0047_portal_daily_intel_cron.sql"
+  ],
+  "edge_functions_deployed": [
+    "portal-credentials",
+    "maps",
+    "ai-router",
+    "whatsapp-webhook"
+  ],
+  "binaries": [
+    "bootloader.bin",
+    "partitions.bin",
+    "firmware.bin"
+  ],
+  "files": [
+    "supabase/migrations/0047_portal_daily_intel_cron.sql",
+    "supabase/functions/portal-credentials/index.ts",
+    "supabase/functions/_shared/maps.ts",
+    "supabase/functions/maps/index.ts",
+    "supabase/functions/ai-router/index.ts",
+    "supabase/functions/whatsapp-webhook/index.ts",
+    "firmware/platformio.ini",
+    "firmware/src/main.cpp",
+    "firmware/web/agent.html",
+    "firmware/src/agent_html.h",
+    "releases/v0.8.155/RELEASE_NOTES.md",
+    "releases/v0.8.155/manifest.json",
+    "releases/v0.8.155/SHA256SUMS.txt",
+    "releases/v0.8.155/bootloader.bin",
+    "releases/v0.8.155/partitions.bin",
+    "releases/v0.8.155/firmware.bin",
+    "CHANGELOG.md"
+  ]
+}

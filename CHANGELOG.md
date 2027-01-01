@@ -2,6 +2,15 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.155] — 2026-12-31 (Cron Diário da Inteligência de Portais `pg_cron` + Google Maps Ponta a Ponta no ESP32, Chat Web e WhatsApp)
+### Adicionado e Corrigido
+- **Inteligência Diária de Portais automatizada (`supabase/migrations/0047_portal_daily_intel_cron.sql`, `portal-credentials/index.ts`):**
+  - Criado o job `pg_cron` **`portal_daily_intel_daily`** (`0 10 * * *` UTC = **`07:00 BRT` todo dia**) com token interno `portal_daily_intel` e endpoint `cron_daily_portal_intel`.
+  - Corrigida chamada ausente `portalSecret()` → `Deno.env.get('PORTAL_CREDENTIALS_KEY')` que impedia a geração de snapshots diários; primeira coleta validada em produção (`HTTP 200`, `4` portais verificados e snapshot gravado em `esp32.portal_daily_snapshots`).
+- **Google Maps ponta a ponta no ESP32, Chat Web e WhatsApp (`firmware/src/main.cpp`, `firmware/web/agent.html`, `supabase/functions/_shared/maps.ts`, `maps/index.ts`, `ai-router/index.ts`, `whatsapp-webhook/index.ts`, `fw 0.8.155`):**
+  - Adicionado proxy HTTPS `POST /api/maps` no ESP32-S3 (`httpsMapsPostHandler`) e comando direto `/maps <consulta>` no chat (`agent.html`).
+  - Integrada detecção automática de locais, endereços, rotas e distâncias (`detectMapsIntent`) no `ai-router` e `whatsapp-webhook`, usando Google Places/Routes quando `GOOGLE_MAPS_API_KEY` estiver configurada e fallback gratuito automático via **Photon (OpenStreetMap) + OSRM** com links diretos do Google Maps.
+
 ## [0.8.154] — 2026-12-31 (Mensagens Festivas Aleatórias + Criação e Envio Automático de Imagens Comemorativas no WhatsApp)
 ### Adicionado
 - **Mensagens festivas genuinamente aleatórias (`supabase/functions/_shared/holiday_audio.ts`):**

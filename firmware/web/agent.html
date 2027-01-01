@@ -24518,6 +24518,25 @@ const q=$('q');let text=q.value.trim();
 const imgs=pendingImgs.slice();
 if((!text&&!imgs.length)||busy)return;
 if(!text&&imgs.length)text='Analise a imagem anexada.';
+if(/^\/maps\s+.+/i.test(text)&&!imgs.length){
+  const mq=text.replace(/^\/maps\s+/i,'').trim();
+  q.value='';q.style.height='auto';
+  add('user',text);
+  const botEl=add('bot','Consultando mapa para "'+mq+'"...');
+  try{
+    const r=await qFetch('/api/maps',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'query',client_id:CID,query:mq})});
+    const j=await safeJson(r);
+    if(j&&j.ok&&j.formatted){
+      botEl.innerHTML=renderRich(j.formatted).html;
+      try{msgs.push({role:'user',content:text},{role:'assistant',content:j.formatted});}catch(e){}
+    }else{
+      botEl.innerHTML=renderRich('N\u00e3o consegui consultar o mapa agora: '+((j&&j.error)||'tente novamente.')).html;
+    }
+  }catch(e){
+    botEl.innerHTML=renderRich('Falha ao consultar /api/maps: '+String(e&&e.message?e.message:e)).html;
+  }
+  return;
+}
 if(isLoggedIn()&&waProfileImgIntent(text)){
   const urlM=text.match(/https?:\/\/\S+/i);
   const imgUrl=urlM?urlM[0].replace(/[),.;]+$/,''):'';

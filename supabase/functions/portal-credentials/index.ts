@@ -173,6 +173,51 @@ async function logAccess(
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
 
+  // Disparo automatico do pg_cron (Inteligencia Diaria de Portais) autenticado por x-cron-token interno
+  const cronTok = String(req.headers.get('x-cron-token') || '').trim();
+  if (cronTok && req.method === 'POST') {
+    let cbody: Record<string, any> = {};
+    try { cbody = await req.json(); } catch (_) { return json({ ok: false, error: 'JSON invalido' }, 400); }
+    const { data: tokRow } = await db
+      .from('system_cron_tokens')
+      .select('token')
+      .eq('name', 'portal_daily_intel')
+      .maybeSingle();
+    if (!tokRow?.token || tokRow.token !== cronTok) {
+      return json({ ok: false, error: 'cron token invalido' }, 401);
+    }
+    const secret = (Deno.env.get('PORTAL_CREDENTIALS_KEY') || '').trim();
+    if (!secret) return json({ ok: false, error: 'PORTAL_CREDENTIALS_KEY nao configurada.' }, 500);
+    const force = cbody.force === true;
+    const { data: devs } = await db
+      .from('portal_credentials')
+      .select('device_id')
+      .eq('is_active', true);
+    const deviceIds = Array.from(new Set((devs || []).map((r: any) => String(r?.device_id || '')).filter(Boolean)));
+    const results: any[] = [];
+    for (const devId of deviceIds) {
+      const { data: devRow } = await db
+        .from('devices')
+        .select('admin_email')
+        .eq('id', devId)
+        .maybeSingle();
+      const ownerKey = String(devRow?.admin_email || 'default').trim().toLowerCase() || 'default';
+      try {
+        const res = await runDailyPortalIntelligence(devId, ownerKey, secret, { force });
+        results.push({ device_id: devId, ok: res.ok, today: res.today, checked: res.checked, skipped: res.skipped, changed: res.changed_portals, items: res.items });
+        await log(devId, 'info', 'portal inteligencia diaria (pg_cron)', {
+          today: res.today,
+          checked: res.checked,
+          skipped: res.skipped,
+          changed_portals: res.changed_portals,
+        });
+      } catch (e: any) {
+        results.push({ device_id: devId, ok: false, error: String(e?.message || e).slice(0, 200) });
+      }
+    }
+    return json({ ok: true, trigger: String(cbody.trigger_source || 'pg_cron'), devices: deviceIds.length, results });
+  }
+
   const auth = await authDevice(req);
   if ('error' in auth) return json({ ok: false, error: auth.error }, auth.status);
   const deviceId = auth.device.id;
@@ -833,7 +878,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'daily_sync') {
-      const secret = portalSecret();
+      const secret = (Deno.env.get('PORTAL_CREDENTIALS_KEY') || '').trim();
       if (!secret) return json({ ok: false, error: 'PORTAL_CREDENTIALS_KEY nao configurada.' }, 500);
       const res = await runDailyPortalIntelligence(deviceId, userKey, secret, {
         force: body.force === true,

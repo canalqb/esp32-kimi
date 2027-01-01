@@ -15,6 +15,12 @@ import { composeTaskHarnessDirective } from '../_shared/harness2.ts';
 import { loadDailyPortalBriefing } from '../_shared/portal_daily_intel.ts';
 import { formatWebSearchContext, searchWebKeyless } from '../_shared/web_search.ts';
 import {
+  checkAndRecordMapsQuota,
+  detectMapsIntent,
+  formatMapsAnswerPtBr,
+  runMapsNaturalQuery,
+} from '../_shared/maps.ts';
+import {
   buildDocSystemPrompt,
   docFormatDocId,
   extractDocFormatUrl,
@@ -783,7 +789,19 @@ Deno.serve(async (req) => {
         const tkCtx = await loadUserTicketsContextForAi(device.id, String(body.client_id || ''), lastTxt);
         if (tkCtx) dir += '\n\n' + tkCtx;
       }
-      if (uiue.primary_capability?.capability_id === 'web_research' && uiue.confidence >= 70 && !body.long_task) {
+      const mapsHit = detectMapsIntent(lastTxt);
+      if (mapsHit.isMaps && mapsHit.query && !body.long_task) {
+        try {
+          const qm = await checkAndRecordMapsQuota(device.id, String(body.client_id || ''), 'chat_query', mapsHit.query);
+          if (qm.allowed) {
+            const mRes = await runMapsNaturalQuery(mapsHit.query);
+            const mFmt = formatMapsAnswerPtBr(mRes);
+            if (mFmt) {
+              dir += '\n\n[Consulta real de Mapa / Google Maps verificada — use estes dados exatos e inclua os links do Google Maps na resposta]\n' + mFmt;
+            }
+          }
+        } catch (_) {}
+      } else if (uiue.primary_capability?.capability_id === 'web_research' && uiue.confidence >= 70 && !body.long_task) {
         const ws = await searchWebKeyless(lastTxt, 5);
         const wsCtx = formatWebSearchContext(lastTxt, ws.results);
         if (wsCtx) dir += '\n\n' + wsCtx;

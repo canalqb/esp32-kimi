@@ -58,6 +58,12 @@ import {
   resolveMaleVoice,
   searchFestiveWhatsappAudioInspiration,
 } from '../_shared/holiday_audio.ts';
+import {
+  checkAndRecordMapsQuota,
+  detectMapsIntent,
+  formatMapsAnswerPtBr,
+  runMapsNaturalQuery,
+} from '../_shared/maps.ts';
 import { parseCompactState } from '../_shared/voice/emotional_engine.ts';
 import { loadVoiceConfig } from '../_shared/voice/voice_orchestrator.ts';
 import { signVoiceTicket } from '../_shared/voice/voice_ticket.ts';
@@ -2999,24 +3005,39 @@ Deno.serve(async (req) => {
           }
           if (r.reply) aiMessages.push({ role: 'assistant', content: String(r.reply).slice(0, 2000) });
         }
-        // Busca web sem chave (padrao Colibri web.py): pesquisa de precos (inclusive apos "sim" em produto/codigo de barras) ou pesquisa web
+        // Busca web sem chave (padrao Colibri web.py) ou consulta de Mapa/Google Maps
         let webSearchReport = '';
         if (!isImage && !isDocFile && !isDocReq && userPrompt) {
-          let webIntent = detectWebOrPriceSearchIntent(userPrompt);
-          if (!webIntent) {
-            const uFold = userPrompt.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-            const isYes = /^(?:sim|s|quero|pode|por favor|pesquisa|pesquise|pesquisar|preco|precos|sim,?\s*(?:pesquis|por favor|quero|pode|preco))/.test(uFold);
-            const lastBot = String(prevRows?.[0]?.reply || '');
-            if (isYes && /pesquisando\s+pre/i.test(lastBot)) {
-              const eanM = lastBot.match(/\b(\d{8,14})\b/);
-              const prodM = lastBot.match(/(?:produto|nome)\s*[:\-]\s*([^\n.,;]{3,80})/i);
-              const target = [prodM ? prodM[1].trim() : '', eanM ? eanM[1] : ''].filter(Boolean).join(' ').trim();
-              if (target) webIntent = { isPrice: true, query: `${target} preco brasil` };
-            }
+          const mapsIntent = detectMapsIntent(userPrompt);
+          if (mapsIntent.isMaps && mapsIntent.query) {
+            try {
+              const qm = await checkAndRecordMapsQuota(device.id, String(cfg.drive_client_id || 'whatsapp'), 'wa_query', mapsIntent.query);
+              if (qm.allowed) {
+                const mRes = await runMapsNaturalQuery(mapsIntent.query);
+                const mFmt = formatMapsAnswerPtBr(mRes);
+                if (mFmt) {
+                  webSearchReport = `[Consulta real de Mapa / Google Maps verificada — responda com estes dados exatos e inclua o link do Google Maps]\n${mFmt}`;
+                }
+              }
+            } catch (_) {}
           }
-          if (webIntent && webIntent.query) {
-            const ws = await searchWebKeyless(webIntent.query, { maxResults: 6, timeoutMs: 6500 });
-            webSearchReport = formatWebSearchContext(webIntent.query, ws.results || []);
+          if (!webSearchReport) {
+            let webIntent = detectWebOrPriceSearchIntent(userPrompt);
+            if (!webIntent) {
+              const uFold = userPrompt.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+              const isYes = /^(?:sim|s|quero|pode|por favor|pesquisa|pesquise|pesquisar|preco|precos|sim,?\s*(?:pesquis|por favor|quero|pode|preco))/.test(uFold);
+              const lastBot = String(prevRows?.[0]?.reply || '');
+              if (isYes && /pesquisando\s+pre/i.test(lastBot)) {
+                const eanM = lastBot.match(/\b(\d{8,14})\b/);
+                const prodM = lastBot.match(/(?:produto|nome)\s*[:\-]\s*([^\n.,;]{3,80})/i);
+                const target = [prodM ? prodM[1].trim() : '', eanM ? eanM[1] : ''].filter(Boolean).join(' ').trim();
+                if (target) webIntent = { isPrice: true, query: `${target} preco brasil` };
+              }
+            }
+            if (webIntent && webIntent.query) {
+              const ws = await searchWebKeyless(webIntent.query, { maxResults: 6, timeoutMs: 6500 });
+              webSearchReport = formatWebSearchContext(webIntent.query, ws.results || []);
+            }
           }
         }
         let currentUserContent: any = isGroup

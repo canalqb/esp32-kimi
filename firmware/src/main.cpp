@@ -2877,6 +2877,40 @@ esp_err_t httpsVoicePostHandler(httpd_req_t* req) {
   return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
 }
 
+// Integracao de mapas e rotas (Edge Function maps: Google Maps + fallback OpenStreetMap/OSRM).
+esp_err_t httpsMapsPostHandler(httpd_req_t* req) {
+  int total = req->content_len;
+  if (total <= 0 || total >= 8192) {
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido ou maior que 8 KB\"}");
+  }
+  char* ibuf = (char*)malloc((size_t)total + 1);
+  if (!ibuf) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"memoria insuficiente\"}");
+  int got = 0;
+  while (got < total) {
+    int ret = httpd_req_recv(req, ibuf + got, total - got);
+    if (ret == HTTPD_SOCK_ERR_TIMEOUT) continue;
+    if (ret <= 0) {
+      free(ibuf);
+      return sendHttpsJson(req, "{\"ok\":false,\"error\":\"corpo invalido\"}");
+    }
+    got += ret;
+  }
+  ibuf[got] = 0;
+  if (!deviceToken.length() && !deviceAuth(false)) {
+    free(ibuf);
+    return sendHttpsJson(req, "{\"ok\":false,\"error\":\"dispositivo nao autenticado no servidor\"}");
+  }
+  String out;
+  int code = 0;
+  bool ok = sbRequest("POST", "/maps", String(ibuf), out, code, 35000, 1);
+  if (ok && code == 401 && deviceAuth(true)) {
+    ok = sbRequest("POST", "/maps", String(ibuf), out, code, 35000, 1);
+  }
+  free(ibuf);
+  if (!ok) return sendHttpsJson(req, "{\"ok\":false,\"error\":\"sem resposta do servidor\"}");
+  return sendHttpsJson(req, out.length() ? out : "{\"ok\":false,\"error\":\"resposta vazia\"}");
+}
+
 // Orquestrador de documentos Master Rules 9.6 (Edge Function doc-job).
 // Inicia jobs em segundo plano e consulta status/resultado em blocos, sem
 // prender o ESP32 na geracao longa (o trabalho pesado roda no Supabase).
@@ -4280,6 +4314,8 @@ void startStationWeb() {
     httpd_register_uri_handler(httpsServer, &imgpost);
     httpd_uri_t voicepost = {}; voicepost.uri = "/api/voice"; voicepost.method = HTTP_POST; voicepost.handler = httpsVoicePostHandler;
     httpd_register_uri_handler(httpsServer, &voicepost);
+    httpd_uri_t mapspost = {}; mapspost.uri = "/api/maps"; mapspost.method = HTTP_POST; mapspost.handler = httpsMapsPostHandler;
+    httpd_register_uri_handler(httpsServer, &mapspost);
     httpd_uri_t docjobpost = {}; docjobpost.uri = "/api/doc-job"; docjobpost.method = HTTP_POST; docjobpost.handler = httpsDocJobPostHandler;
     httpd_register_uri_handler(httpsServer, &docjobpost);
     httpd_uri_t adstxt = {}; adstxt.uri = "/ads.txt"; adstxt.method = HTTP_GET; adstxt.handler = httpsAdsTxtHandler;
