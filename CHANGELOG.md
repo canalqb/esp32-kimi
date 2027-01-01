@@ -2,6 +2,17 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.153] — 2026-12-31 (WhatsApp: Separação entre Apagar Mensagens e Apagar Contato + Bloqueio Rigoroso de Números Repetidos)
+### Adicionado e Corrigido
+- **Separação clara entre apagar mensagens e apagar contato (`supabase/functions/whatsapp-config/index.ts`, `firmware/web/agent.html`, `fw 0.8.153`):**
+  - Nova ação dedicada **`clear_chat_messages`** (`fa-broom` / **Apagar mensagens**): apaga exclusivamente `whatsapp_messages` e `whatsapp_sessions` do contato e zera `message_count`, **mantendo o contato intacto** na lista autorizada, na barra lateral, no relatório e no Google Drive.
+  - Nova ação dedicada **`delete_contact`** (`fa-user-xmark` / **Apagar contato**): remove explicitamente o contato de `esp32.whatsapp_allowed_numbers` e atualiza o Google Drive (`config_whatsapp.json`), com confirmação específica diferenciando a remoção do contato da limpeza de mensagens.
+  - Botões separados e claros aplicados em Configurações → WhatsApp, na barra lateral e nos cartões do Relatório de WhatsApp.
+- **Bloqueio rigoroso de números repetidos (`supabase/functions/_shared/whatsapp.ts`, `whatsapp-config/index.ts`, `agent.html`):**
+  - `normalizePhone` e `phoneVariants` agora cobrem automaticamente todas as variações brasileiras (com/sem DDI `55` e com/sem o 9º dígito para qualquer prefixo `91–99`), tanto no frontend (`0 ms`) quanto no backend (`HTTP 409`, `duplicate: true`) em `add_number` e `update_number` — nunca sobrescrevendo nem criando contatos duplicados.
+- **Disparo comemorativo escalável (`supabase/functions/_shared/holiday_audio.ts`):**
+  - Lotes paralelos ampliados (`BATCH_SIZE = 6`, até `15` contatos por invocação com encadeamento automático imediato para listas maiores de 15 contatos), garantindo entrega de 100% dos contatos na virada das `00:00`.
+
 ## [0.8.152] — 2026-12-31 (Salvamento Instantâneo em Configurações + Fila Persistente em Segundo Plano para Google Drive)
 ### Adicionado e Melhorado
 - **Salvamento instantâneo (0 ms) + Outbox persistente no `localStorage` (`firmware/web/agent.html`, `firmware/src/agent_html.h`, `fw 0.8.152`):**

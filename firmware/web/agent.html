@@ -8790,7 +8790,8 @@ function renderWhatsapp(errMsg){
           +'<button class="act ghost" type="button" onclick="editWhatsappNumber(\''+esc(n.id)+'\')" data-tip="Editar n\u00famero" aria-label="Editar n\u00famero"><i class="fas fa-pen-to-square" aria-hidden="true"></i></button>'
           +'<button class="act ghost" type="button" onclick="sendWhatsappTest(\''+esc(n.phone_e164)+'\')" data-tip="Testar envio" aria-label="Testar envio"><i class="fas fa-paper-plane" aria-hidden="true"></i></button>'
           +'<button class="act ghost" type="button" onclick="toggleWhatsappNumber(\''+esc(n.id)+'\')" data-tip="'+(n.is_active?'Pausar':'Ativar')+'" aria-label="'+(n.is_active?'Pausar':'Ativar')+'"><i class="fas '+(n.is_active?'fa-pause':'fa-play')+'" aria-hidden="true"></i></button>'
-          +'<button class="act danger" type="button" onclick="deleteWhatsappNumber(\''+esc(n.id)+'\')" data-tip="Remover n\u00famero" aria-label="Remover n\u00famero"><i class="fas fa-trash" aria-hidden="true"></i></button>'
+          +'<button class="act ghost" type="button" onclick="clearWhatsappMessages(\''+waJsArg(waChatKey('direct',waDigits(n.phone_e164)))+'\',\''+esc(n.label||n.phone_e164).replace(/'/g,'&#39;')+'\')" data-tip="Apagar todas as mensagens deste contato (mant\u00e9m o contato)" aria-label="Apagar mensagens"><i class="fas fa-broom" aria-hidden="true"></i></button>'
+          +'<button class="act danger" type="button" onclick="deleteWhatsappNumber(\''+esc(n.id)+'\')" data-tip="Apagar contato da lista" aria-label="Apagar contato"><i class="fas fa-user-xmark" aria-hidden="true"></i></button>'
           +'</div>';
         nl.appendChild(d);
       });
@@ -9533,11 +9534,54 @@ async function disconnectWhatsapp(){
     }else{waMsg('Erro: '+((j&&j.error)||'falha'),false);toast('Erro ao desconectar WhatsApp')}
   }catch(e){waMsg('Falha: '+e,false)}
 }
+function waCanonicalPhone(raw){
+  const d=String(raw||'').replace(/\D+/g,'');
+  if(d.length<8||d.length>15)return '';
+  if(d.length===11&&d[0]>='1'&&d[0]<='9'&&d[1]>='1'&&d[1]<='9'&&d[2]==='9')return '55'+d;
+  return d;
+}
+function waPhoneVariants(raw){
+  const rawD=String(raw||'').replace(/\D+/g,'');
+  const d=waCanonicalPhone(raw);
+  if(!d)return [];
+  const s=new Set([d]);
+  if(rawD.length>=8&&rawD.length<=15)s.add(rawD);
+  if(rawD.length===10&&rawD[0]>='1'&&rawD[0]<='9'&&rawD[1]>='1'&&rawD[1]<='9'){
+    s.add('55'+rawD);
+    if(rawD[2]>='1'&&rawD[2]<='9'){
+      s.add('55'+rawD.slice(0,2)+'9'+rawD.slice(2));
+      s.add(rawD.slice(0,2)+'9'+rawD.slice(2));
+    }
+  }
+  if(d.indexOf('55')===0&&d.length===13&&d[4]==='9'){
+    const no9=d.slice(0,4)+d.slice(5);
+    s.add(no9);s.add(d.slice(2));s.add(no9.slice(2));
+  }else if(d.indexOf('55')===0&&d.length===12&&d[4]>='1'&&d[4]<='9'){
+    const w9=d.slice(0,4)+'9'+d.slice(4);
+    s.add(w9);s.add(d.slice(2));s.add(w9.slice(2));
+  }
+  return Array.from(s);
+}
+function waFindDuplicateNumber(rawPhone,ignoreId){
+  const vars=waPhoneVariants(rawPhone);
+  if(!vars.length)return null;
+  return (waNumbers||[]).find(function(n){
+    if(ignoreId&&String(n.id)===String(ignoreId))return false;
+    const nVars=waPhoneVariants(n.phone_e164);
+    return vars.some(function(v){return nVars.indexOf(v)>=0;});
+  })||null;
+}
 async function addWhatsappNumber(){
   if(!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');return}
-  const phone=($('waNewPhone')?$('waNewPhone').value:'').replace(/\D+/g,'');
+  const phone=waCanonicalPhone($('waNewPhone')?$('waNewPhone').value:'');
   const label=($('waNewLabel')?$('waNewLabel').value:'').trim();
-  if(phone.length<8||phone.length>15){toast('Informe o n\u00famero com DDI + DDD (ex.: 5511999999999)');return}
+  if(!phone||phone.length<8||phone.length>15){toast('Informe o n\u00famero com DDI + DDD (ex.: 5511999999999)');return}
+  const dup=waFindDuplicateNumber(phone,'');
+  if(dup){
+    const who=String(dup.label||dup.phone_e164).trim();
+    const msg='Este n\u00famero j\u00e1 est\u00e1 cadastrado ('+who+' - '+dup.phone_e164+'). N\u00fameros repetidos n\u00e3o s\u00e3o permitidos.';
+    waMsg(msg,false);toast(msg);return;
+  }
   waMsg('Autorizando n\u00famero e atualizando Google Drive...',true);
   try{
     const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'add_number',client_id:CID,phone_e164:phone,label:label})});
@@ -9567,8 +9611,14 @@ async function editWhatsappNumber(id){
   if(label===null)return;
   const phoneRaw=await qPrompt('N\u00famero com DDI + DDD (ex.: 5511999999999):','DDI + DDD + n\u00famero','Salvar',cur.phone_e164||'');
   if(phoneRaw===null)return;
-  const phone=String(phoneRaw||'').replace(/\D+/g,'');
-  if(phone.length<8||phone.length>15){toast('Informe o n\u00famero com DDI + DDD (ex.: 5511999999999)');return}
+  const phone=waCanonicalPhone(phoneRaw);
+  if(!phone||phone.length<8||phone.length>15){toast('Informe o n\u00famero com DDI + DDD (ex.: 5511999999999)');return}
+  const dup=waFindDuplicateNumber(phone,id);
+  if(dup){
+    const who=String(dup.label||dup.phone_e164).trim();
+    toast('Este n\u00famero j\u00e1 est\u00e1 cadastrado em outro contato ('+who+'). N\u00fameros repetidos n\u00e3o s\u00e3o permitidos.');
+    return;
+  }
   try{
     const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'update_number',client_id:CID,id:id,phone_e164:phone,label:String(label||'').trim()})});
     const j=await safeJson(r);
@@ -9578,11 +9628,13 @@ async function editWhatsappNumber(id){
 }
 async function deleteWhatsappNumber(id){
   if(!(drv&&drv.connected))return;
-  if(!await qConfirm('Remover este n\u00famero da sua lista autorizada do WhatsApp?','Remover n\u00famero',true))return;
+  const cur=(waNumbers||[]).find(n=>String(n.id)===String(id));
+  const who=cur?String(cur.label||cur.phone_e164):'este contato';
+  if(!await qConfirm('Apagar o CONTATO "'+who+'" da lista do WhatsApp? (Para apagar apenas as mensagens mantendo o contato, use o bot\u00e3o da vassoura.)','Apagar contato',true))return;
   try{
-    const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete_number',client_id:CID,id:id})});
+    const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete_contact',client_id:CID,id:id,clear_messages:false})});
     const j=await safeJson(r);
-    if(j&&j.ok){waCfg=j.config||waCfg;waNumbers=j.allowed_numbers||[];waLogs=j.recent_messages||[];renderWhatsapp();toast('N\u00famero removido');}
+    if(j&&j.ok){waCfg=j.config||waCfg;waNumbers=j.allowed_numbers||[];waLogs=j.recent_messages||[];renderWhatsapp();renderWhatsappBranch();toast(j.message||'Contato apagado');}
     else toast('Erro: '+((j&&j.error)||'falha'));
   }catch(e){toast('Falha: '+e)}
 }
@@ -9731,10 +9783,16 @@ function renderWhatsappBranch(){
     ped.className='sedit';ped.type='button';ped.title='Editar contato';ped.innerHTML='<i class="fas fa-pen-to-square" aria-hidden="true"></i>';ped.setAttribute('data-tip','Editar contato');ped.setAttribute('aria-label','Editar contato');
     ped.onclick=(ev)=>{ev.stopPropagation();openWaContactModal(c.key,'edit');};
     parent.appendChild(ped);
-    const pdel=document.createElement('button');
-    pdel.className='sdel danger';pdel.type='button';pdel.title='Excluir grupo de conversa';pdel.innerHTML='<i class="fas fa-trash" aria-hidden="true"></i>';pdel.setAttribute('data-tip','Excluir grupo de conversa');pdel.setAttribute('aria-label','Excluir grupo de conversa');
-    pdel.onclick=(ev)=>{ev.stopPropagation();deleteWhatsappChat(c.key);};
-    parent.appendChild(pdel);
+    const pclr=document.createElement('button');
+    pclr.className='sedit';pclr.type='button';pclr.title='Apagar todas as mensagens (mant\u00e9m o contato)';pclr.innerHTML='<i class="fas fa-broom" aria-hidden="true"></i>';pclr.setAttribute('data-tip','Apagar todas as mensagens');pclr.setAttribute('aria-label','Apagar todas as mensagens');
+    pclr.onclick=(ev)=>{ev.stopPropagation();clearWhatsappMessages(c.key);};
+    parent.appendChild(pclr);
+    if(c.chat_type!=='group'){
+      const pdel=document.createElement('button');
+      pdel.className='sdel danger';pdel.type='button';pdel.title='Apagar contato da lista';pdel.innerHTML='<i class="fas fa-user-xmark" aria-hidden="true"></i>';pdel.setAttribute('data-tip','Apagar contato');pdel.setAttribute('aria-label','Apagar contato');
+      pdel.onclick=(ev)=>{ev.stopPropagation();deleteWhatsappContact(c.key);};
+      parent.appendChild(pdel);
+    }
     bindExpandOrReport(parent,()=>{sideToggleSub('wa',c.key);renderWhatsappBranch();},()=>openWhatsappReport(c.key));
     list.appendChild(parent);
     if(!isExp)return;
@@ -9871,7 +9929,8 @@ function renderWhatsappReport(errMsg){
               :'<button class="act danger" type="button" onclick="setWhatsappContactStatus(\''+waJsArg(c.key)+'\',\'banned\')" data-tip="Banir usu\u00e1rio" aria-label="Banir usu\u00e1rio"><i class="fas fa-ban" aria-hidden="true"></i> Banir</button>')
           ):'')
           +'<button class="act ghost" type="button" onclick="closeModal();openCfg(\'whatsapp\')" data-tip="Configura\u00e7\u00f5es do WhatsApp" aria-label="Configura\u00e7\u00f5es do WhatsApp"><i class="fas fa-gear" aria-hidden="true"></i></button>'
-          +'<button class="act danger" type="button" onclick="deleteWhatsappChat(\''+waJsArg(c.key)+'\')" data-tip="Excluir grupo de conversa" aria-label="Excluir grupo de conversa"><i class="fas fa-trash" aria-hidden="true"></i></button>'
+          +'<button class="act ghost" type="button" onclick="clearWhatsappMessages(\''+waJsArg(c.key)+'\')" data-tip="Apagar todas as mensagens deste contato (mant\u00e9m o contato cadastrado)" aria-label="Apagar mensagens"><i class="fas fa-broom" aria-hidden="true"></i> Apagar mensagens</button>'
+          +(c.chat_type!=='group'?'<button class="act danger" type="button" onclick="deleteWhatsappContact(\''+waJsArg(c.key)+'\')" data-tip="Apagar contato da lista do WhatsApp" aria-label="Apagar contato"><i class="fas fa-user-xmark" aria-hidden="true"></i> Apagar contato</button>':'')
           +'</div>';
         if(sess.length){
           h+='<div class="twrap" style="margin:0"><table class="trep-tbl"><thead><tr><th>Sess\u00e3o</th><th>Status</th><th>Trocas</th><th>In\u00edcio</th><th>\u00daltima</th><th>Fechada em</th><th></th></tr></thead><tbody>';
@@ -10044,22 +10103,62 @@ async function deleteWhatsappSession(contactKey,sessionId){
     }
   }catch(e){toast('Falha ao excluir conversa');}
 }
-async function deleteWhatsappChat(contactKey){
+async function clearWhatsappMessages(contactKey,customLabel){
+  if(!isLoggedIn()){authRequired('Conecte o Google Drive primeiro');return;}
+  if(!contactKey)return;
+  const contacts=waReportContacts().length?waReportContacts():waFallbackContacts();
+  const c=contacts.find(x=>waMatchContact(x,contactKey));
+  const lbl=customLabel||(c?waContactLabel(c):String(contactKey).replace(/^(direct|group):/,''));
+  const isG=(c&&c.chat_type==='group')||String(contactKey).indexOf('group:')===0;
+  const msg=isG
+    ?('Apagar TODAS as mensagens do grupo "'+lbl+'"?')
+    :('Apagar TODAS as mensagens e sess\u00f5es de "'+lbl+'"?\n\nO contato continuar\u00e1 salvo na sua lista do WhatsApp.');
+  if(!(await qConfirm(msg,'Apagar mensagens',true)))return;
+  try{
+    const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'clear_chat_messages',client_id:CID,key:String(contactKey),chat_type:isG?'group':'direct',chat_id:(c&&(c.chat_id||c.phone_e164))||String(contactKey).replace(/^(direct|group):/,'')})});
+    const j=await safeJson(r);
+    if(j&&j.ok){
+      if(waMatchContact(c||{key:contactKey,chat_type:isG?'group':'direct'},waRepFilter)){
+        waRepSession=null;waRepSessionData=null;
+      }
+      if(Array.isArray(j.allowed_numbers))waNumbers=j.allowed_numbers;
+      if(Array.isArray(j.recent_messages))waLogs=j.recent_messages;
+      // Mantem o contato na lista, zerando apenas sessoes e contadores de mensagens
+      if(waReport&&Array.isArray(waReport.chat_report)){
+        waReport.chat_report.forEach(function(ct){
+          if(waMatchContact(ct,contactKey)){
+            ct.sessions=[];ct.session_count=0;ct.active_sessions=0;
+            ct.total_messages=0;ct.received_count=0;ct.sent_count=0;
+            ct.replied_count=0;ct.audio_count=0;ct.text_count=0;
+          }
+        });
+      }
+      saveLocalTree();
+      renderWhatsapp();
+      renderWhatsappBranch();
+      renderWhatsappReport();
+      toast(j.message||'Mensagens apagadas (contato mantido)');
+      waRepLoading=false;
+      await loadWhatsReport(true);
+    }else{
+      toast('Erro: '+((j&&j.error)||'falha ao apagar mensagens'));
+    }
+  }catch(e){toast('Falha ao apagar mensagens');}
+}
+async function deleteWhatsappContact(contactKey){
   if(!isLoggedIn()){authRequired('Conecte o Google Drive primeiro');return;}
   if(!contactKey)return;
   const contacts=waReportContacts().length?waReportContacts():waFallbackContacts();
   const c=contacts.find(x=>waMatchContact(x,contactKey));
   const lbl=c?waContactLabel(c):String(contactKey).replace(/^(direct|group):/,'');
-  const isG=(c&&c.chat_type==='group')||String(contactKey).indexOf('group:')===0;
-  const msg=isG
-    ?('Excluir o grupo "'+lbl+'" e todas as suas conversas do WhatsApp?')
-    :('Excluir todas as conversas de "'+lbl+'" no WhatsApp? (O n\u00famero autorizado continua ativo em Configura\u00e7\u00f5es.)');
-  if(!(await qConfirm(msg,'Excluir',true)))return;
+  const phone=(c&&(c.phone_e164||c.chat_id))||String(contactKey).replace(/^(direct|group):/,'');
+  const msg='Apagar o CONTATO "'+lbl+'" ('+phone+') da sua lista do WhatsApp?\n\nEsta a\u00e7\u00e3o remove o contato (para limpar somente as mensagens mantendo o contato, use "Apagar mensagens").';
+  if(!(await qConfirm(msg,'Apagar contato',true)))return;
   try{
-    const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete_chat',client_id:CID,key:String(contactKey),chat_type:isG?'group':'direct',chat_id:(c&&(c.chat_id||c.phone_e164))||String(contactKey).replace(/^(direct|group):/,''),remove_number:false})});
+    const r=await qFetch('/api/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete_contact',client_id:CID,id:(c&&c.number_id)||'',key:String(contactKey),phone_e164:phone,chat_id:phone,clear_messages:false})});
     const j=await safeJson(r);
     if(j&&j.ok){
-      if(waMatchContact(c||{key:contactKey,chat_type:isG?'group':'direct'},waRepFilter)){
+      if(waMatchContact(c||{key:contactKey,chat_type:'direct'},waRepFilter)){
         waRepFilter='';waRepSession=null;waRepSessionData=null;
       }
       if(Array.isArray(j.allowed_numbers))waNumbers=j.allowed_numbers;
@@ -10068,16 +10167,18 @@ async function deleteWhatsappChat(contactKey){
         waReport.chat_report=waReport.chat_report.filter(function(ct){return !waMatchContact(ct,contactKey);});
       }
       saveLocalTree();
+      renderWhatsapp();
       renderWhatsappBranch();
       renderWhatsappReport();
-      toast(j.message||'Exclu\u00eddo');
+      toast(j.message||'Contato apagado');
       waRepLoading=false;
       await loadWhatsReport(true);
     }else{
-      toast('Erro: '+((j&&j.error)||'falha ao excluir'));
+      toast('Erro: '+((j&&j.error)||'falha ao apagar contato'));
     }
-  }catch(e){toast('Falha ao excluir grupo de conversa');}
+  }catch(e){toast('Falha ao apagar contato');}
 }
+function deleteWhatsappChat(contactKey){return clearWhatsappMessages(contactKey);}
 let _waEditCtx=null;
 function openWaContactModal(contactKey,mode){
   if(!isLoggedIn()){authRequired('Conecte o Google Drive primeiro');return;}

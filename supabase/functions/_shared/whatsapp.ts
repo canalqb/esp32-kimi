@@ -67,24 +67,45 @@ export function maskSecret(raw: string): string {
 export function normalizePhone(raw: unknown): string {
   const digits = String(raw || '').replace(/\D+/g, '');
   if (digits.length < 8 || digits.length > 15) return '';
+  // Celular brasileiro digitado sem DDI 55 (11 digitos: DDD 11-99 + 9 + 8 digitos)
+  if (digits.length === 11 && digits[0] >= '1' && digits[0] <= '9' && digits[1] >= '1' && digits[1] <= '9' && digits[2] === '9') {
+    return '55' + digits;
+  }
   return digits;
 }
 
 /**
- * Gera variantes equivalentes para celulares brasileiros (DDI 55 + DDD 2 digitos):
- * a Meta frequentemente entrega o remetente sem o 9o digito (12 digitos) mesmo
- * quando o numero foi cadastrado com o 9o digito (13 digitos), ou vice-versa.
+ * Gera todas as variantes equivalentes de um telefone (incluindo DDI 55 opcional
+ * e presenca/ausencia do 9o digito em celulares brasileiros) para impedir duplicidades
+ * e casar corretamente eventos entregues pela Meta.
  */
 export function phoneVariants(raw: unknown): string[] {
+  const rawDigits = String(raw || '').replace(/\D+/g, '');
   const d = normalizePhone(raw);
   if (!d) return [];
-  const out = [d];
-  if (d.startsWith('55') && d.length === 13 && d[4] === '9') {
-    out.push(d.slice(0, 4) + d.slice(5));
-  } else if (d.startsWith('55') && d.length === 12 && ['6', '7', '8', '9'].includes(d[4])) {
-    out.push(d.slice(0, 4) + '9' + d.slice(4));
+  const set = new Set<string>([d]);
+  if (rawDigits.length >= 8 && rawDigits.length <= 15) set.add(rawDigits);
+  // Se digitou 10 digitos brasileiros sem 55 (DDD + 8 digitos)
+  if (rawDigits.length === 10 && rawDigits[0] >= '1' && rawDigits[0] <= '9' && rawDigits[1] >= '1' && rawDigits[1] <= '9') {
+    const with55 = '55' + rawDigits;
+    set.add(with55);
+    if (rawDigits[2] >= '1' && rawDigits[2] <= '9') {
+      set.add('55' + rawDigits.slice(0, 2) + '9' + rawDigits.slice(2));
+      set.add(rawDigits.slice(0, 2) + '9' + rawDigits.slice(2));
+    }
   }
-  return out;
+  if (d.startsWith('55') && d.length === 13 && d[4] === '9') {
+    const no9 = d.slice(0, 4) + d.slice(5);
+    set.add(no9);
+    set.add(d.slice(2));
+    set.add(no9.slice(2));
+  } else if (d.startsWith('55') && d.length === 12 && d[4] >= '1' && d[4] <= '9') {
+    const with9 = d.slice(0, 4) + '9' + d.slice(4);
+    set.add(with9);
+    set.add(d.slice(2));
+    set.add(with9.slice(2));
+  }
+  return Array.from(set);
 }
 
 export function cleanTriggers(raw: unknown): string[] {

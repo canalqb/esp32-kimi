@@ -1,0 +1,33 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.153",
+  "tag": "v0.8.153",
+  "release_date": "2026-12-31",
+  "type": "whatsapp_clear_vs_delete_and_no_duplicates",
+  "fw_version": "0.8.153",
+  "board": "esp32-s3-devkitc-1",
+  "edge_functions_deployed": [
+    "whatsapp-config",
+    "whatsapp-webhook"
+  ],
+  "binaries": [
+    "bootloader.bin",
+    "partitions.bin",
+    "firmware.bin"
+  ],
+  "files": [
+    "firmware/platformio.ini",
+    "firmware/web/agent.html",
+    "firmware/src/agent_html.h",
+    "supabase/functions/_shared/whatsapp.ts",
+    "supabase/functions/_shared/holiday_audio.ts",
+    "supabase/functions/whatsapp-config/index.ts",
+    "releases/v0.8.153/RELEASE_NOTES.md",
+    "releases/v0.8.153/manifest.json",
+    "releases/v0.8.153/SHA256SUMS.txt",
+    "releases/v0.8.153/bootloader.bin",
+    "releases/v0.8.153/partitions.bin",
+    "releases/v0.8.153/firmware.bin",
+    "CHANGELOG.md"
+  ]
+}

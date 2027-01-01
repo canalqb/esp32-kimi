@@ -922,18 +922,39 @@ Deno.serve(async (req) => {
       if (!phone) return json({ ok: false, error: 'Informe um numero valido com DDI + DDD (ex.: 5511999999999)' }, 400);
       const label = String(body.label || '').trim().slice(0, 60);
       const isActive = body.is_active !== false;
-      const { error } = await db.from('whatsapp_allowed_numbers').upsert(
-        {
-          device_id: deviceId,
-          owner_email: ownerEmail,
-          phone_e164: phone,
-          label,
-          is_active: isActive,
-          drive_client_id: cid,
-        },
-        { onConflict: 'device_id,owner_email,phone_e164' },
-      );
-      if (error) return json({ ok: false, error: `Falha ao salvar numero: ${error.message}` }, 500);
+      const variants = Array.from(new Set([phone, ...phoneVariants(phone), `+${phone}`].filter(Boolean)));
+      const { data: dup } = await db
+        .from('whatsapp_allowed_numbers')
+        .select('id, phone_e164, label')
+        .eq('device_id', deviceId)
+        .eq('owner_email', ownerEmail)
+        .in('phone_e164', variants)
+        .maybeSingle();
+      if (dup?.id) {
+        const who = String(dup.label || dup.phone_e164 || phone).trim();
+        return json({
+          ok: false,
+          duplicate: true,
+          existing_id: dup.id,
+          existing_phone: dup.phone_e164,
+          error: `Este numero ja esta cadastrado (${who} - ${dup.phone_e164}). Numeros repetidos nao sao permitidos.`,
+        }, 409);
+      }
+      const { error } = await db.from('whatsapp_allowed_numbers').insert({
+        device_id: deviceId,
+        owner_email: ownerEmail,
+        phone_e164: phone,
+        label,
+        is_active: isActive,
+        drive_client_id: cid,
+      });
+      if (error) {
+        const low = String(error.message || '').toLowerCase();
+        if (low.includes('duplicate') || low.includes('unique')) {
+          return json({ ok: false, duplicate: true, error: 'Este numero ja esta cadastrado. Numeros repetidos nao sao permitidos.' }, 409);
+        }
+        return json({ ok: false, error: `Falha ao salvar numero: ${error.message}` }, 500);
+      }
 
       const st = await loadState(deviceId, ownerEmail);
       const driveRes = st.rawConfig
@@ -967,16 +988,22 @@ Deno.serve(async (req) => {
       const phone = normalizePhone(body.phone_e164 || body.phone || cur.phone_e164);
       if (!phone) return json({ ok: false, error: 'Informe um numero valido com DDI + DDD (ex.: 5511999999999)' }, 400);
       const label = body.label !== undefined ? String(body.label || '').trim().slice(0, 60) : String(cur.label || '');
-      if (phone !== cur.phone_e164) {
-        const { data: conflict } = await db
-          .from('whatsapp_allowed_numbers')
-          .select('id')
-          .eq('device_id', deviceId)
-          .eq('owner_email', ownerEmail)
-          .eq('phone_e164', phone)
-          .neq('id', id)
-          .maybeSingle();
-        if (conflict) return json({ ok: false, error: 'Este numero ja esta na sua lista autorizada.' }, 409);
+      const variants = Array.from(new Set([phone, ...phoneVariants(phone), `+${phone}`].filter(Boolean)));
+      const { data: conflict } = await db
+        .from('whatsapp_allowed_numbers')
+        .select('id, phone_e164, label')
+        .eq('device_id', deviceId)
+        .eq('owner_email', ownerEmail)
+        .in('phone_e164', variants)
+        .neq('id', id)
+        .maybeSingle();
+      if (conflict) {
+        const who = String(conflict.label || conflict.phone_e164 || phone).trim();
+        return json({
+          ok: false,
+          duplicate: true,
+          error: `Este numero ja esta cadastrado em outro contato (${who} - ${conflict.phone_e164}). Numeros repetidos nao sao permitidos.`,
+        }, 409);
       }
       const { error } = await db
         .from('whatsapp_allowed_numbers')
@@ -1048,21 +1075,56 @@ Deno.serve(async (req) => {
       });
     }
 
-    if (action === 'delete_number') {
+    if (action === 'delete_number' || action === 'delete_contact') {
       const id = String(body.id || '').trim();
-      if (!id) return json({ ok: false, error: 'id obrigatorio' }, 400);
-      await db
-        .from('whatsapp_allowed_numbers')
-        .delete()
-        .eq('id', id)
-        .eq('device_id', deviceId)
-        .eq('owner_email', ownerEmail);
+      const rawId = String(body.chat_id || body.phone_e164 || String(body.key || '').replace(/^(direct|group):/, '') || '').trim();
+      const clearMsgs = body.clear_messages === true;
+      let removedPhone = '';
+      if (id) {
+        const { data: found } = await db
+          .from('whatsapp_allowed_numbers')
+          .select('id, phone_e164')
+          .eq('id', id)
+          .eq('device_id', deviceId)
+          .eq('owner_email', ownerEmail)
+          .maybeSingle();
+        removedPhone = String(found?.phone_e164 || '');
+        await db
+          .from('whatsapp_allowed_numbers')
+          .delete()
+          .eq('id', id)
+          .eq('device_id', deviceId)
+          .eq('owner_email', ownerEmail);
+      } else if (rawId) {
+        const d = normalizePhone(rawId) || digitsOnly(rawId);
+        removedPhone = d;
+        const variants = Array.from(new Set([rawId, d, ...(d ? [`+${d}`, ...phoneVariants(d)] : [])].filter(Boolean)));
+        if (variants.length) {
+          await db
+            .from('whatsapp_allowed_numbers')
+            .delete()
+            .eq('device_id', deviceId)
+            .eq('owner_email', ownerEmail)
+            .in('phone_e164', variants);
+        }
+      } else {
+        return json({ ok: false, error: 'id ou telefone obrigatorio para apagar contato' }, 400);
+      }
+      if (clearMsgs && removedPhone) {
+        const variants = Array.from(new Set([removedPhone, `+${removedPhone}`, ...phoneVariants(removedPhone)].filter(Boolean)));
+        await db.from('whatsapp_messages').delete().eq('device_id', deviceId).eq('owner_email', ownerEmail).in('from_phone', variants);
+        await db.from('whatsapp_messages').delete().eq('device_id', deviceId).eq('owner_email', ownerEmail).in('chat_id', variants);
+        await db.from('whatsapp_sessions').delete().eq('device_id', deviceId).eq('owner_email', ownerEmail).in('phone_e164', variants);
+      }
       const st = await loadState(deviceId, ownerEmail);
       if (st.rawConfig) await persistUserWhatsappToDrive(drv, ownerEmail, st.rawConfig, st.allowed_numbers);
+      await log(deviceId, 'info', 'whatsapp contato apagado', { owner: ownerEmail, id: id || removedPhone, clear_messages: clearMsgs });
       return json({
         ok: true,
         owner_email: ownerEmail,
-        message: 'Numero removido da sua lista autorizada.',
+        message: clearMsgs
+          ? 'Contato e todas as mensagens dele foram apagados.'
+          : 'Contato apagado da sua lista autorizada.',
         config: st.config,
         allowed_numbers: st.allowed_numbers,
         sessions: st.sessions,
@@ -1161,7 +1223,8 @@ Deno.serve(async (req) => {
       });
     }
 
-    if (action === 'delete_chat') {
+    if (action === 'clear_chat_messages' || action === 'delete_chat') {
+      // Apagar todas as mensagens de um contato NUNCA apaga o contato (acao separada: delete_contact / delete_number).
       const rawKey = String(body.key || '').trim();
       const isGroup = String(body.chat_type || '') === 'group' || rawKey.startsWith('group:');
       const rawId = String(body.chat_id || body.phone_e164 || rawKey.replace(/^(direct|group):/, '') || '').trim();
@@ -1181,7 +1244,7 @@ Deno.serve(async (req) => {
           .eq('chat_type', 'group')
           .eq('phone_e164', rawId);
       } else {
-        const d = digitsOnly(rawId);
+        const d = normalizePhone(rawId) || digitsOnly(rawId);
         const variants = Array.from(new Set([rawId, d, ...(d ? [`+${d}`, ...phoneVariants(d)] : [])].filter(Boolean)));
         if (variants.length) {
           await db
@@ -1202,25 +1265,23 @@ Deno.serve(async (req) => {
             .eq('device_id', deviceId)
             .eq('owner_email', ownerEmail)
             .in('phone_e164', variants);
-          if (body.remove_number === true) {
-            await db
-              .from('whatsapp_allowed_numbers')
-              .delete()
-              .eq('device_id', deviceId)
-              .eq('owner_email', ownerEmail)
-              .in('phone_e164', variants);
-          }
+          await db
+            .from('whatsapp_allowed_numbers')
+            .update({ message_count: 0 })
+            .eq('device_id', deviceId)
+            .eq('owner_email', ownerEmail)
+            .in('phone_e164', variants)
+            .then(() => {}, () => {});
         }
       }
       const st = await loadState(deviceId, ownerEmail);
-      if (!isGroup && body.remove_number === true && st.rawConfig) {
-        await persistUserWhatsappToDrive(drv, ownerEmail, st.rawConfig, st.allowed_numbers);
-      }
-      await log(deviceId, 'info', 'whatsapp grupo/conversa excluido', { owner: ownerEmail, key: rawKey || rawId, isGroup });
+      await log(deviceId, 'info', 'whatsapp mensagens do contato apagadas', { owner: ownerEmail, key: rawKey || rawId, isGroup });
       return json({
         ok: true,
         owner_email: ownerEmail,
-        message: isGroup ? 'Grupo de conversa excluido.' : 'Conversas excluidas (numero autorizado preservado).',
+        message: isGroup
+          ? 'Todas as mensagens do grupo foram apagadas.'
+          : 'Todas as mensagens deste contato foram apagadas (contato mantido na lista).',
         config: st.config,
         allowed_numbers: st.allowed_numbers,
         sessions: st.sessions,
@@ -2018,7 +2079,7 @@ Deno.serve(async (req) => {
 
     if (action === 'authorize_contact') {
       const rawPhone = String(body.phone_e164 || body.chat_id || '').trim();
-      const d = digitsOnly(rawPhone);
+      const d = normalizePhone(rawPhone) || digitsOnly(rawPhone);
       if (!d || d.length < 8) return json({ ok: false, error: 'Telefone invalido.' }, 400);
       const label = String(body.label || body.name || '').trim().slice(0, 60) || d;
       const linkedOauth = String(body.linked_oauth_email || '').trim().toLowerCase().slice(0, 120);
@@ -2142,7 +2203,7 @@ Deno.serve(async (req) => {
 
     if (action === 'set_contact_status') {
       const rawPhone = String(body.phone_e164 || body.chat_id || String(body.key || '').replace(/^direct:/, '') || '').trim();
-      const d = digitsOnly(rawPhone);
+      const d = normalizePhone(rawPhone) || digitsOnly(rawPhone);
       const nextStatus = String(body.status || '').trim().toLowerCase();
       if (!d || d.length < 8) return json({ ok: false, error: 'Telefone invalido.' }, 400);
       if (!['allowed', 'blocked', 'banned'].includes(nextStatus)) {

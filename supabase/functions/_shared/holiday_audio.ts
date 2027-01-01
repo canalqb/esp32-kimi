@@ -614,11 +614,70 @@ export async function runHolidayAudioBroadcast(opts: {
       await searchFestiveWhatsappAudioInspiration(hol, reg, yr).catch(() => {});
     }
 
-    // Processa em lotes paralelos de 4 contatos para concluir dentro da janela do pg_cron
-    const BATCH_SIZE = 4;
-    for (let start = 0; start < list.length; start += BATCH_SIZE) {
-      const batch = list.slice(start, start + BATCH_SIZE);
-      await Promise.all(batch.map((c: any, offset: number) => processOneContact(c, start + offset)));
+    // Processa em lotes paralelos de 6 contatos (ate 15 por invocacao) para nunca estourar
+    // o timeout do pg_net; se restarem contatos, dispara continuacao automatica imediata.
+    const BATCH_SIZE = 6;
+    const MAX_PER_RUN = opts.dryRun ? list.length : 15;
+    let remainingToChain = false;
+    const pendingList: Array<{ c: any; idx: number }> = [];
+    for (let idx = 0; idx < list.length; idx++) {
+      const c = list[idx];
+      const ph = String(c.phone_e164 || '').replace(/\D+/g, '');
+      if (!ph || ph.length < 10) continue;
+      if (!opts.dryRun) {
+        const reg = resolvePhoneRegion(ph);
+        const clk = getLocalDatePartsForRegion(reg, now);
+        const yr = Number(opts.forceYear || clk.year);
+        const hol = opts.forceHolidayKey
+          ? findForcedHolidayForContact(opts.forceHolidayKey, reg, yr)
+          : findActiveHolidayForRegionNow(reg, now)?.holiday || null;
+        if (!hol) { contactsChecked++; continue; }
+        const { data: already } = await db
+          .from('whatsapp_holiday_deliveries')
+          .select('id')
+          .eq('device_id', deviceId)
+          .eq('owner_email', ownerEmail)
+          .eq('phone_e164', ph)
+          .eq('holiday_key', hol.key)
+          .eq('holiday_year', yr)
+          .maybeSingle();
+        if (already?.id) {
+          contactsChecked++;
+          skippedAlreadySent++;
+          continue;
+        }
+      }
+      if (pendingList.length < MAX_PER_RUN) pendingList.push({ c, idx });
+      else remainingToChain = true;
+    }
+
+    for (let start = 0; start < pendingList.length; start += BATCH_SIZE) {
+      const batch = pendingList.slice(start, start + BATCH_SIZE);
+      await Promise.all(batch.map((item) => processOneContact(item.c, item.idx)));
+    }
+
+    if (remainingToChain && !opts.dryRun && opts.triggerSource !== 'pg_cron_chain_limit') {
+      try {
+        const base = String(Deno.env.get('SUPABASE_URL') || '').replace(/\/+$/, '');
+        const { data: tokRow } = await db
+          .from('system_cron_tokens')
+          .select('token')
+          .eq('name', 'wa_holiday_audio')
+          .maybeSingle();
+        if (base && tokRow?.token) {
+          fetch(`${base}/functions/v1/whatsapp-config`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-cron-token': String(tokRow.token) },
+            body: JSON.stringify({
+              action: 'cron_holiday_audio_check',
+              trigger_source: 'pg_cron_continuation',
+              ...(opts.forceHolidayKey ? { force_holiday_key: opts.forceHolidayKey } : {}),
+              ...(opts.forceYear ? { force_year: opts.forceYear } : {}),
+              owner_email: ownerEmail,
+            }),
+          }).catch(() => {});
+        }
+      } catch (_) {}
     }
   }
 
