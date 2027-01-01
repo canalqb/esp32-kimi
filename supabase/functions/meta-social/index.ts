@@ -482,7 +482,7 @@ Deno.serve(async (req) => {
       summary,
     });
 
-    await log(null, 'meta_social_cron_hourly', {
+    await log(String(configs?.[0]?.device_id || ''), 'info', 'meta_social_cron_hourly', {
       trigger_source: triggerSource,
       accounts_scanned: accountsScanned,
       posts_scanned: postsScanned,
@@ -505,8 +505,8 @@ Deno.serve(async (req) => {
   }
 
   const auth = await authDevice(req);
-  if (!auth.ok) return json({ ok: false, error: auth.error }, 401);
-  const deviceId = auth.device_id;
+  if ('error' in auth) return json({ ok: false, error: auth.error }, auth.status);
+  const deviceId = auth.device.id;
 
   const cid = cleanClientId(body.client_id);
   if (!cid) return json({ ok: false, error: 'client_id obrigatorio' }, 400);
@@ -630,7 +630,7 @@ Deno.serve(async (req) => {
       }
       if (disc.pages.length && body.auto_select !== false) {
         const first = disc.pages[0];
-        const ptEnc = first.page_access_token ? await encryptWhatsappSecret(first.page_access_token) : { ciphertext: '', iv: '' };
+        const ptEnc = first.page_access_token ? await encryptWhatsappSecret(first.page_access_token) : '';
         const { data: existing } = await db.from('social_meta_config').select('*').eq('device_id', deviceId).eq('owner_email', ownerEmail).maybeSingle();
         await db.from('social_meta_config').upsert({
           device_id: deviceId,
@@ -640,8 +640,8 @@ Deno.serve(async (req) => {
           verify_token: existing?.verify_token || `cqb_meta_${randomToken(18)}`,
           fb_page_id: first.page_id,
           fb_page_name: first.page_name,
-          fb_page_token_enc: ptEnc.ciphertext,
-          fb_page_token_iv: ptEnc.iv,
+          fb_page_token_enc: ptEnc || existing?.fb_page_token_enc || '',
+          fb_page_token_iv: ptEnc ? 'v1' : (existing?.fb_page_token_iv || ''),
           ig_account_id: first.ig_account_id || existing?.ig_account_id || '',
           ig_username: first.ig_username || existing?.ig_username || '',
           monitor_interval_min: Math.max(60, Number(existing?.monitor_interval_min || 60)),

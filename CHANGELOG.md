@@ -2,6 +2,14 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.156] — 2027-01-01 (Meta Social: Correção de Autenticação `authDevice` e Criptografia do Page Token na Autodescoberta)
+### Corrigido
+- **Edge Function `meta-social` (`supabase/functions/meta-social/index.ts`):**
+  - Corrigida verificação de autenticação de dispositivo (`if ('error' in auth)` / `auth.device.id` no lugar de `!auth.ok` / `auth.device_id`), que fazia todas as chamadas autenticadas via ESP32 retornarem `401` e impediam abrir/salvar Configurações → Facebook, Instagram & Threads.
+  - Corrigida gravação do Page Access Token em `discover_pages`: `encryptWhatsappSecret()` retorna string cifrada direta (não `{ ciphertext, iv }`), garantindo persistência correta de `fb_page_token_enc` / `fb_page_token_iv`.
+  - Ajustada assinatura da chamada `log()` no cron horário `cron_sync_all` (`deviceId, level, message, metadata`).
+  - Implantado em produção no Supabase e validado ao vivo com descoberta e salvamento reais de Página do Facebook e conta Instagram Business.
+
 ## [0.8.155] — 2026-12-31 (Cron Diário da Inteligência de Portais `pg_cron` + Google Maps Ponta a Ponta no ESP32, Chat Web e WhatsApp)
 ### Adicionado e Corrigido
 - **Inteligência Diária de Portais automatizada (`supabase/migrations/0047_portal_daily_intel_cron.sql`, `portal-credentials/index.ts`):**
