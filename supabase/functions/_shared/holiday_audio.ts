@@ -10,8 +10,10 @@ import {
   cleanVoice,
   decryptWhatsappSecret,
   sendWhatsAppAudio,
+  sendWhatsAppImage,
   sendWhatsAppText,
 } from './whatsapp.ts';
+import { renderFestiveCardPng } from './festive_card_png.ts';
 import { splitSpeechChunks } from './audio.ts';
 import { loadVoiceConfig } from './voice/voice_orchestrator.ts';
 import { signVoiceTicket } from './voice/voice_ticket.ts';
@@ -56,8 +58,177 @@ const MALE_VOICES = new Set([
   'Sadachbia',
 ]);
 
-// Cache em memoria por execucao para evitar repetir busca web para o mesmo feriado/regiao
+// Cache em memoria por execucao para evitar repetir busca web e geracao de imagem para o mesmo feriado/regiao
 const festiveInspirationCache = new Map<string, { snippets: string[]; query: string; hits: number }>();
+const festiveImageCache = new Map<string, { ok: boolean; bytes?: Uint8Array; mime?: string; provider?: string; error?: string }>();
+
+function cryptoRandomInt(maxExclusive: number): number {
+  if (maxExclusive <= 1) return 0;
+  try {
+    const arr = new Uint32Array(1);
+    crypto.getRandomValues(arr);
+    return arr[0] % maxExclusive;
+  } catch (_) {
+    return Math.floor(Math.random() * maxExclusive);
+  }
+}
+
+const FESTIVE_RANDOM_STYLES = [
+  'caloroso, nostalgico e emocionante — relembrando com carinho os momentos vividos e celebrando o novo ciclo',
+  'animado, vibrante e cheio de energia boa — como um brinde alegre de quem torce de verdade pelas conquistas',
+  'poetico, luminoso e inspirador — falando de novos caminhos, paz no coracao, luz e esperanca renovada',
+  'descontraido, bem-humorado e de amigo proximo — natural, leve, com sorriso na voz e abraco apertado',
+  'grato, sereno e afetuoso — agradecendo pela amizade e parceria e desejando saude, harmonia e bencaos',
+  'otimista, motivador e realizador — desejando sonhos saindo do papel, coragem, prosperidade e vitorias',
+  'acolhedor e familiar — celebrando a uniao, mesa farta de alegria, descanso merecido e abracos verdadeiros',
+  'festivo e orgulhoso da regiao — trazendo o calor humano e o alto-astral tipico da terra do contato',
+];
+
+function buildFestiveImagePrompts(holiday: RegionalHolidaySpec, region: PhoneRegionInfo, year: number): { genPrompts: string[]; searchQuery: string } {
+  const place = region.stateName || region.countryName || 'Brasil';
+  if (holiday.key === 'ano_novo') {
+    return {
+      genPrompts: [
+        `Festive New Year ${year} greeting card illustration, dazzling golden fireworks bursting over a starry midnight sky, warm glowing champagne bokeh lights, joyful celebratory atmosphere, elegant golden text "Feliz ${year}", ultra crisp digital art, square 1:1`,
+        `Warm celebratory Happy New Year ${year} postcard artwork, vibrant colorful fireworks reflecting over glowing city lights, sparkling confetti and golden stars, uplifting positive mood, clean greeting card composition, square 1:1`,
+        `Artistic New Year ${year} celebration card, luminous golden lanterns and sparkling fireworks in deep royal blue night sky, hopeful radiant light, festive WhatsApp greeting style, high quality illustration, square 1:1`,
+      ],
+      searchQuery: `happy new year fireworks celebration gold night`,
+    };
+  }
+  if (holiday.key === 'natal') {
+    return {
+      genPrompts: [
+        `Warm festive Christmas ${year} greeting card illustration, glowing Christmas tree with golden lights, cozy starry winter sky, warm bokeh sparkles, peaceful joyful holiday artwork, square 1:1`,
+        `Artistic Merry Christmas ${year} celebratory card, golden ornaments, pine branches, soft candle glow and sparkling stars, heartfelt festive mood, square 1:1`,
+      ],
+      searchQuery: `christmas lights ornaments festive gold`,
+    };
+  }
+  if (holiday.festiveTheme === 'junino') {
+    return {
+      genPrompts: [
+        `Vibrant Brazilian Festa Junina celebration greeting card artwork, colorful paper flags, warm glowing bonfire under starry night sky, joyful festive atmosphere in ${place}, rich digital illustration, square 1:1`,
+      ],
+      searchQuery: `festive colorful flags bonfire celebration night`,
+    };
+  }
+  if (holiday.festiveTheme === 'pascoa') {
+    return {
+      genPrompts: [
+        `Warm peaceful Easter ${year} greeting card illustration, golden morning sunrise over blooming spring flowers, soft radiant light, joyful hopeful holiday mood, square 1:1`,
+      ],
+      searchQuery: `spring sunrise flowers pastel celebration`,
+    };
+  }
+  if (holiday.scope === 'state' && region.stateName) {
+    return {
+      genPrompts: [
+        `Vibrant festive holiday greeting card celebrating ${holiday.name} in ${region.stateName}, Brazil, warm golden sunlight, celebratory confetti and radiant Brazilian colors, joyful uplifting digital art, square 1:1`,
+        `Artistic celebratory postcard for ${region.stateName} state holiday (${holiday.name}), glowing festive ribbons, warm sunlit landscape atmosphere, cheerful positive mood, square 1:1`,
+      ],
+      searchQuery: `brazil celebration festive fireworks sunrise`,
+    };
+  }
+  return {
+    genPrompts: [
+      `Joyful festive holiday greeting card for ${holiday.name}, warm glowing lights, colorful celebratory bokeh and radiant golden sparkles, uplifting positive digital illustration, square 1:1`,
+    ],
+    searchQuery: `festive celebration lights bokeh gold`,
+  };
+}
+
+function buildFestiveImageCaption(holiday: RegionalHolidaySpec, region: PhoneRegionInfo, year: number, contactName: string): string {
+  const fn = firstNameOf(contactName);
+  const who = fn ? `, ${fn}` : '';
+  const place = region.stateName ? ` em ${region.stateName}` : '';
+  if (holiday.key === 'ano_novo') {
+    const caps = [
+      `🎆 Feliz Ano Novo ${year}${who}! Que este novo ciclo seja cheio de luz, saúde e conquistas!`,
+      `✨ Bem-vindo ${year}${who}! Muita paz, alegria e realizações incríveis pra você!`,
+      `🥂 Feliz ${year}${who}! Que cada dia traga motivos de sobra pra sorrir!`,
+    ];
+    return caps[cryptoRandomInt(caps.length)];
+  }
+  if (holiday.key === 'natal') {
+    const caps = [
+      `🎄 Feliz Natal${who}! Muita paz, luz e amor na sua casa!`,
+      `✨ Um Natal abençoado e cheio de alegria${who}!`,
+    ];
+    return caps[cryptoRandomInt(caps.length)];
+  }
+  if (holiday.scope === 'state' && region.stateName) {
+    return `🎉 Feliz feriado${place}${who}! Celebrando ${holiday.name} com muita energia boa!`;
+  }
+  return `🎉 Feliz ${holiday.name}${who}! Muita paz e boas energias neste dia especial!`;
+}
+
+export async function getOrCreateFestiveHolidayImage(opts: {
+  deviceId: string;
+  clientId: string;
+  holiday: RegionalHolidaySpec;
+  region: PhoneRegionInfo;
+  year: number;
+  variantSlot?: number;
+}): Promise<{ ok: boolean; bytes?: Uint8Array; mime?: string; provider?: string; error?: string }> {
+  const slot = Math.abs(Number(opts.variantSlot || 0)) % 2;
+  const cacheKey = `${opts.deviceId}:${opts.holiday.key}:${opts.region.uf || opts.region.countryCode}:${opts.year}:v${slot}`;
+  const cached = festiveImageCache.get(cacheKey);
+  if (cached) return cached;
+
+  const { genPrompts } = buildFestiveImagePrompts(opts.holiday, opts.region, opts.year);
+  const prompt = genPrompts[(slot + cryptoRandomInt(genPrompts.length)) % genPrompts.length];
+
+  // 1) Tenta geracao IA rapida via Pollinations gratuito (timeout curto de 7s para nunca travar o cron)
+  try {
+    const seed = cryptoRandomInt(999999) + 1;
+    const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=768&height=768&nologo=true&seed=${seed}`;
+    const r = await fetch(url, {
+      headers: { Accept: 'image/jpeg,image/png,image/*;q=0.9' },
+      signal: AbortSignal.timeout(7000),
+    });
+    if (r.ok) {
+      const ct = (r.headers.get('content-type') || '').toLowerCase();
+      const buf = new Uint8Array(await r.arrayBuffer());
+      const isJpg = buf.length > 4000 && buf[0] === 0xff && buf[1] === 0xd8;
+      const isPng = buf.length > 4000 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+      if (isJpg || isPng || (ct.startsWith('image/') && buf.length > 4000)) {
+        const res = {
+          ok: true,
+          bytes: buf,
+          mime: isPng ? 'image/png' : 'image/jpeg',
+          provider: 'pollinations_ai',
+        };
+        festiveImageCache.set(cacheKey, res);
+        return res;
+      }
+    }
+  } catch (_) {}
+
+  // 2) Garantia 100% instantanea (~40 ms): gera cartao comemorativo PNG 640x640 exclusivo
+  // com fogos, brilho dourado, moldura e texto da data/regiao (zero falha externa).
+  try {
+    const png = await renderFestiveCardPng({
+      holiday: opts.holiday,
+      region: opts.region,
+      year: opts.year,
+      variant: slot + cryptoRandomInt(10),
+    });
+    if (png && png.byteLength > 1000) {
+      const res = { ok: true, bytes: png, mime: 'image/png', provider: 'festive_card_png' };
+      festiveImageCache.set(cacheKey, res);
+      return res;
+    }
+  } catch (e: any) {
+    const fail = { ok: false, error: String(e?.message || e).slice(0, 160) };
+    festiveImageCache.set(cacheKey, fail);
+    return fail;
+  }
+
+  const fail = { ok: false, error: 'falha ao gerar cartao festivo' };
+  festiveImageCache.set(cacheKey, fail);
+  return fail;
+}
 
 export function listHolidaysForYear(year: number, phoneOrRegion?: string | PhoneRegionInfo): RegionalHolidaySpec[] {
   const region = typeof phoneOrRegion === 'object' && phoneOrRegion
@@ -166,24 +337,45 @@ function fallbackHolidayText(
   contactIndex: number,
 ): string {
   const fn = firstNameOf(contactName);
-  const greet = fn ? `Ei ${fn}` : 'Olá, meu amigo';
+  const greetPool = fn
+    ? [`Fala, ${fn}`, `Ei ${fn}`, `Oi ${fn}, meu querido`, `Salve, ${fn}`, `${fn}, meu amigo`, `Grande ${fn}`]
+    : ['Olá, meu amigo', 'Fala, meu querido', 'Ei, tudo bem', 'Salve, grande amigo'];
+  const greet = greetPool[(contactIndex + cryptoRandomInt(greetPool.length)) % greetPool.length];
   const place = region.stateName ? `aí em ${region.stateName}` : (region.countryName ? `aí em ${region.countryName}` : 'por aí');
 
   if (holiday.key === 'ano_novo') {
     const variants = [
-      `${greet}! Chegou ${year}! Que alegria poder mandar este áudio festivo bem na virada pra desejar a você, ${place}, um Ano Novo extraordinário, cheio de saúde, paz no coração, sonhos realizados e conquistas incríveis. Um grande abraço e um feliz ${year}!`,
+      `${greet}! Chegou ${year}! Que alegria mandar este áudio festivo bem na virada pra desejar a você, ${place}, um Ano Novo extraordinário, cheio de saúde, paz no coração, sonhos realizados e conquistas incríveis. Um grande abraço e um feliz ${year}!`,
       `${greet}, feliz ${year}! Que emoção celebrar mais uma virada com você! Desejo do fundo do coração que este novo ano abra portas maravilhosas ${place}, com muita saúde, prosperidade, coragem e momentos inesquecíveis ao lado de quem você ama!`,
-      `${greet}! Feliz Ano Novo! ${year} acabou de começar e eu quis enviar um abraço bem forte e cheio de energia festiva pra você. Que seja um ano leve, abençoado, repleto de vitórias e felicidade verdadeira. Um lindo ${year}!`,
+      `${greet}! Feliz Ano Novo! ${year} acabou de começar e eu quis mandar um abraço bem forte e cheio de energia boa pra você. Que seja um ano leve, abençoado, repleto de vitórias, risadas sinceras e felicidade verdadeira. Um lindo ${year}!`,
+      `${greet}! Que virada especial! Entrando em ${year} com o coração cheio de gratidão e desejando que cada mês desse novo ciclo traga boas surpresas, projetos realizados, paz em casa e muita saúde pra você e toda a sua família!`,
+      `${greet}, feliz Ano Novo! Que ${year} chegue iluminando os seus caminhos ${place}, renovando as forças e trazendo conquistas ainda maiores do que você imagina. Aproveita demais essa celebração e conta sempre comigo!`,
+      `${greet}! Um brinde a ${year}! Que este ano novo venha recheado de bênçãos, novas oportunidades, amizades verdadeiras e dias leves cheios de motivos pra comemorar. Um abração apertado e um excelente ${year}!`,
     ];
-    return variants[contactIndex % variants.length];
+    return variants[(contactIndex + cryptoRandomInt(variants.length)) % variants.length];
   }
   if (holiday.key === 'natal') {
-    return `${greet}, feliz Natal! Que essa noite especial ilumine a sua casa ${place} com muita paz, amor, saúde e abraços verdadeiros. Que o espírito natalino renove suas forças e encha o seu coração de gratidão e esperança. Um grande abraço!`;
+    const variants = [
+      `${greet}, feliz Natal! Que essa noite especial ilumine a sua casa ${place} com muita paz, amor, saúde e abraços verdadeiros. Que o espírito natalino renove suas forças e encha o seu coração de gratidão!`,
+      `${greet}! Passando neste áudio festivo pra desejar um Natal lindo, acolhedor e cheio de bênçãos pra você e pra quem você ama. Que nunca falte esperança, união e alegria nessa noite tão especial!`,
+      `${greet}, um Natal extraordinário pra você! Que a luz dessa data traga serenidade, sorrisos sinceros e momentos inesquecíveis ${place}. Um forte abraço cheio de carinho!`,
+    ];
+    return variants[(contactIndex + cryptoRandomInt(variants.length)) % variants.length];
   }
   if (holiday.scope === 'state' && region.stateName) {
-    return `${greet}! Que alegria mandar este áudio festivo para comemorar com você o feriado estadual de ${region.stateName}: ${holiday.name}! Desejo que o seu dia ${place} seja iluminado, leve, cheio de orgulho, boas energias e momentos especiais ao lado de quem você ama. Aproveite muito esse feriado!`;
+    const variants = [
+      `${greet}! Que alegria mandar este áudio festivo para comemorar com você o feriado estadual de ${region.stateName}: ${holiday.name}! Desejo que o seu dia ${place} seja iluminado, leve, cheio de orgulho e boas energias!`,
+      `${greet}! Hoje é dia de celebrar ${holiday.name} ${place}! Aproveita demais esse feriado estadual para descansar, curtir quem você ama e recarregar as energias com alto-astral. Um grande abraço!`,
+      `${greet}! Passando pra deixar um abraço festivo neste feriado de ${region.stateName}! Que ${holiday.name} traga paz, alegria e momentos ótimos pra você aproveitar cada minuto do seu dia!`,
+    ];
+    return variants[(contactIndex + cryptoRandomInt(variants.length)) % variants.length];
   }
-  return `${greet}! Passando neste áudio festivo especialmente para comemorar com você o ${holiday.name}. Desejo que o seu dia ${place} seja iluminado, cheio de boas energias, alegrias e momentos especiais. Um forte abraço!`;
+  const generic = [
+    `${greet}! Passando neste áudio festivo especialmente para comemorar com você o ${holiday.name}. Desejo que o seu dia ${place} seja iluminado, cheio de boas energias, alegrias e momentos especiais. Um forte abraço!`,
+    `${greet}! Dia especial de ${holiday.name} chegando e eu não podia deixar de mandar um abraço cheio de energia positiva pra você ${place}. Curta muito esse dia com paz e sorrisos!`,
+    `${greet}! Que o ${holiday.name} traga leveza, descanso merecido e ótimos momentos ao lado de quem faz bem ao seu coração. Um abração festivo pra você!`,
+  ];
+  return generic[(contactIndex + cryptoRandomInt(generic.length)) % generic.length];
 }
 
 export async function generateIndividualHolidayMessage(opts: {
@@ -201,6 +393,8 @@ export async function generateIndividualHolidayMessage(opts: {
   if (!apiKey) return fallback;
 
   const fn = firstNameOf(opts.contactName);
+  const randomSeed = cryptoRandomInt(999999);
+  const chosenStyle = FESTIVE_RANDOM_STYLES[(opts.contactIndex + cryptoRandomInt(FESTIVE_RANDOM_STYLES.length)) % FESTIVE_RANDOM_STYLES.length];
   const regionDesc = opts.region.stateName
     ? `${opts.region.cityArea} — ${opts.region.stateName} (${opts.region.uf}), DDI +${opts.region.ddi}, DDD ${opts.region.ddd}`
     : `${opts.region.countryName} (DDI +${opts.region.ddi}${opts.region.ddd ? `, área ${opts.region.ddd}` : ''})`;
@@ -210,10 +404,11 @@ export async function generateIndividualHolidayMessage(opts: {
     : '';
 
   const prompt = [
-    `Escreva UMA mensagem de audio festiva no estilo caloroso de WhatsApp em portugues do Brasil, para ser falada em voz masculina com emocao verdadeira.`,
+    `Escreva UMA mensagem de audio festiva ALEATORIA e ORIGINAL no estilo caloroso de WhatsApp em portugues do Brasil, para ser falada em voz masculina com emocao verdadeira.`,
     `Data comemorativa: ${opts.holiday.name} (ano ${opts.year}, tipo: ${opts.holiday.scope === 'state' ? 'Feriado Estadual da regiao do contato' : opts.holiday.scope === 'regional' ? 'Feriado Regional/Nacional do pais do contato' : 'Feriado Nacional'}).`,
     `Regiao identificada pelo DDI/DDD do usuario: ${regionDesc}.`,
     `Tema festivo: ${opts.holiday.themeHint}.`,
+    `Estilo aleatorio sorteado para esta pessoa (semente #${randomSeed}): ${chosenStyle}.`,
     `Tom emocional: ${opts.holiday.emotionTone}.`,
     fn
       ? `Destinatario individual: chame a pessoa pelo nome "${fn}" de forma natural, calorosa e proxima.`
@@ -221,11 +416,11 @@ export async function generateIndividualHolidayMessage(opts: {
     opts.holiday.scope === 'state' && opts.region.stateName
       ? `IMPORTANTE: celebre especificamente o feriado estadual de ${opts.region.stateName} com carinho, mencionando naturalmente a data e a energia boa dessa regiao.`
       : `Se fizer sentido natural, inclua um toque acolhedor para quem esta em ${opts.region.stateName || opts.region.countryName}.`,
-    `Variacao unica #${opts.contactIndex + 1}: crie uma mensagem exclusiva para esta pessoa, alegre, festiva e positiva, como um audio especial de WhatsApp de um amigo proximo.${inspoBlock}`,
+    `Variacao aleatoria unica #${opts.contactIndex + 1} (seed ${randomSeed}): invente uma abertura diferente, vocabulario proprio e uma mensagem verdadeiramente unica para esta pessoa, nunca repetitiva.${inspoBlock}`,
     `Regras obrigatorias para fala natural (TTS):`,
     `- Entre 45 e 75 palavras (cerca de 20 a 30 segundos de audio).`,
     `- Use pontuacao expressiva (virgulas, exclamacoes, pausas naturais) para dar emocao verdadeira na voz masculina.`,
-    `- NAO mencione "DDI", "DDD", "sistema", "robo", "IA" ou "audio gerado".`,
+    `- NAO mencione "DDI", "DDD", "sistema", "robo", "IA", "semente" ou "audio gerado".`,
     `- NAO use emojis, NAO use asteriscos, NAO use markdown, NAO use hashtags, NAO inclua notas entre colchetes nem titulo.`,
     `- Retorne SOMENTE o texto pronto para falar.`,
   ].join('\n');
@@ -239,7 +434,7 @@ export async function generateIndividualHolidayMessage(opts: {
         body: JSON.stringify({
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
           generationConfig: {
-            temperature: 0.92,
+            temperature: 1.0,
             maxOutputTokens: 280,
             thinkingConfig: { thinkingBudget: 0 },
           },
@@ -457,16 +652,27 @@ export async function runHolidayAudioBroadcast(opts: {
 
       const personName = String(c.contact_name || c.label || '').trim();
       const inspiration = await searchFestiveWhatsappAudioInspiration(holiday, region, year);
-      const messageText = await generateIndividualHolidayMessage({
-        deviceId,
-        clientId,
-        holiday,
-        region,
-        year,
-        contactName: personName,
-        contactIndex: idx,
-        festiveInspiration: inspiration,
-      });
+      const imgSlot = (idx + cryptoRandomInt(2)) % 2;
+      const [messageText, imgRes] = await Promise.all([
+        generateIndividualHolidayMessage({
+          deviceId,
+          clientId,
+          holiday,
+          region,
+          year,
+          contactName: personName,
+          contactIndex: idx,
+          festiveInspiration: inspiration,
+        }),
+        getOrCreateFestiveHolidayImage({
+          deviceId,
+          clientId,
+          holiday,
+          region,
+          year,
+          variantSlot: imgSlot,
+        }).catch(() => ({ ok: false, error: 'imagem indisponivel' })),
+      ]);
 
       const ttsRes = await synthesizeEmotionalMaleHolidayAudio({
         deviceId,
@@ -475,6 +681,8 @@ export async function runHolidayAudioBroadcast(opts: {
         voice: maleVoice,
         festiveTheme: holiday.festiveTheme,
       });
+
+      const imgCaption = buildFestiveImageCaption(holiday, region, year, personName);
 
       if (opts.dryRun) {
         previews.push({
@@ -492,6 +700,12 @@ export async function runHolidayAudioBroadcast(opts: {
           festive_search_hits: inspiration.hits,
           voice: maleVoice,
           message_text: messageText,
+          image_ok: !!imgRes.ok,
+          image_bytes: imgRes.bytes?.byteLength || 0,
+          image_mime: imgRes.mime || '',
+          image_provider: imgRes.provider || '',
+          image_caption: imgCaption,
+          image_error: imgRes.error || '',
           audio_ok: ttsRes.ok,
           audio_bytes: ttsRes.bytes?.byteLength || 0,
           audio_mime: ttsRes.mime || '',
@@ -499,6 +713,24 @@ export async function runHolidayAudioBroadcast(opts: {
           audio_error: ttsRes.error || '',
         });
         return;
+      }
+
+      // Envia a imagem festiva comemorativa junto da mensagem (best-effort; nunca bloqueia o audio)
+      let imageSent = false;
+      if (imgRes.ok && imgRes.bytes?.byteLength) {
+        try {
+          const ires = await sendWhatsAppImage(
+            phoneId,
+            token,
+            phone,
+            imgRes.bytes,
+            imgRes.mime || 'image/jpeg',
+            imgCaption,
+            graphVer,
+            'individual',
+          );
+          if (ires.ok) imageSent = true;
+        } catch (_) {}
       }
 
       let sentMode: 'audio' | 'text' = 'audio';
@@ -592,11 +824,13 @@ export async function runHolidayAudioBroadcast(opts: {
         festive_theme: holiday.festiveTheme,
         voice: maleVoice,
         mode: sentMode,
+        image_sent: imageSent,
+        image_provider: imgRes.provider || '',
         error: ok ? '' : sendErr.slice(0, 200),
       });
     };
 
-    // Pre-aquece a pesquisa web de mensagens festivas por (feriado, regiao) uma unica vez
+    // Pre-aquece pesquisa web + 1-2 cartoes festivos de imagem por (feriado, regiao) uma unica vez
     const prewarmed = new Set<string>();
     for (const c of list) {
       const ph = String(c.phone_e164 || '').replace(/\D+/g, '');
@@ -611,7 +845,13 @@ export async function runHolidayAudioBroadcast(opts: {
       const pk = `${hol.key}:${reg.uf || reg.countryCode}:${yr}`;
       if (prewarmed.has(pk)) continue;
       prewarmed.add(pk);
-      await searchFestiveWhatsappAudioInspiration(hol, reg, yr).catch(() => {});
+      await Promise.all([
+        searchFestiveWhatsappAudioInspiration(hol, reg, yr).catch(() => {}),
+        getOrCreateFestiveHolidayImage({ deviceId, clientId, holiday: hol, region: reg, year: yr, variantSlot: 0 }).catch(() => {}),
+        list.length > 1
+          ? getOrCreateFestiveHolidayImage({ deviceId, clientId, holiday: hol, region: reg, year: yr, variantSlot: 1 }).catch(() => {})
+          : Promise.resolve(),
+      ]);
     }
 
     // Processa em lotes paralelos de 6 contatos (ate 15 por invocacao) para nunca estourar

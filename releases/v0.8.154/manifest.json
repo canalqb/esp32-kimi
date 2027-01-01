@@ -1,0 +1,20 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.154",
+  "tag": "v0.8.154",
+  "release_date": "2026-12-31",
+  "type": "whatsapp_random_festive_messages_and_images",
+  "fw_version": "0.8.153",
+  "edge_functions_deployed": [
+    "whatsapp-config",
+    "whatsapp-webhook"
+  ],
+  "files": [
+    "supabase/functions/_shared/festive_card_png.ts",
+    "supabase/functions/_shared/holiday_audio.ts",
+    "supabase/functions/whatsapp-webhook/index.ts",
+    "releases/v0.8.154/RELEASE_NOTES.md",
+    "releases/v0.8.154/manifest.json",
+    "CHANGELOG.md"
+  ]
+}

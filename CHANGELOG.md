@@ -2,6 +2,14 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.154] — 2026-12-31 (Mensagens Festivas Aleatórias + Criação e Envio Automático de Imagens Comemorativas no WhatsApp)
+### Adicionado
+- **Mensagens festivas genuinamente aleatórias (`supabase/functions/_shared/holiday_audio.ts`):**
+  - 8 estilos festivos distintos sorteados aleatoriamente via `crypto.getRandomValues` (`FESTIVE_RANDOM_STYLES`, temperatura `1.0`, aberturas e encerramentos variados + 6 variações de fallback para Ano Novo e múltiplas variações por data/feriado estadual), garantindo mensagens únicas e não repetitivas para cada contato.
+- **Criação e envio automático de cartões festivos em imagem no WhatsApp (`holiday_audio.ts`, `whatsapp-webhook/index.ts`):**
+  - Gera até 2 cartões festivos quadrados (`1:1`) por feriado/região via `_shared/image_engine.ts` (`generateImage` preferindo provedores gratuitos, com fallback automático para pesquisa festiva `searchImages` em Pixabay/Unsplash/Wikimedia) e envia via `sendWhatsAppImage` com legenda personalizada acompanhando o áudio festivo individual.
+  - Pré-aquecimento em cache por execução para entregar imagem + áudio a todos os contatos cadastrados com alta velocidade e sem bloquear o áudio caso algum provedor de imagem falhe.
+
 ## [0.8.153] — 2026-12-31 (WhatsApp: Separação entre Apagar Mensagens e Apagar Contato + Bloqueio Rigoroso de Números Repetidos)
 ### Adicionado e Corrigido
 - **Separação clara entre apagar mensagens e apagar contato (`supabase/functions/whatsapp-config/index.ts`, `firmware/web/agent.html`, `fw 0.8.153`):**

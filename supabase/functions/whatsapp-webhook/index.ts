@@ -54,6 +54,7 @@ import {
   type FestiveTheme,
 } from '../_shared/phone_region.ts';
 import {
+  getOrCreateFestiveHolidayImage,
   resolveMaleVoice,
   searchFestiveWhatsappAudioInspiration,
 } from '../_shared/holiday_audio.ts';
@@ -3269,6 +3270,46 @@ Deno.serve(async (req) => {
             }
           }
           if (audioBytes && audioBytes.length) {
+            // Se for mensagem festiva/comemorativa, envia tambem um cartao festivo em imagem (best-effort)
+            if (activeFestiveTheme && accessToken) {
+              try {
+                const fCid = String((ownerDrv as any)?.clientId || cfg.drive_client_id || 'default');
+                const fHol = todayRegHoliday?.holiday || {
+                  key: 'festivo_whatsapp',
+                  name: senderRegion.stateName ? `Comemoração em ${senderRegion.stateName}` : 'Data Festiva',
+                  month: senderClock.month,
+                  day: senderClock.day,
+                  targetHourLocal: senderClock.hour,
+                  scope: senderRegion.uf ? ('state' as const) : ('national' as const),
+                  countryCode: senderRegion.countryCode,
+                  uf: senderRegion.uf,
+                  festiveTheme: activeFestiveTheme,
+                  emotionTone: 'alegre e festivo',
+                  themeHint: 'Comemoracao especial',
+                  searchQuery: 'mensagem festiva whatsapp',
+                };
+                const fImg = await getOrCreateFestiveHolidayImage({
+                  deviceId: device.id,
+                  clientId: fCid,
+                  holiday: fHol,
+                  region: senderRegion,
+                  year: senderClock.year,
+                  variantSlot: Math.floor(Math.random() * 2),
+                }).catch(() => ({ ok: false } as any));
+                if (fImg?.ok && fImg.bytes?.byteLength) {
+                  await sendWhatsAppImage(
+                    phoneNumberId,
+                    accessToken,
+                    target,
+                    fImg.bytes,
+                    fImg.mime || 'image/jpeg',
+                    `🎉 ${fHol.name}!`,
+                    graphVer,
+                    recipientType,
+                  ).catch(() => {});
+                }
+              } catch (_) {}
+            }
             const ares = await sendWhatsAppAudio(phoneNumberId, accessToken, target, audioBytes, audioMime, graphVer, recipientType);
             if (ares.ok) {
               sendRes = ares;
