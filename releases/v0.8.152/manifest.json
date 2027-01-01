@@ -1,0 +1,26 @@
+{
+  "name": "Inteligencia CanalQb",
+  "version": "0.8.152",
+  "tag": "v0.8.152",
+  "release_date": "2026-12-31",
+  "type": "firmware_instant_settings_drive_sync",
+  "fw_version": "0.8.152",
+  "board": "esp32-s3-devkitc-1",
+  "binaries": [
+    "bootloader.bin",
+    "partitions.bin",
+    "firmware.bin"
+  ],
+  "files": [
+    "firmware/platformio.ini",
+    "firmware/web/agent.html",
+    "firmware/src/agent_html.h",
+    "releases/v0.8.152/RELEASE_NOTES.md",
+    "releases/v0.8.152/manifest.json",
+    "releases/v0.8.152/SHA256SUMS.txt",
+    "releases/v0.8.152/bootloader.bin",
+    "releases/v0.8.152/partitions.bin",
+    "releases/v0.8.152/firmware.bin",
+    "CHANGELOG.md"
+  ]
+}

@@ -2,6 +2,14 @@
 
 Todas as entregas relevantes do firmware, frontend embutido, backend Supabase e agentes locais.
 
+## [0.8.152] — 2026-12-31 (Salvamento Instantâneo em Configurações + Fila Persistente em Segundo Plano para Google Drive)
+### Adicionado e Melhorado
+- **Salvamento instantâneo (0 ms) + Outbox persistente no `localStorage` (`firmware/web/agent.html`, `firmware/src/agent_html.h`, `fw 0.8.152`):**
+  - Qualquer alteração nas abas de **Configurações** (digitação com debounce de 350 ms em `input`, cliques/toggles/selects em `change`, `focusout` e fechamento do modal `closeModal()`) é salva **instantaneamente no dispositivo (0 ms)** com confirmação imediata (`Salvo ✓ · enviando ao Drive...`) e continua sincronizando em segundo plano até a confirmação do Google Drive.
+  - Fila persistente (`qb_cfg_sync_outbox_v1` no `localStorage` + `keepalive: true` + retomada automática em `boot()`, `online` e `visibilitychange` + retry exponencial) garante que nenhuma alteração seja perdida mesmo fechando o modal, recarregando a página ou em oscilações momentâneas de rede (tokens/segredos de envio único não são gravados no `localStorage`).
+  - Cobertura ampliada para **todas as abas de Configurações**: Geral, Aparência, Notificações, Voz, Inteligência Vocal (`config_voz.json`), Intenções/UIUE, Personalização, Chamados, Teclado, Chats, Dados, Tokens, WhatsApp (`config_whatsapp.json`), Facebook/Instagram/Threads (`config_meta_social.json`) e Cloudflare/AdSense (`config_cloudflare.json`).
+  - Novo indicador flutuante discreto (`#cfgBgSyncPill`) no canto inferior direito acompanha o término do salvamento no Google Drive mesmo após fechar o modal de Configurações.
+
 ## [0.8.151] — 2026-12-31 (Identificação Automática de DDI e DDD + Feriados Estaduais das 27 UFs + Mensagens de Áudio Festivas no Tema de WhatsApp)
 ### Adicionado e Melhorado
 - **Identificação automática de DDI, DDD, UF e fuso horário local (`supabase/functions/_shared/phone_region.ts`):**

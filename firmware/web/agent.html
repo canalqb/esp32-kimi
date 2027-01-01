@@ -448,6 +448,12 @@ pre{background:#0f1a30;color:#cfe0ff;font-size:10px;border-radius:10px;padding:1
 .kitem .act{padding:4px 7px;font-size:11px;flex:none}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#16223d;color:#fff;font-size:12px;padding:10px 16px;border-radius:999px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:120;max-width:90vw;text-align:center}
 .toast.on{opacity:1}
+.cfg-bg-pill{position:fixed;right:16px;bottom:16px;display:inline-flex;align-items:center;gap:8px;padding:8px 13px;border-radius:999px;background:var(--card);color:var(--txt);border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.28);font-size:12px;font-weight:500;opacity:0;transform:translateY(8px);pointer-events:none;transition:opacity .2s,transform .2s;z-index:118;max-width:min(360px,90vw)}
+.cfg-bg-pill.on{opacity:1;transform:translateY(0)}
+.cfg-bg-pill .cfg-bg-dot{width:8px;height:8px;border-radius:50%;background:var(--ac);flex:none;animation:cfgBgPulse 1.1s ease-in-out infinite}
+.cfg-bg-pill.ok .cfg-bg-dot{background:#16a34a;animation:none}
+.cfg-bg-pill.err .cfg-bg-dot{background:#dc2626;animation:none}
+@keyframes cfgBgPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.75)}}
 .qdlg{position:fixed;inset:0;background:rgba(12,22,40,.58);backdrop-filter:blur(2px);z-index:115;display:none;align-items:center;justify-content:center;padding:16px}
 .qdlg.on{display:flex}
 .qdlg-box{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:14px;padding:16px 18px;max-width:400px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,.45)}
@@ -2931,6 +2937,7 @@ textarea#q{padding:12px 64px 12px 14px}
   </div>
 </div>
 <div class="toast" id="toast"></div>
+<div class="cfg-bg-pill" id="cfgBgSyncPill" role="status" aria-live="polite"><span class="cfg-bg-dot" aria-hidden="true"></span><span id="cfgBgSyncTxt"></span></div>
 <script>
 function $(id){return document.getElementById(id)}
 const FILE_DELIVERY_MARKER='[[qb_files]]';
@@ -4262,7 +4269,7 @@ function openCfg(sec){
   if(target==='tokens')loadProvKeys();
   return true;
 }
-function closeModal(){closeSide();$('mask').classList.remove('on');hideAllModals();navOn('chat')}
+function closeModal(){try{if(typeof cfgFlushInputDebounce==='function')cfgFlushInputDebounce();}catch(e){}closeSide();$('mask').classList.remove('on');hideAllModals();navOn('chat')}
 async function goChat(){
   closeModal();
   if(busy){toast('Aguarde a resposta atual terminar');return}
@@ -4312,12 +4319,14 @@ function uiueNorm(s){return String(s||'').toLowerCase().normalize('NFD').replace
 function uiueGetLearned(){try{return JSON.parse(localStorage.getItem('qb_uiue_learned')||'{}')||{};}catch(e){return {};}}
 function uiueSaveLearned(obj){try{localStorage.setItem('qb_uiue_learned',JSON.stringify(obj||{}));}catch(e){}}
 function uiueGetThresholds(){try{const j=JSON.parse(localStorage.getItem('qb_uiue_thr')||'{}')||{};return {exec:Number(j.exec)||90,ctx:Number(j.ctx)||70,amb:Number(j.amb)||40};}catch(e){return {exec:90,ctx:70,amb:40};}}
-function saveUiueThresholds(){
+function saveUiueThresholds(silent){
   const exec=Math.max(50,Math.min(100,Number($('uiueThrExec').value)||90));
   const ctx=Math.max(40,Math.min(95,Number($('uiueThrCtx').value)||70));
   const amb=Math.max(10,Math.min(80,Number($('uiueThrAmb').value)||40));
-  try{localStorage.setItem('qb_uiue_thr',JSON.stringify({exec,ctx,amb}));}catch(e){}
-  toast('Limites de confian\u00e7a salvos ('+exec+'% / '+ctx+'% / '+amb+'%)');
+  const obj={exec,ctx,amb};
+  try{localStorage.setItem('qb_uiue_thr',JSON.stringify(obj));}catch(e){}
+  try{prefs.uiue_thr=obj;saveLocalPrefs(prefs);savePrefs(true);}catch(e){}
+  if(!silent)toast('Limites de confian\u00e7a salvos ('+exec+'% / '+ctx+'% / '+amb+'%)');
 }
 function uiueSimulate(raw){
   const norm=uiueNorm(raw);
@@ -5905,26 +5914,95 @@ function buildClientPrompt(userText,forceDoc){
   return s;
 }
 // ---------------------------------------------------------------------------
-// Salvamento automatico das configuracoes (fila serial + retry em segundo plano)
+// Salvamento instantaneo local + fila persistente para o Google Drive
 // ---------------------------------------------------------------------------
+const CFG_OUTBOX_KEY='qb_cfg_sync_outbox_v1';
 const cfgSaveQueue={
   items:[],
   active:null,
   timer:null,
-  retryDelay:1500,
-  retryMax:30000,
+  retryDelay:1200,
+  retryMax:20000,
   lastSaved:{},
-  statusTimer:null
+  statusTimer:null,
+  pillTimer:null,
+  inputTimers:{}
 };
+function cfgPendingCount(){
+  return (cfgSaveQueue.active?1:0)+(cfgSaveQueue.items?cfgSaveQueue.items.length:0);
+}
+function cfgSanitizeForOutbox(task){
+  if(!task||!task.kind||!task.payload)return null;
+  let p=null;
+  try{p=JSON.parse(JSON.stringify(task.payload));}catch(e){return null;}
+  if(task.kind==='whatsapp'){p.access_token='';p.app_secret='';}
+  else if(task.kind==='meta_social'){p.access_token='';p.app_secret='';p.threads_token='';}
+  else if(task.kind==='cloudflare'){p.tunnel_token='';p.api_token='';}
+  return {kind:task.kind,payload:p,snap:task.snap||'',mergeable:task.mergeable!==false,queuedAt:task.queuedAt||Date.now()};
+}
+function cfgOutboxPersist(){
+  try{
+    const list=[];
+    if(cfgSaveQueue.active){const s=cfgSanitizeForOutbox(cfgSaveQueue.active);if(s)list.push(s);}
+    (cfgSaveQueue.items||[]).forEach(function(t){const s=cfgSanitizeForOutbox(t);if(s)list.push(s);});
+    if(list.length)localStorage.setItem(CFG_OUTBOX_KEY,JSON.stringify(list));
+    else localStorage.removeItem(CFG_OUTBOX_KEY);
+  }catch(e){}
+}
+function cfgOutboxRestore(){
+  try{
+    const raw=localStorage.getItem(CFG_OUTBOX_KEY);
+    if(!raw)return;
+    const arr=JSON.parse(raw);
+    if(!Array.isArray(arr)||!arr.length){localStorage.removeItem(CFG_OUTBOX_KEY);return;}
+    let restored=0;
+    arr.forEach(function(item){
+      if(!item||!item.kind||!item.payload)return;
+      if(item.payload&&typeof item.payload==='object'&&'client_id' in item.payload)item.payload.client_id=CID;
+      cfgSaveEnqueue({
+        kind:item.kind,
+        payload:item.payload,
+        snap:item.snap||JSON.stringify(item.payload),
+        silent:true,
+        mergeable:item.mergeable!==false
+      });
+      restored++;
+    });
+    if(restored)cfgSaveSetStatus('Sincronizando '+restored+' altera\u00e7\u00e3o(oes) pendente(s) no Drive...',null);
+  }catch(e){}
+}
+function cfgUpdateBgPill(txt,ok){
+  const pill=$('cfgBgSyncPill'),pt=$('cfgBgSyncTxt');
+  if(!pill||!pt)return;
+  const modalOpen=$('cfgModal')&&$('cfgModal').classList.contains('on');
+  clearTimeout(cfgSaveQueue.pillTimer);
+  if(!txt||(modalOpen&&ok!==false)){
+    pill.classList.remove('on','ok','err');
+    return;
+  }
+  pt.textContent=txt;
+  pill.classList.remove('ok','err');
+  if(ok===true)pill.classList.add('ok');
+  else if(ok===false)pill.classList.add('err');
+  pill.classList.add('on');
+  if(ok===true){
+    cfgSaveQueue.pillTimer=setTimeout(function(){
+      if(!cfgPendingCount())pill.classList.remove('on','ok','err');
+    },2200);
+  }
+}
 function cfgSaveSetStatus(txt,ok){
-  const el=$('cfgSaveSt');if(!el)return;
-  el.textContent=txt||'';
-  el.style.color=ok===false?'#dc2626':(ok===true?'#16a34a':'var(--mut)');
+  const el=$('cfgSaveSt');
+  if(el){
+    el.textContent=txt||'';
+    el.style.color=ok===false?'#dc2626':(ok===true?'#16a34a':'var(--ac)');
+  }
+  cfgUpdateBgPill(txt,ok);
   clearTimeout(cfgSaveQueue.statusTimer);
   if(ok===true){
     cfgSaveQueue.statusTimer=setTimeout(function(){
       if(!cfgSaveQueue.active&&!cfgSaveQueue.items.length&&$('cfgSaveSt'))$('cfgSaveSt').textContent='';
-    },2600);
+    },2800);
   }
 }
 function cfgHasPending(kind){
@@ -5940,6 +6018,7 @@ function cfgSaveEnqueue(task){
   if(!task||!task.kind)return Promise.resolve(false);
   const snap=task.snap||JSON.stringify(task.payload||{});
   task.snap=snap;
+  task.queuedAt=Date.now();
   if(task.mergeable===undefined)task.mergeable=true;
   let found=null;
   if(cfgSaveQueue.active&&cfgSaveQueue.active.kind===task.kind&&cfgSaveQueue.active.snap===snap)found=cfgSaveQueue.active;
@@ -5961,26 +6040,35 @@ function cfgSaveEnqueue(task){
     for(let i=cfgSaveQueue.items.length-1;i>=0;i--){
       const q=cfgSaveQueue.items[i];
       if(q.kind===task.kind&&q.mergeable){
-        q.payload=task.payload;q.snap=snap;q.silent=!!(q.silent&&task.silent);
+        q.payload=task.payload;q.snap=snap;q.silent=!!(q.silent&&task.silent);q.queuedAt=task.queuedAt;
         q.waiters=q.waiters.concat(task.waiters);
+        cfgOutboxPersist();
+        const cnt=cfgPendingCount();
+        cfgSaveSetStatus('Salvo \u2713 \u00b7 sincronizando Drive'+(cnt>1?' ('+cnt+')':'')+'...',null);
         cfgSaveKick();
         return p;
       }
     }
   }
   cfgSaveQueue.items.push(task);
+  cfgOutboxPersist();
+  const cnt=cfgPendingCount();
+  cfgSaveSetStatus('Salvo \u2713 \u00b7 enviando ao Drive'+(cnt>1?' ('+cnt+')':'')+'...',null);
   cfgSaveKick();
   return p;
 }
 function cfgSaveKick(){
   if(cfgSaveQueue.active||cfgSaveQueue.timer)return;
-  if(!cfgSaveQueue.items.length)return;
+  if(!cfgSaveQueue.items.length){cfgOutboxPersist();return;}
   const task=cfgSaveQueue.items.shift();
   cfgSaveQueue.active=task;
+  cfgOutboxPersist();
   cfgSaveRun(task);
 }
 async function cfgPostJson(url,payload){
-  const opt={method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)};
+  const bodyStr=JSON.stringify(payload);
+  const opt={method:'POST',headers:{'Content-Type':'application/json'},body:bodyStr};
+  if(bodyStr.length<55000)opt.keepalive=true;
   let ctrl=null,timer=null;
   try{
     if(typeof AbortController!=='undefined'){ctrl=new AbortController();opt.signal=ctrl.signal;timer=setTimeout(function(){try{ctrl.abort()}catch(e){}},25000);}
@@ -5999,12 +6087,18 @@ async function cfgPostJson(url,payload){
 function cfgWaPayloadSnap(p){
   return JSON.stringify(Object.assign({},p,{access_token:'',app_secret:''}));
 }
+function cfgSocPayloadSnap(p){
+  return JSON.stringify(Object.assign({},p,{access_token:'',app_secret:'',threads_token:''}));
+}
 function cfgCfPayloadSnap(p){
   return JSON.stringify(Object.assign({},p,{tunnel_token:'',api_token:''}));
 }
 async function cfgSaveRun(task){
-  cfgSaveSetStatus('Salvando...',null);
-  if(task.kind==='whatsapp')waMsg('Salvando no seu Google Drive...',true);
+  const pending=cfgPendingCount();
+  cfgSaveSetStatus('Salvo \u2713 \u00b7 sincronizando Drive'+(pending>1?' ('+pending+')':'')+'...',null);
+  if(task.kind==='whatsapp')waMsg('Salvo localmente \u2014 sincronizando com o Google Drive...',true);
+  else if(task.kind==='meta_social')socSetMsg('Salvo localmente \u2014 sincronizando com o Google Drive...',true);
+  else if(task.kind==='voice')vcMsg('Salvo localmente \u2014 sincronizando com o Google Drive...',true);
   let ok=false,err='',j=null;
   try{
     if(task.kind==='prefs'){
@@ -6013,7 +6107,7 @@ async function cfgSaveRun(task){
       if(!ok)err=(j&&j.error)||'falha ao salvar';
       if(ok){
         cfgSaveQueue.lastSaved.prefs=task.snap;
-        if(!task.silent)toast('Configura\u00e7\u00f5es completas salvas no Google Drive (config_geral.json)');
+        if(!task.silent)toast('Configura\u00e7\u00f5es sincronizadas no Google Drive (config_geral.json)');
       }
     }else if(task.kind==='whatsapp'){
       j=await cfgPostJson('/api/whatsapp',task.payload);
@@ -6037,8 +6131,41 @@ async function cfgSaveRun(task){
         });
         try{waSyncModeUi()}catch(e){}
         cfgSaveQueue.lastSaved.whatsapp=cfgWaPayloadSnap(sent);
-        waMsg(j.message||'Configura\u00e7\u00e3o salva no seu Google Drive.',true);
-        if(!task.silent)toast(task.rotateVerify?'Novo Verify Token gerado':'WhatsApp salvo no seu Google Drive');
+        waMsg(j.message||'Sincronizado no seu Google Drive.',true);
+        if(!task.silent)toast(task.rotateVerify?'Novo Verify Token gerado':'WhatsApp sincronizado no Google Drive');
+      }
+    }else if(task.kind==='meta_social'){
+      j=await cfgPostJson('/api/meta-social',task.payload);
+      ok=!!(j&&j.ok);
+      if(!ok)err=(j&&j.error)||'falha ao salvar';
+      if(ok){
+        const sent=task.payload;
+        if($('socToken')&&$('socToken').value.trim()===String(sent.access_token||''))$('socToken').value='';
+        if($('socAppSecret')&&$('socAppSecret').value.trim()===String(sent.app_secret||''))$('socAppSecret').value='';
+        if($('socThrToken')&&$('socThrToken').value.trim()===String(sent.threads_token||''))$('socThrToken').value='';
+        socCfg=j.config||socCfg;
+        socPosts=Array.isArray(j.posts)?j.posts:socPosts;
+        socComments=Array.isArray(j.comments)?j.comments:socComments;
+        renderMetaSocialUi();
+        cfgSaveQueue.lastSaved.meta_social=cfgSocPayloadSnap(sent);
+        socSetMsg(j.message||'Sincronizado no Google Drive.',true);
+        if(!task.silent)toast('Facebook, Instagram & Threads sincronizado no Drive');
+      }
+    }else if(task.kind==='voice'){
+      j=await cfgPostJson('/api/voice',Object.assign({client_id:CID},task.payload));
+      ok=!!(j&&j.ok);
+      if(!ok)err=(j&&j.error)||'falha ao salvar';
+      if(ok){
+        if(j.catalog)voiceEngineState.catalog=j.catalog;
+        if(j.profiles)voiceEngineState.profiles=j.profiles;
+        if(j.ticket)voiceEngineState.ticket=j.ticket;
+        const vcfg=j.config||j;
+        if(vcfg.settings)voiceEngineState.settings=vcfg.settings;
+        if(vcfg.providers)voiceEngineState.providers=vcfg.providers;
+        if(vcfg.drive_connected!==undefined)voiceEngineState.drive_connected=vcfg.drive_connected;
+        voiceEngineState.loaded=true;
+        cfgSaveQueue.lastSaved.voice=task.snap;
+        vcMsg('Configura\u00e7\u00e3o vocal sincronizada no seu Google Drive.',true);
       }
     }else if(task.kind==='cloudflare'){
       j=await cfgPostJson('/api/drive',task.payload);
@@ -6049,7 +6176,7 @@ async function cfgSaveRun(task){
         if($('pCfTok')&&$('pCfTok').value.trim()===String(sent.tunnel_token||''))$('pCfTok').value='';
         if($('pCfApi')&&$('pCfApi').value.trim()===String(sent.api_token||''))$('pCfApi').value='';
         cfgSaveQueue.lastSaved.cloudflare=cfgCfPayloadSnap(sent);
-        if(!task.silent)toast('Cloudflare salvo no seu Google Drive (config_cloudflare.json)');
+        if(!task.silent)toast('Cloudflare sincronizado no seu Google Drive (config_cloudflare.json)');
       }
     }else{
       err='tipo de salvamento desconhecido';
@@ -6059,23 +6186,25 @@ async function cfgSaveRun(task){
   }
   task.attempts=(task.attempts||0)+1;
   if(ok){
-    cfgSaveQueue.retryDelay=1500;
+    cfgSaveQueue.retryDelay=1200;
     cfgSaveQueue.active=null;
-    cfgSaveSetStatus('Salvo',true);
+    cfgOutboxPersist();
     cfgSaveNotify(task,true);
-    cfgSaveKick();
+    if(cfgSaveQueue.items.length){
+      cfgSaveKick();
+    }else{
+      cfgSaveSetStatus('Salvo no Google Drive \u2713',true);
+    }
     return;
   }
   cfgSaveNotify(task,false);
-  if(!task.silent&&task.attempts===1){
-    if(task.kind==='prefs')toast('Erro ao salvar no Drive: '+err+' (tentando novamente em segundo plano)');
-    else if(task.kind==='cloudflare')toast('Erro ao salvar Cloudflare: '+err+' (tentando novamente)');
-    else if(task.kind==='whatsapp')toast('Erro ao salvar WhatsApp');
-  }
-  if(task.kind==='whatsapp')waMsg('Erro: '+err+' \u2014 tentando novamente em segundo plano...',false);
+  if(task.kind==='whatsapp')waMsg('Salvo localmente \u2014 tentando sincronizar Drive ('+err+')...',false);
+  else if(task.kind==='meta_social')socSetMsg('Salvo localmente \u2014 tentando sincronizar Drive ('+err+')...',false);
+  else if(task.kind==='voice')vcMsg('Salvo localmente \u2014 tentando sincronizar Drive ('+err+')...',false);
   const delay=cfgSaveQueue.retryDelay;
-  cfgSaveQueue.retryDelay=Math.min(cfgSaveQueue.retryMax,Math.max(2000,Math.round(delay*1.6)));
-  cfgSaveSetStatus('Erro ao salvar \u2014 tentando novamente em '+Math.ceil(delay/1000)+'s',false);
+  cfgSaveQueue.retryDelay=Math.min(cfgSaveQueue.retryMax,Math.max(1500,Math.round(delay*1.6)));
+  cfgOutboxPersist();
+  cfgSaveSetStatus('Salvo localmente \u00b7 reenviando ao Drive em '+Math.ceil(delay/1000)+'s',false);
   cfgSaveQueue.timer=setTimeout(function(){
     cfgSaveQueue.timer=null;
     cfgSaveRun(task);
@@ -6095,10 +6224,22 @@ function cfgAutoSaveKind(el){
     if(n.id&&n.id.indexOf('cs-')===0){sec=n.id;break;}
     n=n.parentNode;
   }
-  if(sec==='cs-geral'||sec==='cs-aparencia'||sec==='cs-notif'||sec==='cs-voz'||sec==='cs-pers'||sec==='cs-chamados')return 'prefs';
+  if(sec==='cs-geral'||sec==='cs-aparencia'||sec==='cs-notif'||sec==='cs-voz'||sec==='cs-pers'||sec==='cs-chamados'||sec==='cs-teclado'||sec==='cs-chats'||sec==='cs-dados')return 'prefs';
+  if(sec==='cs-intents'){
+    if(el.id==='uiueSimInput'||el.id==='uiueLearnPhrase')return '';
+    return 'uiue';
+  }
+  if(sec==='cs-vocal'){
+    if(/^vc(?:Tok_|Model_|VoiceP_|Endpoint_|Test|Custom)/.test(el.id))return '';
+    return 'voice';
+  }
   if(sec==='cs-whatsapp'){
-    if(el.id==='waNewPhone'||el.id==='waNewLabel')return '';
+    if(el.id==='waNewPhone'||el.id==='waNewLabel'||/^waGrp/.test(el.id))return '';
     return 'whatsapp';
+  }
+  if(sec==='cs-social'){
+    if(/^socPub/.test(el.id))return '';
+    return 'meta_social';
   }
   if(sec==='cs-ext'){
     if(['pExtUrl','pExtMode','pCfName','pCfId','pCfAcc','pCfZone','pCfNoTls','pCfTok','pCfApi'].indexOf(el.id)>=0)return 'cloudflare';
@@ -6106,13 +6247,63 @@ function cfgAutoSaveKind(el){
   }
   return '';
 }
-function cfgAutoSaveTrigger(el){
+function cfgSaveLocalInstant(kind){
+  if(kind==='prefs'){
+    try{const cfg=collectPrefs();prefs=cfg;applyTheme();saveLocalPrefs(cfg);}catch(e){}
+  }else if(kind==='uiue'){
+    try{
+      const exec=Math.max(50,Math.min(100,Number($('uiueThrExec').value)||90));
+      const ctx=Math.max(40,Math.min(95,Number($('uiueThrCtx').value)||70));
+      const amb=Math.max(10,Math.min(80,Number($('uiueThrAmb').value)||40));
+      const obj={exec,ctx,amb};
+      localStorage.setItem('qb_uiue_thr',JSON.stringify(obj));
+      prefs.uiue_thr=obj;saveLocalPrefs(prefs);
+    }catch(e){}
+  }else if(kind==='voice'){
+    try{const s=vcCollectSettings();if(s){prefs.voice_cfg=s;saveLocalPrefs(prefs);}}catch(e){}
+  }else if(kind==='whatsapp'){
+    try{const p=collectWhatsappPayload(false);localStorage.setItem('qb_wa_cfg_draft',cfgWaPayloadSnap(p));}catch(e){}
+  }else if(kind==='meta_social'){
+    try{const p=collectMetaSocialPayload(false);localStorage.setItem('qb_soc_cfg_draft',cfgSocPayloadSnap(p));}catch(e){}
+  }
+}
+function cfgAutoSaveDispatch(kind){
+  if(!kind)return;
+  if(kind==='prefs')savePrefs(true);
+  else if(kind==='uiue')saveUiueThresholds(true);
+  else if(kind==='voice')vcSettingChanged(true);
+  else if(kind==='whatsapp')saveWhatsapp(false,true);
+  else if(kind==='meta_social')saveMetaSocial(false,true);
+  else if(kind==='cloudflare')saveCloudflare(true);
+}
+function cfgAutoSaveTrigger(el,isTyping){
   if(!el||!el.id||el.id==='pDocFormatUrl')return;
   const kind=cfgAutoSaveKind(el);
   if(!kind)return;
-  if(kind==='prefs')savePrefs(true);
-  else if(kind==='whatsapp')saveWhatsapp(false,true);
-  else if(kind==='cloudflare')saveCloudflare(true);
+  // Salva instantaneamente no dispositivo (0 ms) e sinaliza imediatamente para o usuario
+  cfgSaveLocalInstant(kind);
+  if(isTyping){
+    cfgSaveSetStatus('Salvo \u2713 \u00b7 preparando envio ao Drive...',null);
+    if(cfgSaveQueue.inputTimers[kind])clearTimeout(cfgSaveQueue.inputTimers[kind]);
+    cfgSaveQueue.inputTimers[kind]=setTimeout(function(){
+      delete cfgSaveQueue.inputTimers[kind];
+      cfgAutoSaveDispatch(kind);
+    },350);
+    return;
+  }
+  if(cfgSaveQueue.inputTimers[kind]){
+    clearTimeout(cfgSaveQueue.inputTimers[kind]);
+    delete cfgSaveQueue.inputTimers[kind];
+  }
+  cfgAutoSaveDispatch(kind);
+}
+function cfgFlushInputDebounce(){
+  const kinds=Object.keys(cfgSaveQueue.inputTimers||{});
+  kinds.forEach(function(k){
+    clearTimeout(cfgSaveQueue.inputTimers[k]);
+    delete cfgSaveQueue.inputTimers[k];
+    cfgAutoSaveDispatch(k);
+  });
 }
 function cfgAutoSaveInit(){
   if(cfgAutoSaveBound)return;
@@ -6125,6 +6316,9 @@ function cfgAutoSaveInit(){
     const t=String(el.type||'text').toLowerCase();
     return t==='text'||t==='password'||t==='search'||t==='email'||t==='url'||t==='tel'||t==='number';
   };
+  const isRange=function(el){
+    return !!(el&&el.tagName==='INPUT'&&String(el.type||'').toLowerCase()==='range');
+  };
   const isClick=function(el){
     if(!el)return false;
     if(el.tagName==='SELECT')return true;
@@ -6132,16 +6326,30 @@ function cfgAutoSaveInit(){
     const t=String(el.type||'text').toLowerCase();
     return t==='checkbox'||t==='radio'||t==='color';
   };
+  modal.addEventListener('input',function(ev){
+    const el=ev.target;
+    if(!el||!el.id)return;
+    if(isText(el)||isRange(el))cfgAutoSaveTrigger(el,true);
+  });
   modal.addEventListener('change',function(ev){
     const el=ev.target;
     if(!el||!el.id)return;
-    if(isClick(el)||isText(el))cfgAutoSaveTrigger(el);
+    if(isClick(el)||isText(el)||isRange(el))cfgAutoSaveTrigger(el,false);
   });
   modal.addEventListener('focusout',function(ev){
     const el=ev.target;
     if(!el||!el.id)return;
-    if(isText(el))cfgAutoSaveTrigger(el);
+    if(isText(el))cfgAutoSaveTrigger(el,false);
   });
+  window.addEventListener('online',function(){
+    if(cfgSaveQueue.timer){clearTimeout(cfgSaveQueue.timer);cfgSaveQueue.timer=null;if(cfgSaveQueue.active)cfgSaveRun(cfgSaveQueue.active);}
+    else cfgSaveKick();
+  });
+  document.addEventListener('visibilitychange',function(){
+    if(document.visibilityState==='hidden')cfgFlushInputDebounce();
+    else if(document.visibilityState==='visible'&&!cfgSaveQueue.active&&cfgSaveQueue.items.length)cfgSaveKick();
+  });
+  window.addEventListener('pagehide',function(){cfgFlushInputDebounce();cfgOutboxPersist();});
 }
 let _toksDirtyUntil=0;
 function renderTokens(){
@@ -6177,8 +6385,8 @@ async function addToken(){
   saveLocalPrefs(prefs);
   $('tName').value='';$('tLink').value='';$('tVal').value='';
   renderTokens();
-  const ok=await savePrefs(false);
-  if(ok)_toksDirtyUntil=Date.now()+5000;
+  toast('Token salvo \u2713 \u00b7 sincronizando com o Google Drive...');
+  savePrefs(true).then(function(ok){if(ok)_toksDirtyUntil=Date.now()+5000;});
 }
 async function delToken(idx){
   toks.splice(idx,1);
@@ -6186,8 +6394,8 @@ async function delToken(idx){
   _toksDirtyUntil=Date.now()+20000;
   saveLocalPrefs(prefs);
   renderTokens();
-  const ok=await savePrefs(false);
-  if(ok)_toksDirtyUntil=Date.now()+5000;
+  toast('Token removido \u2713 \u00b7 sincronizando com o Google Drive...');
+  savePrefs(true).then(function(ok){if(ok)_toksDirtyUntil=Date.now()+5000;});
 }
 const PROV_SITE={
 deepinfra:'https://deepinfra.com/dash/keys',
@@ -6669,17 +6877,18 @@ async function vcPost(payload,okMsg){
     return j;
   }catch(e){vcMsg('Falha: '+e,false);return {ok:false,error:String(e)};}
 }
-function vcSettingChanged(){
+function vcSettingChanged(immediate){
   if(vcSaveTimer){clearTimeout(vcSaveTimer);vcSaveTimer=null;}
-  vcMsg('Salvando configuracao vocal...',true);
-  vcSaveTimer=setTimeout(function(){
-    vcSaveTimer=null;
+  const run=function(){
     const s=vcCollectSettings();if(!s)return;
+    try{prefs.voice_cfg=s;saveLocalPrefs(prefs);}catch(e){}
     try{if($('vcVoice')){const pv=$('pVoice');if(pv&&Array.from(pv.options).some(function(o){return o.value==='hd:'+s.voice;})){pv.value='hd:'+s.voice;voiceUserTouched=true;}}}catch(e){}
-    vcPost({action:'settings',settings:s},'Configuracao vocal salva.').then(function(j){
-      if(j&&j.ok){try{prefs.voice_cfg=vcCollectSettings();savePrefs(true);}catch(e){}}
-    });
-  },450);
+    cfgSaveEnqueue({kind:'voice',payload:{action:'settings',settings:s},snap:JSON.stringify(s),silent:true,mergeable:true});
+    savePrefs(true);
+  };
+  if(immediate){run();return;}
+  vcMsg('Salvo localmente \u2014 enviando ao Google Drive...',true);
+  vcSaveTimer=setTimeout(function(){vcSaveTimer=null;run();},250);
 }
 function vcSyncProfileHint(id,profs){
   const list=profs||(voiceEngineState.profiles||[]).concat((voiceEngineState.settings&&voiceEngineState.settings.custom_profiles)||[]);
@@ -9138,40 +9347,41 @@ async function loadMetaSocial(){
     else socSetMsg('Erro: '+((j&&j.error)||'falha ao carregar'),false);
   }catch(e){socSetMsg('Falha ao conectar em /api/meta-social',false);}
 }
-async function saveMetaSocial(rotateVerify){
-  if(!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');return;}
-  socSetMsg('Salvando configura\u00e7\u00e3o...',true);
-  try{
-    const r=await qFetch('/api/meta-social',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-      action:'save_config',client_id:CID,
-      enabled:!!($('socEnabled')&&$('socEnabled').checked),
-      reuse_whatsapp_token:!$('socReuseWa')||!!$('socReuseWa').checked,
-      access_token:($('socToken')?$('socToken').value:'').trim(),
-      app_secret:($('socAppSecret')?$('socAppSecret').value:'').trim(),
-      fb_page_id:($('socFbId')?$('socFbId').value:'').trim(),
-      fb_page_name:($('socFbName')?$('socFbName').value:'').trim(),
-      ig_account_id:($('socIgId')?$('socIgId').value:'').trim(),
-      ig_username:($('socIgUser')?$('socIgUser').value:'').trim(),
-      threads_user_id:($('socThrId')?$('socThrId').value:'').trim(),
-      threads_username:($('socThrUser')?$('socThrUser').value:'').trim(),
-      threads_token:($('socThrToken')?$('socThrToken').value:'').trim(),
-      auto_reply_comments:!$('socAutoReply')||!!$('socAutoReply').checked,
-      send_dm_on_comment:!$('socSendDm')||!!$('socSendDm').checked,
-      monitor_interval_min:60,
-      public_comment_notice:($('socPublicNotice')?$('socPublicNotice').value:'').trim(),
-      reply_prompt:($('socReplyPrompt')?$('socReplyPrompt').value:'').trim(),
-      rotate_verify_token:!!rotateVerify
-    })});
-    const j=await safeJson(r);
-    if(j&&j.ok){
-      socCfg=j.config||{};socPosts=j.posts||[];socComments=j.comments||[];
-      if($('socToken'))$('socToken').value='';
-      if($('socAppSecret'))$('socAppSecret').value='';
-      if($('socThrToken'))$('socThrToken').value='';
-      renderMetaSocialUi();
-      socSetMsg(j.message||'Salvo!',true);toast('Facebook, Instagram & Threads salvo');
-    }else{socSetMsg('Erro: '+((j&&j.error)||'falha ao salvar'),false);}
-  }catch(e){socSetMsg('Falha ao salvar Meta Social',false);}
+function collectMetaSocialPayload(rotateVerify){
+  return {
+    action:'save_config',client_id:CID,
+    enabled:!!($('socEnabled')&&$('socEnabled').checked),
+    reuse_whatsapp_token:!$('socReuseWa')||!!$('socReuseWa').checked,
+    access_token:($('socToken')?$('socToken').value:'').trim(),
+    app_secret:($('socAppSecret')?$('socAppSecret').value:'').trim(),
+    fb_page_id:($('socFbId')?$('socFbId').value:'').trim(),
+    fb_page_name:($('socFbName')?$('socFbName').value:'').trim(),
+    ig_account_id:($('socIgId')?$('socIgId').value:'').trim(),
+    ig_username:($('socIgUser')?$('socIgUser').value:'').trim(),
+    threads_user_id:($('socThrId')?$('socThrId').value:'').trim(),
+    threads_username:($('socThrUser')?$('socThrUser').value:'').trim(),
+    threads_token:($('socThrToken')?$('socThrToken').value:'').trim(),
+    auto_reply_comments:!$('socAutoReply')||!!$('socAutoReply').checked,
+    send_dm_on_comment:!$('socSendDm')||!!$('socSendDm').checked,
+    monitor_interval_min:60,
+    public_comment_notice:($('socPublicNotice')?$('socPublicNotice').value:'').trim(),
+    reply_prompt:($('socReplyPrompt')?$('socReplyPrompt').value:'').trim(),
+    rotate_verify_token:!!rotateVerify
+  };
+}
+function saveMetaSocial(rotateVerify,silent){
+  if(!(drv&&drv.connected)){if(!silent)toast('Conecte o Google Drive primeiro');return Promise.resolve(false);}
+  if(silent&&!socCfg)return Promise.resolve(false);
+  const payload=collectMetaSocialPayload(!!rotateVerify);
+  try{localStorage.setItem('qb_soc_cfg_draft',cfgSocPayloadSnap(payload));}catch(e){}
+  return cfgSaveEnqueue({
+    kind:'meta_social',
+    payload:payload,
+    snap:JSON.stringify(payload),
+    silent:!!silent,
+    mergeable:!rotateVerify,
+    rotateVerify:!!rotateVerify
+  });
 }
 async function discoverMetaSocialPages(){
   if(!(drv&&drv.connected)){toast('Conecte o Google Drive primeiro');return;}
@@ -24786,6 +24996,7 @@ try{
 gateOpen=false;
 $('gate').classList.add('hide');
 cfgAutoSaveInit();
+setTimeout(function(){try{cfgOutboxRestore();}catch(e){}},1800);
 const cachedPrefs=loadLocalPrefs();
 if(cachedPrefs)fillPrefs(cachedPrefs);
 const cachedDrv=loadLocalDrive();
